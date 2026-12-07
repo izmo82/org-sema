@@ -142,9 +142,15 @@ export async function resolveEntraUser(db: Db, claims: Record<string, unknown>, 
       [tid, emails])).rows;
     if (pending.length !== 1) return deny('unknown');
     if (!pending[0]!.active) return deny('inactive');
-    const bound = await db.query<{ id: string; active: boolean }>(
-      'update users set entra_oid = $2 where id = $1 and entra_oid is null returning id, active', [pending[0]!.id, oid]);
-    user = bound.rows[0];
+    try {
+      const bound = await db.query<{ id: string; active: boolean }>(
+        'update users set entra_oid = $2 where id = $1 and entra_oid is null returning id, active', [pending[0]!.id, oid]);
+      user = bound.rows[0];
+    } catch (e) {
+      // Eşzamanlı ilk giriş: (tid, oid) bu arada başka satıra yazıldı → tekillik ihlali; 500 değil ret.
+      if ((e as { code?: unknown }).code === '23505') return deny('unknown');
+      throw e;
+    }
     if (!user) return deny('unknown'); // eşzamanlı bağlama
   }
   if (!user.active) return deny('inactive');

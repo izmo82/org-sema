@@ -127,6 +127,36 @@ describe('hata işleyici', () => {
   });
 });
 
+describe('günlük maskeleme (gerçek pino çıktısı)', () => {
+  it('çerez, CSRF belirteci, sorgu dizesi, maaş alanı ve hata iletisindeki değerler günlüğe girmez', async () => {
+    const lines: string[] = [];
+    const logged = await makeApp({ db, logStream: { write: (l: string) => { lines.push(l); } } });
+    try {
+      logged.app.get('/api/__t/boom', async () => { throw new Error('Gizli "ali@kurum.com" maaş 4567891'); });
+      logged.app.get('/api/__t/pay', async (req) => {
+        req.log.info({ person: { payAmount: 7654321 }, row: { pay_amount: 7654322 } }, 'deneme');
+        return { ok: true };
+      });
+      const s = await logged.loginAs('admin');
+      const boom = await logged.app.inject({
+        method: 'GET', url: '/api/__t/boom?code=SECRETCODE123&state=STATEVAL',
+        headers: { cookie: s.cookie, 'x-csrf-token': s.csrf, 'x-request-id': 'SAHTEKIMLIK' },
+      });
+      expect(boom.statusCode).toBe(500);
+      await logged.app.inject({ method: 'GET', url: '/api/__t/pay', headers: { cookie: s.cookie, 'x-csrf-token': s.csrf } });
+      const out = lines.join('');
+      // günlük gerçekten yazıldı: hata satırı istek kimliğiyle
+      expect(out).toContain(boom.json().correlationId);
+      expect(out).toContain('"level":50');
+      expect(out).toContain('deneme');
+      const token = s.cookie.split('=')[1]!;
+      for (const secret of [token, s.csrf, 'SECRETCODE123', 'STATEVAL', 'ali@kurum.com', '4567891', '7654321', '7654322', 'SAHTEKIMLIK']) {
+        expect(out).not.toContain(secret);
+      }
+    } finally { await closeApp(logged, { keepDb: true }); }
+  });
+});
+
 describe('hız sınırı', () => {
   it('/api/auth/* IP başına 20/dk (ortak kova); aşınca 429 + retry-after', async () => {
     const ip = '10.20.30.40';

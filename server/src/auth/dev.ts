@@ -7,8 +7,21 @@ import type { Db } from '../db.ts';
 
 export const devLoginBody = z.object({ email: z.string().trim().min(3).max(320) }).strict();
 
+/** publicUrl yerel döngü adresi mi (localhost, 127.0.0.0/8, ::1). */
+export function isLoopbackUrl(url: string): boolean {
+  let host: string;
+  try { host = new URL(url).hostname.toLowerCase(); } catch { return false; }
+  return host === 'localhost' || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host);
+}
+
+/**
+ * Üç koşul birlikte: açıkça verilmiş NODE_ENV development|test, türetilmiş env development|test (production
+ * geçersiz kılması da kapatır) ve publicUrl yerel döngü adresi. Biri eksikse rota hiç kaydedilmez (404).
+ */
 export function devLoginEnabled(config: Config): boolean {
-  return config.env === 'development' || config.env === 'test';
+  return config.devLoginAllowed
+    && (config.env === 'development' || config.env === 'test')
+    && isLoopbackUrl(config.publicUrl);
 }
 
 /** Aktif kullanıcının kimliği; yoksa ya da pasifse null. */

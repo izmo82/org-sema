@@ -46,11 +46,11 @@ export interface TestApp {
   loginAs(role?: Role, o?: Omit<UserOpts, 'role'>): Promise<Session>;
 }
 
-export async function makeApp(o: { config?: Partial<Config>; oidcFetch?: typeof fetch; db?: Db } = {}): Promise<TestApp> {
+export async function makeApp(o: { config?: Partial<Config>; oidcFetch?: typeof fetch; db?: Db; logStream?: { write(line: string): void } } = {}): Promise<TestApp> {
   const db = o.db ?? testDb();
   const config = testConfig(o.config);
   // Testler ağa çıkmaz: Entra istekleri her zaman sahte sağlayıcıya gider.
-  const app = await buildApp(db, config, { oidcFetch: o.oidcFetch ?? new FakeOidc().fetch });
+  const app = await buildApp(db, config, { oidcFetch: o.oidcFetch ?? new FakeOidc().fetch, logStream: o.logStream });
   return { app, db, config, loginAs: (role = 'user', u = {}) => loginAs(db, role, u) };
 }
 

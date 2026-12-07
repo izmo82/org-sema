@@ -4,6 +4,11 @@ import { join, resolve } from 'node:path';
 
 export interface Config {
   env: 'development' | 'test' | 'production';
+  /**
+   * Yerel geliştirme girişi (dev-login) yalnız NODE_ENV açıkça development ya da test verildiyse.
+   * Boş NODE_ENV `env` için development sayılır ama bu bayrağı açmaz (unutulan NODE_ENV üretimde uç açmasın).
+   */
+  devLoginAllowed: boolean;
   databaseUrl: string;
   /** Net ücret sütununu şifreleyen AES-256-GCM anahtarı (32 bayt). */
   payEncKey: Buffer;
@@ -81,6 +86,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   return {
     env: mode,
+    devLoginAllowed: rawMode === 'development' || rawMode === 'test',
     databaseUrl,
     payEncKey,
     publicUrl: (env.PUBLIC_URL?.trim() || 'http://localhost:5380').replace(/\/+$/, ''),

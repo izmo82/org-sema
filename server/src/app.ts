@@ -14,9 +14,12 @@ export type { FastifyInstance };
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-export async function buildApp(db: Db, config: Config, o: { logger?: boolean; oidcFetch?: typeof fetch } = {}): Promise<FastifyInstance> {
+export async function buildApp(
+  db: Db, config: Config,
+  o: { logger?: boolean; oidcFetch?: typeof fetch; /** Test: günlük satırlarını yakalar (logger'ı açar). */ logStream?: { write(line: string): void } } = {},
+): Promise<FastifyInstance> {
   const app = Fastify({
-    logger: o.logger ? loggerOptions() : false,
+    logger: o.logStream ? { ...loggerOptions(), stream: o.logStream } : o.logger ? loggerOptions() : false,
     bodyLimit: BODY_LIMIT,
     trustProxy: trustProxyOption(config.trustProxyHops),
     requestIdHeader: false, // istemcinin verdiği kimliğe güvenilmez

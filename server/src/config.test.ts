@@ -63,6 +63,15 @@ describe('loadConfig', () => {
     expect(loadConfig({ NODE_ENV: 'development' }).env).toBe('development');
   });
 
+  it('devLoginAllowed yalnız açıkça verilen NODE_ENV development|test iken', () => {
+    expect(loadConfig({}).devLoginAllowed).toBe(false);
+    expect(loadConfig({ NODE_ENV: '' }).devLoginAllowed).toBe(false);
+    expect(loadConfig({ NODE_ENV: '  ' }).devLoginAllowed).toBe(false);
+    expect(loadConfig({ NODE_ENV: 'development' }).devLoginAllowed).toBe(true);
+    expect(loadConfig({ NODE_ENV: 'test' }).devLoginAllowed).toBe(true);
+    expect(loadConfig({ NODE_ENV: 'production', PAY_ENC_KEY: key, DATABASE_URL: 'postgres://localhost/org_sema', ...entra }).devLoginAllowed).toBe(false);
+  });
+
   it('geliştirme anahtarı uzak veritabanı sunucusuyla reddedilir', () => {
     expect(() => loadConfig({ DATABASE_URL: 'postgres://db.example.com:5432/org_sema' })).toThrow(/yerel/);
     expect(() => loadConfig({ DATABASE_URL: 'postgres://db.example.com/org_sema', PAY_ENC_KEY: DEV_ONLY_PAY_ENC_KEY.toString('base64') })).toThrow(/yerel/);

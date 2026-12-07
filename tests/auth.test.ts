@@ -1,7 +1,9 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { requireAdmin, requireUser } from '../server/src/auth/guards.ts';
+import { resolveEntraUser } from '../server/src/auth/entra.ts';
+import { loadConfig } from '../server/src/config.ts';
 import type { Db } from '../server/src/db.ts';
-import { testDb } from './helpers/env.ts';
+import { TEST_URL, testDb } from './helpers/env.ts';
 import { FakeOidc } from './helpers/fakeoidc.ts';
 import {
   TEST_EMAIL_DOMAIN, TEST_ORIGIN, TEST_TENANT, cleanupTestUsers, closeApp, cookieOf, createUser, makeApp, setCookieLine, type TestApp,
@@ -58,6 +60,37 @@ describe('geliştirme girişi: POST /api/auth/dev-login', () => {
       // Origin olmadan da 404 (CSRF denetimi bulunmayan rotada çalışmaz)
       expect((await prod.app.inject({ method: 'POST', url: '/api/auth/dev-login', payload: { email: u.email } })).statusCode).toBe(404);
     } finally { await closeApp(prod, { keepDb: true }); }
+  });
+
+  it('NODE_ENV verilmemişse (boş → development varsayılanı) uç yok: 404', async () => {
+    const cfg = loadConfig({ NODE_ENV: '', DATABASE_URL: TEST_URL, PUBLIC_URL: TEST_ORIGIN });
+    expect(cfg.env).toBe('development');
+    const unset = await makeApp({ db, config: cfg });
+    try {
+      const u = await createUser(db, { role: 'admin' });
+      const r = await unset.app.inject({ method: 'POST', url: '/api/auth/dev-login', payload: { email: u.email }, headers: { origin: TEST_ORIGIN } });
+      expect(r.statusCode).toBe(404);
+      expect(cookieOf(r, 'os_session')).toBeUndefined();
+    } finally { await closeApp(unset, { keepDb: true }); }
+  });
+
+  it('NODE_ENV=development ama publicUrl yerel değilse uç yok: 404', async () => {
+    for (const publicUrl of ['https://org.kurum.com.tr', 'http://10.0.0.5:5380', 'http://localhost.kurum.com']) {
+      const app = await makeApp({ db, config: { env: 'development', devLoginAllowed: true, publicUrl } });
+      try {
+        const u = await createUser(db);
+        const r = await app.app.inject({ method: 'POST', url: '/api/auth/dev-login', payload: { email: u.email }, headers: { origin: new URL(publicUrl).origin } });
+        expect(r.statusCode).toBe(404);
+      } finally { await closeApp(app, { keepDb: true }); }
+    }
+    for (const publicUrl of ['http://127.0.0.1:5380', 'http://[::1]:5380', 'http://LOCALHOST:5380']) {
+      const app = await makeApp({ db, config: { env: 'development', devLoginAllowed: true, publicUrl } });
+      try {
+        const u = await createUser(db);
+        const r = await app.app.inject({ method: 'POST', url: '/api/auth/dev-login', payload: { email: u.email }, headers: { origin: new URL(publicUrl).origin } });
+        expect(r.statusCode).toBe(200);
+      } finally { await closeApp(app, { keepDb: true }); }
+    }
   });
 
   it('development config\'te uç var', async () => {
@@ -334,6 +367,27 @@ describe('Entra ID girişi (sahte OIDC; gerçek Entra değil)', () => {
     const r = await flow(member('oid-sahte', { preferred_username: `bagli@${TEST_EMAIL_DOMAIN}` }));
     expect(r.cb.statusCode).toBe(403);
     expect((await db.query<{ entra_oid: string }>('select entra_oid from users where id = $1', [bound.id])).rows[0]!.entra_oid).toBe('oid-asil');
+  });
+
+  it('bağlamada tekillik çakışması (23505) 500 değil, ret', async () => {
+    // Eşzamanlı ilk girişte (tid, oid) arama ile bağlama arasında başka satıra yazılabilir: bağlama 23505 verir.
+    const p = await createUser(db, { oid: null, email: `yaris@${TEST_EMAIL_DOMAIN}` });
+    const racing = {
+      query: async (sql: string, params?: unknown[]) => {
+        if (sql.startsWith('update users set entra_oid')) throw Object.assign(new Error('duplicate key value violates unique constraint'), { code: '23505' });
+        return db.query(sql, params);
+      },
+    } as unknown as Db;
+    const issuer = `https://login.microsoftonline.com/${TEST_TENANT}/v2.0`;
+    const r = await resolveEntraUser(racing, { tid: TEST_TENANT, oid: 'oid-yaris', preferred_username: `yaris@${TEST_EMAIL_DOMAIN}` }, TEST_TENANT, issuer);
+    expect(r).toEqual({ ok: false, status: 403, reason: 'unknown', tid: TEST_TENANT, oid: 'oid-yaris' });
+    expect((await db.query<{ entra_oid: string | null }>('select entra_oid from users where id = $1', [p.id])).rows[0]!.entra_oid).toBeNull();
+    // başka hatalar yutulmaz
+    const broken = { query: async (sql: string, params?: unknown[]) => {
+      if (sql.startsWith('update users set entra_oid')) throw Object.assign(new Error('bağlantı koptu'), { code: '08006' });
+      return db.query(sql, params);
+    } } as unknown as Db;
+    await expect(resolveEntraUser(broken, { tid: TEST_TENANT, oid: 'oid-yaris', preferred_username: `yaris@${TEST_EMAIL_DOMAIN}` }, TEST_TENANT, issuer)).rejects.toThrow(/bağlantı/);
   });
 
   it('kayıtsız oid 403 + auth.denied (yalnız tid, oid; jeton yok)', async () => {
