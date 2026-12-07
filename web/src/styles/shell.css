@@ -261,13 +261,15 @@
   .title-block__actions { padding: var(--s-2) var(--s-4); }
   .session-phone { display: flex; align-items: center; gap: var(--s-1); }
   .session-phone .icon-button { width: 2.75rem; height: 2.75rem; margin: -6px -10px -6px 0; }
-  /* telefonda rol adı yerine rozet + çıkış; salt okunur notu (kullanıcı rolü) kalır */
-  .session-role { display: contents; }
-  .session-role__name { display: none; }
+  /* rol adı telefonda da görünür; yer için ad ve "Salt okunur" notu alt alta, küçük */
+  .session-role { flex-direction: column; align-items: flex-start; gap: 2px; font-size: var(--fs-md); line-height: 1.15; }
+  .session-role .role-note { font-size: 0.6875rem; padding: 0 var(--s-1); }
 }
 
 /* Zorunlu renk kipi: dolgu renkleri düşer; etkin öğe ve senaryo hücresi çerçeveyle ayrışır */
 @media (forced-colors: active) {
-  .rail__link[aria-current='page'] { outline: 2px solid Highlight; outline-offset: -2px; }
+  /* Etkin öğe kenarla (Highlight), odak içte ayrı bir outline ile (CanvasText): ikisi aynı anda görünür */
+  .rail__link[aria-current='page'] { border: 2px solid Highlight; }
+  .rail__link:focus-visible { outline: 2px solid CanvasText; outline-offset: -5px; }
   .title-cell--context.is-scenario { outline: 2px solid CanvasText; outline-offset: -4px; }
 }

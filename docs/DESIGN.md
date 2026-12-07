@@ -333,7 +333,9 @@ Beyaz yüzey, sağda 1 px çizgi; ikon (22 px) üstte, etiket altta, ikincil mü
 Hastaneler, Dağıtım, Senaryolar. "Yönetim" grubu: Kullanıcılar, Parametreler, İçe aktar, Denetim — **iki role de
 görünür** (kullanıcı her şeyi salt okunur görür; yazma denetimleri ekranlarda gizlenir). Üstüne gelince zemin dolgusu;
 etkin öğe (`aria-current=page`) bordo açık dolgu + bordo yazı, yan şerit yok. Altta baş harf rozeti ve "Çıkış yap"
-(telefonda antetin "Oturum" hücresinde). Odak halkası ray içinde içe çizilir (ray taşmayı kırpar).
+(telefonda antetin "Oturum" hücresinde; rol adı orada da görünür). Odak halkası ray içinde içe çizilir (ray
+taşmayı kırpar). Zorunlu renk kipinde etkin öğe 2 px Highlight kenarla, odak bunun içinde ayrı 2 px CanvasText
+outline ile gösterilir; etkin öğe odaklanınca ikisi birlikte görünür.
 
 ### Başlık bloğu (senaryo çubuğu) — imza bileşeni
 
