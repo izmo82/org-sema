@@ -1,0 +1,24 @@
+{
+  "name": "organizasyon-semasi",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@12.15.0",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "db:migrate": "node server/src/migrate.ts",
+    "db:seed": "node server/src/seed.ts",
+    "dev:api": "node --watch server/src/main.ts",
+    "dev:web": "pnpm --filter ./web dev",
+    "e2e": "playwright test",
+    "audit:deps": "pnpm audit --audit-level high",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "7.0.2",
+    "vitest": "^5.1.0"
+  }
+}

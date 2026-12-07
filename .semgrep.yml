@@ -1,0 +1,11 @@
+rules:
+  - id: maas-log-sizintisi
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: Maaş/maliyet değeri log'a yazılamaz (KVKK).
+    pattern-regex: console\.log\([^)]*(payAmount|salary|maas)
+  - id: localstorage-yazimi
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: localStorage'a yazılamaz; maaş verisi istemcide saklanmaz.
+    pattern: localStorage.setItem(...)

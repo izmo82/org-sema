@@ -1,0 +1,8 @@
+title = "organizasyon-semasi gitleaks"
+
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Örnek ve test değerleri"
+paths = ['''\.env\.example$''', '''pnpm-lock\.yaml$''']
