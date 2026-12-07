@@ -1,0 +1,13 @@
+{
+  "name": "@os/domain",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@os/cost": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

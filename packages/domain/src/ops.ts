@@ -1,0 +1,221 @@
+import type { EffortShare, Id, OpBody, OpError, OpResult, OrgState, Person, ScenarioOp } from './types.ts';
+
+type Outcome = { error: OpError } | { warning?: 'effortKept' };
+
+const fail = (error: OpError): Outcome => ({ error });
+
+/** Efor satırlarını denetler: bilinmeyen/yinelenen hastane -> invalidTarget, toplam != 10000 -> effortSum. */
+export function validateEffort(e: EffortShare[], hospitalIds: Set<Id>): OpError | null {
+  const seen = new Set<Id>();
+  for (const s of e) {
+    if (!hospitalIds.has(s.hospitalId) || seen.has(s.hospitalId)) return 'invalidTarget';
+    seen.add(s.hospitalId);
+  }
+  let sum = 0;
+  for (const s of e) {
+    if (!Number.isInteger(s.bp) || s.bp < 1) return 'effortSum';
+    sum += s.bp;
+  }
+  return sum === 10000 ? null : 'effortSum';
+}
+
+/** 10000 bp'yi eşit böler; kalan bp ilk satıra eklenir. */
+export function splitEvenly(hospitalIds: Id[]): EffortShare[] {
+  const n = hospitalIds.length;
+  if (n === 0) return [];
+  const base = Math.floor(10000 / n);
+  const rest = 10000 - base * n;
+  return hospitalIds.map((hospitalId, i) => ({ hospitalId, bp: i === 0 ? base + rest : base }));
+}
+
+/** personId'nin yöneticisi newManagerId yapılırsa yönetici zincirinde döngü oluşur mu? */
+export function wouldCycle(state: OrgState, personId: Id, newManagerId: Id): boolean {
+  const byId = new Map(state.people.map((p) => [p.id, p]));
+  const seen = new Set<Id>();
+  let cur: Id | null = newManagerId;
+  while (cur !== null) {
+    if (cur === personId) return true;
+    if (seen.has(cur)) return false; // mevcut verideki başka bir döngü; personId'yi içermiyor
+    seen.add(cur);
+    cur = byId.get(cur)?.managerId ?? null;
+  }
+  return false;
+}
+
+const isDefaultEffort = (p: Person): boolean =>
+  p.effort.length === 1 && p.effort[0]!.hospitalId === p.payrollHospitalId && p.effort[0]!.bp === 10000;
+
+/** Her işlem önce doğrular, sonra değiştirir; hata dönerse state'e dokunmamıştır. */
+function apply(state: OrgState, body: OpBody): Outcome {
+  const person = (id: Id) => state.people.find((p) => p.id === id);
+  const unit = (id: Id) => state.units.find((u) => u.id === id);
+  const dept = (id: Id) => state.departments.find((d) => d.id === id);
+  const hospitalIds = () => new Set(state.hospitals.map((h) => h.id));
+
+  /** Sorumlu kişi alanı: yoksa invalidTarget, ayrılmışsa inactive. */
+  const checkHead = (id: Id | null): OpError | null => {
+    if (id === null) return null;
+    const h = person(id);
+    if (!h) return 'invalidTarget';
+    return h.active ? null : 'inactive';
+  };
+
+  switch (body.kind) {
+    case 'movePerson': {
+      const p = person(body.personId);
+      if (!p) return fail('notFound');
+      if (!p.active) return fail('inactive');
+      if (!dept(body.toDepartmentId)) return fail('invalidTarget');
+      if (body.toUnitId !== null) {
+        const u = unit(body.toUnitId);
+        if (!u || u.departmentId !== body.toDepartmentId) return fail('invalidTarget');
+      }
+      if (body.toManagerId !== null) {
+        const m = person(body.toManagerId);
+        if (!m) return fail('invalidTarget');
+        if (!m.active) return fail('inactive');
+        if (wouldCycle(state, p.id, m.id)) return fail('cycle');
+      }
+      p.departmentId = body.toDepartmentId;
+      p.unitId = body.toUnitId;
+      p.managerId = body.toManagerId;
+      return {};
+    }
+
+    case 'addPerson': {
+      const np = body.person;
+      if (state.people.some((p) => p.id === np.id)) return fail('duplicate');
+      if (state.people.some((p) => p.active && p.employeeNo === np.employeeNo)) return fail('duplicate');
+      if (!np.active) return fail('invalidTarget');
+      if (!dept(np.departmentId)) return fail('invalidTarget');
+      if (np.unitId !== null) {
+        const u = unit(np.unitId);
+        if (!u || u.departmentId !== np.departmentId) return fail('invalidTarget');
+      }
+      if (np.managerId !== null) {
+        const m = person(np.managerId);
+        if (!m) return fail('invalidTarget');
+        if (!m.active) return fail('inactive');
+      }
+      const hs = hospitalIds();
+      if (!hs.has(np.payrollHospitalId)) return fail('invalidTarget');
+      const ee = validateEffort(np.effort, hs);
+      if (ee) return fail(ee);
+      state.people.push(structuredClone(np));
+      return {};
+    }
+
+    case 'removePerson': {
+      const p = person(body.personId);
+      if (!p) return fail('notFound');
+      if (!p.active) return fail('inactive');
+      for (const r of state.people) if (r.managerId === p.id) r.managerId = p.managerId;
+      for (const u of state.units) if (u.headPersonId === p.id) u.headPersonId = null;
+      for (const d of state.departments) if (d.headPersonId === p.id) d.headPersonId = null;
+      p.active = false;
+      return {};
+    }
+
+    case 'moveUnit': {
+      const u = unit(body.unitId);
+      if (!u) return fail('notFound');
+      if (!dept(body.toDepartmentId)) return fail('invalidTarget');
+      u.departmentId = body.toDepartmentId;
+      for (const p of state.people) if (p.unitId === u.id) p.departmentId = body.toDepartmentId;
+      return {};
+    }
+
+    case 'addUnit': {
+      const nu = body.unit;
+      if (unit(nu.id)) return fail('duplicate');
+      if (!dept(nu.departmentId)) return fail('invalidTarget');
+      const he = checkHead(nu.headPersonId);
+      if (he) return fail(he);
+      state.units.push(structuredClone(nu));
+      return {};
+    }
+
+    case 'removeUnit': {
+      const u = unit(body.unitId);
+      if (!u) return fail('notFound');
+      let target: { id: Id; departmentId: Id } | null = null;
+      if (body.moveMembersToUnitId !== null) {
+        const t = unit(body.moveMembersToUnitId);
+        if (!t || t.id === u.id) return fail('invalidTarget');
+        target = t;
+      }
+      for (const p of state.people) {
+        if (p.unitId !== u.id) continue;
+        p.unitId = target ? target.id : null;
+        if (target) p.departmentId = target.departmentId;
+      }
+      state.units = state.units.filter((x) => x.id !== u.id);
+      return {};
+    }
+
+    case 'addDepartment': {
+      const nd = body.department;
+      if (dept(nd.id)) return fail('duplicate');
+      const he = checkHead(nd.headPersonId);
+      if (he) return fail(he);
+      state.departments.push(structuredClone(nd));
+      return {};
+    }
+
+    case 'setPayrollHospital': {
+      if (body.personIds.length === 0) return fail('invalidTarget');
+      const targets: Person[] = [];
+      for (const id of body.personIds) {
+        const p = person(id);
+        if (!p) return fail('notFound');
+        if (!p.active) return fail('inactive');
+        targets.push(p);
+      }
+      if (!hospitalIds().has(body.hospitalId)) return fail('invalidTarget');
+      let kept = false;
+      for (const p of new Set(targets)) {
+        const changed = p.payrollHospitalId !== body.hospitalId;
+        if (isDefaultEffort(p)) p.effort = [{ hospitalId: body.hospitalId, bp: 10000 }];
+        else if (changed) kept = true;
+        p.payrollHospitalId = body.hospitalId;
+      }
+      return kept ? { warning: 'effortKept' } : {};
+    }
+
+    case 'setEffort': {
+      const p = person(body.personId);
+      if (!p) return fail('notFound');
+      if (!p.active) return fail('inactive');
+      const ee = validateEffort(body.effort, hospitalIds());
+      if (ee) return fail(ee);
+      p.effort = structuredClone(body.effort);
+      return {};
+    }
+
+    case 'setPay': {
+      const p = person(body.personId);
+      if (!p) return fail('notFound');
+      if (!p.active) return fail('inactive');
+      if (!Number.isSafeInteger(body.payAmount) || body.payAmount < 0) return fail('invalidTarget');
+      p.payType = body.payType;
+      p.payAmount = body.payAmount;
+      return {};
+    }
+  }
+}
+
+/**
+ * Canlı durumun üstüne işlemleri sırayla uygular (saf; canlıya dokunmaz).
+ * Uygulanamayan işlem atlanır ve sonrakileri engellemez; results sırası ops sırasıdır.
+ */
+export function applyOps(live: OrgState, ops: ScenarioOp[]): { state: OrgState; results: OpResult[] } {
+  const state = structuredClone(live);
+  const results: OpResult[] = [];
+  for (const o of ops) {
+    const out = apply(state, o.body);
+    if ('error' in out) results.push({ opId: o.id, ok: false, error: out.error });
+    else if (out.warning) results.push({ opId: o.id, ok: true, warning: out.warning });
+    else results.push({ opId: o.id, ok: true });
+  }
+  return { state, results };
+}
