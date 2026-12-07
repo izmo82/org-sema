@@ -27,3 +27,20 @@ export function decryptPay(key: Buffer, blob: Buffer): number {
   if (!/^\d+$/.test(plain) || !Number.isSafeInteger(n)) throw new Error('Geçersiz şifreli ücret');
   return n;
 }
+
+/** Rastgele uzunlukta veri → AES-256-GCM (iv(12) | tag(16) | şifreli); ör. içe aktarma önizleme yükü. */
+export function encryptBytes(key: Buffer, plain: Buffer): Buffer {
+  checkKey(key);
+  const iv = randomBytes(IV_LEN);
+  const c = createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([c.update(plain), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), ct]);
+}
+
+export function decryptBytes(key: Buffer, blob: Buffer): Buffer {
+  checkKey(key);
+  if (blob.length < IV_LEN + TAG_LEN) throw new Error('Geçersiz şifreli veri');
+  const d = createDecipheriv('aes-256-gcm', key, blob.subarray(0, IV_LEN));
+  d.setAuthTag(blob.subarray(IV_LEN, IV_LEN + TAG_LEN));
+  return Buffer.concat([d.update(blob.subarray(IV_LEN + TAG_LEN)), d.final()]);
+}

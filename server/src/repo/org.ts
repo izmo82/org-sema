@@ -144,7 +144,8 @@ export async function persistStateDiff(
       const vals: unknown[] = [p.id, p.employeeNo, p.firstName, p.lastName, p.title, p.payType, p.sgkIncentive, p.specialCase,
         p.departmentId, p.unitId, p.managerId, p.payrollHospitalId, p.startDate, p.hasPhoto, p.active];
       if (o.active && !p.active) { vals.push(leftAt); sets.push(`left_at = $${vals.length}`); }
-      if (!o.active && p.active) sets.push('left_at = null');
+      // Yeniden işe alım: ayrılış ve saklama işareti temizlenir (sonraki ayrılışta kişisel alanlar yine silinebilsin).
+      if (!o.active && p.active) sets.push('left_at = null', 'purged_at = null');
       if (payChanged) { vals.push(encryptPay(key, p.payAmount)); sets.push(`pay_amount_enc = $${vals.length}`); }
       await c.query(`update people set ${sets.join(', ')} where id = $1`, vals);
       n.updated++;

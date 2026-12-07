@@ -1,0 +1,324 @@
+// Excel uçları: şablon, önizleme → onay/vazgeç, personel ve dağıtım dışa aktarma.
+import type { OrgState } from '@os/domain';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { Db } from '../server/src/db.ts';
+import { cleanupTestUsers, closeApp, makeApp, type Session, type TestApp } from './helpers/app.ts';
+import { testDb } from './helpers/env.ts';
+import { auditRows, byName, getOrg, multipart, resetOrg, tempDataDir } from './helpers/org.ts';
+import { buildBook, personRow, readBook, sheetRows, type BookSpec } from './helpers/xlsx.ts';
+
+const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+let db: Db;
+let t: TestApp;
+let admin: Session;
+let user: Session;
+let data: { dir: string; cleanup(): Promise<void> };
+
+beforeAll(async () => { db = testDb(); data = await tempDataDir(); });
+afterAll(async () => { await cleanupTestUsers(db); await db.end(); await data.cleanup(); });
+beforeEach(async () => {
+  await resetOrg(db);
+  await db.query('delete from audit_log');
+  t = await makeApp({ db, config: { dataDir: data.dir } });
+  admin = await t.loginAs('admin');
+  user = await t.loginAs('user');
+});
+afterEach(async () => { await closeApp(t, { keepDb: true }); });
+
+const version = async () => Number((await db.query('select version from org_meta')).rows[0].version);
+
+function upload(buf: Buffer, o: { s?: Session; filename?: string; contentType?: string } = {}) {
+  const m = multipart('file', o.filename ?? 'personel.xlsx', o.contentType ?? XLSX, buf);
+  return t.app.inject({ method: 'POST', url: '/api/excel/import/preview', headers: { ...(o.s ?? admin).headers, ...m.headers }, payload: m.payload });
+}
+const post = (url: string, s: Session = admin) => t.app.inject({ method: 'POST', url, headers: s.headers });
+const get = (url: string, s: Session = user) => t.app.inject({ method: 'GET', url, headers: { cookie: s.cookie } });
+
+/** Küçük tohuma (GM, Bilgi Teknolojileri / Altyapı ve Sistemler, İnsan Kaynakları / Özlük ve Bordro) uyan dosya. */
+function okSpec(): BookSpec {
+  return {
+    Hastaneler: [['GM', 'Genel Müdürlük', 'Evet', 0], ['MRK', 'Merkez Hastanesi', 'Hayır', 1]],
+    Departmanlar: [],
+    Birimler: [['Bilgi Teknolojileri', 'Kullanıcı Destek', 'Yardım masası', null]],
+    Personel: [
+      personRow({ no: 'X1001', first: 'Şükrü Çağlar', last: 'Işık', dept: 'Bilgi Teknolojileri', unit: 'Kullanıcı Destek', hospital: 'GM', manager: 'S000101', amount: '45.000,00' }),
+      personRow({ no: 'X1002', first: 'Gülşen', last: 'Öztürk', dept: 'Bilgi Teknolojileri', unit: 'Kullanıcı Destek', hospital: 'GM', manager: 'X1001', amount: 38000, sgk: 'Evet' }),
+    ],
+    Efor: [['X1002', 'GM', 60], ['X1002', 'MRK', '40']],
+  };
+}
+
+async function previewOk(spec: BookSpec = okSpec()) {
+  const r = await upload(await buildBook(spec));
+  expect(r.statusCode, r.body).toBe(200);
+  return r.json() as { batchId: string; summary: { add: number; update: number; unchanged: number; missingFromFile: string[]; reactivated: string[] }; errors: unknown[] };
+}
+
+describe('GET /api/excel/template', () => {
+  it('admin indirir: xlsx, ek dosya adı, no-store; user 403', async () => {
+    const r = await get('/api/excel/template', admin);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toBe(XLSX);
+    expect(r.headers['content-disposition']).toBe('attachment; filename="personel-sablonu.xlsx"');
+    expect(r.headers['cache-control']).toBe('no-store');
+    const wb = await readBook(r.rawPayload);
+    expect(wb.worksheets.map((w) => w.name)).toContain('Açıklama');
+    expect((await get('/api/excel/template', user)).statusCode).toBe(403);
+  });
+});
+
+describe('POST /api/excel/import/preview', () => {
+  it('user 403; oturumsuz 401', async () => {
+    const buf = await buildBook(okSpec());
+    expect((await upload(buf, { s: user })).statusCode).toBe(403);
+    const m = multipart('file', 'a.xlsx', XLSX, buf);
+    const r = await t.app.inject({ method: 'POST', url: '/api/excel/import/preview', headers: { origin: admin.headers.origin!, ...m.headers }, payload: m.payload });
+    expect(r.statusCode).toBe(401);
+  });
+
+  it('6 MB dosya 413; .xls uzantısı 400; zip olmayan .xlsx 400; multipart değil 400', async () => {
+    const big = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(6 * 1024 * 1024, 1)]);
+    expect((await upload(big)).statusCode).toBe(413);
+    const ok = await buildBook(okSpec());
+    const xls = await upload(ok, { filename: 'personel.xls', contentType: 'application/vnd.ms-excel' });
+    expect(xls.statusCode).toBe(400);
+    expect(xls.json()).toEqual({ error: 'invalidFile' });
+    const csv = await upload(Buffer.from('Sicil No;Ad\nS1;Ali\n'), { filename: 'personel.xlsx' });
+    expect(csv.statusCode).toBe(400);
+    expect(csv.json()).toEqual({ error: 'invalidFile' });
+    const json = await t.app.inject({ method: 'POST', url: '/api/excel/import/preview', headers: admin.headers, payload: {} });
+    expect(json.statusCode).toBe(400);
+    expect(await db.query('select 1 from import_batches')).toHaveProperty('rowCount', 0);
+  });
+
+  it('geçerli dosya: özet sayıları, hata yok; payload şifreli (ad ve tutar düz metin değil); canlı değişmez', async () => {
+    const v0 = await version();
+    const p = await previewOk();
+    expect(p.errors).toEqual([]);
+    expect(p.summary).toMatchObject({ add: 2, update: 0, missingFromFile: expect.arrayContaining(['S000101', 'S000108']), reactivated: [] });
+    expect(p.summary.missingFromFile).toHaveLength(8);
+    const row = (await db.query('select status, created_by, payload, summary from import_batches where id = $1', [p.batchId])).rows[0];
+    expect(row.status).toBe('preview');
+    expect(row.created_by).toBe(admin.userId);
+    const raw = JSON.stringify(row.payload);
+    expect(raw).not.toContain('4500000');
+    expect(raw).not.toContain('3800000');
+    expect(raw).not.toContain('Gülşen');
+    expect(row.payload).toHaveProperty('enc');
+    expect(await version()).toBe(v0);
+    expect(await auditRows(db, 'excel.preview')).toHaveLength(1);
+  });
+
+  it('hatalı dosya: satır/sütun hataları döner; maaş değeri yanıtta yok', async () => {
+    const spec = okSpec();
+    spec.Personel!.push(personRow({ no: 'X1001', dept: 'Bilgi Teknolojileri', unit: 'Yok Birim', hospital: 'GM', amount: '77.777,77' }));
+    spec.Efor = [['X1002', 'GM', 60], ['X1002', 'MRK', '39,5']];
+    const p = await previewOk(spec);
+    expect(p.errors).toEqual(expect.arrayContaining([
+      expect.objectContaining({ sheet: 'Personel', row: 4, column: 'Sicil No', code: 'duplicate' }),
+      expect.objectContaining({ sheet: 'Efor', row: 2, column: 'Yüzde', code: 'effortSum' }),
+    ]));
+    expect(JSON.stringify(p)).not.toContain('777');
+    const row = (await db.query('select payload from import_batches where id = $1', [p.batchId])).rows[0];
+    expect(row.payload).toBeNull();
+    const c = await post(`/api/excel/import/${p.batchId}/commit`);
+    expect(c.statusCode).toBe(409);
+    expect(c.json()).toEqual({ error: 'hasErrors' });
+  });
+
+  it('24 saatten eski önizlemeler her önizlemede silinir', async () => {
+    const old = (await db.query(`insert into import_batches(created_by, created_at, status, payload) values ($1, now() - interval '25 hours', 'preview', '{"enc":"x"}') returning id`, [admin.userId])).rows[0].id;
+    const fresh = (await db.query(`insert into import_batches(created_by, created_at, status, payload) values ($1, now() - interval '1 hours', 'preview', '{"enc":"x"}') returning id`, [admin.userId])).rows[0].id;
+    await previewOk();
+    const ids = (await db.query('select id from import_batches')).rows.map((r) => r.id);
+    expect(ids).not.toContain(old);
+    expect(ids).toContain(fresh);
+  });
+});
+
+describe('POST /api/excel/import/:batchId/commit', () => {
+  it('uygular: payload null, sürüm + 1, /api/org yeni kişileri içerir, denetimde yalnız sayılar', async () => {
+    const v0 = await version();
+    const p = await previewOk();
+    const c = await post(`/api/excel/import/${p.batchId}/commit`);
+    expect(c.statusCode, c.body).toBe(200);
+    expect(c.json()).toMatchObject({ applied: { add: 2, update: 0, unchanged: 0 }, version: v0 + 1 });
+    const row = (await db.query('select status, payload from import_batches where id = $1', [p.batchId])).rows[0];
+    expect(row).toEqual({ status: 'committed', payload: null });
+    const org = await getOrg(t.app, user);
+    const a = org.people.find((x) => x.employeeNo === 'X1001')!;
+    const b = org.people.find((x) => x.employeeNo === 'X1002')!;
+    const mrk = org.hospitals.find((h) => h.code === 'MRK')!;
+    const gm = org.hospitals.find((h) => h.code === 'GM')!;
+    expect(a).toMatchObject({ firstName: 'Şükrü Çağlar', lastName: 'Işık', payAmount: 4_500_000, active: true });
+    expect(byName(org, 'Şükrü Çağlar').id).toBe(a.id);
+    expect(a.managerId).toBe(org.people.find((x) => x.employeeNo === 'S000101')!.id);
+    expect(b).toMatchObject({ managerId: a.id, payAmount: 3_800_000, sgkIncentive: true });
+    expect(b.effort).toEqual([{ hospitalId: gm.id, bp: 6000 }, { hospitalId: mrk.id, bp: 4000 }]);
+    expect(org.units.some((u) => u.name === 'Kullanıcı Destek')).toBe(true);
+    expect(org.people.filter((x) => x.active)).toHaveLength(10); // tohumdaki 8 kişi silinmedi
+    const au = await auditRows(db, 'excel.import');
+    expect(au).toHaveLength(1);
+    expect(au[0]!.resource_id).toBe(p.batchId);
+    const detail = JSON.stringify(au[0]!.detail);
+    expect(detail).not.toMatch(/4500000|3800000|payAmount|Şükrü/);
+    expect(au[0]!.detail).toMatchObject({ people: { add: 2, update: 0, unchanged: 0 }, missingFromFile: 8 });
+    // İkinci onay: kapalı.
+    const again = await post(`/api/excel/import/${p.batchId}/commit`);
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toEqual({ error: 'batchClosed' });
+  });
+
+  it('ikinci içe aktarma sicille günceller, dosyada olmayanı silmez ama missingFromFile listeler', async () => {
+    await post(`/api/excel/import/${(await previewOk()).batchId}/commit`);
+    const spec = okSpec();
+    spec.Personel = [personRow({ no: 'X1001', first: 'Şükrü Çağlar', last: 'Işık', title: 'Kıdemli Uzman', dept: 'Bilgi Teknolojileri', unit: 'Kullanıcı Destek', hospital: 'GM', manager: 'S000101', amount: '47.000' })];
+    spec.Efor = [];
+    const p = await previewOk(spec);
+    expect(p.errors).toEqual([]);
+    expect(p.summary).toMatchObject({ add: 0, update: 1, unchanged: 0 });
+    expect(p.summary.missingFromFile).toContain('X1002');
+    expect(p.summary.missingFromFile).toHaveLength(9);
+    const c = await post(`/api/excel/import/${p.batchId}/commit`);
+    expect(c.statusCode, c.body).toBe(200);
+    const org = await getOrg(t.app, user);
+    expect(org.people.find((x) => x.employeeNo === 'X1001')).toMatchObject({ title: 'Kıdemli Uzman', payAmount: 4_700_000 });
+    expect(org.people.find((x) => x.employeeNo === 'X1002')).toMatchObject({ active: true });
+    expect(org.people.filter((x) => x.active)).toHaveLength(10);
+  });
+
+  it('ayrılmış kişinin sicili: yeniden işe alım (reactivated), kayıt aynı kimlikle etkinleşir', async () => {
+    const before = await getOrg(t.app, admin);
+    const leaver = before.people.find((x) => x.employeeNo === 'S000108')!;
+    const l = await t.app.inject({ method: 'POST', url: `/api/people/${leaver.id}/leave`, headers: admin.headers, payload: { leftAt: '2026-11-30' } });
+    expect(l.statusCode).toBe(200);
+    const spec = okSpec();
+    spec.Personel!.push(personRow({ no: 'S000108', first: leaver.firstName, last: leaver.lastName, dept: 'Bilgi Teknolojileri', hospital: 'GM', start: '01.12.2026' }));
+    const p = await previewOk(spec);
+    expect(p.errors).toEqual([]);
+    expect(p.summary.reactivated).toEqual(['S000108']);
+    expect(p.summary).toMatchObject({ add: 2, update: 1 });
+    expect((await post(`/api/excel/import/${p.batchId}/commit`)).statusCode).toBe(200);
+    const org = await getOrg(t.app, admin);
+    expect(org.people.find((x) => x.employeeNo === 'S000108')).toMatchObject({ id: leaver.id, active: true, startDate: '2026-12-01' });
+    expect((await db.query('select left_at from people where id = $1', [leaver.id])).rows[0].left_at).toBeNull();
+  });
+
+  it('kişisel alanları silinmiş (purged) eski çalışan yeniden işe alınınca purged_at temizlenir (sonraki ayrılışta yine silinebilsin)', async () => {
+    const before = await getOrg(t.app, admin);
+    const leaver = before.people.find((x) => x.employeeNo === 'S000108')!;
+    await t.app.inject({ method: 'POST', url: `/api/people/${leaver.id}/leave`, headers: admin.headers, payload: { leftAt: '2020-01-31' } });
+    await db.query(`update people set first_name = 'Silindi', last_name = '', purged_at = now() where id = $1`, [leaver.id]);
+    const spec = okSpec();
+    spec.Personel!.push(personRow({ no: 'S000108', first: 'Yeniden', last: 'Gelen', dept: 'Bilgi Teknolojileri', hospital: 'GM', start: '01.12.2026' }));
+    const p = await previewOk(spec);
+    expect(p.summary.reactivated).toEqual(['S000108']);
+    expect((await post(`/api/excel/import/${p.batchId}/commit`)).statusCode).toBe(200);
+    const row = (await db.query('select first_name, active, left_at, purged_at from people where id = $1', [leaver.id])).rows[0];
+    expect(row).toEqual({ first_name: 'Yeniden', active: true, left_at: null, purged_at: null });
+  });
+
+  it('önizlemeden sonra canlı değişip birleştirme geçersizleşirse 409 stale + hatalar; hiçbir şey yazılmaz', async () => {
+    const p = await previewOk();
+    const org = await getOrg(t.app, admin);
+    const mgr = org.people.find((x) => x.employeeNo === 'S000101')!;
+    const l = await t.app.inject({ method: 'POST', url: `/api/people/${mgr.id}/leave`, headers: admin.headers, payload: { leftAt: '2026-11-30' } });
+    expect(l.statusCode).toBe(200);
+    const v = await version();
+    const c = await post(`/api/excel/import/${p.batchId}/commit`);
+    expect(c.statusCode).toBe(409);
+    const body = c.json() as { error: string; errors: unknown[] };
+    expect(body.error).toBe('stale');
+    expect(body.errors).toContainEqual(expect.objectContaining({ sheet: 'Personel', row: 2, column: 'Yönetici Sicil No', code: 'unknownRef' }));
+    expect(await version()).toBe(v);
+    expect((await getOrg(t.app, admin)).people.some((x) => x.employeeNo === 'X1001')).toBe(false);
+    expect((await db.query('select status from import_batches where id = $1', [p.batchId])).rows[0].status).toBe('preview');
+  });
+
+  it('bilinmeyen batch 404; biçimsiz kimlik 400', async () => {
+    expect((await post('/api/excel/import/7c1d2e3f-0000-4000-8000-000000000999/commit')).statusCode).toBe(404);
+    expect((await post('/api/excel/import/abc/commit')).statusCode).toBe(400);
+  });
+});
+
+describe('POST /api/excel/import/:batchId/discard', () => {
+  it('payload null, durum discarded, denetim; sonra onay 409', async () => {
+    const p = await previewOk();
+    const d = await post(`/api/excel/import/${p.batchId}/discard`);
+    expect(d.statusCode).toBe(200);
+    expect((await db.query('select status, payload from import_batches where id = $1', [p.batchId])).rows[0]).toEqual({ status: 'discarded', payload: null });
+    expect(await auditRows(db, 'excel.discard')).toHaveLength(1);
+    expect((await post(`/api/excel/import/${p.batchId}/commit`)).statusCode).toBe(409);
+    expect((await post(`/api/excel/import/${p.batchId}/discard`, user)).statusCode).toBe(403);
+  });
+});
+
+describe('GET /api/excel/staff', () => {
+  it('user indirir; "=" ile başlayan ad kaçışlı; dosya adı ASCII; denetimde tür + satır sayısı (maaş yok)', async () => {
+    const org = await getOrg(t.app, admin);
+    const target = org.people.find((x) => x.employeeNo === 'S000103')!;
+    const pr = await t.app.inject({ method: 'PATCH', url: `/api/people/${target.id}`, headers: admin.headers, payload: { firstName: '=HYPERLINK("http://kötü","tık")' } });
+    expect(pr.statusCode).toBe(200);
+    const r = await get('/api/excel/staff');
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toBe(XLSX);
+    expect(r.headers['content-disposition']).toMatch(/^attachment; filename="personel-\d{4}-\d{2}-\d{2}\.xlsx"$/);
+    expect(r.headers['cache-control']).toBe('no-store');
+    const wb = await readBook(r.rawPayload);
+    const rows = sheetRows(wb, 'Personel');
+    const header = rows[0]!;
+    expect(header).toEqual(expect.arrayContaining(['Sicil No', 'Ad', 'Soyad', 'Birim', 'Kadro Hastanesi', 'Ücret Tipi', 'Yıllık maliyet (12 ay)']));
+    const ad = header.indexOf('Ad');
+    const no = header.indexOf('Sicil No');
+    const row = rows.find((x) => x[no] === 'S000103')!;
+    expect(row[ad]).toBe(`'=HYPERLINK("http://kötü","tık")`);
+    // Hiçbir metin hücresi formül değil.
+    for (const ws of wb.worksheets) ws.eachRow((rw) => rw.eachCell((c) => expect(typeof c.value === 'object' && c.value !== null && 'formula' in c.value).toBe(false)));
+    const dataRows = rows.slice(1).filter((x) => typeof x[no] === 'string' && /^S\d+$/.test(x[no] as string));
+    expect(dataRows).toHaveLength(8);
+    const au = await auditRows(db, 'excel.export');
+    expect(au).toHaveLength(1);
+    expect(au[0]!.detail).toEqual({ kind: 'staff', rows: 8 });
+  });
+
+  it('senaryo: artış oranıyla yıllık maliyet büyür; bilinmeyen senaryo 404', async () => {
+    const live = sheetRows(await readBook((await get('/api/excel/staff')).rawPayload), 'Personel');
+    const s = await t.app.inject({ method: 'POST', url: '/api/scenarios', headers: admin.headers, payload: { name: 'Zam', raisePct: 10, paramsYear: 2026 } });
+    expect(s.statusCode).toBe(201);
+    const r = await get(`/api/excel/staff?scenarioId=${s.json().id}`);
+    expect(r.statusCode).toBe(200);
+    const sc = sheetRows(await readBook(r.rawPayload), 'Personel');
+    const col = live[0]!.indexOf('Yıllık maliyet (12 ay)');
+    const no = live[0]!.indexOf('Sicil No');
+    const liveCost = live.find((x) => x[no] === 'S000101')![col] as number;
+    const scCost = sc.find((x) => x[no] === 'S000101')![col] as number;
+    expect(typeof liveCost).toBe('number');
+    expect(scCost).toBeGreaterThan(liveCost);
+    expect((await get('/api/excel/staff?scenarioId=7c1d2e3f-0000-4000-8000-000000000999')).statusCode).toBe(404);
+    expect((await get('/api/excel/staff?scenarioId=abc')).statusCode).toBe(400);
+  });
+});
+
+describe('GET /api/excel/allocation', () => {
+  it('kaynak hastane matrisi: hedef sütunları, toplam = kaynak toplamı; departman filtresi; hospitalId zorunlu', async () => {
+    await post(`/api/excel/import/${(await previewOk()).batchId}/commit`);
+    const org: OrgState = await getOrg(t.app, admin);
+    const gm = org.hospitals.find((h) => h.code === 'GM')!;
+    const it = org.departments.find((d) => d.name === 'Bilgi Teknolojileri')!;
+    const r = await get(`/api/excel/allocation?hospitalId=${gm.id}`);
+    expect(r.statusCode, r.body).toBe(200);
+    expect(r.headers['content-disposition']).toMatch(/^attachment; filename="dagitim-\d{4}-\d{2}-\d{2}\.xlsx"$/);
+    const rows = sheetRows(await readBook(r.rawPayload), 'Dağıtım');
+    const flat = rows.flat();
+    expect(flat).toContain('Merkez Hastanesi');
+    expect(flat).toContain('Dağıtılamayan (efor girilmemiş)');
+    const au = await auditRows(db, 'excel.export');
+    expect(au[0]!.detail).toMatchObject({ kind: 'allocation' });
+    expect(Object.keys(au[0]!.detail).sort()).toEqual(['kind', 'rows']);
+
+    expect((await get(`/api/excel/allocation?hospitalId=${gm.id}&departmentId=${it.id}`)).statusCode).toBe(200);
+    expect((await get('/api/excel/allocation')).statusCode).toBe(400);
+    expect((await get('/api/excel/allocation?hospitalId=7c1d2e3f-0000-4000-8000-000000000999')).statusCode).toBe(404);
+  });
+});

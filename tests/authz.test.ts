@@ -39,6 +39,12 @@ const TABLE: [Method, string, Role][] = [
   ['POST', '/api/users', 'admin'],
   ['PATCH', '/api/users/:id', 'admin'],
   ['GET', '/api/audit', 'admin'],
+  ['GET', '/api/excel/template', 'admin'],
+  ['POST', '/api/excel/import/preview', 'admin'],
+  ['POST', '/api/excel/import/:batchId/commit', 'admin'],
+  ['POST', '/api/excel/import/:batchId/discard', 'admin'],
+  ['GET', '/api/excel/staff', 'user'],
+  ['GET', '/api/excel/allocation', 'user'],
 ];
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);

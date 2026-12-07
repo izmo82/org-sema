@@ -10,6 +10,7 @@ import { AppError } from './errors.ts';
 import type { AppCtx } from './routes/context.ts';
 import { auditRoutes } from './routes/audit.ts';
 import { authRoutes } from './routes/auth.ts';
+import { excelRoutes } from './routes/excel.ts';
 import { orgRoutes } from './routes/org.ts';
 import { paramsRoutes } from './routes/params.ts';
 import { peopleRoutes } from './routes/people.ts';
@@ -74,5 +75,6 @@ export async function buildApp(
   await paramsRoutes(app, ctx);
   await userRoutes(app, ctx);
   await auditRoutes(app, ctx);
+  await excelRoutes(app, ctx);
   return app;
 }

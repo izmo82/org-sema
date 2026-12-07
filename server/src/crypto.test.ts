@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { decryptPay, encryptPay } from './crypto.ts';
+import { decryptBytes, decryptPay, encryptBytes, encryptPay } from './crypto.ts';
 
 const key = randomBytes(32);
 
@@ -45,5 +45,20 @@ describe('encryptPay / decryptPay', () => {
     }
     expect(() => encryptPay(Buffer.alloc(16), 1)).toThrow(/32/);
     try { encryptPay(key, 123_456.5); } catch (e) { expect((e as Error).message).not.toContain('123456'); }
+  });
+});
+
+describe('encryptBytes / decryptBytes', () => {
+  it('gidiş-dönüş; düz metin görünmez; bozulmuş veri ya da yanlış anahtar fırlatır', () => {
+    const plain = Buffer.from(JSON.stringify({ payAmount: 4_500_000, firstName: 'Gülşen' }));
+    const blob = encryptBytes(key, plain);
+    expect(decryptBytes(key, blob).equals(plain)).toBe(true);
+    expect(blob.toString('utf8')).not.toContain('4500000');
+    expect(blob.toString('utf8')).not.toContain('Gülşen');
+    const bad = Buffer.from(blob);
+    bad[bad.length - 1]! ^= 1;
+    expect(() => decryptBytes(key, bad)).toThrow();
+    expect(() => decryptBytes(randomBytes(32), blob)).toThrow();
+    expect(() => decryptBytes(key, blob.subarray(0, 10))).toThrow();
   });
 });
