@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DETAIL_K } from './layout.ts';
 import {
-  chartPad, chooseFit, ensureVisible, revealView, fitView, rebasePoint, rebaseView, resolveDetail, screenRect, visibleWorld, zoomAt,
+  cardFocusView, chartPad, chooseFit, contentFits, ensureVisible, revealView, fitView, rebasePoint, rebaseView, resolveDetail, screenRect, visibleWorld, zoomAt,
   type View,
 } from './viewport.ts';
 
@@ -173,5 +173,89 @@ describe('chartPad (gösterge, mini harita ve tuval düğmelerinin alanı sığd
   });
   it('telefonda yan paylar dar', () => {
     expect(chartPad({ w: 375, h: 700 }, { minimapH: 0, controlsH: 44 }).left).toBeLessThan(chartPad({ w: 1280, h: 800 }, { minimapH: 0, controlsH: 0 }).left);
+  });
+});
+
+describe('chooseFit: telefonda departman görünümü tam boyda (alt sınır)', () => {
+  it('departmentsFloor verilince departman kartı ekranda en az o ölçekte; üste yaslanır, dikeyde kaydırılır', () => {
+    const phone = { w: 375, h: 640 };
+    const pp = chartPad(phone, { minimapH: 0, controlsH: 44 });
+    const bounds = { people: { w: 30000, h: 2000 }, units: { w: 9000, h: 700 }, departments: { w: 600, h: 2900 } };
+    const plain = chooseFit(bounds, phone, pp);
+    expect(plain.detail).toBe('departments');
+    expect(plain.view.s * DETAIL_K.departments).toBeLessThan(0.5);
+    const f = chooseFit(bounds, phone, pp, bounds.people, { departmentsFloor: 1 });
+    expect(f.detail).toBe('departments');
+    expect(f.view.s * DETAIL_K.departments).toBeCloseTo(1);
+    expect(f.view.y).toBeCloseTo(pp.top);
+    // yatayda ortalı
+    expect(f.view.x + (f.view.s * bounds.departments.w) / 2).toBeCloseTo(pp.left + (phone.w - pp.left - pp.right) / 2);
+  });
+  it('sığarsa alt sınır etkisiz (zaten büyük)', () => {
+    const bounds = { people: { w: 30000, h: 2000 }, units: { w: 9000, h: 700 }, departments: { w: 1200, h: 300 } };
+    const a = chooseFit(bounds, { w: 1200, h: 800 }, pad);
+    const b = chooseFit(bounds, { w: 1200, h: 800 }, pad, bounds.people, { departmentsFloor: 0.5 });
+    expect(b).toEqual(a);
+  });
+});
+
+describe('revealView: hedefin üst kartı ve gelen çizgisi pay içinde', () => {
+  it('alt ağaç dikeyde sığmazsa üst kart (ebeveyn) üst paya yaslanır, düğüm onun altında', () => {
+    const v: View = { x: 0, y: 0, s: 1 };
+    const parent = { x: 400, y: 356, w: 200, h: 100 };
+    const node = { x: 400, y: 500, w: 200, h: 100 };
+    const sub = { x: 200, y: 500, w: 600, h: 900 };
+    const r = revealView(v, node, sub, size, pad, parent);
+    expect(r.y + r.s * parent.y).toBeCloseTo(pad.top);
+    expect(r.y + r.s * node.y).toBeGreaterThan(pad.top);
+  });
+  it('ebeveyn yatayda çok uzaksa (ör. geniş kökün ortası) yalnız gelen çizgi: düğümün üstündeki boşluk pay içinde', () => {
+    const v: View = { x: 0, y: 0, s: 1 };
+    const parent = { x: 4000, y: 356, w: 200, h: 100 };
+    const node = { x: 400, y: 500, w: 200, h: 100 };
+    const sub = { x: 200, y: 500, w: 600, h: 900 };
+    const r = revealView(v, node, sub, size, pad, parent);
+    expect(r.y + r.s * (parent.y + parent.h)).toBeCloseTo(pad.top);
+  });
+  it('sığan alt ağaçta ebeveyn de pay içine alınır', () => {
+    const v: View = { x: 0, y: -250, s: 1 };
+    const parent = { x: 400, y: 200, w: 200, h: 100 };
+    const node = { x: 400, y: 344, w: 200, h: 100 };
+    const sub = { x: 300, y: 344, w: 400, h: 200 };
+    const r = revealView(v, node, sub, size, pad, parent);
+    expect(r.y + parent.y).toBeGreaterThanOrEqual(pad.top - 0.5);
+    expect(r.y + sub.y + sub.h).toBeLessThanOrEqual(size.h - pad.bottom + 0.5);
+  });
+});
+
+describe('cardFocusView (telefonda kart açılırken düğüm, üst kartı ve gelen çizgisiyle üst payda)', () => {
+  const phone = { w: 375, h: 640 };
+  const pp = { top: 16, right: 16, bottom: 76, left: 16 };
+  it('üst kart yakınsa üst kart üst paya, düğüm altında', () => {
+    const v: View = { x: 0, y: -400, s: 1 };
+    const parent = { x: 40, y: 600, w: 216, h: 64 };
+    const node = { x: 40, y: 708, w: 216, h: 64 };
+    const r = cardFocusView(v, node, parent, phone, pp, 44);
+    expect(r.y + parent.y).toBeCloseTo(pp.top);
+    expect(r.s).toBe(1);
+  });
+  it('üst kart uzaktaysa (ör. uzun sütunun dibi) yalnız gelen çizginin ucu: düğüm üst pay + çizgi payı', () => {
+    const v: View = { x: 0, y: 0, s: 1 };
+    const parent = { x: 40, y: 100, w: 216, h: 64 };
+    const node = { x: 56, y: 900, w: 216, h: 64 };
+    const r = cardFocusView(v, node, parent, phone, pp, 44);
+    expect(r.y + node.y).toBeCloseTo(pp.top + 44);
+  });
+  it('ebeveyn yoksa (kök) düğüm üst paya', () => {
+    const r = cardFocusView({ x: 0, y: 300, s: 1 }, { x: 40, y: 10, w: 248, h: 92 }, null, phone, pp, 44);
+    expect(r.y + 10).toBeCloseTo(pp.top);
+  });
+});
+
+describe('contentFits (mini harita yalnız şema görünüme sığmıyorken)', () => {
+  it('tüm sınırlar tuval içindeyse true, taşıyorsa false', () => {
+    expect(contentFits({ x: 40, y: 40, s: 0.5 }, { w: 1000, h: 800 }, size)).toBe(true);
+    expect(contentFits({ x: 40, y: 40, s: 1 }, { w: 1000, h: 800 }, size)).toBe(false);
+    expect(contentFits({ x: -10, y: 40, s: 0.5 }, { w: 1000, h: 800 }, size)).toBe(false);
   });
 });

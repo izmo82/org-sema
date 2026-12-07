@@ -7,7 +7,7 @@ import { Avatar, type DeptTone } from '../components/Avatar.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import type { CardData } from './cardData.ts';
-import type { TreeItemInfo } from './chartNav.ts';
+import { hiddenBadge, hiddenText, type TreeItemInfo } from './chartNav.ts';
 import type { LaidOutNode } from './layout.ts';
 
 export interface NodeMV {
@@ -97,7 +97,10 @@ export const ChartNode = memo(function ChartNode({ node, mv, info, card, srLabel
     exiting ? 'is-exiting' : '',
   ].filter(Boolean).join(' ');
   const body = ['node__body', node.dimmed ? 'is-dimmed' : '', selected ? 'is-selected' : ''].filter(Boolean).join(' ');
+  // rozet adlı ("+4 birim · 1 kişi"); başlık ve ekran okuyucu metni aynı dökümü söyler
   const more = node.hiddenChildCount > 0;
+  const hiddenList = more ? hiddenText(node.hidden) : '';
+  const label = more ? `${srLabel}, ${t('chart.hiddenSr', { list: hiddenList })}` : srLabel;
   return (
     <motion.div
       ref={(el) => registerEl(node.id, el)}
@@ -108,7 +111,7 @@ export const ChartNode = memo(function ChartNode({ node, mv, info, card, srLabel
         ? { 'aria-hidden': true }
         : {
           role: 'treeitem',
-          'aria-label': srLabel,
+          'aria-label': label,
           'aria-level': info?.level,
           'aria-setsize': info?.setSize,
           'aria-posinset': info?.posInSet,
@@ -121,8 +124,8 @@ export const ChartNode = memo(function ChartNode({ node, mv, info, card, srLabel
         {node.kind === 'person' ? <PersonBody card={card} tone={tone} /> : <GroupBody node={node} card={card} />}
       </div>
       {more && (
-        <span className="node__more" data-action="expand" title={t('chart.hiddenTitle', { n: node.hiddenChildCount })} aria-hidden="true">
-          {t('chart.hiddenBadge', { n: node.hiddenChildCount })}
+        <span className="node__more" data-action="expand" title={t('chart.hiddenTitle', { list: hiddenList })} aria-hidden="true">
+          {hiddenBadge(node.hidden)}
         </span>
       )}
     </motion.div>

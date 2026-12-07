@@ -37,4 +37,19 @@ describe('HoverCard konumu', () => {
     const tall = computePosition(rect(80, 500, 216, 64), { width: 359, height: 560 }, phone, 'right');
     expect(tall.placement).toBe('top');
   });
+  it('dar ekranda kart hiçbir tarafa tam sığmazsa yüksekliği o tarafın alanına kısılır, bağlı öğeyi örtmez (içerik kayar)', () => {
+    const phone = { width: 375, height: 576 };
+    const c = { width: 359, height: 450 };
+    const a = rect(40, 60, 295, 104);
+    const p = computePosition(a, c, phone, 'right');
+    expect(p.placement).toBe('bottom');
+    expect(p.top).toBe(a.bottom + 8);
+    expect(p.maxHeight).toBe(phone.height - 8 - (a.bottom + 8));
+    const up = computePosition(rect(40, 400, 295, 104), c, phone, 'right');
+    expect(up.placement).toBe('top');
+    expect(up.top + up.maxHeight!).toBeLessThanOrEqual(400 - 8);
+    expect(up.top).toBeGreaterThanOrEqual(8);
+    // sığıyorsa kısılmaz
+    expect(computePosition(a, { width: 359, height: 200 }, phone, 'right').maxHeight).toBeUndefined();
+  });
 });

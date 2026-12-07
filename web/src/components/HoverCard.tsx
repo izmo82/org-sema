@@ -19,7 +19,7 @@ interface Box { width: number; height: number }
 interface Rect { top: number; left: number; right: number; bottom: number; width: number; height: number }
 
 /** Kartın konumu: tercih edilen taraf sığmazsa (ve karşısı sığıyorsa) çevrilir; sonra ekrana sıkıştırılır. */
-export function computePosition(anchor: Rect, card: Box, viewport: Box, preferred: Placement): { top: number; left: number; placement: Placement } {
+export function computePosition(anchor: Rect, card: Box, viewport: Box, preferred: Placement): { top: number; left: number; placement: Placement; maxHeight?: number } {
   const fits = (p: Placement): boolean => {
     switch (p) {
       case 'top': return anchor.top - GAP - card.height >= MARGIN;
@@ -35,7 +35,17 @@ export function computePosition(anchor: Rect, card: Box, viewport: Box, preferre
       // dar ekran: yan tarafa sıkıştırılan kart bağlı öğenin üstüne biner; alta/üste geçilir (sığmazsa geniş olan)
       if (fits('bottom')) placement = 'bottom';
       else if (fits('top')) placement = 'top';
-      else placement = anchor.top > viewport.height - anchor.bottom ? 'top' : 'bottom';
+      else {
+        // hiçbir tarafa tam sığmıyor: geniş dikey tarafa geçilir, kart o tarafın alanına kısılır (içerik kayar) ki
+        // bağlı öğenin üstüne binmesin
+        placement = anchor.top > viewport.height - anchor.bottom ? 'top' : 'bottom';
+        const space = placement === 'top' ? anchor.top - GAP - MARGIN : viewport.height - MARGIN - (anchor.bottom + GAP);
+        if (space >= 96) {
+          const top = placement === 'top' ? MARGIN : anchor.bottom + GAP;
+          const left = Math.min(Math.max(anchor.left + anchor.width / 2 - card.width / 2, MARGIN), Math.max(MARGIN, viewport.width - card.width - MARGIN));
+          return { top, left, placement, maxHeight: space };
+        }
+      }
     }
   }
   let top: number;
@@ -93,9 +103,11 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
     const el = anchor.current;
     if (!el) return;
     const enter = (e: PointerEvent) => { if (e.pointerType !== 'touch') schedule(true, OPEN_DELAY_MS); };
-    const leave = () => schedule(false, CLOSE_DELAY_MS);
+    // dokunmatikte parmak kalkınca gelen pointerleave kartı kapatmaz (dokunuşla açılan kart açık kalır)
+    const leave = (e: PointerEvent) => { if (e.pointerType !== 'touch') schedule(false, CLOSE_DELAY_MS); };
     const focus = () => { if (el.matches(':focus-visible')) setOpen(true); };
-    const blur = () => setOpen(false);
+    // odak kartın içine geçiyorsa (dokunmatik kartta düğme) kapanmaz
+    const blur = (e: FocusEvent) => { if (!card.current?.contains(e.relatedTarget as Node | null)) setOpen(false); };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     el.addEventListener('pointerenter', enter);
     el.addEventListener('pointerleave', leave);
@@ -139,9 +151,12 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
       const vh = b ? Math.min(window.innerHeight, b.bottom) - oy : window.innerHeight;
       const r = a.getBoundingClientRect();
       const rel = { top: r.top - oy, left: r.left - ox, right: r.right - ox, bottom: r.bottom - oy, width: r.width, height: r.height };
+      c.style.maxHeight = '';
       const pos = computePosition(rel, { width: c.offsetWidth, height: c.offsetHeight }, { width: vw, height: vh }, placement);
       c.style.top = `${pos.top + oy}px`;
       c.style.left = `${pos.left + ox}px`;
+      c.style.maxHeight = pos.maxHeight ? `${pos.maxHeight}px` : '';
+      c.style.overflowY = pos.maxHeight ? 'auto' : '';
       setSide(pos.placement);
     };
     place();

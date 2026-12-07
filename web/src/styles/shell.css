@@ -150,9 +150,12 @@
   font-size: var(--fs-sm);
   line-height: var(--lh-snug);
   min-width: 0;
+  /* dar hücrede iki satıra sarar, üçüncüde kesilir (metin gizlenmez) */
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 .title-block__slot { display: contents; }
 /* Ekran eylemleri yuvası */

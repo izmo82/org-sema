@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { layoutChart } from './layout.ts';
-import { badgeAction, navTarget, toggleAction, treeInfo, visibleFallback } from './chartNav.ts';
+import { badgeAction, branchButtonLabel, hiddenBadge, hiddenText, navTarget, toggleAction, treeInfo, visibleFallback } from './chartNav.ts';
 import type { Detail } from './layout.ts';
 import { smallOrg } from './testFixtures.ts';
 
@@ -103,5 +103,48 @@ describe('badgeAction / toggleAction (+N rozeti yalnız gösterir; daraltma çif
     const dep = layoutChart(smallOrg(), { collapsed: new Set(), detail: 'departments' }).nodes;
     const d1 = dep.find((n) => n.id === 'dep:d1')!;
     expect(toggleAction(d1, treeInfo(dep).get('dep:d1')!.expanded, 'departments')).toBe('drill');
+  });
+});
+
+describe('hiddenBadge / hiddenText (+N rozeti adla: türler toplanmaz, çıplak sayı yok)', () => {
+  it('tek tür: "+4 birim", "+9 kişi", "+3 departman"', () => {
+    expect(hiddenBadge({ departments: 0, units: 4, people: 0 })).toBe('+4 birim');
+    expect(hiddenBadge({ departments: 0, units: 0, people: 9 })).toBe('+9 kişi');
+    expect(hiddenBadge({ departments: 3, units: 0, people: 0 })).toBe('+3 departman');
+    expect(hiddenBadge({ departments: 0, units: 0, people: 1 })).toBe('+1 kişi');
+  });
+  it('iki tür birden: büyükten küçüğe düzey sırasıyla, nokta ile ayrılır; toplam yazılmaz', () => {
+    expect(hiddenBadge({ departments: 0, units: 4, people: 1 })).toBe('+4 birim · 1 kişi');
+    expect(hiddenText({ departments: 0, units: 4, people: 1 })).toBe('4 birim · 1 kişi');
+    expect(hiddenBadge({ departments: 0, units: 4, people: 1 })).not.toContain('5');
+  });
+  it('gizli yoksa boş', () => {
+    expect(hiddenBadge({ departments: 0, units: 0, people: 0 })).toBe('');
+  });
+  it('şemadaki her rozet adlı (çıplak sayı yok)', () => {
+    for (const detail of ['departments', 'units', 'people'] as Detail[]) {
+      for (const n of layoutChart(smallOrg(), { collapsed: new Set(['unit:u1', 'dep:d2']), detail }).nodes) {
+        const b = hiddenBadge(n.hidden);
+        if (n.hiddenChildCount > 0) expect(b).toMatch(/^\+\d+ (departman|birim|kişi)( · \d+ (birim|kişi))?$/);
+        else expect(b).toBe('');
+      }
+    }
+  });
+});
+
+describe('branchButtonLabel (dokunmatik kartta "Dalı aç / kapat" düğmesi; toggle ile aynı eylem)', () => {
+  it('aç ve alt düzeye in → "Dalı aç"; daralt → "Dalı kapat"; eylem yoksa düğme yok', () => {
+    expect(branchButtonLabel('expand')).toBe('Dalı aç');
+    expect(branchButtonLabel('drill')).toBe('Dalı aç');
+    expect(branchButtonLabel('collapse')).toBe('Dalı kapat');
+    expect(branchButtonLabel(null)).toBeNull();
+  });
+  it('şemada: açık birim "Dalı kapat", daraltılmış birim "Dalı aç", yaprak kişide düğme yok', () => {
+    const ppl = layoutChart(smallOrg(), { collapsed: new Set(['unit:u2']), detail: 'people' }).nodes;
+    const info = treeInfo(ppl);
+    const lab = (id: string) => branchButtonLabel(toggleAction(ppl.find((n) => n.id === id)!, info.get(id)!.expanded, 'people'));
+    expect(lab('unit:u1')).toBe('Dalı kapat');
+    expect(lab('unit:u2')).toBe('Dalı aç');
+    expect(lab('per:p3')).toBeNull();
   });
 });

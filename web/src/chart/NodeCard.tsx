@@ -123,12 +123,30 @@ function PersonContent({ c }: { c: PersonCard }) {
   );
 }
 
-export function NodeCard({ data, toggleHint }: { data: CardData; toggleHint: boolean }) {
+/**
+ * `branch` verilirse (dokunmatik, pointer: coarse) fare/klavye ipucu yerine sessiz bir "Dalı aç / kapat" düğmesi
+ * çizilir; yoksa `toggleHint` ile ipucu metni.
+ */
+export function NodeCard({ data, toggleHint, branch }: {
+  data: CardData;
+  toggleHint: boolean;
+  branch?: { label: string; onActivate: () => void } | null;
+}) {
   const tone = data.tone ? ` tone-${data.tone}` : '';
   return (
     <div className={`ncard ncard--${data.kind}${tone}`}>
       {data.kind === 'person' ? <PersonContent c={data} /> : <GroupContent c={data} />}
-      {toggleHint && <p className="ncard__hint">{t('chart.toggleHint')}</p>}
+      {branch ? (
+        <div className="ncard__branch">
+          <button
+            type="button"
+            className="button button--secondary"
+            onClick={(e) => { e.stopPropagation(); branch.onActivate(); }}
+          >
+            {branch.label}
+          </button>
+        </div>
+      ) : toggleHint && <p className="ncard__hint">{t('chart.toggleHint')}</p>}
     </div>
   );
 }

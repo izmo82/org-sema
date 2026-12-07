@@ -8,6 +8,7 @@
 // (ör. yöneticisiz düz birim) 2–4 sütunlu ızgarada dizilir; çocuk kartlara giden çizgi sütunun solundaki omurgadan
 // (tarak) iner. Böylece şema yatayda patlamaz. Blok her satırı için ağaçta bir sanal düğüm zinciridir ki komşu alt
 // ağaçlar bloğun altına sokulmasın (çakışma yok).
+// `leafRows` (küçük ekip, leafRowsFor seçer): 2–8 yaprak tek sütun yerine yan yana; ekip tam boyda okunur.
 //
 // Anlamsal yakınlaştırma: `detail` hangi düğümlerin çizileceğini, DETAIL_K da düğüm boyutunu (dünya biriminde) verir.
 // Uzak görünümde kartlar büyük çizilir ki ekrana sığdırılmış şemada okunabilsin (bkz. useViewport: geçişte kamera
@@ -31,9 +32,16 @@ export interface LaidOutNode {
    * ağaç. Görünen çocukların altındaki gizliler o çocuğun rozetinde sayılır (iki kez sayılmaz).
    */
   hiddenChildCount: number;
+  /**
+   * Rozet metni için gizli öğeler türüne göre (türler toplanmaz): bir alt düzeyin öğeleri. Gizli doğrudan çocuk
+   * departmansa departman, birimse birim (içindeki kişiler bir düzey aşağıda, sayılmaz), kişiyse kendisi ve altındaki
+   * kişiler. Daraltılmış düğümde tüm çocuklar gizlidir.
+   */
+  hidden: HiddenCounts;
   /** Arama eşleşmesi yok (ne kendisi ne altı). */
   dimmed: boolean;
 }
+export interface HiddenCounts { departments: number; units: number; people: number }
 export interface LaidOutEdge {
   id: string;
   from: string;
@@ -54,6 +62,11 @@ export interface LayoutOptions {
    * Verilmezse ya da departman sayısından büyük/eşitse tek satır.
    */
   departmentColumns?: number;
+  /**
+   * Kişi düzeyinde 2–8 yaprak kardeş tek sütun (tarak) yerine yan yana dizilir (küçük ekip tam boyda okunsun;
+   * seçim leafRowsFor ile). 9 ve üstü her durumda ızgara.
+   */
+  leafRows?: boolean;
 }
 
 /** Kart boyutları (ölçek 1, kişi ayrıntısı). */
@@ -273,7 +286,8 @@ export function layoutChart(s: OrgState, o: LayoutOptions): ChartLayout {
     const kids = visibleKids(n);
     const depGrid = n.kind === 'root' && depCols > 0 && depCols < kids.length;
     const leaves = depGrid ? kids : kids.filter((k) => k.kind === 'person' && visibleKids(k).length === 0);
-    const gridded = depGrid || leaves.length >= LEAF_COLUMN_MIN ? new Set(leaves) : new Set<TNode>();
+    const minLeaves = o.leafRows ? GRID_MIN : LEAF_COLUMN_MIN;
+    const gridded = depGrid || leaves.length >= minLeaves ? new Set(leaves) : new Set<TNode>();
     const children: LNode[] = [];
     for (const k of kids) {
       parentId.set(k.id, n.id);
@@ -303,6 +317,17 @@ export function layoutChart(s: OrgState, o: LayoutOptions): ChartLayout {
     return { node: n, row: null, w: BASE[n.kind].w, h: BASE[n.kind].h, children };
   };
   const lroot = toL(root);
+  const hiddenKinds = (n: TNode): HiddenCounts => {
+    const h: HiddenCounts = { departments: 0, units: 0, people: 0 };
+    const vis = collapsed.has(n.id) ? new Set<TNode>() : new Set(visibleKids(n));
+    for (const k of n.children) {
+      if (vis.has(k)) continue;
+      if (k.kind === 'department') h.departments += 1;
+      else if (k.kind === 'unit') h.units += 1;
+      else if (k.kind === 'person') h.people += 1 + k.desc;
+    }
+    return h;
+  };
   const hiddenCount = (n: TNode): number => {
     if (collapsed.has(n.id)) return n.desc;
     const vis = new Set(visibleKids(n));
@@ -358,6 +383,7 @@ export function layoutChart(s: OrgState, o: LayoutOptions): ChartLayout {
       parentId: parentId.get(n.id) ?? null,
       collapsed: collapsed.has(n.id),
       hiddenChildCount: hiddenCount(n),
+      hidden: hiddenKinds(n),
       dimmed: match ? !matched.get(n.id) : false,
     };
   });
@@ -403,6 +429,20 @@ export function departmentColumnsFor(s: OrgState, avail: { w: number; h: number 
  * Çizilecek kenarlar: ağaç kenarları her zaman; kesikli (kap dışı yönetici) bağı yalnız uçlarından biri etkinken
  * (üzerine gelinen, odaktaki, seçili ya da kartı açık düğüm). Kişi görünümünde kalabalık eğriler şemayı örtmesin.
  */
-export function shownEdges(edges: readonly LaidOutEdge[], active: ReadonlySet<string>): LaidOutEdge[] {
+export function shownEdges(edges: readonly LaidOutEdge[], active: ReadonlySet<string>, showAll = false): LaidOutEdge[] {
+  if (showAll) return [...edges];
   return edges.filter((e) => e.style === 'solid' || active.has(e.from) || active.has(e.to));
+}
+
+/**
+ * Kişi düzeyinde yaprakların dizilişi: yan yana (leafRows) ya da sütun. Tam (daraltmasız) şemayı verilen alana
+ * (dolgu düşülmüş, ekran pikseli) sığdıran ölçeği büyük olan seçilir (en çok 1; eşitse yan yana: küçük ekip tek satırda
+ * okunur). Büyük örgütte sütun kazanır (yan yana çok geniş).
+ */
+export function leafRowsFor(s: OrgState, avail: { w: number; h: number }): boolean {
+  const scale = (b: { w: number; h: number }) => Math.min(1, avail.w / Math.max(1, b.w), avail.h / Math.max(1, b.h));
+  const none = new Set<string>();
+  const row = scale(layoutChart(s, { collapsed: none, detail: 'people', leafRows: true }).bounds);
+  const col = scale(layoutChart(s, { collapsed: none, detail: 'people' }).bounds);
+  return row >= col - 1e-9;
 }

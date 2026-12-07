@@ -5,32 +5,31 @@
 .page--chart {
   position: relative;
   display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
   height: calc(100dvh - var(--chart-top, var(--bar-h)));
   min-height: 22rem;
   padding: 0;
   overflow: hidden;
 }
+/* Başlık satırı: tuvalin üstünde, kamera dışında, düz zemin (şema içeriği başlığın altına girmez) */
 .chart-page__head {
-  position: absolute;
+  position: relative;
   z-index: 3;
-  top: var(--s-4);
-  left: var(--s-5);
-  right: var(--s-5);
-  display: grid;
-  justify-items: start;
-  gap: var(--s-2);
-  pointer-events: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+  padding: var(--s-3) var(--s-5);
+  background: var(--ground);
+  border-bottom: 1px solid var(--line);
 }
-.chart-page__head > * { pointer-events: auto; }
-.chart-page__head .notice { max-width: 36rem; box-shadow: var(--shadow-1); }
+.chart-page__head .notice { max-width: 36rem; }
 .chart-page__title {
   font-size: var(--fs-2xl);
   font-weight: var(--fw-display);
   font-stretch: var(--wdth-display);
   letter-spacing: var(--track-display);
   line-height: var(--lh-tight);
-  padding: 0 var(--s-1);
-  background: color-mix(in srgb, var(--ground) 82%, transparent);
 }
 .chart-page__state {
   align-self: start;
@@ -38,7 +37,7 @@
   justify-items: start;
   gap: var(--s-3);
   max-width: 40rem;
-  padding: calc(var(--s-7) + var(--s-5)) var(--s-5) var(--s-5);
+  padding: var(--s-5);
 }
 
 /* --- Ekran eylemleri: arama + düğmeler --- */
@@ -215,6 +214,7 @@
   font-size: 0.6875rem;
   font-weight: var(--fw-label);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
   transition: background-color var(--dur-base) var(--ease-out);
 }
@@ -248,6 +248,45 @@
   font-weight: var(--fw-label);
 }
 .chart__detail-label { color: var(--ink-3); font-weight: var(--fw-text); }
+.chart__switch {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: 1.75rem;
+  padding: 0 var(--s-2);
+  background: color-mix(in srgb, var(--ground) 85%, transparent);
+  border: 0;
+  border-radius: var(--r-control);
+  color: var(--ink-2);
+  font: inherit;
+  cursor: pointer;
+}
+.chart__switch:hover { color: var(--ink); }
+.chart__switch:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.chart__switch-track {
+  position: relative;
+  width: 26px;
+  height: 14px;
+  flex: none;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-round);
+  transition: background-color var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out);
+}
+.chart__switch-thumb {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 10px;
+  height: 10px;
+  background: var(--ink-2);
+  border-radius: var(--r-round);
+  transition: transform var(--dur-base) var(--ease-out);
+}
+.chart__switch[aria-checked='true'] { color: var(--ink); }
+.chart__switch[aria-checked='true'] .chart__switch-track { background: var(--ink); border-color: var(--ink); }
+.chart__switch[aria-checked='true'] .chart__switch-thumb { transform: translateX(12px); background: var(--surface); }
 .chart__legend-item {
   display: inline-flex;
   align-items: center;
@@ -329,6 +368,7 @@
 .ncard__facts dt { color: var(--ink-3); font-size: var(--fs-xs); padding-top: 1px; }
 .ncard__facts dd { margin: 0; }
 .ncard__special { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); color: var(--ink-2); }
+.ncard__branch { padding-top: var(--s-3); border-top: 1px solid var(--line); }
 .ncard__hint { padding-top: var(--s-2); border-top: 1px solid var(--line); color: var(--ink-3); font-size: var(--fs-xs); }
 .tag--warn { --tone: var(--warning); --tone-tint: var(--warning-tint); }
 
@@ -363,7 +403,7 @@
 @media (max-width: 720px) {
   .chart-search { flex: 1; }
   .chart-search__input { width: 100%; }
-  .chart-page__head { top: var(--s-3); left: var(--s-4); right: var(--s-4); }
+  .chart-page__head { padding: var(--s-2) var(--s-4); }
   .chart-page__title { font-size: var(--fs-xl); }
   .chart__legend { left: var(--s-3); bottom: var(--s-3); max-width: calc(100% - 2 * var(--s-3) - 10rem); }
   .chart__controls { right: var(--s-3); bottom: var(--s-3); }
@@ -373,7 +413,7 @@
 
 /* Azaltılmış hareket: geçişler kısa (konum JS'te ≤120 ms) */
 @media (prefers-reduced-motion: reduce) {
-  .node__body, .edge, .node__more, .chart-search__input { transition-duration: var(--dur-fast); }
+  .node__body, .edge, .node__more, .chart-search__input, .chart__switch-track, .chart__switch-thumb { transition-duration: var(--dur-fast); }
 }
 
 @media (forced-colors: active) {
@@ -384,5 +424,9 @@
   .node:focus-visible .node__body { outline: 2px solid Highlight; outline-offset: 2px; }
   .edge { stroke: CanvasText; }
   .minimap__frame { stroke: Highlight; }
+  .chart__switch-track { border-color: CanvasText; forced-color-adjust: none; background: Canvas; }
+  .chart__switch-thumb { background: CanvasText; forced-color-adjust: none; }
+  .chart__switch[aria-checked='true'] .chart__switch-track { background: Highlight; border-color: Highlight; }
+  .chart__switch[aria-checked='true'] .chart__switch-thumb { background: Canvas; }
   .share-bar__seg, .share-dot { background: CanvasText; forced-color-adjust: none; }
 }

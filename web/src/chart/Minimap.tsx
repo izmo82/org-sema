@@ -4,19 +4,12 @@ import { motion, useTransform, type MotionValue } from 'motion/react';
 import { memo, useRef } from 'react';
 import type { DeptTone } from '../components/Avatar.tsx';
 import type { ChartLayout } from './layout.ts';
+import { clampFrame, minimapBox } from './minimapGeom.ts';
 import type { Point, Size } from './viewport.ts';
 
-const MW = 208;
-const MH_MIN = 56;
-const MH_MAX = 136;
-
-export function minimapBox(bounds: Size): { w: number; h: number; m: number; ox: number; oy: number } {
-  const bw = Math.max(1, bounds.w);
-  const bh = Math.max(1, bounds.h);
-  const h = Math.min(MH_MAX, Math.max(MH_MIN, (bh * MW) / bw));
-  const m = Math.min(MW / bw, h / bh);
-  return { w: MW, h, m, ox: (MW - bw * m) / 2, oy: (h - bh * m) / 2 };
-}
+export { minimapBox };
+/** Çerçeve çizgisi kutu kenarında yarıya kesilmesin: içerik çevresinde bu kadar piksel boşluk. */
+const EDGE_PX = 2;
 
 const Shapes = memo(function Shapes({ layout, tones, deptOf }: {
   layout: ChartLayout;
@@ -59,14 +52,23 @@ export function Minimap({ layout, x, y, scale, size, tones, deptOf, onCenter }: 
   const grab = useRef<Point | null>(null);
   const sizeRef = useRef(size);
   sizeRef.current = size;
+  const boundsRef = useRef(layout.bounds);
+  boundsRef.current = layout.bounds;
+  // ham görünür alan (dünya) ve kutuya çizilen, şema sınırına kesilmiş hâli
   const fx = useTransform([x, scale], ([vx, s]: number[]) => -vx! / s!);
   const fy = useTransform([y, scale], ([vy, s]: number[]) => -vy! / s!);
   const fw = useTransform(scale, (s) => sizeRef.current.w / s);
   const fh = useTransform(scale, (s) => sizeRef.current.h / s);
+  const frame = () => clampFrame({ x: fx.get(), y: fy.get(), w: fw.get(), h: fh.get() }, boundsRef.current);
+  const cx = useTransform([fx, fy, fw, fh], () => frame().x);
+  const cy = useTransform([fx, fy, fw, fh], () => frame().y);
+  const cw = useTransform([fx, fy, fw, fh], () => frame().w);
+  const ch = useTransform([fx, fy, fw, fh], () => frame().h);
+  const pad = EDGE_PX / box.m;
 
   const world = (e: { clientX: number; clientY: number }): Point => {
     const r = svg.current!.getBoundingClientRect();
-    return { x: (e.clientX - r.left - box.ox) / box.m, y: (e.clientY - r.top - box.oy) / box.m };
+    return { x: (e.clientX - r.left - EDGE_PX - box.ox) / box.m, y: (e.clientY - r.top - EDGE_PX - box.oy) / box.m };
   };
   const frameCenter = (): Point => ({ x: fx.get() + fw.get() / 2, y: fy.get() + fh.get() / 2 });
 
@@ -74,9 +76,9 @@ export function Minimap({ layout, x, y, scale, size, tones, deptOf, onCenter }: 
     <div className="minimap" aria-hidden="true">
       <svg
         ref={svg}
-        width={box.w}
-        height={box.h}
-        viewBox={`${-box.ox / box.m} ${-box.oy / box.m} ${box.w / box.m} ${box.h / box.m}`}
+        width={box.w + 2 * EDGE_PX}
+        height={box.h + 2 * EDGE_PX}
+        viewBox={`${-box.ox / box.m - pad} ${-box.oy / box.m - pad} ${box.w / box.m + 2 * pad} ${box.h / box.m + 2 * pad}`}
         onPointerDown={(e) => {
           if (e.pointerType === 'mouse' && e.button !== 0) return;
           e.currentTarget.setPointerCapture(e.pointerId);
@@ -95,7 +97,7 @@ export function Minimap({ layout, x, y, scale, size, tones, deptOf, onCenter }: 
         onPointerCancel={() => { grab.current = null; }}
       >
         <Shapes layout={layout} tones={tones} deptOf={deptOf} />
-        <motion.rect className="minimap__frame" x={fx} y={fy} width={fw} height={fh} />
+        <motion.rect className="minimap__frame" x={cx} y={cy} width={cw} height={ch} />
       </svg>
     </div>
   );

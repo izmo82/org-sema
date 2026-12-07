@@ -43,14 +43,21 @@ export interface FitChoice { detail: Detail; view: View; locked: boolean }
  * daraltma uygulanmamış tam şema) kişilere kilitlenir; yoksa ölçeği
  * kendi bandına düşen en ayrıntılı düzey seçilir (ölçek bandın üst eşiğinin altında tutulur).
  */
-export function chooseFit(bounds: Record<Detail, Size>, size: Size, pad: Pad, lockBounds: Size = bounds.people): FitChoice {
+export function chooseFit(
+  bounds: Record<Detail, Size>, size: Size, pad: Pad, lockBounds: Size = bounds.people,
+  opts: { departmentsFloor?: number } = {},
+): FitChoice {
   if (fitScale(lockBounds, size, pad, 1) >= PEOPLE_LOCK_MIN) return { detail: 'people', view: fitView(bounds.people, size, pad, 1), locked: true };
   const su = fitScale(bounds.units, size, pad, MAX_SCALE);
   if (su >= DETAIL_THRESHOLDS.units) {
     return { detail: 'units', view: fitView(bounds.units, size, pad, 1, Math.min(su, DETAIL_THRESHOLDS.people - EPS)), locked: false };
   }
   const sd = fitScale(bounds.departments, size, pad, MAX_SCALE);
-  return { detail: 'departments', view: fitView(bounds.departments, size, pad, 1, Math.min(sd, DETAIL_THRESHOLDS.units - EPS)), locked: false };
+  let s = Math.min(sd, DETAIL_THRESHOLDS.units - EPS);
+  // telefonda departman kartları tam boyda okunur: kart ölçeği (s·K) alt sınırın altına inmez; sığmayan dikey yığın
+  // üste yaslanır ve kaydırılır. Kamera bandın biraz üstünde kalabilir; ilk yakınlaştırmada birimlere geçer.
+  if (opts.departmentsFloor) s = Math.max(s, opts.departmentsFloor / DETAIL_K.departments);
+  return { detail: 'departments', view: fitView(bounds.departments, size, pad, 1, s), locked: false };
 }
 
 /**
@@ -126,20 +133,42 @@ export const OVERLAY = { edge: 16, gap: 8, legendH: 28 } as const;
  */
 export function chartPad(size: Size, overlays: { minimapH: number; controlsH: number }): Pad {
   const phone = size.w > 0 && size.w <= 720;
-  const base: Pad = phone ? { top: 64, right: 16, bottom: 56, left: 16 } : { top: 88, right: 40, bottom: 64, left: 40 };
+  // başlık artık tuvalin üstünde kendi satırında: üst pay yalnız nefes payı
+  const base: Pad = phone ? { top: 16, right: 16, bottom: 56, left: 16 } : { top: 24, right: 40, bottom: 64, left: 40 };
   const { controlsH, minimapH } = overlays;
   const right = controlsH + (minimapH > 0 ? (controlsH > 0 ? OVERLAY.gap : 0) + minimapH : 0);
   const bottom = Math.max(base.bottom, OVERLAY.edge + Math.max(OVERLAY.legendH, right) + OVERLAY.edge);
   return { ...base, bottom };
 }
 
+const union = (a: Rect, b: Rect): Rect => {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+  return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y };
+};
+
 /**
- * Alt düzeye inince ya da dal açılınca: açılan alt ağaç (düğüm dahil) görünür alana alınır. Sığıyorsa en az
- * kaydırmayla; dikeyde sığmıyorsa düğüm üst paya çıkar (çocuklar altında); yatayda sığmıyorsa düğüm ortalanır.
- * Ölçek değişmez. Değişiklik gerekmiyorsa aynı nesne döner.
+ * Alt düzeye inince ya da dal açılınca: açılan alt ağaç (düğüm dahil) görünür alana alınır. `parent` verilirse
+ * hedefin üst kartı ve ondan gelen çizgi de pay içinde tutulur. Sığıyorsa en az kaydırmayla; dikeyde sığmıyorsa
+ * üst kart (yoksa düğüm) üst paya çıkar, çocuklar altında; yatayda sığmıyorsa düğüm ortalanır. Ölçek değişmez.
+ * Değişiklik gerekmiyorsa aynı nesne döner.
  */
-export function revealView(v: View, node: Rect, sub: Rect, size: Size, pad: Pad): View {
+/**
+ * Pay içinde tutulacak üst bağlam: üst kart düğümle yatayda birlikte sığıyorsa üst kartın kendisi, sığmıyorsa (ör.
+ * geniş kökün ortası) yalnız gelen çizginin dikey boşluğu (üst kartın altından düğümün üstüne).
+ */
+function parentContext(node: Rect, parent: Rect | null | undefined, s: number, availW: number): Rect | null {
+  if (!parent) return null;
+  if (union(node, parent).w * s <= availW) return parent;
+  const y = Math.min(parent.y + parent.h, node.y);
+  return { x: node.x, y, w: node.w, h: node.y - y };
+}
+
+export function revealView(v: View, node: Rect, subtree: Rect, size: Size, pad: Pad, parentRect?: Rect | null): View {
   const s = v.s;
+  const parent = parentContext(node, parentRect, s, size.w - pad.left - pad.right);
+  const sub = parent ? union(subtree, parent) : subtree;
+  const head = parent ? union(node, parent) : node;
   const axis = (pos: number, nodeStart: number, nodeLen: number, subStart: number, subLen: number, lo: number, hi: number, centerIfWide: boolean) => {
     const a = pos + s * subStart;
     const len = s * subLen;
@@ -152,7 +181,35 @@ export function revealView(v: View, node: Rect, sub: Rect, size: Size, pad: Pad)
     return lo - (pos + s * nodeStart);
   };
   const dx = axis(v.x, node.x, node.w, sub.x, sub.w, pad.left, size.w - pad.right, true);
-  const dy = axis(v.y, node.y, node.h, sub.y, sub.h, pad.top, size.h - pad.bottom, false);
+  const dy = axis(v.y, head.y, head.h, sub.y, sub.h, pad.top, size.h - pad.bottom, false);
   if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return v;
   return { s, x: v.x + dx, y: v.y + dy };
+}
+
+/**
+ * Telefonda bilgi kartı açılmadan önce kamera: kart düğümün altına açılır, bu yüzden düğüm üste alınır; üst kartı
+ * yakınsa (düğümle birlikte kullanılabilir yüksekliğin %40'ına sığıyorsa) üst kart üst paya yaslanır, değilse düğüm
+ * üst payın `stub` (ekran pikseli, gelen çizginin ucu) altına. Yatayda düğüm pay içinde değilse en az kaydırma.
+ */
+export function cardFocusView(v: View, node: Rect, parentRect: Rect | null, size: Size, pad: Pad, stub: number): View {
+  const avail = size.h - pad.top - pad.bottom;
+  const parent = parentRect && union(node, parentRect).w * v.s <= size.w - pad.left - pad.right ? parentRect : null;
+  let y: number;
+  if (parent && (node.y + node.h - parent.y) * v.s <= avail * 0.4) y = pad.top - v.s * parent.y;
+  else y = pad.top + (parentRect ? stub : 0) - v.s * node.y;
+  let x = v.x;
+  const sx = v.x + v.s * node.x;
+  const sw = v.s * node.w;
+  if (sx < pad.left) x += pad.left - sx;
+  else if (sx + sw > size.w - pad.right) x += Math.max(pad.left - sx, size.w - pad.right - (sx + sw));
+  return { s: v.s, x, y };
+}
+
+/** Şemanın tamamı tuvalde görünüyor mu (1 px tolerans): mini harita yalnız görünmeyen bir yer varken gösterilir. */
+export function contentFits(v: View, bounds: Size, size: Size): boolean {
+  const x0 = v.x;
+  const y0 = v.y;
+  const x1 = v.x + v.s * bounds.w;
+  const y1 = v.y + v.s * bounds.h;
+  return x0 >= -1 && y0 >= -1 && x1 <= size.w + 1 && y1 <= size.h + 1;
 }

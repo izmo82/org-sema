@@ -1,6 +1,7 @@
 // Şema klavye modeli (saf): görünür düğümler üzerinde ağaç gezinmesi ve ARIA ağaç bilgileri.
 // Düğüm listesi yerleşimin ağaç sırasıdır (ön sıra, kardeşler soldan sağa / ızgarada satır satır).
-import type { Detail, LaidOutNode } from './layout.ts';
+import { t } from '../i18n/tr.ts';
+import type { Detail, HiddenCounts, LaidOutNode } from './layout.ts';
 
 export type NavKey = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End';
 export const NAV_KEYS: readonly string[] = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
@@ -96,4 +97,28 @@ export function toggleAction(n: Pick<LaidOutNode, 'collapsed' | 'hiddenChildCoun
   if (n.collapsed) return 'expand';
   if (expanded === true) return 'collapse';
   return badgeAction(n, detail);
+}
+
+/**
+ * Gizli öğelerin adlı dökümü: "4 birim · 1 kişi". Türler toplanmaz; sıra düzey sırası (departman, birim, kişi);
+ * sıfır olan tür yazılmaz.
+ */
+export function hiddenText(h: HiddenCounts): string {
+  const parts: string[] = [];
+  if (h.departments > 0) parts.push(t('chart.departments', { n: h.departments }));
+  if (h.units > 0) parts.push(t('chart.units', { n: h.units }));
+  if (h.people > 0) parts.push(t('chart.people', { n: h.people }));
+  return parts.join(' · ');
+}
+
+/** Rozet metni: "+4 birim · 1 kişi"; gizli yoksa boş. Çıplak sayı yazılmaz. */
+export function hiddenBadge(h: HiddenCounts): string {
+  const list = hiddenText(h);
+  return list ? t('chart.hiddenBadge', { list }) : '';
+}
+
+/** Dokunmatik bilgi kartındaki dal düğmesi: toggle ile aynı eylemin adı; eylem yoksa düğme yok. */
+export function branchButtonLabel(action: NodeAction | null): string | null {
+  if (action === null) return null;
+  return action === 'collapse' ? t('chart.branchClose') : t('chart.branchOpen');
 }

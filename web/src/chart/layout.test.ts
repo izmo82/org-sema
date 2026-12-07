@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { OrgState } from '@os/domain';
-import { departmentColumnsFor, detailForScale, layoutChart, shownEdges, type LaidOutNode } from './layout.ts';
-import { largeOrg, smallOrg } from './testFixtures.ts';
+import { departmentColumnsFor, detailForScale, layoutChart, leafRowsFor, shownEdges, type LaidOutNode } from './layout.ts';
+import { largeOrg, person, smallOrg } from './testFixtures.ts';
 
 const none = new Set<string>();
 
@@ -255,5 +255,103 @@ describe('detailForScale', () => {
     expect(detailForScale(0.6999)).toBe('units');
     expect(detailForScale(0.7)).toBe('people');
     expect(detailForScale(2)).toBe('people');
+  });
+});
+
+describe('gizli öğe türleri (+N rozeti türleri toplamaz)', () => {
+  const zero = { departments: 0, units: 0, people: 0 };
+  it('departman görünümünde departman: gizli birimler ve birimsiz kişiler ayrı; birden çok birimli departman', () => {
+    const s = smallOrg();
+    const dep = byId(layoutChart(s, { collapsed: none, detail: 'departments' }).nodes);
+    expect(dep.get('root')!.hidden).toEqual(zero);
+    // d1: 2 birim (u1, u2; içlerindeki kişiler bir alt düzey, sayılmaz) + birimsiz p1
+    expect(dep.get('dep:d1')!.hidden).toEqual({ departments: 0, units: 2, people: 1 });
+    expect(dep.get('dep:d2')!.hidden).toEqual({ departments: 0, units: 1, people: 1 });
+    expect(dep.get('dep:d3')!.hidden).toEqual(zero);
+    const L = largeOrg({ seed: 1 });
+    const ld = byId(layoutChart(L, { collapsed: none, detail: 'departments' }).nodes);
+    for (const d of L.departments) {
+      const h = ld.get(`dep:${d.id}`)!.hidden;
+      expect(h.units).toBe(L.units.filter((u) => u.departmentId === d.id).length);
+      expect(h.departments).toBe(0);
+    }
+    expect(L.units.filter((u) => u.departmentId === L.departments[0]!.id).length).toBeGreaterThan(1);
+  });
+  it('birim görünümünde: açık departmanda yalnız birimsiz kişi(ler), birimde kişileri', () => {
+    const units = byId(layoutChart(smallOrg(), { collapsed: none, detail: 'units' }).nodes);
+    expect(units.get('dep:d1')!.hidden).toEqual({ departments: 0, units: 0, people: 1 });
+    expect(units.get('unit:u2')!.hidden).toEqual({ departments: 0, units: 0, people: 3 });
+    expect(units.get('root')!.hidden).toEqual(zero);
+  });
+  it('daraltılmış düğüm: bir alt düzeyin türleri (birimin kişileri, departmanın birimleri + birimsiz kişileri, kökün departmanları)', () => {
+    const col = byId(layoutChart(smallOrg(), { collapsed: new Set(['unit:u1', 'dep:d2']), detail: 'people' }).nodes);
+    expect(col.get('unit:u1')!.hidden).toEqual({ departments: 0, units: 0, people: 2 });
+    expect(col.get('dep:d2')!.hidden).toEqual({ departments: 0, units: 1, people: 1 });
+    const root = byId(layoutChart(smallOrg(), { collapsed: new Set(['root']), detail: 'people' }).nodes);
+    expect(root.get('root')!.hidden).toEqual({ departments: 3, units: 0, people: 0 });
+  });
+  it('rozet ancak gizli öğe varken: türlerden biri > 0 ⇔ hiddenChildCount > 0', () => {
+    for (const detail of ['departments', 'units', 'people'] as const) {
+      for (const collapsed of [none, new Set(['unit:u1']), new Set(['dep:d1', 'per:p4']), new Set(['root'])]) {
+        for (const n of layoutChart(smallOrg(), { collapsed, detail }).nodes) {
+          const any = n.hidden.departments + n.hidden.units + n.hidden.people > 0;
+          expect(any).toBe(n.hiddenChildCount > 0);
+        }
+      }
+    }
+  });
+});
+
+/** Tek departman, tek birim: sorumlu + `leaves` yaprak kişi (küçük ekip). */
+function teamOrg(leaves: number): OrgState {
+  const s = smallOrg();
+  return {
+    ...s,
+    departments: [{ id: 't1', name: 'Ekip', description: '', accent: '', headPersonId: null }],
+    units: [{ id: 'tu', departmentId: 't1', name: 'Ekip birimi', description: '', headPersonId: 'h' }],
+    people: [
+      person({ id: 'h', departmentId: 't1', unitId: 'tu' }),
+      ...Array.from({ length: leaves }, (_, i) => person({ id: `l${i}`, departmentId: 't1', unitId: 'tu', managerId: 'h' })),
+    ],
+  };
+}
+
+describe('küçük ekip: yapraklar sığarsa yan yana (leafRows)', () => {
+  it('leafRows: yaprak kardeşler tek satırda, çakışmasız; varsayılan tek sütun (tarak)', () => {
+    const s = teamOrg(4);
+    const row = layoutChart(s, { collapsed: none, detail: 'people', leafRows: true });
+    const col = layoutChart(s, { collapsed: none, detail: 'people' });
+    const leaves = (L: typeof row) => L.nodes.filter((n) => n.id.startsWith('per:l'));
+    expect(new Set(leaves(row).map((n) => n.y)).size).toBe(1);
+    expect(new Set(leaves(row).map((n) => n.x)).size).toBe(4);
+    expect(new Set(leaves(col).map((n) => n.x)).size).toBe(1);
+    assertNoOverlap(row.nodes);
+    expect(row.bounds.h).toBeLessThan(col.bounds.h);
+    expect(row.edges.filter((e) => e.route === 'comb')).toHaveLength(0);
+    // 9 ve üstü yaprak yine ızgara (yatayda patlamaz)
+    const big = layoutChart(teamOrg(12), { collapsed: none, detail: 'people', leafRows: true });
+    expect(new Set(big.nodes.filter((n) => n.id.startsWith('per:l')).map((n) => n.y)).size).toBeGreaterThan(1);
+  });
+  it('leafRowsFor: tam boyda (ölçek 1) sığan düzen seçilir; geniş ekranda satır, dar ekranda sütun; büyük örgütte sütun', () => {
+    expect(leafRowsFor(teamOrg(4), { w: 1112, h: 620 })).toBe(true);
+    expect(leafRowsFor(teamOrg(4), { w: 343, h: 1400 })).toBe(false);
+    expect(leafRowsFor(largeOrg({ seed: 1 }), { w: 1112, h: 600 })).toBe(false);
+  });
+  it('leafRows ile de 200 kişilik durumda çakışma yok ve sonuç deterministik', () => {
+    const s = largeOrg({ seed: 2 });
+    const a = layoutChart(s, { collapsed: none, detail: 'people', leafRows: true });
+    assertNoOverlap(a.nodes);
+    expect(layoutChart(s, { collapsed: none, detail: 'people', leafRows: true })).toEqual(a);
+  });
+});
+
+describe('shownEdges: "Tüm bağları göster" açıkken', () => {
+  it('kapalıyken yalnız etkin uçlu kesikli bağlar; açıkken görünümdeki tüm kesikli bağlar', () => {
+    const { edges } = layoutChart(smallOrg(), { collapsed: none, detail: 'people' });
+    const dashed = edges.filter((e) => e.style === 'dashed');
+    expect(dashed.length).toBeGreaterThan(1);
+    expect(shownEdges(edges, new Set(), false).filter((e) => e.style === 'dashed')).toHaveLength(0);
+    expect(shownEdges(edges, new Set(), true)).toEqual(edges);
+    expect(shownEdges(edges, new Set(['per:p9']), true)).toEqual(edges);
   });
 });
