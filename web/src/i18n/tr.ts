@@ -42,6 +42,11 @@ export const tr = {
   'scenarioBar.scenario': 'Senaryo',
   'scenarioBar.revision': 'Sürüm {n}',
   'scenarioBar.readOnly': 'Salt okunur',
+  'scenarioBar.scenarioValue': 'Senaryo: {name} · Sürüm {n}',
+  'scenarioBar.scenarioHint': 'Bu değişiklikler canlı yapıda değil; onaylanınca uygulanır.',
+  'scenarioBar.scopeLabel': 'Kapsam',
+  'scenarioBar.scopeCount': '{hospitals} hastane · {people} kişi',
+  'scenarioBar.actions': 'Ekran eylemleri',
 
   // Oturum
   'session.user': 'Oturum',
@@ -67,6 +72,7 @@ export const tr = {
   'login.diagramLabel': 'Genel Müdürlük, departmanlar ve birimlerden oluşan örnek yapı çizimi',
   'login.signIn': 'Giriş',
   'login.devUnknown': 'Bu e-postayla kayıtlı, etkin bir kullanıcı yok.',
+  'login.devEmailInvalid': 'Geçerli bir e-posta adresi yazın.',
   'login.sheetLabel': 'Çizim',
   'login.sheetTitle': 'Örnek yapı',
   'login.scopeLabel': 'Kapsam',

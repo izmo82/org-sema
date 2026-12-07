@@ -11,3 +11,13 @@ const LOGIN_ERRORS = new Map<string, TrKey>([
 export function loginErrorKey(code: string | null): TrKey | undefined {
   return code ? LOGIN_ERRORS.get(code) : undefined;
 }
+
+/** Entra bu ortamda yapılandırılmamışsa Microsoft düğmesi birincil (bordo) gösterilmez. */
+export function microsoftAvailable(code: string | null): boolean {
+  return code !== 'entra_yok';
+}
+
+/** Geliştirme girişi: gönderince denetlenir (düğme hep etkin). Geçersizse ileti anahtarı. */
+export function devEmailError(email: string): TrKey | null {
+  return /^[^\s@]+@[^\s@]+$/.test(email.trim()) ? null : 'login.devEmailInvalid';
+}

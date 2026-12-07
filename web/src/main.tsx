@@ -2,6 +2,8 @@ import '@fontsource-variable/archivo/wdth.css';
 import './styles/tokens.css';
 import './styles/base.css';
 import './styles/components.css';
+import './styles/data.css';
+import './styles/canvas.css';
 import './styles/shell.css';
 import './styles/login.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

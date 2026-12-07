@@ -1,0 +1,50 @@
+// Kabuğun saf mantığı (React'siz, birim testli): antet yuvası sayaçları, çalışma bağlamı yığını, telefon rayı kaydırma.
+import { t } from '../i18n/tr.ts';
+
+/** Antetteki ekran yuvaları: kapsam hücresi, serbest alan (varsayılan ipucu), ekran eylemleri. */
+export type SlotName = 'scope' | 'main' | 'actions';
+export type SlotCounts = Readonly<Record<SlotName, number>>;
+export const EMPTY_SLOTS: SlotCounts = Object.freeze({ scope: 0, main: 0, actions: 0 });
+
+export function adjustSlot(c: SlotCounts, name: SlotName, delta: 1 | -1): SlotCounts {
+  return { ...c, [name]: Math.max(0, c[name] + delta) };
+}
+
+/** Senaryo bağlamı (Task 11 sağlar). null = canlı yapı. */
+export interface ScenarioRef { name: string; revision: number }
+type Entry = readonly [id: number, ref: ScenarioRef];
+
+export function pushScenario(stack: readonly Entry[], id: number, ref: ScenarioRef): Entry[] {
+  return [...stack.filter(([i]) => i !== id), [id, ref]];
+}
+export function popScenario(stack: readonly Entry[], id: number): Entry[] {
+  return stack.filter(([i]) => i !== id);
+}
+export function currentScenario(stack: readonly Entry[]): ScenarioRef | null {
+  return stack.length ? stack[stack.length - 1]![1] : null;
+}
+
+/** Bağlam hücresinin değeri: "Canlı yapı" ya da "Senaryo: <ad> · Sürüm n". */
+export function contextText(s: ScenarioRef | null): string {
+  return s ? t('scenarioBar.scenarioValue', { name: s.name, n: s.revision }) : t('scenarioBar.live');
+}
+
+/** Sağ kenardaki solma payı (px): bu payın altında kalan öğe görünmüyor sayılır (shell.css mask-image ile aynı). */
+export const RAIL_FADE_PX = 40;
+
+/**
+ * Yatay raydaki etkin öğe görünmüyorsa ortalayan scrollLeft; görünüyorsa ya da ray taşmıyorsa null.
+ * item.left ray içeriğinin başına göredir (kaydırmadan bağımsız).
+ */
+export function railScrollTarget(
+  view: { scrollLeft: number; clientWidth: number; scrollWidth: number },
+  item: { left: number; width: number },
+): number | null {
+  const max = view.scrollWidth - view.clientWidth;
+  if (max <= 0) return null;
+  const visibleFrom = view.scrollLeft;
+  const visibleTo = view.scrollLeft + view.clientWidth - RAIL_FADE_PX;
+  if (item.left >= visibleFrom && item.left + item.width <= visibleTo) return null;
+  const centered = item.left + item.width / 2 - view.clientWidth / 2;
+  return Math.min(max, Math.max(0, centered));
+}

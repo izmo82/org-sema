@@ -40,9 +40,15 @@ a:hover { text-decoration-thickness: 2px; }
 ::selection { background: var(--bordo); color: var(--on-bordo); }
 input, textarea { caret-color: var(--bordo); }
 
-/* Odak: yalnız klavye odağında görünür halka */
-:focus { outline: none; }
-:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-control); }
+/*
+ * Odak: yalnız klavye odağında görünür halka. Halka box-shadow ile çizilir; yanında saydam bir outline durur:
+ * zorunlu renk kipinde (Windows Yüksek Karşıtlık) box-shadow düşer, outline sistem rengine boyanır → odak yine görünür
+ * (WCAG 2.4.7). Köşe yarıçapı değiştirilmez: yuvarlak/hap denetimler kendi biçimini korur.
+ */
+:focus-visible { outline: 2px solid transparent; outline-offset: 2px; box-shadow: var(--focus-ring); }
+@media (forced-colors: active) {
+  :focus-visible { outline: 2px solid CanvasText; }
+}
 
 /* Kaydırma çubukları paletten */
 * { scrollbar-width: thin; scrollbar-color: #b9bdc4 transparent; }

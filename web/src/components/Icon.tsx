@@ -104,6 +104,11 @@ const paths = {
     </>
   ),
   arrowLeft: <path d="M16 10H4M8.5 5.5L4 10l4.5 4.5" />,
+  chevronDown: <path d="M5.5 8l4.5 4.5L14.5 8" />,
+  // Sıralama: sırasız (iki ok), artan (yukarı), azalan (aşağı)
+  sort: <path d="M7 8l3-3.5L13 8M7 12l3 3.5 3-3.5" />,
+  sortAsc: <path d="M10 15.5v-11M6 8l4-3.5L14 8" />,
+  sortDesc: <path d="M10 4.5v11M6 12l4 3.5 4-3.5" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

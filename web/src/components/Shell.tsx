@@ -1,13 +1,24 @@
-// Uygulama kabuğu: solda bordo dar ray (ikon + etiket), üstte senaryo çubuğu yuvası (pafta başlık bloğu),
-// altında içerik. Etkin ray öğesi zemin rengine "kesilir" ve sayfaya bağlanır.
+// Uygulama kabuğu: solda açık dar ray (ikon + etiket), üstte pafta antedi gibi başlık bloğu (senaryo çubuğu),
+// altında içerik. Telefonda ray üstte yatay kaydırılan şerit olur; oturum ve çıkış antetin "Oturum" hücresine geçer.
 // Tüm girişler her iki role de görünür (kullanıcı her şeyi salt okunur görür); yazma denetimleri ekranlarda gizlenir.
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+//
+// Antet yuva API'si (ekranlar kullanır; ayrıntı docs/DESIGN.md "Başlık bloğu"):
+//   <ScenarioMode name revision />  bağlıyken kabuk senaryo bağlamındadır (Task 11 sağlar; kabuk senaryo uydurmaz)
+//   <BarScope>…</BarScope>          "Kapsam" hücresinin değeri (ör. "12 hastane · 214 kişi")
+//   <BarActions>…</BarActions>      ekran eylemleri hücresi (araç çubuğu yerine)
+//   <ScenarioBar>…</ScenarioBar>    serbest alan (varsayılan ipucunun yerine)
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { NavLink, Outlet } from 'react-router';
+import { NavLink, Outlet, useLocation } from 'react-router';
 import { t, type TrKey } from '../i18n/tr.ts';
+import { prefersReducedMotion } from '../motion.ts';
 import { useLogout, useSession } from '../session.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Icon, type IconName } from './Icon.tsx';
+import {
+  EMPTY_SLOTS, adjustSlot, contextText, currentScenario, popScenario, pushScenario, railScrollTarget,
+  type ScenarioRef, type SlotCounts, type SlotName,
+} from './shellModel.ts';
 
 interface NavItem { to: string; label: TrKey; icon: IconName }
 
@@ -26,54 +37,122 @@ export const MANAGE_NAV: readonly NavItem[] = [
   { to: '/yonetim/denetim', label: 'nav.denetim', icon: 'audit' },
 ];
 
-// --- Senaryo çubuğu yuvası: ekranlar (Task 11+) kendi başlık bloğunu buraya koyar ---
+// --- Antet yuvaları ve çalışma bağlamı ---
 
-interface BarSlot { el: HTMLElement | null; claim: () => () => void }
-const BarContext = createContext<BarSlot>({ el: null, claim: () => () => {} });
+interface ShellApi {
+  slots: Readonly<Record<SlotName, HTMLElement | null>>;
+  claim: (name: SlotName) => () => void;
+  enterScenario: (id: number, ref: ScenarioRef) => () => void;
+}
+const ShellContext = createContext<ShellApi>({
+  slots: { scope: null, main: null, actions: null },
+  claim: () => () => {},
+  enterScenario: () => () => {},
+});
 
-/**
- * Ekranın kendi senaryo çubuğu içeriği: kabuktaki yuvaya taşınır (portal). Bağlıyken varsayılan
- * "Canlı yapı" bloğu gizlenir; ayrılınca geri gelir.
- */
-export function ScenarioBar({ children }: { children: ReactNode }) {
-  const { el, claim } = useContext(BarContext);
-  useEffect(() => claim(), [claim]);
+function useSlotPortal(name: SlotName, children: ReactNode) {
+  const { slots, claim } = useContext(ShellContext);
+  useEffect(() => claim(name), [claim, name]);
+  const el = slots[name];
   return el ? createPortal(children, el) : null;
 }
 
+/** Ekranın serbest antet içeriği (varsayılan ipucunun yerine). */
+export function ScenarioBar({ children }: { children: ReactNode }) {
+  return useSlotPortal('main', children);
+}
+
+/** "Kapsam" hücresi: ekranın neyi gösterdiği (ör. t('scenarioBar.scopeCount', { hospitals, people })). */
+export function BarScope({ children }: { children: ReactNode }) {
+  return useSlotPortal('scope', (
+    <TitleCell label={t('scenarioBar.scopeLabel')} className="title-cell--scope">{children}</TitleCell>
+  ));
+}
+
+/** Ekran eylemleri hücresi: ekranlar kendi araç çubuğunu icat etmez, düğmelerini buraya koyar. */
+export function BarActions({ children }: { children: ReactNode }) {
+  return useSlotPortal('actions', children);
+}
+
+/**
+ * Bağlıyken kabuk senaryo bağlamındadır: antet bordo çizgi + "Senaryo: <ad> · Sürüm n", tuval ızgarası bordoya çalar.
+ * Yalnız gerçek bir senaryo açıkken (Task 11) kullanılır.
+ */
+export function ScenarioMode({ name, revision }: ScenarioRef) {
+  const { enterScenario } = useContext(ShellContext);
+  const [id] = useState(() => ++scenarioSeq);
+  useEffect(() => enterScenario(id, { name, revision }), [enterScenario, id, name, revision]);
+  return null;
+}
+let scenarioSeq = 0;
+
 /** Başlık bloğu hücresi: küçük alan adı + değer (pafta antetindeki gibi). */
-export function TitleCell({ label, children, grow }: { label: string; children: ReactNode; grow?: boolean }) {
+export function TitleCell({ label, children, grow, className }: {
+  label: string; children: ReactNode; grow?: boolean; className?: string;
+}) {
+  const cls = ['title-cell', grow && 'title-cell--grow', className].filter(Boolean).join(' ');
   return (
-    <div className={grow ? 'title-cell title-cell--grow' : 'title-cell'}>
+    <div className={cls}>
       <span className="title-cell__label">{label}</span>
       <span className="title-cell__value">{children}</span>
     </div>
   );
 }
 
-function LiveTitleBlock() {
+function RevisionMark() {
   return (
-    <>
-      <TitleCell label={t('scenarioBar.label')}>
-        <span className="context-mark context-mark--live" aria-hidden="true" />
-        {t('scenarioBar.live')}
-      </TitleCell>
-      <p className="title-block__hint">{t('scenarioBar.liveHint')}</p>
-    </>
+    <svg className="rev-mark" viewBox="0 0 14 12" aria-hidden="true" focusable="false">
+      <path d="M7 1.2 12.9 10.8H1.1Z" />
+    </svg>
   );
 }
 
-function RoleCell() {
-  const { user, isAdmin } = useSession();
-  if (!user) return null;
+function ContextCell({ scenario }: { scenario: ScenarioRef | null }) {
+  const text = contextText(scenario);
   return (
-    <TitleCell label={t('session.user')}>
-      {isAdmin ? t('session.role.admin') : (
-        <>
-          {t('session.role.user')}
-          <span className="role-note">{t('scenarioBar.readOnly')}</span>
-        </>
-      )}
+    <div className={scenario ? 'title-cell title-cell--context is-scenario' : 'title-cell title-cell--context'}>
+      <span className="title-cell__label">{t('scenarioBar.label')}</span>
+      <span className="title-cell__value" title={text}>
+        {scenario ? <RevisionMark /> : <span className="context-mark" aria-hidden="true" />}
+        <span className="title-cell__text">{text}</span>
+      </span>
+    </div>
+  );
+}
+
+function splitName(displayName: string, email: string): { firstName: string; lastName: string } {
+  const parts = (displayName.trim() || email.split('@')[0] || '').split(/[\s._-]+/).filter(Boolean);
+  return { firstName: parts[0] ?? '', lastName: parts.length > 1 ? parts[parts.length - 1]! : '' };
+}
+
+/** Oturum hücresi: rol (salt okunur notu); telefonda ayrıca baş harf rozeti ve çıkış (ray altı orada yok). */
+function SessionCell() {
+  const { user, isAdmin } = useSession();
+  const logout = useLogout();
+  if (!user) return null;
+  const name = user.displayName.trim() || user.email;
+  return (
+    <TitleCell label={t('session.user')} className="title-cell--session">
+      <span className="session-role">
+        <span className="session-role__name">{isAdmin ? t('session.role.admin') : t('session.role.user')}</span>
+        {!isAdmin && <span className="role-note">{t('scenarioBar.readOnly')}</span>}
+      </span>
+      <span className="session-phone">
+        <span title={name}>
+          <Avatar person={splitName(user.displayName, user.email)} size="sm" />
+          <span className="sr-only">{name}</span>
+        </span>
+        <button
+          type="button"
+          className="icon-button"
+          onClick={() => logout.mutate()}
+          disabled={logout.isPending}
+          aria-label={logout.isPending ? t('session.loggingOut') : t('session.logout')}
+          title={t('session.logout')}
+        >
+          <Icon name="logout" size={20} />
+        </button>
+      </span>
     </TitleCell>
   );
 }
@@ -87,11 +166,6 @@ function RailLink({ item }: { item: NavItem }) {
       </NavLink>
     </li>
   );
-}
-
-function splitName(displayName: string, email: string): { firstName: string; lastName: string } {
-  const parts = (displayName.trim() || email.split('@')[0] || '').split(/[\s._-]+/).filter(Boolean);
-  return { firstName: parts[0] ?? '', lastName: parts.length > 1 ? parts[parts.length - 1]! : '' };
 }
 
 function RailFoot() {
@@ -113,20 +187,52 @@ function RailFoot() {
   );
 }
 
+/** Rota değişince (ve ilk açılışta) yatay raydaki etkin öğeyi görünür alana kaydırır; dikey rayda bir şey yapmaz. */
+function useActiveRailItemInView(rail: HTMLElement | null) {
+  const { pathname } = useLocation();
+  const first = useRef(true);
+  useLayoutEffect(() => {
+    const active = rail?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!rail || !active) return;
+    const r = rail.getBoundingClientRect();
+    const a = active.getBoundingClientRect();
+    const left = railScrollTarget(
+      { scrollLeft: rail.scrollLeft, clientWidth: rail.clientWidth, scrollWidth: rail.scrollWidth },
+      { left: a.left - r.left + rail.scrollLeft, width: a.width },
+    );
+    // ilk açılışta anlık; sonraki rota değişimlerinde (azaltılmış hareket yoksa) yumuşak
+    const smooth = !first.current && !prefersReducedMotion();
+    first.current = false;
+    if (left !== null) rail.scrollTo({ left, behavior: smooth ? 'smooth' : 'auto' });
+  }, [rail, pathname]);
+}
+
 export function Shell({ children }: { children?: ReactNode }) {
-  const [slotEl, setSlotEl] = useState<HTMLElement | null>(null);
-  const [claims, setClaims] = useState(0);
-  const [slot] = useState<{ claim: () => () => void }>(() => ({
-    claim: () => {
-      setClaims((n) => n + 1);
-      return () => setClaims((n) => n - 1);
+  const [scopeEl, setScopeEl] = useState<HTMLElement | null>(null);
+  const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
+  const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null);
+  const [railEl, setRailEl] = useState<HTMLElement | null>(null);
+  const [counts, setCounts] = useState<SlotCounts>(EMPTY_SLOTS);
+  const [stack, setStack] = useState<ReturnType<typeof pushScenario>>([]);
+  const [api] = useState<Omit<ShellApi, 'slots'>>(() => ({
+    claim: (name) => {
+      setCounts((c) => adjustSlot(c, name, 1));
+      return () => setCounts((c) => adjustSlot(c, name, -1));
+    },
+    enterScenario: (id, ref) => {
+      setStack((s) => pushScenario(s, id, ref));
+      return () => setStack((s) => popScenario(s, id));
     },
   }));
+  useActiveRailItemInView(railEl);
+  const scenario = currentScenario(stack);
+  const value = { ...api, slots: { scope: scopeEl, main: mainEl, actions: actionsEl } };
+
   return (
-    <BarContext.Provider value={{ el: slotEl, claim: slot.claim }}>
+    <ShellContext.Provider value={value}>
       <a className="skip-link" href="#main">{t('app.skipToContent')}</a>
-      <div className="shell">
-        <nav className="rail" aria-label={t('nav.label')}>
+      <div className="shell" data-context={scenario ? 'scenario' : 'live'}>
+        <nav className="rail" aria-label={t('nav.label')} ref={setRailEl}>
           <div className="rail__mark" aria-hidden="true">
             <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square">
               <rect x="11" y="4" width="10" height="7" />
@@ -139,20 +245,36 @@ export function Shell({ children }: { children?: ReactNode }) {
             {MAIN_NAV.map((i) => <RailLink key={i.to} item={i} />)}
           </ul>
           <p className="rail__group">{t('nav.yonetim')}</p>
-          <ul className="rail__list">
+          <ul className="rail__list rail__list--manage" aria-label={t('nav.yonetim')}>
             {MANAGE_NAV.map((i) => <RailLink key={i.to} item={i} />)}
           </ul>
           <RailFoot />
         </nav>
-        <header className="title-block" aria-label={t('scenarioBar.label')}>
-          {claims === 0 && <div className="title-block__slot"><LiveTitleBlock /></div>}
-          <div className="title-block__slot" ref={setSlotEl} hidden={claims === 0} />
-          <RoleCell />
+        <header
+          className="title-block"
+          aria-label={t('scenarioBar.label')}
+          data-main={counts.main > 0 ? 'screen' : 'hint'}
+          data-scope={counts.scope > 0 ? '1' : '0'}
+        >
+          <ContextCell scenario={scenario} />
+          <div className="title-block__slot" ref={setScopeEl} />
+          {counts.main === 0 && (
+            <div className="title-block__main"><p className="title-block__hint">{t(scenario ? 'scenarioBar.scenarioHint' : 'scenarioBar.liveHint')}</p></div>
+          )}
+          <div className="title-block__main" ref={setMainEl} hidden={counts.main === 0} />
+          <div
+            className="title-block__actions"
+            ref={setActionsEl}
+            role="group"
+            aria-label={t('scenarioBar.actions')}
+            hidden={counts.actions === 0}
+          />
+          <SessionCell />
         </header>
         <main id="main" className="main" tabIndex={-1}>
           {children ?? <Outlet />}
         </main>
       </div>
-    </BarContext.Provider>
+    </ShellContext.Provider>
   );
 }

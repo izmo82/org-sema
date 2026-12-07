@@ -1,0 +1,232 @@
+/* Yoğun veri ilkelleri: tablo, yan panel, etiket, seçim kutusu, onay kutusu/anahtar, boş durum, iskelet.
+   Bileşenler: web/src/components/Data.tsx. Belge: docs/DESIGN.md "Yoğun veri ilkelleri". */
+
+/* --- Tablo --- */
+/* Yatay taşma yalnız telefonda kaydırılır; daha genişte taşıyıcı taşmayı kırpmaz ki başlık sayfaya yapışabilsin. */
+.table-wrap { min-width: 0; }
+.table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  background: var(--surface);
+  font-size: var(--fs-md);
+}
+.table th,
+.table td {
+  height: var(--row-h);
+  padding: 0 var(--s-3);
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.table th {
+  position: sticky;
+  top: var(--sticky-top);
+  z-index: 1;
+  background: var(--surface);
+  border-bottom: 1px solid var(--ink);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-label);
+  font-stretch: var(--wdth-label);
+  color: var(--ink-2);
+}
+.table td { border-bottom: 1px solid var(--line); }
+.table .num { text-align: right; font-variant-numeric: tabular-nums lining-nums; }
+.table tbody tr { transition: background-color var(--dur-fast) var(--ease-out); }
+.table tbody tr:hover { background: var(--ground); }
+.table tbody tr[aria-selected='true'] { background: var(--bordo-tint); }
+.density-compact { --row-h: 2.5rem; }
+
+.sort-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  margin: 0 calc(-1 * var(--s-1));
+  padding: var(--s-1);
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  font: inherit;
+  color: inherit;
+}
+.sort-button:hover { color: var(--ink); background: var(--ground); }
+.num .sort-button { flex-direction: row-reverse; }
+th[aria-sort='none'] .sort-button__icon { opacity: 0.45; }
+th[aria-sort='ascending'], th[aria-sort='descending'] { color: var(--ink); }
+
+/* --- Yan panel --- */
+.with-panel { display: grid; grid-template-columns: minmax(0, 1fr); }
+.panel {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: var(--panel-w);
+  max-width: 100vw;
+  height: calc(100dvh - var(--sticky-top));
+  background: var(--surface);
+  border-left: 1px solid var(--line);
+}
+.panel__head {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--s-4);
+  padding: var(--s-4) var(--s-4) var(--s-3) var(--s-5);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.panel__title { font-size: var(--fs-xl); font-weight: var(--fw-heading); letter-spacing: var(--track-heading); }
+.panel__body { padding: var(--s-5); overflow: auto; }
+.panel__actions {
+  display: flex; justify-content: flex-end; gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  border-top: 1px solid var(--line);
+  background: var(--ground);
+}
+/* ≥1280: panel içeriği iter (içerik daralır, üstü örtülmez) */
+@media (min-width: 1280px) {
+  .with-panel { grid-template-columns: minmax(0, 1fr) auto; }
+  .with-panel > .panel { position: sticky; top: var(--sticky-top); }
+}
+/* <1280: panel içeriğin üstüne açılır */
+@media (max-width: 1279px) {
+  .panel {
+    position: fixed;
+    right: 0;
+    top: var(--sticky-top);
+    bottom: 0;
+    height: auto;
+    z-index: var(--z-pop);
+    box-shadow: var(--shadow-dialog);
+    animation: panel-in var(--spring-snappy-dur) var(--spring-snappy);
+  }
+}
+@keyframes panel-in { from { transform: translateX(24px); opacity: 0; } }
+
+/* --- Etiket (departman tonu) --- */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  height: 1.5rem;
+  padding: 0 var(--s-2);
+  border-radius: var(--r-control);
+  background: var(--tone-tint, var(--surface-sunken));
+  color: var(--tone, var(--ink-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone, var(--line-strong)) 35%, transparent);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-label);
+  font-stretch: var(--wdth-label);
+  white-space: nowrap;
+}
+
+/* --- Seçim kutusu (yerel select) --- */
+.select { position: relative; display: inline-grid; align-items: center; min-width: 10rem; }
+.select select {
+  appearance: none;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0 2.25rem 0 var(--s-3);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-control);
+  transition: border-color var(--dur-base) var(--ease-out);
+}
+.select select:hover { border-color: var(--ink-2); }
+.select select:focus-visible { border-color: var(--bordo); }
+.select__icon { position: absolute; right: var(--s-3); pointer-events: none; color: var(--ink-2); }
+
+/* --- Onay kutusu ve anahtar --- */
+.check, .switch { display: inline-flex; align-items: center; gap: var(--s-2); min-height: 2.5rem; cursor: pointer; }
+.check input, .switch input { appearance: none; margin: 0; flex: none; cursor: pointer; }
+.check input {
+  display: grid;
+  place-content: center;
+  width: 1.125rem; height: 1.125rem;
+  background: var(--surface);
+  border: 1.5px solid var(--line-strong);
+  border-radius: var(--r-control);
+  transition: background-color var(--dur-fast) var(--ease-out), border-color var(--dur-fast) var(--ease-out);
+}
+.check input::before {
+  content: '';
+  width: 0.6rem; height: 0.35rem;
+  border-left: 2px solid var(--surface);
+  border-bottom: 2px solid var(--surface);
+  transform: translateY(-1px) rotate(-45deg) scale(0);
+  transition: transform var(--spring-snappy-dur) var(--spring-snappy);
+}
+.check input:checked { background: var(--ink); border-color: var(--ink); }
+.check input:checked::before { transform: translateY(-1px) rotate(-45deg) scale(1); }
+.check input:hover:not(:checked) { border-color: var(--ink-2); }
+
+.switch input {
+  position: relative;
+  width: 2.25rem; height: 1.25rem;
+  border-radius: var(--r-round);
+  background: var(--line-strong);
+  transition: background-color var(--dur-base) var(--ease-out);
+}
+.switch input::before {
+  content: '';
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 1rem; height: 1rem;
+  border-radius: 50%;
+  background: var(--surface);
+  box-shadow: var(--shadow-1);
+  transition: translate var(--spring-snappy-dur) var(--spring-snappy);
+}
+.switch input:checked { background: var(--ink); }
+.switch input:checked::before { translate: 1rem 0; }
+.check input:disabled, .switch input:disabled { opacity: 0.55; cursor: default; }
+
+/* --- Boş durum --- */
+.empty {
+  display: grid;
+  justify-items: start;
+  gap: var(--s-3);
+  max-width: var(--measure);
+  padding: var(--s-6);
+  background: var(--surface);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--r-surface);
+}
+.empty__title { font-size: var(--fs-xl); font-weight: var(--fw-heading); letter-spacing: var(--track-heading); }
+.empty__body { color: var(--ink-2); }
+.empty--compact {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  max-width: none;
+  padding: var(--s-4) var(--s-5);
+  border-style: solid;
+  border-color: var(--line);
+  background: var(--ground);
+}
+.empty--compact .empty__title { font-size: var(--fs-md); grid-column: 1; }
+.empty--compact .empty__body { grid-column: 1; font-size: var(--fs-sm); }
+.empty--compact .empty__action { grid-column: 2; grid-row: 1 / span 2; }
+
+/* --- İskelet --- */
+.skeleton { display: grid; gap: var(--s-3); }
+.skeleton__bar {
+  display: block;
+  height: 0.875rem;
+  border-radius: var(--r-control);
+  background: linear-gradient(90deg, var(--surface-sunken) 0 40%, #f6f7f9 50%, var(--surface-sunken) 60% 100%);
+  background-size: 300% 100%;
+  animation: skeleton-sweep 1.4s linear infinite;
+}
+.skeleton__bar:nth-child(3n + 2) { width: 82%; }
+.skeleton__bar:nth-child(3n) { width: 64%; }
+@keyframes skeleton-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+@media (max-width: 720px) {
+  .table-wrap { overflow-x: auto; }
+  .panel { width: 100vw; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton__bar { animation: none; }
+  .panel { animation: none; }
+}
+@media (forced-colors: active) {
+  .table tbody tr[aria-selected='true'] td { border-block: 2px solid Highlight; }
+  .check input, .switch input { appearance: auto; }
+  .check input::before, .switch input::before { display: none; }
+}

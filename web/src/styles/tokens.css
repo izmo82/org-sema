@@ -15,19 +15,22 @@
   --line: #d9dce1;            /* ayırıcı ince çizgi (metin değil) */
   --line-strong: #80858f;     /* denetim kenarı — yüzeyde 3.70, zeminde 3.37, gömükte 3.19 (UI ≥3:1) */
   --grid: #e3e5e9;            /* şema tuvali pafta ızgarası */
+  --grid-scenario: #ead5db;   /* senaryo bağlamında tuval ızgarası (bordoya çalan; süs değil, bağlam işareti) */
 
-  /* Bordo vurgu */
-  --bordo: #7b1e34;           /* vurgu, birincil düğme, seçili — 10.11:1 */
+  /* Bordo vurgu: yalnız birincil eylem ve senaryo bağlamı (ray etkin öğesi açık tonla) */
+  --bordo: #7b1e34;           /* birincil düğme, senaryo, odak halkası — 10.11:1 */
   --bordo-hover: #6a1a2d;     /* üstüne gelince — beyaz metinle 11.68:1 */
-  --bordo-deep: #5a1427;      /* sol ray zemini — beyaz metinle 13.43:1 */
-  --bordo-rail-active: #7a2840; /* raydaki etkin öğe — beyaz metinle 9.52:1 */
-  --bordo-tint: #f7ecef;      /* seçili satır zemini — bordo metin 8.76:1, mürekkep 15.37:1 */
+  --bordo-tint: #f7ecef;      /* senaryo hücresi, ray etkin öğesi, seçili satır — bordo metin 8.76:1, mürekkep 15.37:1 */
   --on-bordo: #ffffff;
-  --on-bordo-2: #e8c6d0;      /* raydaki ikincil metin — 8.58:1 */
+  /* Koyu ray (Fix round 1'de açık raya geçildi; geri dönüş için saklı, şu an kullanılmıyor — bkz. DESIGN.md) */
+  --bordo-deep: #5a1427;      /* eski ray zemini — beyaz metinle 13.43:1 */
+  --bordo-rail-active: #7a2840; /* eski raydaki etkin öğe — beyaz metinle 9.52:1 */
+  --on-bordo-2: #e8c6d0;      /* eski raydaki ikincil metin — 8.58:1 */
 
   /* Durum renkleri (yalnız anlam taşıdığında; her zaman metin/ikonla birlikte) */
   --danger: #b3261e;          /* 6.54:1 */
   --danger-tint: #fcedec;     /* danger metin 5.75:1 */
+  --danger-on-ink: #f28b82;   /* mürekkep zeminde (hata bildirimi ikonu) 7.43:1 */
   --warning: #8a5300;         /* 6.33:1 */
   --warning-tint: #fbf1e0;    /* warning metin 5.65:1 */
   --success: #1e6b3a;         /* 6.52:1 */
@@ -82,6 +85,10 @@
   /* Yerleşim */
   --rail-w: 5.5rem;          /* 88 */
   --bar-h: 3.5rem;           /* 56 — senaryo çubuğu */
+  --rail-h-phone: 3.5rem;    /* 56 — telefonda üstteki yatay ray */
+  --sticky-top: var(--bar-h); /* yapışkan tablo başlığı / yan panel bu kadar aşağıda durur */
+  --row-h: 3rem;             /* tablo satırı (48); sık yoğunluk .density-compact → 40 */
+  --panel-w: clamp(26rem, 30vw, 28rem); /* yan panel */
   --content-max: 90rem;
   --measure: 68ch;
 
@@ -116,6 +123,10 @@
   --dur-base: 200ms;
   --hover-delay: 120ms;                       /* HoverCard açılış gecikmesi */
 
+  /* Tuval etkileşimi (Task 10/11 uygular; sözleşme DESIGN.md "Tuval etkileşim durumları") */
+  --lift-scale: 1.03;       /* sürüklenen düğüm büyür */
+  --tilt-max: 3deg;         /* işaretçi hızından eğim, ±3° ile sınırlı (canvasMotion.ts) */
+
   /* Katmanlar */
   --z-rail: 20;
   --z-bar: 30;
@@ -133,5 +144,12 @@
     --spring-gentle-dur: 0ms;
     --dur-base: 120ms;
     --dur-fast: 80ms;
+    --lift-scale: 1;
+    --tilt-max: 0deg;
   }
+}
+
+/* Telefon: ray üstte yatay şerit, antet onun altında yapışkan */
+@media (max-width: 720px) {
+  :root { --sticky-top: calc(var(--rail-h-phone) + var(--bar-h)); }
 }

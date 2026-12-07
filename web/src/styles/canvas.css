@@ -1,0 +1,55 @@
+/* Tuval etkileşim durumları (şema düğümü ve kartları). Davranışı Task 10/11 uygular; sözleşme docs/DESIGN.md
+   "Tuval etkileşim durumları". Yalnız transform ve opaklık canlandırılır; konumu Motion `layout` (FLIP) taşır. */
+
+/* Kaldırıldı (sürükleniyor): büyür, işaretçi hızına göre eğilir (--tilt JS'ten CSSOM ile), derin gölge. */
+.is-lifted {
+  position: relative;
+  z-index: 2;
+  scale: var(--lift-scale);
+  rotate: var(--tilt, 0deg);
+  box-shadow: var(--shadow-lift);
+  cursor: grabbing;
+  will-change: transform;
+}
+/* Bırakınca oturma: konum/eğim Motion springs.gentle ile; gölge kaldırma → --shadow-1 bu sürede */
+.is-settling { transition: box-shadow var(--dur-base) var(--ease-out); box-shadow: var(--shadow-1); }
+
+/* Bırakma hedefi */
+.is-drop-valid {
+  background-color: var(--bordo-tint);
+  outline: 1.5px dashed var(--bordo);
+  outline-offset: 2px;
+}
+.is-drop-invalid {
+  opacity: 0.45;
+  filter: saturate(0.2);
+  transition: opacity var(--dur-base) var(--ease-out), filter var(--dur-base) var(--ease-out);
+}
+
+/* Seçili: 2 px mürekkep çerçeve (bordo odak halkasından ayrı). Odakla birlikteyse halkanın dışına çekilir. */
+.is-selected { outline: 2px solid var(--ink); outline-offset: 3px; }
+.is-selected:focus-visible { outline-offset: 6px; }
+
+/* Senaryo farkı (canlıya göre). Renk tek başına anlam taşımaz: ekran yanına "Yeni / Kaldırıldı / Taşındı" etiketi koyar. */
+.diff-added { background-color: var(--bordo-tint); }
+.diff-removed { color: var(--ink-3); text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.diff-removed :is(img, svg, .avatar) { opacity: 0.55; }
+/* Taşınan düğümün eski yerindeki hayalet: çizgili çerçeve, içerik soluk, tıklanmaz */
+.diff-moved-ghost {
+  background: transparent;
+  box-shadow: none;
+  outline: 1.5px dashed var(--line-strong);
+  outline-offset: -1.5px;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* Azaltılmış hareket: eğim ve büyüme yok (tokenlar 0deg / 1), geçişler ≤120 ms (tokens.css) */
+@media (prefers-reduced-motion: reduce) {
+  .is-lifted { rotate: none; scale: none; }
+}
+@media (forced-colors: active) {
+  .is-drop-valid { outline-color: Highlight; }
+  .is-selected { outline-color: Highlight; }
+  .diff-moved-ghost { outline-color: GrayText; }
+}

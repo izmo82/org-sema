@@ -59,8 +59,10 @@
 }
 .input::placeholder { color: var(--ink-3); }
 .input:hover { border-color: var(--ink-2); }
-.input:focus-visible { border-color: var(--bordo); box-shadow: 0 0 0 3px rgb(123 30 52 / 0.18); border-radius: var(--r-control); }
+.input:focus-visible { border-color: var(--bordo); box-shadow: 0 0 0 3px rgb(123 30 52 / 0.18); }
 .input[aria-invalid='true'] { border-color: var(--danger); }
+/* Hatalı alan odakta da tehlike rengini korur (odak bordoya dönüp hatayı saklamaz) */
+.input[aria-invalid='true']:focus-visible { border-color: var(--danger); box-shadow: 0 0 0 3px rgb(179 38 30 / 0.2); }
 
 /* --- Uyarı kutusu --- */
 .notice {
@@ -179,8 +181,9 @@
 }
 .toast__icon { margin-top: 1px; }
 .toast__text { padding-top: 2px; }
-.toast--success .toast__icon { color: #9fd8b2; }   /* mürekkep zeminde 10.6:1 */
-.toast--error { background: var(--danger); }
+.toast--success .toast__icon { color: #9fd8b2; }   /* mürekkep zeminde 10.93:1 */
+/* Hata da mürekkep zeminde; yalnız ikon tehlike renginde. Kırmızı dolgu yalnız satır içi uyarı kutusunda. */
+.toast--error .toast__icon { color: var(--danger-on-ink); } /* 7.43:1 */
 .toast .icon-button { color: rgb(255 255 255 / 0.8); }
 .toast .icon-button:hover { background: rgb(255 255 255 / 0.12); color: #ffffff; }
 .toast .icon-button:focus-visible { box-shadow: 0 0 0 2px #ffffff; }
@@ -211,7 +214,7 @@
 /* Şema tuvali: pafta ızgarası (Task 10 şemayı bunun üzerine çizer) */
 .page--canvas {
   max-width: none;
-  min-height: calc(100dvh - var(--bar-h));
+  min-height: calc(100dvh - var(--sticky-top));
   background-color: var(--ground);
   background-image:
     linear-gradient(var(--grid) 1px, transparent 1px),

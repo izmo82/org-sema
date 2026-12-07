@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import { t } from '../i18n/tr.ts';
+import {
+  EMPTY_SLOTS, adjustSlot, contextText, currentScenario, popScenario, pushScenario, railScrollTarget,
+} from './shellModel.ts';
+
+describe('antet yuvaları', () => {
+  it('sayaç bağlanınca artar, ayrılınca azalır, sıfırın altına inmez', () => {
+    let c = adjustSlot(EMPTY_SLOTS, 'scope', 1);
+    c = adjustSlot(c, 'scope', 1);
+    expect(c).toEqual({ scope: 2, main: 0, actions: 0 });
+    c = adjustSlot(adjustSlot(adjustSlot(c, 'scope', -1), 'scope', -1), 'scope', -1);
+    expect(c.scope).toBe(0);
+    expect(EMPTY_SLOTS).toEqual({ scope: 0, main: 0, actions: 0 });
+  });
+});
+
+describe('çalışma bağlamı (canlı / senaryo)', () => {
+  it('senaryo yoksa canlı yapı yazar', () => {
+    expect(contextText(null)).toBe(t('scenarioBar.live'));
+    expect(currentScenario([])).toBeNull();
+  });
+  it('senaryoda ad ve sürümü yazar', () => {
+    expect(contextText({ name: 'Ek bina 2027', revision: 3 })).toBe('Senaryo: Ek bina 2027 · Sürüm 3');
+  });
+  it('yığın: son bağlanan geçerlidir; ayrılan kendi kaydını kaldırır', () => {
+    const a = { name: 'A', revision: 1 };
+    const b = { name: 'B', revision: 2 };
+    let s = pushScenario(pushScenario([], 1, a), 2, b);
+    expect(currentScenario(s)).toEqual(b);
+    s = popScenario(s, 1);
+    expect(currentScenario(s)).toEqual(b);
+    s = popScenario(s, 2);
+    expect(currentScenario(s)).toBeNull();
+  });
+});
+
+describe('telefon rayı: etkin öğeyi görünür kaydırma', () => {
+  const view = { scrollLeft: 0, clientWidth: 375, scrollWidth: 900 };
+  it('öğe solma payı dışında tam görünüyorsa kaydırmaz', () => {
+    expect(railScrollTarget(view, { left: 80, width: 70 })).toBeNull();
+  });
+  it('görünmeyen öğeyi ortalar', () => {
+    expect(railScrollTarget(view, { left: 600, width: 80 })).toBe(600 + 40 - 375 / 2);
+  });
+  it('sağdaki solma payının altında kalan öğe de görünmüyor sayılır', () => {
+    expect(railScrollTarget(view, { left: 320, width: 40 })).not.toBeNull();
+  });
+  it('sınırları aşmaz', () => {
+    expect(railScrollTarget(view, { left: 860, width: 40 })).toBe(900 - 375);
+    expect(railScrollTarget({ scrollLeft: 400, clientWidth: 375, scrollWidth: 900 }, { left: 10, width: 60 })).toBe(0);
+  });
+  it('taşma yoksa (masaüstü dikey ray) hiçbir şey yapmaz', () => {
+    expect(railScrollTarget({ scrollLeft: 0, clientWidth: 88, scrollWidth: 88 }, { left: 0, width: 88 })).toBeNull();
+  });
+});

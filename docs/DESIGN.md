@@ -11,6 +11,7 @@ colors:
   line: "#d9dce1"
   line-strong: "#80858f"
   grid: "#e3e5e9"
+  grid-scenario: "#ead5db"
   bordo: "#7b1e34"
   bordo-hover: "#6a1a2d"
   bordo-deep: "#5a1427"
@@ -20,6 +21,7 @@ colors:
   on-bordo-2: "#e8c6d0"
   danger: "#b3261e"
   danger-tint: "#fcedec"
+  danger-on-ink: "#f28b82"
   warning: "#8a5300"
   warning-tint: "#fbf1e0"
   success: "#1e6b3a"
@@ -105,16 +107,26 @@ components:
     rounded: "{rounded.control}"
     height: "40px"
   rail:
-    backgroundColor: "{colors.bordo-deep}"
-    textColor: "{colors.on-bordo-2}"
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink-2}"
     width: "88px"
   rail-item-active:
-    backgroundColor: "{colors.ground}"
+    backgroundColor: "{colors.bordo-tint}"
     textColor: "{colors.bordo}"
   title-block:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
     height: "56px"
+  title-block-scenario-context:
+    backgroundColor: "{colors.bordo-tint}"
+    textColor: "{colors.bordo}"
+  table-row:
+    height: "48px"
+  table-row-compact:
+    height: "40px"
+  panel:
+    backgroundColor: "{colors.surface}"
+    width: "clamp(26rem, 30vw, 28rem)"
 ---
 
 # Tasarım sistemi: Organizasyon şeması ve kadro maliyeti
@@ -126,13 +138,14 @@ sonra burası güncellenir.
 ## Overview
 
 **Dünya: çizim paftası.** Bir hastane grubunun yapısı mimari bir pafta gibi okunur: açık kâğıt zemin, koyu mürekkep,
-ince çizgiler, köşede başlık bloğu (antet). Bordo, paftadaki "kesit" rengi gibi yalnız iş gören yerlerde: kabuğun
-sol rayı, birincil eylem, seçili durum. Spec §10'un istediği ton (açık zemin, koyu mürekkep, bordo vurgu, büyük kalın
+ince çizgiler, köşede başlık bloğu (antet). Bordo, paftadaki "kesit" rengi gibi yalnız iş gören yerlerde: birincil
+eylem ve senaryo bağlamı (paftanın revizyonu). Kabuk (ray, antet) nötrdür. Spec §10'un istediği ton (açık zemin, koyu mürekkep, bordo vurgu, büyük kalın
 başlıklar, ferah boşluk, sakin kurumsal) buradan gelir; referans sitenin logosu, adı ya da fotoğrafı kullanılmaz.
 
 **İmza hamlesi: başlık bloğu.** Kabuğun üstündeki senaryo çubuğu bir pafta antedi gibi hücrelere bölünür
-(küçük alan adı + kalın değer, aralarında ince dikey çizgi): "Çalışma bağlamı: Canlı yapı", sonraki görevlerde
-"Senaryo: … / Sürüm n". Senaryo = paftanın revizyonu; kullanıcı hangi bağlamda olduğunu her an bu bloktan okur.
+(küçük alan adı + kalın değer, aralarında 1 px çizgi, altında 1 px mürekkep çizgi): "Çalışma bağlamı: Canlı yapı"
+ya da senaryoda "△ Senaryo: <ad> · Sürüm n" (bordo). Senaryo = paftanın revizyonu; canlı ile senaryoyu karıştırmak bu
+ürünün en pahalı hatası olduğundan senaryo bağlamı antetin tamamını ve tuval ızgarasını işaretler.
 Giriş sayfasındaki örnek yapı çizimi de aynı antedi taşır. Şema tuvali (`.page--canvas`) 24 px pafta ızgarasıdır;
 ızgara yalnız gerçek çizim yüzeyinde kullanılır, süs olarak değil.
 
@@ -146,15 +159,28 @@ botanik folyo) bordo/açık zemin sabitine ya da Operate moduna uymadığı içi
 bilet cüzdanından "hiçbir şey kaybolmaz, iptal edilir" (senaryoda silinen öğe üstü çizili görünür — Task 11),
 botanik folyodan "karşılaştırılan durumlar aynı ölçekte yan yana" (senaryo karşılaştırma — Task 12).
 
+`seed: 959a6689490f7b8cd94a686fb9126ec3` (concept-seed, scope direction, mode operate, source api).
+
+**Karar (Fix round 1, geri alınabilir): açık ray.** İlk sürümde sol ray tam boy bordo derindi (`#5a1427`); tasarım
+incelemesi bunun istenen "bordo vurgu"yu kabuk rengine çevirdiğini söyledi ve kontrolcü açık raya geçilmesine karar
+verdi. Ray artık beyaz yüzey + 1 px çizgi; bordo yalnız birincil eylem ve senaryo bağlamında. Eski ray tokenları
+(`--bordo-deep`, `--bordo-rail-active`, `--on-bordo-2`) `tokens.css`'te saklı duruyor; karşılaştırma görüntüleri
+`task-9-screens/r1-ray-koyu.jpg` (önce) ve `r1-ray-acik.jpg` (sonra). Kullanıcı isterse koyu raya dönülebilir: yalnız
+`shell.css` ray bölümü ve bu karar değişir. Açık rayda etkin öğenin sayfa zeminine bağlanan içbükey "sekme" kesiği
+artık okunmadığı için kaldırıldı (etkin öğe ray içinde dolgulu bir hücre; zemine değil, rayın kendisine ait).
+
 ## Colors
 
-Strateji: **Kısıtlı + kabuk rengi.** Nötr zemin ve mürekkep; bordo kabuğu (ray) ve birincil eylemi taşır.
+Strateji: **Kısıtlı.** Nötr zemin, nötr kabuk ve mürekkep; bordo yalnız birincil eylemi ve senaryo bağlamını taşır.
 Departman aksanları yalnız departmanı tanıtmak için (şerit, rozet halkası, çizim çubuğu), süs için değil.
 
 ### Primary
 
-- **Bordo** `#7b1e34` — birincil düğme, seçili öğe, odak halkası, ray etkin öğesinin yazısı.
-- **Bordo derin** `#5a1427` — sol ray zemini. **Bordo üstü** `#6a1a2d`, **ray etkin** `#7a2840`, **bordo açık** `#f7ecef`.
+- **Bordo** `#7b1e34` — birincil düğme, senaryo bağlamı (antet çizgisi, değer, revizyon üçgeni), odak halkası,
+  ray etkin öğesinin yazısı. **Bordo üstü** `#6a1a2d`.
+- **Bordo açık** `#f7ecef` — senaryo bağlam hücresi, ray etkin öğesi, seçili tablo satırı, geçerli bırakma hedefi,
+  senaryoda eklenen öğe. **Senaryo ızgarası** `#ead5db` (yalnız tuval çizgisi, metin değil).
+- Saklı (kullanılmıyor, koyu ray geri dönüşü için): bordo derin `#5a1427`, ray etkin `#7a2840`, ray ikincil `#e8c6d0`.
 
 ### Neutral
 
@@ -164,7 +190,7 @@ Departman aksanları yalnız departmanı tanıtmak için (şerit, rozet halkası
 
 ### Durum
 
-Tehlike `#b3261e` / `#fcedec`, uyarı `#8a5300` / `#fbf1e0`, başarı `#1e6b3a` / `#e8f3ec`. Durum rengi her zaman ikon ve
+Tehlike `#b3261e` / `#fcedec` (mürekkep zeminde ikon: `#f28b82`), uyarı `#8a5300` / `#fbf1e0`, başarı `#1e6b3a` / `#e8f3ec`. Durum rengi her zaman ikon ve
 metinle birlikte; tehlike kırmızısı bordodan bilinçli olarak daha parlak ve turuncuya yakın (vurgu ile hata karışmasın).
 
 ### Departman aksanları (8)
@@ -199,16 +225,19 @@ Metin ≥ 4,5:1, büyük metin ≥ 3:1, UI bileşen kenarı ≥ 3:1.
 | mürekkep | bordo açık | 15,37 | seçili satır metni |
 | beyaz | bordo | 10,11 | birincil düğme |
 | beyaz | bordo üstü `#6a1a2d` | 11,68 | birincil düğme (üstünde) |
-| beyaz | bordo derin `#5a1427` | 13,43 | ray, ray odak halkası |
-| ray ikincil `#e8c6d0` | bordo derin | 8,58 | ray etiketleri |
-| ray ikincil | ray etkin `#7a2840` | 6,09 | (üstüne gelince yazı beyaza döner: 9,52) |
+| ikincil `#474b54` | yüzey / zemin | 8,74 / 7,94 | ray ikon ve etiketleri (üstüne gelince zemin) |
+| bordo | bordo açık | 8,76 | ray etkin öğesi, senaryo bağlam değeri |
+| üçüncül `#646973` | bordo açık | 4,78 | senaryo bağlam hücresinin alan adı |
+| *(saklı)* beyaz / ray ikincil | bordo derin `#5a1427` | 13,43 / 8,58 | koyu ray (kullanılmıyor) |
 | tehlike `#b3261e` | yüzey / açık tonu | 6,54 / 5,75 | hata metni |
 | mürekkep | tehlike açık `#fcedec` | 15,60 | uyarı kutusu metni |
 | uyarı `#8a5300` | yüzey / açık tonu | 6,33 / 5,65 | uyarı metni |
 | başarı `#1e6b3a` | yüzey / açık tonu | 6,52 / 5,73 | başarı metni |
 | beyaz | mürekkep | 17,74 | bildirim metni |
 | `#9fd8b2` | mürekkep | 10,93 | başarı bildirimi ikonu |
-| beyaz | tehlike | 6,54 | hata bildirimi |
+| `#f28b82` | mürekkep | 7,43 | hata bildirimi ikonu (bildirim zemini mürekkep) |
+| güçlü çizgi | yüzey | 3,70 | onay kutusu kenarı, kapalı anahtar zemini (UI ≥3) |
+| mürekkep | yüzey | 17,74 | seçili düğüm çerçevesi, işaretli onay kutusu, açık anahtar |
 | dept-1…8 | beyaz | 6,07 · 6,44 · 7,77 · 7,59 · 6,17 · 6,26 · 6,20 · 6,56 | departman adı/şerit |
 | dept-1…8 | kendi açık tonu | 5,17 · 5,46 · 6,57 · 6,35 · 5,23 · 5,36 · 5,30 · 5,60 | rozet, etiket |
 | mürekkep | dept açık tonları | 14,85–15,18 | açık ton üzerinde metin |
@@ -216,7 +245,8 @@ Metin ≥ 4,5:1, büyük metin ≥ 3:1, UI bileşen kenarı ≥ 3:1.
 
 ### Named Rules
 
-- **Bordo iş görür.** Bordo yalnız kabuk, birincil eylem, seçim ve odakta. Bir ekranda birden çok birincil düğme yok.
+- **Bordo iş görür.** Bordo yalnız birincil eylemde ve senaryo bağlamında (ve odak halkasında, ray etkin öğesinin
+  yazısında). Seçim mürekkeptir (bordo odak halkasıyla karışmasın). Bir ekranda birden çok birincil düğme yok.
 - **Renk tek başına anlam taşımaz.** Durum ve departman her zaman metin ya da ikonla birlikte.
 
 ## Typography
@@ -240,7 +270,8 @@ Sayılar her yerde `tabular-nums lining-nums` (`.num`, `.count-up`, tablo hücre
 | Gövde | 15 px | 400 | 100% | 1,5 | — |
 | Etiket / düğme | 13–15 px | 600 | 88% | 1,25 | 0,01em |
 | Ray etiketi | 12 px | 520 (etkinde 600) | 88% | 1,15 | — |
-| Antet alan adı | 11 px | 520 | 88% | 1,2 | — |
+| Antet alan adı | 12 px | 520 | 88% | 1,2 | — |
+| Antet değeri | 17 px | 600 (senaryo bağlamı 700, bordo) | 100% | 1,25 | — |
 
 Ölçek: 12 · 13 · 15 · 17 · 20 · 24 · 30 · 38 · 48 (`--fs-xs` … `--fs-5xl`). Gövde ölçüsü en çok 68ch (`--measure`).
 
@@ -254,8 +285,14 @@ Sayılar her yerde `tabular-nums lining-nums` (`.num`, `.count-up`, tablo hücre
 - Kabuk ızgarası: `88px | 1fr` sütun, `56px | 1fr` satır. Ray yapışkan, tam yükseklik; antet yapışkan.
 - İçerik: `--s-6` iç boşluk, en çok 90rem; şema tuvali tam genişlik.
 - Boşluk ölçeği 4 px tabanlı: 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64. Başlığın üstü altından geniş.
-- **Tablet (≤1024):** antet ipucu gizlenir; ray aynı kalır (88 px; tablet genişliğinde tam kullanım).
-- **Telefon (≤720, yalnız okuma):** ray üstte yatay kaydırılan şerit olur; antet altında; içerik tek sütun.
+- **Tablet (≤1024):** antet ipucu gizlenir; boş hücre kalmasın diye soldaki son hücre (bağlam ya da kapsam) genişler.
+  Ray aynı kalır (88 px).
+- **Kısa ekran (yükseklik ≤780, ör. 1366×768):** ray bağlantıları 44 px, aralık 3 px, ikon 20 px, grup aralığı dar;
+  alt kısım (rozet + çıkış) dahil ray her zaman sığar (640 px yükseklikte de ölçüldü).
+- **Telefon (≤720, yalnız okuma):** ray üstte 56 px yatay şerit: kaydırma çubuğu gizli, sağ kenarda solma
+  (`mask-image`), `scroll-snap`; rota değişince etkin öğe görünür alana kaydırılır (`railScrollTarget`, birim testli).
+  Dokuz girişin hepsi şeritte. Baş harf rozeti ve çıkış antetin "Oturum" hücresinde (bir dokunuş). Antet şeridin
+  altında yapışkan; ekranın kapsam/eylem hücreleri ikinci satıra iner; senaryo adı iki satıra kadar sarar.
 - Giriş: `1fr | 30rem` iki sütun; ≤960 alt alta; ≤560 örnek çizim gizlenir.
 
 ## Elevation & Depth
@@ -274,7 +311,7 @@ Her gölgenin ofseti ve yumuşak bulanıklığı var; sıfır ofsetli renkli hal
 ## Shapes
 
 Köşe hiyerarşisi: denetimler keskin (`3px`, çizim hassasiyeti), yüzeyler `6px`, açılır katmanlar `8px`, rozet tam
-yuvarlak. Ray etkin öğesi sol köşeleri yuvarlak, sağda içbükey kavislerle sayfa zeminine bağlanır (sekme).
+yuvarlak. Ray öğeleri `6px` köşeli dolgulu hücre (içbükey sekme kesiği açık rayla kaldırıldı).
 Giriş sayfasındaki pafta çerçevesi 1 px mürekkep, 2 px köşe.
 
 ## Components
@@ -286,22 +323,41 @@ Devre dışı %55 opaklık. Metin eylemi söyler ("Microsoft ile giriş", "E-pos
 
 ### Inputs / Fields
 
-40 px, beyaz, güçlü çizgi kenar; üstüne gelince ikincil; odakta bordo kenar + 3 px bordo hale. Hata: tehlike kenarı,
-alan altında `role=alert` ileti, `aria-invalid`. Etiket alanın üstünde, ipucu `aria-describedby` ile bağlı.
+40 px, beyaz, güçlü çizgi kenar; üstüne gelince ikincil; odakta bordo kenar + 3 px bordo hale. Hata: tehlike kenarı
+(odakta da tehlike kenarı + tehlike hale; odak hatayı saklamaz), alan altında `role=alert` ileti, `aria-invalid`.
+Gönder düğmesi hep etkindir; denetim gönderince yapılır ve ilk hatalı alana odaklanılır. Etiket alanın üstünde, ipucu `aria-describedby` ile bağlı.
 
 ### Navigation (ray)
 
-Bordo derin zemin, ikon (22 px) üstte, etiket altta. Ana grup: Şema, Liste, Hastaneler, Dağıtım, Senaryolar.
-"Yönetim" grubu: Kullanıcılar, Parametreler, İçe aktar, Denetim — **iki role de görünür** (kullanıcı her şeyi salt
-okunur görür; yazma denetimleri ekranlarda gizlenir). Etkin öğe zemine kesilir (`aria-current=page`). Altta baş harf
-rozeti ve "Çıkış yap". Odak halkası rayda beyaz, etkin öğede bordo.
+Beyaz yüzey, sağda 1 px çizgi; ikon (22 px) üstte, etiket altta, ikincil mürekkep. Ana grup: Şema, Liste,
+Hastaneler, Dağıtım, Senaryolar. "Yönetim" grubu: Kullanıcılar, Parametreler, İçe aktar, Denetim — **iki role de
+görünür** (kullanıcı her şeyi salt okunur görür; yazma denetimleri ekranlarda gizlenir). Üstüne gelince zemin dolgusu;
+etkin öğe (`aria-current=page`) bordo açık dolgu + bordo yazı, yan şerit yok. Altta baş harf rozeti ve "Çıkış yap"
+(telefonda antetin "Oturum" hücresinde). Odak halkası ray içinde içe çizilir (ray taşmayı kırpar).
 
 ### Başlık bloğu (senaryo çubuğu) — imza bileşeni
 
-`TitleCell` (küçük alan adı + kalın değer). Varsayılan içerik: "Çalışma bağlamı / ■ Canlı yapı" + ipucu; sağda
-"Oturum / Yönetici" ya da "Kullanıcı · Salt okunur" hücresi. Ekranlar `<ScenarioBar>…</ScenarioBar>` ile kendi
-içeriklerini yuvaya koyar (portal); ayrılınca varsayılan geri gelir. Bağlam işareti: canlı = mürekkep kare,
-senaryo = bordo kare (`.context-mark--scenario`).
+Pafta antedi dili (giriş sayfasındaki çizimle aynı): hücreler arası 1 px güçlü çizgi, altta 1 px mürekkep çizgi,
+alan adı 12 px, değer 17 px. Hücre sırası (soldan sağa):
+
+| Hücre | Sahibi | İçerik |
+|---|---|---|
+| Çalışma bağlamı | kabuk | "■ Canlı yapı" (nötr) ya da "△ Senaryo: <ad> · Sürüm n" |
+| Kapsam | ekran (`<BarScope>`) | ekranın neyi gösterdiği, ör. `t('scenarioBar.scopeCount', { hospitals: 12, people: 214 })` → "12 hastane · 214 kişi"; 5–10 kişide de aynı biçim ("1 hastane · 7 kişi") |
+| Serbest alan | ekran (`<ScenarioBar>`) | varsayılan: bağlam ipucu (canlı/senaryo metni); ≤1024 gizlenir |
+| Ekran eylemleri | ekran (`<BarActions>`) | ekranın düğmeleri (ayrı araç çubuğu icat edilmez); `role=group`, "Ekran eylemleri" |
+| Oturum | kabuk | rol (kullanıcıda "Salt okunur" notu); telefonda + baş harf rozeti + çıkış |
+
+Yuva API'si (`web/src/components/Shell.tsx`; sayaç ve bağlam yığını `shellModel.ts`, birim testli):
+
+- `<BarScope>`, `<BarActions>`, `<ScenarioBar>`: çocuklarını ilgili yuvaya portal ile taşır; bağlıyken yuva görünür,
+  ayrılınca gizlenir/varsayılana döner. Aynı yuvayı birden çok bileşen sayaçla paylaşır.
+- `<ScenarioMode name revision />`: bağlıyken kabuk senaryo bağlamındadır (`.shell[data-context=scenario]`). Task 11
+  gerçek senaryo açıkken bağlar; kabuk kendiliğinden senaryo göstermez. İç içe bağlanırsa son bağlanan geçerlidir.
+- Senaryo görünümü: antet üstünde 2 px bordo çizgi, bağlam hücresi bordo açık zemin, değer bordo 17 px 700 + revizyon
+  üçgeni, ipucu "Bu değişiklikler canlı yapıda değil; onaylanınca uygulanır.", tuval ızgarası `--grid-scenario`.
+  Zorunlu renk kipinde bağlam hücresi çerçeveyle ayrışır.
+- Antet her genişlikte yapışkandır (telefonda ray şeridinin altında, `--rail-h-phone`).
 
 ### Avatar
 
@@ -327,8 +383,66 @@ sağda. Arka plana tıklama kapatır. Yalnız kesinti gereken işler (onay, geri
 
 ### Toast
 
-Sağ altta, en çok 4; mürekkep zemin (hata: tehlike zemin). Süre: bilgi 5 s, başarı 4 s, hata 9 s; üzerine gelince
+Sağ altta, en çok 4; hepsi mürekkep zemin, ton ikonla verilir (başarı `#9fd8b2`, hata `#f28b82`). Kırmızı dolgu yalnız
+satır içi uyarı kutusunda (`.notice--danger`). Süre: bilgi 5 s, başarı 4 s, hata 9 s; üzerine gelince
 durur. Duyuru sürekli var olan `aria-live` bölgelerinden (hata `assertive`, diğerleri `polite`).
+
+### Giriş sayfası durumları
+
+"Giriş" başlığının hemen altında "Kurum hesabınızla giriş yapın." satırı. `?hata=entra_yok` iken "Microsoft ile giriş"
+ikincil düğme olur (yine gerçek bağlantı, ama birincil eylem gibi durmaz); diğer hatalarda birincil kalır.
+
+## Yoğun veri ilkelleri
+
+Stiller `web/src/styles/data.css`, bileşenler `web/src/components/Data.tsx`; Task 12–15 bunları kullanır, kendi tablo
+ya da panelini icat etmez. Metin her zaman `t()` ile.
+
+- **Tablo (`.table`)**: başlık `position: sticky; top: var(--sticky-top)` (masaüstünde antet yüksekliği, telefonda
+  ray + antet), altında 1 px mürekkep çizgi. Satır yüksekliği tek token `--row-h`: 48 px; `.density-compact` 40 px.
+  Sayı sütunu `.num` (sağa yaslı, tablo rakamı). Üstüne gelince zemin; seçili satır `aria-selected=true` → bordo açık.
+  Sıralama: `<SortHeader>` → `<th aria-sort>` + düğme (`nextSort`/`ariaSort`, birim testli; sayısal sütun azalan
+  başlayabilir). `.table-wrap` yalnız telefonda yatay kaydırır (daha genişte kırpmaz ki başlık sayfaya yapışsın).
+- **Yan panel (`<Panel>`, `.panel`)**: genişlik `--panel-w` (26–28 rem); başlık ve eylem satırı iletişim kutusuyla
+  aynı (eylemler zeminde, birincil sağda); gövde kendi içinde kayar. ≥1280 px'te `.with-panel` ızgarasıyla içeriği
+  iter ve yapışkan durur; daha darda sağdan içeriğin üstüne açılır (`--shadow-dialog`); telefonda tam genişlik.
+- **Etiket (`<Tag tone>` → `.tag.tone-N`)**: departman açık tonu zemin, departman rengi yazı, %35 ton çerçeve;
+  yazı her zaman departman adı.
+- **Seçim kutusu (`<Select>`)**: yerel `<select>`, ok ikonu ayrı öğe (CSP gereği `data:` görsel yok).
+- **Onay kutusu (`<Checkbox>`) / anahtar (`<Switch>`, `role=switch`)**: işaretli/açık = mürekkep (bordo değil);
+  kenar güçlü çizgi (3,70:1); en az 40 px dokunma satırı; zorunlu renk kipinde yerel görünüme döner.
+- **Boş durum (`<Empty>`)**: sıfır kayıt için kesik çizgili kutu, başlık + açıklama + tek eylem. Az kayıt (ör. 5–10
+  kişi) için `compact`: listenin altında tek satır yönlendirme (ekran seyrek görünmesin, kullanıcı sonraki adımı bilsin).
+- **İskelet (`<Skeleton rows>`)**: gömük gri çubuklar; ekran okuyucuya tek "Yükleniyor…" (`role=status`);
+  azaltılmış harekette süpürme yok.
+
+## Tuval etkileşim durumları
+
+Sınıflar `web/src/styles/canvas.css`, sabitler `tokens.css` + `web/src/canvasMotion.ts` (birim testli). Davranışı
+Task 10 (şema) ve Task 11 (senaryo) uygular.
+
+| Durum | Sınıf | Görünüm |
+|---|---|---|
+| Kaldırıldı (sürükleniyor) | `.is-lifted` | `scale: var(--lift-scale)` (1,03), `rotate: var(--tilt)`, `--shadow-lift`, `will-change: transform` yalnız bu düğümde |
+| Bırakınca oturma | `.is-settling` | konum/eğim `springs.gentle` ile yerine; gölge `--shadow-lift` → `--shadow-1`, `--dur-base` |
+| Geçerli hedef | `.is-drop-valid` | bordo açık dolgu + 1,5 px kesik bordo çerçeve |
+| Geçersiz hedef | `.is-drop-invalid` | opaklık 0,45 + doygunluk 0,2 |
+| Seçili | `.is-selected` | 2 px mürekkep çerçeve, 3 px ofset (odakla birlikte 6 px; bordo halka arada kalır) |
+| Senaryoda eklendi | `.diff-added` | bordo açık dolgu |
+| Senaryoda kaldırıldı | `.diff-removed` | üstü çizili, üçüncül mürekkep, görseller soluk (silinmez, iptal edilir) |
+| Senaryoda taşındı | `.diff-moved-ghost` | eski yerde hayalet: kesik çizgi çerçeve, soluk, tıklanmaz |
+
+Fark durumlarında renk tek başına anlam taşımaz: ekran yanına "Yeni / Kaldırıldı / Taşındı" etiketini koyar.
+
+**Eğim:** `tiltFromVelocity(vx, reduced)`: işaretçinin yatay hızı 1200 px/s'de ±3°'ye (`--tilt-max`) ulaşır, bu
+sınırda kesilir; JS `--tilt` özelliğini CSSOM ile yazar (satır içi stil yok); işaretçi durunca ya da bırakınca 0'a
+`springs.snappy` ile döner.
+
+**FLIP sözleşmesi:** düğümler Motion `layout` (`transition: springs.gentle`) ile yer değiştirir; bağlantı çizgileri
+aynı canlanan konumlardan hesaplanır (çizgi düğümden kopmaz); yalnız `transform` ve `opacity` canlanır (top/left,
+width/height canlanmaz); `will-change` yalnız sürüklenen düğümde; hedef 200 düğümde 60 fps.
+
+**Azaltılmış hareket:** eğim yok (`--tilt-max: 0deg`, `tiltFromVelocity` → 0), büyüme yok (`--lift-scale: 1`,
+`liftScale(true)` → 1), yeniden düzen ≤120 ms düz geçiş (`reducedTransition`).
 
 ## Hareket
 
@@ -351,13 +465,17 @@ yanıt (açma, onay, değişen rakam). Her karta ayrı giriş animasyonu yok.
 
 ## Odak halkası
 
-`--focus-ring`: 2 px yüzey + 2 px bordo (`box-shadow`, yalnız `:focus-visible`). Koyu zeminde (ray)
-`inset 0 0 0 2px #fff`; bildirimde beyaz. Bordo yüzeye karşı 10,11:1 (UI ≥3:1).
+`--focus-ring`: 2 px yüzey + 2 px bordo (`box-shadow`, yalnız `:focus-visible`), yanında `outline: 2px solid
+transparent; outline-offset: 2px`. Zorunlu renk kipinde (Windows Yüksek Karşıtlık) `box-shadow` düşer, saydam outline
+sistem rengine boyanır; ayrıca `@media (forced-colors: active) { :focus-visible { outline-color: CanvasText } }`
+(WCAG 2.4.7). Odak, denetimin köşe yarıçapını değiştirmez. Rayda halka içe çizilir; bildirimde beyaz. Bordo yüzeye
+karşı 10,11:1 (UI ≥3:1). Headless Chromium'da `forcedColors: 'active'` ile doğrulandı (ray bağlantısı ve antet
+düğmesinde 2 px düz outline).
 
 ## Tarayıcı yüzeyleri
 
 Seçim bordo zemin + beyaz; imleç bordo; ince kaydırma çubuğu (`#b9bdc4`); bağlantı alt çizgisi 0,18em ofset;
-`color-scheme: light`; tema rengi bordo derin.
+`color-scheme: light`; tema rengi beyaz (açık ray ve antetle aynı).
 
 ## Do's and Don'ts
 
@@ -367,7 +485,9 @@ Seçim bordo zemin + beyaz; imleç bordo; ince kaydırma çubuğu (`#b9bdc4`); b
 - Parayı `fmt.money` / `fmt.moneyCompact` (kuruş tamsayı), eforu `fmt.pct` (baz puan) ile yaz; yıllık maliyete
   "Yıllık maliyet (12 ay)" etiketi.
 - Departmanı `.tone-N` ile tanıt; rengin yanında adı yaz.
-- Yeni ekranın bağlamını başlık bloğuna koy (`<ScenarioBar>`).
+- Ekranın kapsamını `<BarScope>`, düğmelerini `<BarActions>` ile antete koy; tablo, panel, etiket, boş durum için
+  `Data.tsx` ilkellerini kullan.
+- Senaryo bağlamını yalnız gerçek bir senaryo açıkken `<ScenarioMode>` ile bildir.
 
 ### Don't:
 

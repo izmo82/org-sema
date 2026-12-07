@@ -3,13 +3,13 @@
 // ?hata=yetkisiz|giris|entra_yok (bkz. loginError.ts).
 // Görsel: insan görseli yok; yalnız çizgiyle çizilmiş örnek bir yapı paftası.
 import { useQueryClient } from '@tanstack/react-query';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { ApiError, api, describeError, setCsrf } from '../api.ts';
 import { TitleCell } from '../components/Shell.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { t, type TrKey } from '../i18n/tr.ts';
-import { loginErrorKey } from '../loginError.ts';
+import { devEmailError, loginErrorKey, microsoftAvailable } from '../loginError.ts';
 import { ME_KEY, useMe, type MeResponse } from '../session.tsx';
 
 const HOME = '/sema';
@@ -85,9 +85,17 @@ function DevLogin() {
   const [busy, setBusy] = useState(false);
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const input = useRef<HTMLInputElement>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    const invalid = devEmailError(email);
+    if (invalid) {
+      setError(t(invalid));
+      input.current?.focus();
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -108,6 +116,7 @@ function DevLogin() {
       <label className="field">
         <span className="field__label">{t('login.email')}</span>
         <input
+          ref={input}
           className="input"
           type="email"
           name="email"
@@ -120,7 +129,7 @@ function DevLogin() {
         />
       </label>
       {error && <p className="field-error" id="dev-error" role="alert">{error}</p>}
-      <button type="submit" className="button button--secondary" disabled={busy || email.trim().length < 3}>
+      <button type="submit" className="button button--secondary" aria-busy={busy || undefined}>
         {busy ? t('login.devSubmitting') : t('login.devSubmit')}
       </button>
     </form>
@@ -130,7 +139,9 @@ function DevLogin() {
 export function LoginPage() {
   const me = useMe();
   const [params] = useSearchParams();
-  const errKey = loginErrorKey(params.get('hata'));
+  const code = params.get('hata');
+  const errKey = loginErrorKey(code);
+  const msPrimary = microsoftAvailable(code);
 
   if (me.data) return <Navigate to={HOME} replace />;
 
@@ -149,18 +160,24 @@ export function LoginPage() {
       </section>
       <section className="login__panel" aria-labelledby="signin-title">
         <div className="signin">
-          <h2 id="signin-title" className="signin__title">{t('login.signIn')}</h2>
+          <div className="signin__head">
+            <h2 id="signin-title" className="signin__title">{t('login.signIn')}</h2>
+            <p className="signin__lead">{t('login.microsoftHint')}</p>
+          </div>
           {errKey && (
             <div className="notice notice--danger" role="alert">
               <Icon name="alert" className="notice__icon" />
               <p>{t(errKey)}</p>
             </div>
           )}
-          <a className="button button--primary button--block button--lg" href="/api/auth/entra/start">
+          {/* Gerçek gezinme (fetch değil). Entra yapılandırılmamışsa ikincil: yine denenebilir, ama birincil eylem gibi durmaz. */}
+          <a
+            className={msPrimary ? 'button button--primary button--block button--lg' : 'button button--secondary button--block button--lg'}
+            href="/api/auth/entra/start"
+          >
             <span className="ms-chip"><MicrosoftMark /></span>
             {t('login.microsoft')}
           </a>
-          <p className="field-hint">{t('login.microsoftHint')}</p>
           {import.meta.env.DEV && <DevLogin />}
         </div>
       </section>
