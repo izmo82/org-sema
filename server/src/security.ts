@@ -69,9 +69,11 @@ export async function registerSecurity(app: FastifyInstance, config: Config): Pr
   });
   const authLimiter = app.rateLimit({ ...RATE_LIMIT_AUTH });
 
-  // Maaş içeren yanıtlar hiçbir önbellekte tutulmaz.
+  // Maaş içeren yanıtlar hiçbir önbellekte tutulmaz. Uç `no-store` içeren daha sıkı bir değer verdiyse (fotoğraf:
+  // `private, no-store`) korunur; `no-store` içermeyen her değer ezilir.
   app.addHook('onSend', async (_req, reply, payload) => {
-    reply.header('cache-control', 'no-store');
+    const cur = reply.getHeader('cache-control');
+    if (typeof cur !== 'string' || !/(^|[\s,])no-store($|[\s,])/.test(cur)) reply.header('cache-control', 'no-store');
     return payload;
   });
 

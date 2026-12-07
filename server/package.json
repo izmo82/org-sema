@@ -4,14 +4,18 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@azure/identity": "^4.14.1",
+    "@azure/storage-blob": "^12.34.0",
     "@fastify/cookie": "^11.1.5",
     "@fastify/helmet": "^13.2.1",
+    "@fastify/multipart": "^10.1.9",
     "@fastify/rate-limit": "^11.3.0",
     "@os/cost": "workspace:*",
     "@os/domain": "workspace:*",
     "fastify": "5.12.8",
     "openid-client": "^6.9.1",
     "pg": "^8.23.1",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {

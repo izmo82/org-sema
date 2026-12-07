@@ -1,0 +1,407 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import sharp from 'sharp';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import type { OrgState, Person } from '@os/domain';
+import { decryptPay } from '../server/src/crypto.ts';
+import type { Db } from '../server/src/db.ts';
+import { purgeLeavers } from '../server/src/retention.ts';
+import { createBlobStore } from '../server/src/storage/blob.ts';
+import { LocalBlobStore } from '../server/src/storage/local.ts';
+import { detectImageType } from '../server/src/storage/photo.ts';
+import { cleanupTestUsers, closeApp, makeApp, TEST_ORIGIN, type Session, type TestApp } from './helpers/app.ts';
+import { testDb } from './helpers/env.ts';
+import { auditRows, byName, getOrg, multipart, resetOrg, tempDataDir } from './helpers/org.ts';
+
+let db: Db;
+let t: TestApp;
+let admin: Session;
+let user: Session;
+let data: { dir: string; cleanup(): Promise<void> };
+
+beforeAll(async () => { db = testDb(); data = await tempDataDir(); });
+afterAll(async () => {
+  await db.query(`delete from settings where key = 'retention'`);
+  await cleanupTestUsers(db);
+  await db.end();
+  await data.cleanup();
+});
+beforeEach(async () => {
+  await resetOrg(db);
+  await db.query(`delete from settings where key = 'retention'`);
+  await db.query('delete from audit_log');
+  t = await makeApp({ db, config: { dataDir: data.dir } });
+  admin = await t.loginAs('admin');
+  user = await t.loginAs('user');
+});
+afterEach(async () => { await closeApp(t, { keepDb: true }); });
+
+const version = async () => Number((await db.query('select version from org_meta')).rows[0].version);
+const send = (method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?: unknown, s: Session = admin) =>
+  t.app.inject({ method, url, headers: s.headers, ...(payload === undefined ? {} : { payload: payload as object }) });
+
+describe('GET /api/org', () => {
+  it('canlı yapı: sürüm, kök ad, çözülmüş ücret; user rolü görür; no-store', async () => {
+    const r = await t.app.inject({ method: 'GET', url: '/api/org', headers: { cookie: user.cookie } });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['cache-control']).toBe('no-store');
+    const s = r.json() as OrgState;
+    expect(s.version).toBe(1);
+    expect(s.rootName).toBe('Genel Müdürlük');
+    expect(s.hospitals).toHaveLength(1);
+    expect(s.departments).toHaveLength(2);
+    expect(s.people).toHaveLength(8);
+    for (const p of s.people) {
+      expect(Number.isSafeInteger(p.payAmount)).toBe(true);
+      expect(p.payAmount).toBeGreaterThan(0);
+      expect(p.effort.reduce((a, e) => a + e.bp, 0)).toBe(10000);
+    }
+  });
+
+  it('oturumsuz 401', async () => {
+    expect((await t.app.inject({ method: 'GET', url: '/api/org' })).statusCode).toBe(401);
+  });
+});
+
+describe('PATCH /api/people/:id', () => {
+  it('ad düzeltme sürümü artırır; person.update önce/sonra adı içerir, maaş içermez', async () => {
+    const s = await getOrg(t.app, admin);
+    const p = byName(s, 'Dilara');
+    const r = await send('PATCH', `/api/people/${p.id}`, { firstName: 'Dilay', title: 'Uzman' });
+    expect(r.statusCode).toBe(200);
+    expect(await version()).toBe(2);
+    const after = await getOrg(t.app, admin);
+    expect(after.version).toBe(2);
+    const q = after.people.find((x) => x.id === p.id)!;
+    expect(q.firstName).toBe('Dilay');
+    expect(q.title).toBe('Uzman');
+    expect(q.payAmount).toBe(p.payAmount); // ücret yeniden yazılmadı ama değişmedi
+
+    const rows = await auditRows(db, 'person.update');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.actor_id).toBe(admin.userId);
+    expect(rows[0]!.resource_id).toBe(p.id);
+    expect(rows[0]!.detail).toMatchObject({ before: { firstName: 'Dilara' }, after: { firstName: 'Dilay', title: 'Uzman' } });
+    const txt = JSON.stringify(rows[0]!.detail);
+    expect(txt).not.toMatch(/pay/i);
+    expect(txt).not.toContain(String(p.payAmount));
+  });
+
+  it('ücret, birim, yönetici canlıda değiştirilemez (sıkı şema 400); bilinmeyen kişi 404', async () => {
+    const p = byName(await getOrg(t.app, admin), 'Dilara');
+    expect((await send('PATCH', `/api/people/${p.id}`, { payAmount: 1 })).statusCode).toBe(400);
+    expect((await send('PATCH', `/api/people/${p.id}`, { managerId: null })).statusCode).toBe(400);
+    expect((await send('PATCH', `/api/people/${p.id}`, { firstName: '' })).statusCode).toBe(400);
+    expect((await send('PATCH', `/api/people/${p.id}`, { startDate: '2026-02-30' })).statusCode).toBe(400);
+    expect((await send('PATCH', `/api/people/${randomUUID()}`, { firstName: 'X' })).statusCode).toBe(404);
+    expect((await send('PATCH', '/api/people/not-a-uuid', { firstName: 'X' })).statusCode).toBe(400);
+    expect(await version()).toBe(1);
+  });
+});
+
+describe('POST /api/people/:id/leave', () => {
+  it('kişi pasifleşir, ekibi üst yöneticiye geçer, sorumluluğu boşalır; sürüm artar', async () => {
+    const s0 = await getOrg(t.app, admin);
+    const sevgi = byName(s0, 'Sevgi');
+    const burcu = byName(s0, 'Burcu');
+    // Burcu'yu Sevgi'ye bağla (kurulum): ekibi Sevgi'ye geçmeli.
+    await db.query('update people set manager_id = $1 where id = $2', [sevgi.id, burcu.id]);
+    const r = await send('POST', `/api/people/${burcu.id}/leave`, { leftAt: '2026-12-01' });
+    expect(r.statusCode).toBe(200);
+    const s = await getOrg(t.app, admin);
+    expect(s.version).toBe(2);
+    expect(s.people.find((p) => p.id === burcu.id)!.active).toBe(false);
+    expect(byName(s, 'Dilara').managerId).toBe(sevgi.id);
+    expect(byName(s, 'Ömer').managerId).toBe(sevgi.id);
+    expect(s.units.find((u) => u.headPersonId === burcu.id)).toBeUndefined();
+    const left = (await db.query('select left_at from people where id = $1', [burcu.id])).rows[0].left_at;
+    expect(left).toBe('2026-12-01');
+    const rows = await auditRows(db, 'person.leave');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.detail).toMatchObject({ leftAt: '2026-12-01' });
+
+    // İkinci kez: 409 inactive, sürüm değişmez.
+    const again = await send('POST', `/api/people/${burcu.id}/leave`, { leftAt: '2026-12-02' });
+    expect(again.statusCode).toBe(409);
+    expect(again.json()).toEqual({ error: 'inactive' });
+    expect(await version()).toBe(2);
+  });
+
+  it('geçersiz tarih 400; bilinmeyen kişi 404', async () => {
+    const p = byName(await getOrg(t.app, admin), 'Kemal');
+    expect((await send('POST', `/api/people/${p.id}/leave`, { leftAt: '01.12.2026' })).statusCode).toBe(400);
+    expect((await send('POST', `/api/people/${randomUUID()}/leave`, { leftAt: '2026-12-01' })).statusCode).toBe(404);
+  });
+});
+
+describe('POST /api/people', () => {
+  const newHire = (s: OrgState, over: Partial<Person> = {}) => {
+    const burcu = byName(s, 'Burcu');
+    return {
+      employeeNo: 'S900001', firstName: 'Yeni', lastName: 'Kişi', title: 'Teknisyen',
+      payType: 'net', payAmount: 4_500_000, sgkIncentive: true, specialCase: null,
+      departmentId: burcu.departmentId, unitId: burcu.unitId, managerId: burcu.id,
+      payrollHospitalId: s.hospitals[0]!.id, startDate: '2026-12-01', ...over,
+    };
+  };
+
+  it('yeni işe giriş canlıya eklenir (efor varsayılan %100); sürüm artar; denetimde maaş yok', async () => {
+    const s = await getOrg(t.app, admin);
+    const r = await send('POST', '/api/people', newHire(s));
+    expect(r.statusCode).toBe(201);
+    const id = (r.json() as { id: string }).id;
+    const after = await getOrg(t.app, admin);
+    expect(after.version).toBe(2);
+    const p = after.people.find((x) => x.id === id)!;
+    expect(p).toMatchObject({ firstName: 'Yeni', active: true, hasPhoto: false, payAmount: 4_500_000 });
+    expect(p.effort).toEqual([{ hospitalId: s.hospitals[0]!.id, bp: 10000 }]);
+    const rows = await auditRows(db, 'person.create');
+    expect(rows).toHaveLength(1);
+    expect(JSON.stringify(rows[0]!.detail)).not.toContain('4500000');
+    expect(JSON.stringify(rows[0]!.detail)).not.toMatch(/pay/i);
+  });
+
+  it('yinelenen sicil 409; bilinmeyen departman 400; eksik alan 400', async () => {
+    const s = await getOrg(t.app, admin);
+    const r1 = await send('POST', '/api/people', newHire(s, { employeeNo: byName(s, 'Kemal').employeeNo }));
+    expect(r1.statusCode).toBe(409);
+    expect(r1.json()).toEqual({ error: 'duplicate' });
+    const r2 = await send('POST', '/api/people', newHire(s, { departmentId: randomUUID(), unitId: null }));
+    expect(r2.statusCode).toBe(400);
+    expect(r2.json()).toEqual({ error: 'invalidTarget' });
+    const { firstName: _omit, ...missing } = newHire(s);
+    expect((await send('POST', '/api/people', missing)).statusCode).toBe(400);
+    expect(await version()).toBe(1);
+  });
+});
+
+describe('hastane, departman, birim düzeltmeleri', () => {
+  it('hastane ekle/düzenle: sürüm artar, denetim; yinelenen kod 409', async () => {
+    const r = await send('POST', '/api/hospitals', { code: 'H2', name: 'İkinci Hastane', isDistributor: false, sortOrder: 2 });
+    expect(r.statusCode).toBe(201);
+    const id = (r.json() as { id: string }).id;
+    expect(await version()).toBe(2);
+    const p = await send('PATCH', `/api/hospitals/${id}`, { name: 'İkinci Hastane A.Ş.' });
+    expect(p.statusCode).toBe(200);
+    expect(await version()).toBe(3);
+    const s = await getOrg(t.app, user);
+    expect(s.hospitals.find((h) => h.id === id)).toEqual({ id, code: 'H2', name: 'İkinci Hastane A.Ş.', isDistributor: false, sortOrder: 2 });
+    expect(await auditRows(db, 'hospital.create')).toHaveLength(1);
+    expect((await auditRows(db, 'hospital.update'))[0]!.detail).toMatchObject({ before: { name: 'İkinci Hastane' }, after: { name: 'İkinci Hastane A.Ş.' } });
+    const dup = await send('POST', '/api/hospitals', { code: 'H2', name: 'X', isDistributor: false, sortOrder: 3 });
+    expect(dup.statusCode).toBe(409);
+    expect(await version()).toBe(3);
+  });
+
+  it('departman açıklaması düzeltme sürümü artırır ve denetime yazar', async () => {
+    const s = await getOrg(t.app, admin);
+    const d = s.departments[0]!;
+    const r = await send('PATCH', `/api/departments/${d.id}`, { description: 'Yeni açıklama' });
+    expect(r.statusCode).toBe(200);
+    const after = await getOrg(t.app, admin);
+    expect(after.version).toBe(2);
+    expect(after.departments.find((x) => x.id === d.id)!.description).toBe('Yeni açıklama');
+    const rows = await auditRows(db, 'department.update');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.resource_id).toBe(d.id);
+    expect(rows[0]!.detail).toMatchObject({ before: { description: d.description }, after: { description: 'Yeni açıklama' } });
+  });
+
+  it('sorumlu kişi: ayrılmış kişi 409 inactive, bilinmeyen 400; birim adı düzeltme', async () => {
+    const s = await getOrg(t.app, admin);
+    const kemal = byName(s, 'Kemal');
+    await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: '2026-12-01' });
+    const d = s.departments[0]!;
+    const r1 = await send('PATCH', `/api/departments/${d.id}`, { headPersonId: kemal.id });
+    expect(r1.statusCode).toBe(409);
+    expect(r1.json()).toEqual({ error: 'inactive' });
+    expect((await send('PATCH', `/api/departments/${d.id}`, { headPersonId: randomUUID() })).statusCode).toBe(400);
+    const u = s.units[0]!;
+    const tolga = byName(s, 'Tolga');
+    const r2 = await send('PATCH', `/api/units/${u.id}`, { name: 'Altyapı', headPersonId: tolga.id });
+    expect(r2.statusCode).toBe(200);
+    const after = await getOrg(t.app, admin);
+    expect(after.units.find((x) => x.id === u.id)).toMatchObject({ name: 'Altyapı', headPersonId: tolga.id });
+    expect(after.version).toBe(3);
+    expect(await auditRows(db, 'unit.update')).toHaveLength(1);
+    expect((await send('PATCH', `/api/units/${randomUUID()}`, { name: 'X' })).statusCode).toBe(404);
+  });
+});
+
+describe('fotoğraf', () => {
+  const jpegWithExif = () =>
+    sharp({ create: { width: 900, height: 600, channels: 3, background: '#7799bb' } })
+      .jpeg()
+      .withExif({ IFD0: { Copyright: 'GizliKonum', Artist: 'Test' } })
+      .toBuffer();
+
+  it('EXIFli JPEG yüklenir; geri okunan 512×512 webp, EXIF yok; private, no-store; hasPhoto; denetim', async () => {
+    const p = byName(await getOrg(t.app, admin), 'Ömer');
+    const src = await jpegWithExif();
+    expect((await sharp(src).metadata()).exif).toBeDefined();
+    const m = multipart('file', 'foto.jpg', 'image/jpeg', src);
+    const up = await t.app.inject({ method: 'PUT', url: `/api/people/${p.id}/photo`, headers: { ...admin.headers, ...m.headers }, payload: m.payload });
+    expect(up.statusCode).toBe(200);
+
+    const g = await t.app.inject({ method: 'GET', url: `/api/people/${p.id}/photo`, headers: { cookie: user.cookie } });
+    expect(g.statusCode).toBe(200);
+    expect(g.headers['content-type']).toBe('image/webp');
+    expect(g.headers['cache-control']).toBe('private, no-store');
+    const meta = await sharp(g.rawPayload).metadata();
+    expect(meta.format).toBe('webp');
+    expect([meta.width, meta.height]).toEqual([512, 512]);
+    expect(meta.exif).toBeUndefined();
+    expect(g.rawPayload.includes(Buffer.from('GizliKonum'))).toBe(false);
+
+    expect((await getOrg(t.app, admin)).people.find((x) => x.id === p.id)!.hasPhoto).toBe(true);
+    const rows = await auditRows(db, 'photo.set');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.resource_id).toBe(p.id);
+    expect(JSON.stringify(rows[0]!.detail).length).toBeLessThan(200);
+
+    const del = await send('DELETE', `/api/people/${p.id}/photo`);
+    expect(del.statusCode).toBe(200);
+    expect((await t.app.inject({ method: 'GET', url: `/api/people/${p.id}/photo`, headers: { cookie: user.cookie } })).statusCode).toBe(404);
+    expect((await getOrg(t.app, admin)).people.find((x) => x.id === p.id)!.hasPhoto).toBe(false);
+    expect(await auditRows(db, 'photo.delete')).toHaveLength(1);
+  });
+
+  it('adı/türü PNG gösterilen .exe 400; GIF 400; boş istek 400; 3 MB üstü 413; fotoğrafı olmayan 404', async () => {
+    const p = byName(await getOrg(t.app, admin), 'Ömer');
+    const exe = Buffer.concat([Buffer.from('MZ\x90\x00\x03\x00\x00\x00', 'binary'), randomBytes(2048)]);
+    const up = (m: { payload: Buffer; headers: Record<string, string> }) =>
+      t.app.inject({ method: 'PUT', url: `/api/people/${p.id}/photo`, headers: { ...admin.headers, ...m.headers }, payload: m.payload });
+    const r1 = await up(multipart('file', 'foto.png', 'image/png', exe));
+    expect(r1.statusCode).toBe(400);
+    expect(r1.json()).toEqual({ error: 'invalidImage' });
+    const gif = await sharp({ create: { width: 10, height: 10, channels: 3, background: '#000' } }).gif().toBuffer();
+    expect((await up(multipart('file', 'a.png', 'image/png', gif))).statusCode).toBe(400);
+    // Sihirli baytı PNG olan ama çözülemeyen dosya
+    const fakePng = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(500)]);
+    expect((await up(multipart('file', 'a.png', 'image/png', fakePng))).statusCode).toBe(400);
+    const big = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), randomBytes(3 * 1024 * 1024)]);
+    expect((await up(multipart('file', 'big.jpg', 'image/jpeg', big))).statusCode).toBe(413);
+    const json = await send('PUT', `/api/people/${p.id}/photo`, { file: 'x' });
+    expect(json.statusCode).toBe(400);
+    expect((await t.app.inject({ method: 'GET', url: `/api/people/${p.id}/photo`, headers: { cookie: user.cookie } })).statusCode).toBe(404);
+    expect((await getOrg(t.app, admin)).people.find((x) => x.id === p.id)!.hasPhoto).toBe(false);
+    expect(await auditRows(db, 'photo.set')).toHaveLength(0);
+  });
+
+  it('sihirli bayt denetimi: dosya adı ve başlık değil içerik', () => {
+    expect(detectImageType(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 0]))).toBe('jpeg');
+    expect(detectImageType(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]))).toBe('png');
+    expect(detectImageType(Buffer.from('RIFF\x10\x00\x00\x00WEBPVP8 ', 'binary'))).toBe('webp');
+    expect(detectImageType(Buffer.from('GIF89a'))).toBeNull();
+    expect(detectImageType(Buffer.from('MZ'))).toBeNull();
+    expect(detectImageType(Buffer.from('RIFF\x10\x00\x00\x00WAVEfmt ', 'binary'))).toBeNull();
+  });
+
+  it('yerel depo üretimde başlatılamaz; anahtar dizin dışına çıkamaz', async () => {
+    expect(() => new LocalBlobStore(join(data.dir, 'x'), 'production')).toThrow();
+    await expect(createBlobStore({ ...t.config, env: 'production', photoStore: 'local' })).rejects.toThrow(/üretimde/);
+    await expect(createBlobStore({ ...t.config, photoStore: 'azure', azureBlob: null })).rejects.toThrow(/AZURE_STORAGE_ACCOUNT_URL/);
+    const st = new LocalBlobStore(join(data.dir, 'x'), 'test');
+    await expect(st.put('../kacak', Buffer.from('a'), 'image/webp')).rejects.toThrow();
+    expect(await st.get('yok.webp')).toBeNull();
+  });
+});
+
+describe('GET /api/people/:id/export (KVKK m.11)', () => {
+  it('maaş dahil tam kayıt + denetim sayısı; privacy.subject_export yazılır', async () => {
+    const s = await getOrg(t.app, admin);
+    const p = byName(s, 'Tolga');
+    await send('PATCH', `/api/people/${p.id}`, { title: 'Kıdemli Uzman' });
+    const r = await t.app.inject({ method: 'GET', url: `/api/people/${p.id}/export`, headers: { cookie: admin.cookie } });
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['cache-control']).toBe('no-store');
+    const x = r.json();
+    expect(x.person).toMatchObject({ id: p.id, employeeNo: p.employeeNo, firstName: 'Tolga', title: 'Kıdemli Uzman', payAmount: p.payAmount, payType: p.payType });
+    expect(x.department).toMatchObject({ id: p.departmentId, name: s.departments.find((d) => d.id === p.departmentId)!.name });
+    expect(x.unit).toMatchObject({ id: p.unitId });
+    expect(x.payrollHospital).toMatchObject({ id: p.payrollHospitalId, code: 'GM' });
+    expect(x.effort).toEqual([{ hospitalId: p.payrollHospitalId, hospitalCode: 'GM', hospitalName: 'Genel Müdürlük', bp: 10000 }]);
+    expect(x.manager).toMatchObject({ id: p.managerId });
+    expect(x.auditEntryCount).toBe(1);
+    const rows = await auditRows(db, 'privacy.subject_export');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.resource_id).toBe(p.id);
+    expect(JSON.stringify(rows[0]!.detail)).not.toContain(String(p.payAmount));
+    expect((await t.app.inject({ method: 'GET', url: `/api/people/${randomUUID()}/export`, headers: { cookie: admin.cookie } })).statusCode).toBe(404);
+  });
+});
+
+describe('saklama (ayrılanların kişisel verisi)', () => {
+  const daysAgo = (now: Date, n: number) => new Date(now.getTime() - n * 86400_000).toISOString().slice(0, 10);
+
+  it('ayar: varsayılan null; 30–3650 dışı 400; PUT denetime yazılır', async () => {
+    const g = await t.app.inject({ method: 'GET', url: '/api/settings/retention', headers: { cookie: admin.cookie } });
+    expect(g.statusCode).toBe(200);
+    expect(g.json()).toEqual({ leaverPurgeDays: null });
+    expect((await send('PUT', '/api/settings/retention', { leaverPurgeDays: 29 })).statusCode).toBe(400);
+    expect((await send('PUT', '/api/settings/retention', { leaverPurgeDays: 3651 })).statusCode).toBe(400);
+    expect((await send('PUT', '/api/settings/retention', { leaverPurgeDays: 30.5 })).statusCode).toBe(400);
+    const p = await send('PUT', '/api/settings/retention', { leaverPurgeDays: 365 });
+    expect(p.statusCode).toBe(200);
+    expect((await t.app.inject({ method: 'GET', url: '/api/settings/retention', headers: { cookie: admin.cookie } })).json()).toEqual({ leaverPurgeDays: 365 });
+    expect((await auditRows(db, 'settings.update'))[0]!.detail).toMatchObject({ key: 'retention', after: { leaverPurgeDays: 365 } });
+  });
+
+  it('30 gün: 31 gün önce ayrılanın kişisel alanları silinir, sicil ve bağlar kalır; 10 gün önce ayrılana dokunulmaz', async () => {
+    const now = new Date();
+    const s = await getOrg(t.app, admin);
+    const kemal = byName(s, 'Kemal');
+    const tolga = byName(s, 'Tolga');
+    // Kemal'e fotoğraf
+    const img = await sharp({ create: { width: 50, height: 50, channels: 3, background: '#123456' } }).png().toBuffer();
+    const m = multipart('file', 'k.png', 'image/png', img);
+    expect((await t.app.inject({ method: 'PUT', url: `/api/people/${kemal.id}/photo`, headers: { ...admin.headers, ...m.headers }, payload: m.payload })).statusCode).toBe(200);
+    await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: daysAgo(now, 31) });
+    await send('POST', `/api/people/${tolga.id}/leave`, { leftAt: daysAgo(now, 10) });
+    await send('PUT', '/api/settings/retention', { leaverPurgeDays: 30 });
+
+    const blobs = new LocalBlobStore(join(data.dir, 'photos'), 'test');
+    expect(await blobs.get(`${kemal.id}.webp`)).not.toBeNull();
+    const n = await purgeLeavers(db, now, { payKey: t.config.payEncKey, blobs });
+    expect(n).toBe(1);
+
+    const row = (await db.query('select * from people where id = $1', [kemal.id])).rows[0];
+    expect(row).toMatchObject({ first_name: 'Silinmiş', last_name: '', title: '', special_case: null, has_photo: false, employee_no: kemal.employeeNo, department_id: kemal.departmentId, unit_id: kemal.unitId, active: false });
+    expect(decryptPay(t.config.payEncKey, row.pay_amount_enc)).toBe(0);
+    expect(row.purged_at).not.toBeNull();
+    expect(await blobs.get(`${kemal.id}.webp`)).toBeNull();
+    const tRow = (await db.query('select first_name from people where id = $1', [tolga.id])).rows[0];
+    expect(tRow.first_name).toBe('Tolga');
+
+    const rows = await auditRows(db, 'privacy.retention');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.actor_id).toBeNull();
+    expect(rows[0]!.detail).toMatchObject({ count: 1, leaverPurgeDays: 30 });
+    // Canlı yapı hâlâ okunur (şifreli sıfır çözülür).
+    const after = await getOrg(t.app, user);
+    expect(after.people.find((p) => p.id === kemal.id)).toMatchObject({ firstName: 'Silinmiş', payAmount: 0, active: false });
+    // İkinci çalıştırma: yeni silinecek yok.
+    expect(await purgeLeavers(db, now, { payKey: t.config.payEncKey, blobs })).toBe(0);
+    expect(await auditRows(db, 'privacy.retention')).toHaveLength(1);
+  });
+
+  it('null iken hiçbir şey silinmez', async () => {
+    const now = new Date();
+    const kemal = byName(await getOrg(t.app, admin), 'Kemal');
+    await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: daysAgo(now, 4000) });
+    const blobs = new LocalBlobStore(join(data.dir, 'photos'), 'test');
+    expect(await purgeLeavers(db, now, { payKey: t.config.payEncKey, blobs })).toBe(0);
+    await send('PUT', '/api/settings/retention', { leaverPurgeDays: null });
+    expect(await purgeLeavers(db, now, { payKey: t.config.payEncKey, blobs })).toBe(0);
+    expect((await db.query('select first_name from people where id = $1', [kemal.id])).rows[0].first_name).toBe('Kemal');
+    expect(await auditRows(db, 'privacy.retention')).toHaveLength(0);
+  });
+});
+
+it('yazma uçları Origin olmadan 403 (CSRF ilk)', async () => {
+  const p = byName(await getOrg(t.app, admin), 'Kemal');
+  const r = await t.app.inject({ method: 'PATCH', url: `/api/people/${p.id}`, headers: { cookie: admin.cookie, 'x-csrf-token': admin.csrf }, payload: { firstName: 'X' } });
+  expect(r.statusCode).toBe(403);
+  const r2 = await t.app.inject({ method: 'PATCH', url: `/api/people/${p.id}`, headers: { cookie: admin.cookie, origin: TEST_ORIGIN }, payload: { firstName: 'X' } });
+  expect(r2.statusCode).toBe(403);
+});

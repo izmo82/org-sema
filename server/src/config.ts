@@ -16,6 +16,8 @@ export interface Config {
   cookieSecure: boolean;
   entra: { tenantId: string; clientId: string; clientSecret: string } | null;
   photoStore: 'local' | 'azure';
+  /** PHOTO_STORE=azure: hesap adresi (https://<hesap>.blob.core.windows.net) ve özel kapsayıcı adı. */
+  azureBlob: { accountUrl: string; container: string } | null;
   dataDir: string;
   trustProxyHops: number;
 }
@@ -74,6 +76,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const photoStore = env.PHOTO_STORE ?? 'local';
   if (photoStore !== 'local' && photoStore !== 'azure') throw new Error('PHOTO_STORE local ya da azure olmalı');
 
+  const azureUrl = env.AZURE_STORAGE_ACCOUNT_URL?.trim() ?? '';
+  const azureBlob = azureUrl ? { accountUrl: azureUrl, container: env.AZURE_PHOTO_CONTAINER?.trim() || 'photos' } : null;
+
   const hopsRaw = env.TRUST_PROXY_HOPS?.trim() || '0';
   const trustProxyHops = Number(hopsRaw);
   if (!/^\d+$/.test(hopsRaw) || !Number.isSafeInteger(trustProxyHops)) throw new Error('TRUST_PROXY_HOPS negatif olmayan tamsayı olmalı');
@@ -93,6 +98,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     cookieSecure: env.COOKIE_SECURE === '1',
     entra: given === 3 ? e : null,
     photoStore,
+    azureBlob,
     dataDir: resolve(repoRoot, env.DATA_DIR?.trim() || 'data'),
     trustProxyHops,
   };

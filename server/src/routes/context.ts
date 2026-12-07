@@ -1,6 +1,7 @@
 import type { Config } from '../config.ts';
 import type { Db } from '../db.ts';
 import type { Entra } from '../auth/entra.ts';
+import type { BlobStore } from '../storage/blob.ts';
 
 export { requireAdmin, requireSession, requireUser } from '../auth/guards.ts';
 export type { AuthContext, AuthUser } from '../auth/session.ts';
@@ -11,4 +12,6 @@ export interface AppCtx {
   config: Config;
   /** Entra yapılandırılmamışsa null. */
   entra: Entra | null;
+  /** Fotoğraf deposu (yerel ya da Azure Blob). */
+  blobs: BlobStore;
 }
