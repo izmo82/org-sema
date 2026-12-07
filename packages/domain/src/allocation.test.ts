@@ -1,0 +1,108 @@
+import { describe, expect, it } from 'vitest';
+import type { AnnualCost } from '@os/cost';
+import { allocate } from './allocation.ts';
+import type { CostMap } from './costs.ts';
+import { makePerson } from './fixtures.ts';
+import type { OrgState, Person } from './types.ts';
+
+const ac = (annual: number): AnnualCost => ({ months: null, annual, monthlyAvg: Math.round(annual / 12) });
+const costsOf = (o: Record<string, number>): CostMap => new Map(Object.entries(o).map(([k, v]) => [k, ac(v)]));
+
+function org(people: Person[]): OrgState {
+  return {
+    version: 1,
+    rootName: 'X',
+    hospitals: ['A', 'B', 'C'].map((id, i) => ({ id, code: id, name: id, isDistributor: id === 'A', sortOrder: i })),
+    departments: [
+      { id: 'bt', name: 'BT', description: '', accent: '#000', headPersonId: null },
+      { id: 'ik', name: 'IK', description: '', accent: '#000', headPersonId: null },
+    ],
+    units: [{ id: 'u1', departmentId: 'bt', name: 'Ağ', description: '', headPersonId: null }],
+    people,
+  };
+}
+const split = (id: string, bps: [string, number][], over: Partial<Person> = {}) =>
+  makePerson({ id, departmentId: 'bt', payrollHospitalId: 'A', effort: bps.map(([hospitalId, bp]) => ({ hospitalId, bp })), ...over });
+
+describe('allocate', () => {
+  it('A 5000 / B 3000 / C 2000, 1000 ₺ -> retained 500, B 300, C 200', () => {
+    const s = org([split('p', [['A', 5000], ['B', 3000], ['C', 2000]])]);
+    const r = allocate(s, costsOf({ p: 100_000 }), 'A');
+    expect(r.retained).toBe(50_000);
+    expect(r.undistributable).toBe(0);
+    expect(r.rows).toEqual([
+      { departmentId: 'bt', unitId: null, targetHospitalId: 'B', annual: 30_000 },
+      { departmentId: 'bt', unitId: null, targetHospitalId: 'C', annual: 20_000 },
+    ]);
+    expect(r.total).toBe(100_000);
+    expect(r.sourceHospitalId).toBe('A');
+  });
+
+  it('varsayılan efor (A 10000): tümü undistributable', () => {
+    const s = org([split('p', [['A', 10000]])]);
+    const r = allocate(s, costsOf({ p: 777 }), 'A');
+    expect(r.undistributable).toBe(777);
+    expect(r.retained).toBe(0);
+    expect(r.rows).toEqual([]);
+    expect(r.total).toBe(777);
+  });
+
+  it('yalnız kaynak hastane kadrosu ve aktif kişiler', () => {
+    const s = org([
+      split('a', [['A', 5000], ['B', 5000]]),
+      split('b', [['B', 5000], ['C', 5000]], { payrollHospitalId: 'B' }),
+      split('c', [['A', 5000], ['B', 5000]]),
+    ]);
+    const r = allocate(s, costsOf({ a: 100, b: 999 }), 'A'); // c maliyetsiz = pasif
+    expect(r.total).toBe(100);
+  });
+
+  it('departman ve birim filtresi', () => {
+    const s = org([
+      split('a', [['A', 5000], ['B', 5000]]),
+      split('b', [['A', 5000], ['B', 5000]], { departmentId: 'ik' }),
+      split('c', [['A', 5000], ['C', 5000]], { unitId: 'u1' }),
+    ]);
+    const c = costsOf({ a: 100, b: 200, c: 400 });
+    const d = allocate(s, c, 'A', { departmentId: 'bt' });
+    expect(d.total).toBe(500);
+    expect(d.rows).toEqual([
+      { departmentId: 'bt', unitId: null, targetHospitalId: 'B', annual: 50 },
+      { departmentId: 'bt', unitId: 'u1', targetHospitalId: 'C', annual: 200 },
+    ]);
+    const u = allocate(s, c, 'A', { unitId: 'u1' });
+    expect(u.total).toBe(400);
+    const dep2 = allocate(s, c, 'A', { departmentId: 'ik' });
+    expect(dep2.rows).toEqual([{ departmentId: 'ik', unitId: null, targetHospitalId: 'B', annual: 100 }]);
+  });
+
+  it('aynı (departman, birim, hedef) satırları toplanır; sıra departman, birim, hastane', () => {
+    const s = org([
+      split('a', [['A', 5000], ['C', 5000]], { departmentId: 'ik' }),
+      split('b', [['A', 5000], ['C', 5000]]),
+      split('c', [['A', 5000], ['B', 5000]]),
+      split('d', [['A', 5000], ['C', 5000]]),
+    ]);
+    const r = allocate(s, costsOf({ a: 10, b: 20, c: 40, d: 60 }), 'A');
+    expect(r.rows).toEqual([
+      { departmentId: 'bt', unitId: null, targetHospitalId: 'B', annual: 20 },
+      { departmentId: 'bt', unitId: null, targetHospitalId: 'C', annual: 40 },
+      { departmentId: 'ik', unitId: null, targetHospitalId: 'C', annual: 5 },
+    ]);
+    expect(r.total).toBe(130);
+  });
+
+  it('yuvarlama: kalan kuruş en büyük paya, toplam tam eşit; sıfır satır yok', () => {
+    const s = org([split('p', [['A', 3333], ['B', 3333], ['C', 3334]]), split('q', [['A', 9999], ['B', 1]])]);
+    const r = allocate(s, costsOf({ p: 100, q: 100 }), 'A');
+    expect(r.retained + r.undistributable + r.rows.reduce((a, x) => a + x.annual, 0)).toBe(r.total);
+    expect(r.total).toBe(200);
+    // p: 33/33/34 ; q: 100*9999/10000 = 99.99 -> 100, B 0
+    expect(r.rows.every((x) => x.annual > 0)).toBe(true);
+    expect(r.rows).toEqual([
+      { departmentId: 'bt', unitId: null, targetHospitalId: 'B', annual: 33 },
+      { departmentId: 'bt', unitId: null, targetHospitalId: 'C', annual: 34 },
+    ]);
+    expect(r.retained).toBe(33 + 100);
+  });
+});
