@@ -1,0 +1,385 @@
+// Sentetik örnek veri: pnpm db:seed [--small]. Gerçek kişi içermez; deterministiktir (sabit tohum).
+import type { PayType, PayrollParams } from '@os/cost';
+import { payrollParamsSchema } from '@os/cost';
+import type { Department, EffortShare, Hospital, OrgState, Person, Unit } from '@os/domain';
+import { validateState } from '@os/domain';
+import { loadConfig } from './config.ts';
+import { encryptPay } from './crypto.ts';
+import { assertOrgDb, createDb, withTx, type Db } from './db.ts';
+
+const SEED = 20261207;
+
+/**
+ * 2026 satırı için YER TUTUCU: 2025 resmî değerleri. 2026 değerleri GİB/SGK duyurularından doğrulanmalı.
+ * Kuruş cinsinden; verified=false olduğu sürece arayüz uyarı gösterir.
+ */
+export const PLACEHOLDER_PARAMS_2026: PayrollParams = {
+  year: 2026,
+  minWageGross: 2_600_550, // 2025 brüt asgari ücret: 26.005,50 ₺
+  sgkCeilingMultiplier: 7.5,
+  employee: { sgk: 0.14, unemployment: 0.01 },
+  employer: { sgk: 0.2075, incentivePoints: 0.05, unemployment: 0.02 },
+  sgdp: { employee: 0.075, employer: 0.2425 },
+  stampTaxRate: 0.00759,
+  incomeTaxBrackets: [
+    { upTo: 15_800_000, rate: 0.15 },
+    { upTo: 33_000_000, rate: 0.2 },
+    { upTo: 80_000_000, rate: 0.27 },
+    { upTo: 430_000_000, rate: 0.35 },
+    { upTo: null, rate: 0.4 },
+  ],
+  minWageExemption: true,
+  verified: false,
+  sourceNote: '2025 resmî değerleri yer tutucu olarak girildi; 2026 değerleri GİB/SGK duyurularından doğrulanmalı',
+};
+
+// ---- Deterministik üreteç (mulberry32) ----
+type Rand = () => number;
+function mulberry32(seed: number): Rand {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const int = (r: Rand, lo: number, hi: number) => lo + Math.floor(r() * (hi - lo + 1));
+const pick = <T>(r: Rand, xs: readonly T[]): T => xs[Math.floor(r() * xs.length)]!;
+function shuffle<T>(r: Rand, xs: T[]): T[] {
+  for (let i = xs.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [xs[i], xs[j]] = [xs[j]!, xs[i]!];
+  }
+  return xs;
+}
+function uuid(r: Rand): string {
+  const b = Array.from({ length: 16 }, () => Math.floor(r() * 256));
+  b[6] = (b[6]! & 0x0f) | 0x40;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = b.map((x) => x.toString(16).padStart(2, '0')).join('');
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+function dateBetween(r: Rand, from: string, to: string): string {
+  const a = Date.parse(`${from}T00:00:00Z`) / 86_400_000;
+  const b = Date.parse(`${to}T00:00:00Z`) / 86_400_000;
+  return new Date(int(r, a, b) * 86_400_000).toISOString().slice(0, 10);
+}
+
+// ---- Gömülü sözlükler ----
+const FEMALE = ['Ayşe', 'Fatma', 'Elif', 'Zeynep', 'Merve', 'Esra', 'Büşra', 'Selin', 'Derya', 'Gamze', 'Pınar', 'Burcu', 'Seda', 'Ceren', 'Dilara', 'Gülşen', 'Hülya', 'İpek', 'Kübra', 'Melek', 'Nazlı', 'Özlem', 'Sevgi', 'Tuğba', 'Yasemin', 'Aslı', 'Bahar', 'Cansu', 'Ebru', 'Nihan'] as const;
+const MALE = ['Mehmet', 'Mustafa', 'Ahmet', 'Ali', 'Hasan', 'Hüseyin', 'İbrahim', 'Emre', 'Burak', 'Can', 'Cem', 'Deniz', 'Erdem', 'Furkan', 'Gökhan', 'Halil', 'Kemal', 'Murat', 'Onur', 'Serkan', 'Tolga', 'Uğur', 'Volkan', 'Yusuf', 'Barış', 'Kaan', 'Oğuz', 'Selçuk', 'Tarık', 'Ömer'] as const;
+const LAST = ['Yılmaz', 'Kaya', 'Demir', 'Şahin', 'Çelik', 'Yıldız', 'Yıldırım', 'Öztürk', 'Aydın', 'Özdemir', 'Arslan', 'Doğan', 'Kılıç', 'Aslan', 'Çetin', 'Kara', 'Koç', 'Kurt', 'Özkan', 'Şimşek', 'Polat', 'Korkmaz', 'Çakır', 'Erdoğan', 'Güneş', 'Aksoy', 'Acar', 'Tekin', 'Bulut', 'Güler', 'Karaca', 'Ünal', 'Türk', 'Avcı', 'Bozkurt', 'Taş', 'Yalçın', 'Sezer', 'Kaplan', 'Özer', 'Coşkun', 'Duman', 'Işık', 'Keskin', 'Mutlu', 'Tunç', 'Eren', 'Sönmez', 'Uçar', 'Bayrak'] as const;
+
+interface UnitDef { name: string; description: string }
+interface DeptDef { name: string; description: string; accent: string; units: UnitDef[]; titles: string[] }
+
+const DEPTS: DeptDef[] = [
+  {
+    name: 'Bilgi Teknolojileri', accent: '#2f6fb0',
+    description: 'Hastane bilgi sistemlerinin, ağ ve sunucu altyapısının kesintisiz çalışmasını sağlar. Yeni yazılım ihtiyaçlarını geliştirir, kullanıcı destek taleplerini karşılar.',
+    titles: ['Sistem Uzmanı', 'Yazılım Geliştirici', 'Ağ Uzmanı', 'Destek Uzmanı', 'Veri Analisti'],
+    units: [
+      { name: 'Altyapı ve Sistemler', description: 'Sunucu, ağ ve yedekleme altyapısını işletir.' },
+      { name: 'Uygulama Geliştirme', description: 'Hastane bilgi sistemi ve iç uygulamaları geliştirir ve bakımını yapar.' },
+      { name: 'Kullanıcı Destek', description: 'Çalışanlardan gelen bilgisayar ve yazılım taleplerini çözer.' },
+      { name: 'Bilgi Güvenliği', description: 'Erişim yetkilerini, güvenlik izlemeyi ve KVKK teknik önlemlerini yürütür.' },
+    ],
+  },
+  {
+    name: 'İnsan Kaynakları', accent: '#8a5a9e',
+    description: 'Personelin işe alımından ayrılışına kadar tüm özlük süreçlerini yönetir. Eğitim planlarını ve performans değerlendirme döngüsünü yürütür.',
+    titles: ['İK Uzmanı', 'Bordro Uzmanı', 'İşe Alım Uzmanı', 'Eğitim Uzmanı', 'Özlük Sorumlusu'],
+    units: [
+      { name: 'Özlük ve Bordro', description: 'Personel dosyalarını tutar, aylık bordroyu ve SGK bildirimlerini hazırlar.' },
+      { name: 'İşe Alım ve Eğitim', description: 'Açık kadroları doldurur, oryantasyon ve mesleki eğitimleri planlar.' },
+    ],
+  },
+  {
+    name: 'Finans', accent: '#2e8b6a',
+    description: 'Grubun muhasebe kayıtlarını, bütçesini ve nakit akışını yönetir. Hastaneler bazında maliyet raporlarını üretir.',
+    titles: ['Muhasebe Uzmanı', 'Mali Analist', 'Bütçe Uzmanı', 'Tahsilat Uzmanı', 'Finans Asistanı'],
+    units: [
+      { name: 'Muhasebe', description: 'Genel muhasebe kayıtlarını ve vergi beyanlarını hazırlar.' },
+      { name: 'Bütçe ve Raporlama', description: 'Yıllık bütçeyi hazırlar, gerçekleşenleri izler ve yönetim raporlarını sunar.' },
+      { name: 'Tahsilat', description: 'Kurum alacaklarını takip eder ve tahsilat süreçlerini yürütür.' },
+    ],
+  },
+  {
+    name: 'Satın Alma', accent: '#c07a2c',
+    description: 'Hastanelerin tıbbi ve genel malzeme ihtiyaçlarını en uygun fiyat ve kalitede tedarik eder. Tedarikçi seçimini ve sözleşme takibini yürütür.',
+    titles: ['Satın Alma Uzmanı', 'Tedarik Planlama Uzmanı', 'Sözleşme Uzmanı', 'Depo Sorumlusu', 'Satın Alma Asistanı'],
+    units: [
+      { name: 'Tıbbi Malzeme Alımı', description: 'İlaç, sarf malzeme ve implant alımlarını tedarikçilerle yürütür.' },
+      { name: 'Genel Alımlar', description: 'Ofis, temizlik, gıda ve hizmet alımlarını yönetir.' },
+    ],
+  },
+  {
+    name: 'Kalite', accent: '#3a9aa8',
+    description: 'Hastanelerde kalite standartlarının uygulanmasını ve akreditasyon süreçlerini koordine eder. İç denetimler yapar ve iyileştirme çalışmalarını izler.',
+    titles: ['Kalite Uzmanı', 'İç Denetçi', 'Hasta Güvenliği Uzmanı', 'Doküman Sorumlusu', 'Kalite Asistanı'],
+    units: [
+      { name: 'Akreditasyon', description: 'Ulusal ve uluslararası akreditasyon hazırlıklarını yürütür.' },
+      { name: 'Hasta Güvenliği', description: 'Olay bildirimlerini inceler, risk analizi ve önleyici faaliyetleri izler.' },
+      { name: 'Doküman Yönetimi', description: 'Prosedür, talimat ve formların güncel sürümlerini yönetir.' },
+    ],
+  },
+  {
+    name: 'Biyomedikal', accent: '#b8483f',
+    description: 'Tıbbi cihazların kurulumunu, periyodik bakımını ve arıza onarımını yapar. Cihaz envanterini ve kalibrasyon kayıtlarını tutar.',
+    titles: ['Biyomedikal Mühendisi', 'Biyomedikal Teknikeri', 'Kalibrasyon Uzmanı', 'Servis Teknisyeni', 'Cihaz Takip Uzmanı'],
+    units: [
+      { name: 'Cihaz Bakım ve Onarım', description: 'Ameliyathane, yoğun bakım ve görüntüleme cihazlarının bakım ve onarımını yapar.' },
+      { name: 'Kalibrasyon ve Test', description: 'Cihazların ölçüm doğruluğunu periyodik olarak test eder ve belgelendirir.' },
+      { name: 'Envanter ve Teknik Servis', description: 'Cihaz envanterini, garanti ve dış servis süreçlerini takip eder.' },
+    ],
+  },
+  {
+    name: 'Hasta Hizmetleri', accent: '#5a7d2a',
+    description: 'Hastanın kabulden taburculuğa kadar karşılaştığı idari ve destek hizmetlerini yürütür. Randevu, hasta ilişkileri ve hemşirelik koordinasyonunu kapsar.',
+    titles: ['Hasta Kabul Görevlisi', 'Randevu Uzmanı', 'Hasta Danışmanı', 'Sosyal Hizmet Uzmanı', 'Hemşire Koordinatörü'],
+    units: [
+      { name: 'Hasta Kabul ve Randevu', description: 'Poliklinik randevularını ve hasta kayıt işlemlerini yürütür.' },
+      { name: 'Hasta İlişkileri', description: 'Hasta görüş, öneri ve şikayetlerini alır ve çözüme bağlar.' },
+      { name: 'Sosyal Hizmet', description: 'Bakıma muhtaç hastalar için sosyal destek ve taburculuk planlaması yapar.' },
+      { name: 'Hemşirelik Koordinasyonu', description: 'Servislerin hemşire planlamasını ve nöbet çizelgelerini düzenler.' },
+    ],
+  },
+  {
+    name: 'Kurumsal İletişim', accent: '#a04a7a',
+    description: 'Kurumun iç ve dış iletişimini, marka dilini ve basın ilişkilerini yönetir. Web sitesi, sosyal medya ve etkinlik duyurularını hazırlar.',
+    titles: ['İletişim Uzmanı', 'İçerik Editörü', 'Grafik Tasarımcı', 'Basın Danışmanı', 'Etkinlik Sorumlusu'],
+    units: [
+      { name: 'Dijital İletişim', description: 'Web sitesi, sosyal medya ve e-posta bültenlerinin içeriğini hazırlar.' },
+      { name: 'Basın ve Halkla İlişkiler', description: 'Basın bildirimlerini, kurumsal etkinlikleri ve medya ilişkilerini yürütür.' },
+    ],
+  },
+];
+
+const HOSPITALS: Omit<Hospital, 'id'>[] = [
+  { code: 'GM', name: 'Genel Müdürlük', isDistributor: true, sortOrder: 0 },
+  { code: 'MRK', name: 'Merkez Hastanesi', isDistributor: false, sortOrder: 1 },
+  { code: 'KZY', name: 'Kuzey Tıp Merkezi', isDistributor: false, sortOrder: 2 },
+  { code: 'GNY', name: 'Güney Hastanesi', isDistributor: false, sortOrder: 3 },
+];
+
+interface Plan { hospitals: number; depts: { size: number; units: number }[]; leavers: number }
+const PLANS: Record<'large' | 'small', Plan> = {
+  // 206 kayıt = 200 aktif + 6 ayrılmış.
+  large: { hospitals: 4, depts: [[40, 4], [15, 2], [23, 3], [16, 2], [19, 3], [29, 3], [51, 4], [13, 2]].map(([size, units]) => ({ size: size!, units: units! })), leavers: 6 },
+  small: { hospitals: 1, depts: [{ size: 4, units: 1 }, { size: 4, units: 1 }], leavers: 0 },
+};
+
+/** TL → kuruş, 500 ₺ adımına yuvarlanmış. */
+const tl = (v: number, step = 500) => Math.round(v / step) * step * 100;
+
+/** Durum + ayrılış tarihleri (OrgState'te left_at alanı yok; yalnız DB satırında tutulur). */
+function generate(size: 'large' | 'small'): { state: OrgState; leftAt: Map<string, string> } {
+  const r = mulberry32(SEED + (size === 'small' ? 1 : 0));
+  const plan = PLANS[size];
+
+  const hospitals: Hospital[] = HOSPITALS.slice(0, plan.hospitals).map((h) => ({ ...h, id: uuid(r) }));
+  const gm = hospitals[0]!;
+  const departments: Department[] = [];
+  const units: Unit[] = [];
+  const people: Person[] = [];
+  let seq = 100;
+
+  type Role = 'deptHead' | 'unitHead' | 'lead' | 'staff';
+  const roleOf = new Map<string, Role>();
+  const level = new Map<string, number>();
+  const unitHeads: string[] = [];
+  const payrollW = () => (hospitals.length === 1 || r() < 0.4 ? gm : pick(r, hospitals.slice(1)));
+
+  const newPerson = (departmentId: string, unitId: string | null, managerId: string | null, role: Role, titles: string[]): Person => {
+    const female = r() < 0.5;
+    const home = payrollW();
+    const p: Person = {
+      id: uuid(r),
+      employeeNo: `S${String(++seq).padStart(6, '0')}`,
+      firstName: pick(r, female ? FEMALE : MALE),
+      lastName: pick(r, LAST),
+      title: role === 'deptHead' ? 'Departman Müdürü' : role === 'unitHead' ? 'Birim Yöneticisi' : pick(r, titles),
+      payType: 'net',
+      payAmount: 0,
+      sgkIncentive: r() < 0.25,
+      specialCase: null,
+      departmentId,
+      unitId,
+      managerId,
+      payrollHospitalId: home.id,
+      startDate: dateBetween(r, '2012-01-01', '2026-06-30'),
+      hasPhoto: false,
+      active: true,
+      effort: [],
+    };
+    roleOf.set(p.id, role);
+    people.push(p);
+    return p;
+  };
+
+  plan.depts.forEach((dp, di) => {
+    const def = DEPTS[di]!;
+    const dept: Department = { id: uuid(r), name: def.name, description: def.description, accent: def.accent, headPersonId: null };
+    departments.push(dept);
+    const head = newPerson(dept.id, null, null, 'deptHead', def.titles);
+    dept.headPersonId = head.id;
+    level.set(head.id, 0);
+
+    // Kalan kişiler birimlere dağılır; her birimde en az 2 kişi.
+    const k = dp.units;
+    const sizes = Array.from({ length: k }, () => 2);
+    for (let left = dp.size - 1 - 2 * k; left > 0; left--) sizes[int(r, 0, k - 1)]!++;
+
+    def.units.slice(0, k).forEach((ud, ui) => {
+      const unit: Unit = { id: uuid(r), departmentId: dept.id, name: ud.name, description: ud.description, headPersonId: null };
+      units.push(unit);
+      const uh = newPerson(dept.id, unit.id, null, 'unitHead', def.titles);
+      unit.headPersonId = uh.id;
+      unitHeads.push(uh.id);
+      level.set(uh.id, 1);
+      const members: Person[] = [uh];
+      for (let j = 1; j < sizes[ui]!; j++) {
+        // İlk iki kişi doğrudan birim sorumlusuna bağlanır; sonrakiler en çok 3 seviye derinliğe dağılır.
+        const mgrs = j <= 2 ? [uh] : members.filter((m) => level.get(m.id)! < 3);
+        const mgr = pick(r, mgrs);
+        const m = newPerson(dept.id, unit.id, mgr.id, 'staff', def.titles);
+        level.set(m.id, level.get(mgr.id)! + 1);
+        members.push(m);
+      }
+    });
+  });
+
+  // Yönetici olanlar (yaprak olmayan 2. seviye) takım lideri sayılır.
+  const hasReports = new Set(people.map((p) => p.managerId).filter((x): x is string => x !== null));
+  for (const p of people) {
+    if (roleOf.get(p.id) === 'staff' && hasReports.has(p.id)) {
+      p.title = 'Takım Lideri';
+      roleOf.set(p.id, 'lead');
+    }
+  }
+
+  // Matris yapı: birkaç yaprak kişi başka birimin sorumlusuna bağlanır.
+  const leaves = people.filter((p) => roleOf.get(p.id) === 'staff' && !hasReports.has(p.id));
+  const matrixCount = Math.min(size === 'large' ? 5 : 0, leaves.length);
+  const shuffled = shuffle(r, [...leaves]);
+  for (const p of shuffled.slice(0, matrixCount)) {
+    const other = unitHeads.filter((id) => people.find((q) => q.id === id)!.unitId !== p.unitId);
+    if (other.length) p.managerId = pick(r, other);
+  }
+
+  // Ayrılanlar: yaprak, matris dışı kişiler.
+  for (const p of shuffled.slice(matrixCount, matrixCount + plan.leavers)) {
+    p.active = false;
+    p.startDate = dateBetween(r, '2012-01-01', '2024-12-31');
+  }
+  const leftAt = new Map<string, string>();
+  for (const p of people) if (!p.active) leftAt.set(p.id, dateBetween(r, '2025-03-01', '2026-10-31'));
+
+  // Ücret tipleri: kota (≈ %80 net, %8 sgdp, %7 gross, %5 direct), karıştırılmış.
+  const n = people.length;
+  const nSgdp = Math.round(n * 0.08), nGross = Math.round(n * 0.07), nDirect = Math.round(n * 0.05);
+  const types: PayType[] = shuffle(r, [
+    ...Array<PayType>(nSgdp).fill('sgdp'), ...Array<PayType>(nGross).fill('gross'),
+    ...Array<PayType>(nDirect).fill('direct'), ...Array<PayType>(n - nSgdp - nGross - nDirect).fill('net'),
+  ]);
+  people.forEach((p, i) => {
+    const role = roleOf.get(p.id)!;
+    const net = role === 'deptHead' ? tl(150_000 + r() * 100_000) : role === 'unitHead' ? tl(90_000 + r() * 60_000)
+      : role === 'lead' ? tl(55_000 + r() * 35_000) : tl(30_000 + r() * 30_000);
+    p.payType = types[i]!;
+    if (p.payType === 'gross') p.payAmount = tl(net / 100 * 1.42, 1000);
+    else if (p.payType === 'direct') { p.payAmount = tl(net / 100 * 1.75, 1000); p.specialCase = 'Dış kaynak'; }
+    else { p.payAmount = net; if (p.payType === 'sgdp') { p.specialCase = 'Emekli (SGDP)'; p.sgkIncentive = false; } }
+    if (p.payType === 'direct') p.sgkIncentive = false;
+
+    // Efor: departman sorumluları tüm hastanelere eşit, ~%40 kişi 2-3 hastaneye, diğerleri kadro hastanesine.
+    if (hospitals.length === 1) p.effort = [{ hospitalId: p.payrollHospitalId, bp: 10000 }];
+    else if (role === 'deptHead') p.effort = hospitals.map((h, j) => ({ hospitalId: h.id, bp: Math.floor(10000 / hospitals.length) + (j === 0 ? 10000 % hospitals.length : 0) }));
+    else if (r() < 0.4) p.effort = splitEffort(r, p.payrollHospitalId, hospitals, r() < 0.7 ? 2 : 3);
+    else p.effort = [{ hospitalId: p.payrollHospitalId, bp: 10000 }];
+  });
+
+  const state: OrgState = { version: 1, rootName: 'Genel Müdürlük', hospitals, departments, units, people };
+  const problems = validateState(state);
+  if (problems.length) {
+    throw new Error(`Tohum verisi geçersiz: ${problems.slice(0, 5).map((x) => `${x.path}:${x.error}`).join(', ')}`);
+  }
+  return { state, leftAt };
+}
+
+export function buildSeedState(size: 'large' | 'small'): OrgState {
+  return generate(size).state;
+}
+
+/** Kadro hastanesi + (k-1) rastgele hastane; paylar 500 bp adımlı, her biri en az %10, toplam 10000. */
+function splitEffort(r: Rand, home: string, hospitals: Hospital[], k: number): EffortShare[] {
+  const others = shuffle(r, hospitals.filter((h) => h.id !== home)).slice(0, k - 1);
+  const ids = [home, ...others.map((h) => h.id)];
+  let remaining = 10000;
+  return ids.map((hospitalId, i) => {
+    if (i === ids.length - 1) return { hospitalId, bp: remaining };
+    const maxPart = remaining - 1000 * (ids.length - 1 - i);
+    const bp = 500 * int(r, 2, Math.floor(maxPart / 500));
+    remaining -= bp;
+    return { hospitalId, bp };
+  });
+}
+
+export async function seed(db: Db, o: { size: 'large' | 'small'; payKey?: Buffer }): Promise<void> {
+  const key = o.payKey ?? loadConfig().payEncKey;
+  const { state, leftAt } = generate(o.size); // doğrulanmadan hiçbir şey yazılmaz
+  const params = payrollParamsSchema.parse(PLACEHOLDER_PARAMS_2026);
+
+  await withTx(db, async (c) => {
+    // Örgüt verisi (ve ona bağlı senaryo/önizlemeler) silinir; users/sessions/audit_log'a dokunulmaz.
+    await c.query('truncate table scenario_ops, scenarios, import_batches, efforts, people, units, departments, hospitals');
+    await c.query('set constraints all deferred');
+    for (const h of state.hospitals) {
+      await c.query('insert into hospitals(id, code, name, is_distributor, sort_order) values ($1,$2,$3,$4,$5)',
+        [h.id, h.code, h.name, h.isDistributor, h.sortOrder]);
+    }
+    for (const d of state.departments) {
+      await c.query('insert into departments(id, name, description, accent, head_person_id) values ($1,$2,$3,$4,$5)',
+        [d.id, d.name, d.description, d.accent, d.headPersonId]);
+    }
+    for (const u of state.units) {
+      await c.query('insert into units(id, department_id, name, description, head_person_id) values ($1,$2,$3,$4,$5)',
+        [u.id, u.departmentId, u.name, u.description, u.headPersonId]);
+    }
+    for (const p of state.people) {
+      await c.query(
+        `insert into people(id, employee_no, first_name, last_name, title, pay_type, pay_amount_enc, sgk_incentive, special_case,
+           department_id, unit_id, manager_id, payroll_hospital_id, start_date, has_photo, active, left_at)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+        [p.id, p.employeeNo, p.firstName, p.lastName, p.title, p.payType, encryptPay(key, p.payAmount), p.sgkIncentive, p.specialCase,
+          p.departmentId, p.unitId, p.managerId, p.payrollHospitalId, p.startDate, p.hasPhoto, p.active, leftAt.get(p.id) ?? null]);
+      for (const e of p.effort) {
+        await c.query('insert into efforts(person_id, hospital_id, bp) values ($1,$2,$3)', [p.id, e.hospitalId, e.bp]);
+      }
+    }
+    await c.query(
+      `insert into org_meta(id, version, root_name) values (1, $1, $2)
+       on conflict (id) do update set version = excluded.version, root_name = excluded.root_name`,
+      [state.version, state.rootName]);
+    // Yönetici tarafından düzenlenmiş bir satır varsa ezilmez.
+    await c.query('insert into payroll_params(year, params) values ($1, $2) on conflict (year) do nothing', [params.year, JSON.stringify(params)]);
+  });
+}
+
+if (import.meta.main) {
+  const size = process.argv.includes('--small') ? 'small' : 'large';
+  const config = loadConfig();
+  assertOrgDb(config.databaseUrl);
+  const db = createDb(config.databaseUrl, 2);
+  try {
+    await seed(db, { size, payKey: config.payEncKey });
+    const q = async (sql: string) => Number((await db.query<{ n: string }>(sql)).rows[0]!.n);
+    console.log(`tohum (${size}): ${await q('select count(*) n from hospitals')} hastane, ${await q('select count(*) n from departments')} departman, `
+      + `${await q('select count(*) n from units')} birim, ${await q('select count(*) n from people')} kişi `
+      + `(${await q('select count(*) n from people where active')} aktif), ${await q('select count(*) n from efforts')} efor satırı`);
+  } finally {
+    await db.end();
+  }
+}

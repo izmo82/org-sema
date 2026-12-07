@@ -1,0 +1,76 @@
+import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+export interface Config {
+  env: 'development' | 'test' | 'production';
+  databaseUrl: string;
+  /** Net ücret sütununu şifreleyen AES-256-GCM anahtarı (32 bayt). */
+  payEncKey: Buffer;
+  publicUrl: string;
+  cookieSecure: boolean;
+  entra: { tenantId: string; clientId: string; clientSecret: string } | null;
+  photoStore: 'local' | 'azure';
+  dataDir: string;
+  trustProxyHops: number;
+}
+
+export const repoRoot = resolve(import.meta.dirname, '../..');
+export const DEFAULT_DATABASE_URL = 'postgres://localhost:5432/org_sema';
+
+/** YALNIZ geliştirme/test: PAY_ENC_KEY yokken kullanılan sabit anahtar. Üretimde reddedilir. */
+export const DEV_ONLY_PAY_ENC_KEY: Buffer = createHash('sha256').update('org-sema:DEV-ONLY-INSECURE-PAY-KEY').digest();
+
+function parseKey(raw: string): Buffer | null {
+  const b = Buffer.from(raw, 'base64');
+  return b.length === 32 ? b : null;
+}
+
+/** Ortam değişkenleri (ve varsa kök .env). Hata iletileri gizli değer içermez. */
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const envFile = join(repoRoot, '.env');
+  if (env === process.env && existsSync(envFile)) process.loadEnvFile(envFile);
+
+  const mode = env.NODE_ENV === 'production' ? 'production' : env.NODE_ENV === 'test' ? 'test' : 'development';
+  const prod = mode === 'production';
+
+  let payEncKey: Buffer;
+  const rawKey = env.PAY_ENC_KEY?.trim();
+  if (rawKey) {
+    const k = parseKey(rawKey);
+    if (!k) throw new Error('PAY_ENC_KEY geçersiz: base64 kodlu 32 bayt olmalı');
+    if (prod && k.equals(DEV_ONLY_PAY_ENC_KEY)) throw new Error('PAY_ENC_KEY geliştirme anahtarı olamaz');
+    payEncKey = k;
+  } else if (prod) {
+    throw new Error('PAY_ENC_KEY üretimde zorunlu (base64 kodlu 32 bayt)');
+  } else {
+    payEncKey = DEV_ONLY_PAY_ENC_KEY;
+  }
+
+  const e = { tenantId: env.ENTRA_TENANT_ID?.trim() ?? '', clientId: env.ENTRA_CLIENT_ID?.trim() ?? '', clientSecret: env.ENTRA_CLIENT_SECRET?.trim() ?? '' };
+  const given = [e.tenantId, e.clientId, e.clientSecret].filter(Boolean).length;
+  if (given !== 0 && given !== 3) throw new Error('ENTRA_TENANT_ID, ENTRA_CLIENT_ID ve ENTRA_CLIENT_SECRET ya hep birlikte ya hiç verilmeli');
+  if (prod && given === 0) throw new Error('ENTRA_* değişkenleri üretimde zorunlu');
+
+  const photoStore = env.PHOTO_STORE ?? 'local';
+  if (photoStore !== 'local' && photoStore !== 'azure') throw new Error('PHOTO_STORE local ya da azure olmalı');
+
+  const hopsRaw = env.TRUST_PROXY_HOPS?.trim() || '0';
+  const trustProxyHops = Number(hopsRaw);
+  if (!/^\d+$/.test(hopsRaw) || !Number.isSafeInteger(trustProxyHops)) throw new Error('TRUST_PROXY_HOPS negatif olmayan tamsayı olmalı');
+
+  const databaseUrl = env.DATABASE_URL?.trim() || (prod ? '' : DEFAULT_DATABASE_URL);
+  if (!databaseUrl) throw new Error('DATABASE_URL üretimde zorunlu');
+
+  return {
+    env: mode,
+    databaseUrl,
+    payEncKey,
+    publicUrl: (env.PUBLIC_URL?.trim() || 'http://localhost:5380').replace(/\/+$/, ''),
+    cookieSecure: env.COOKIE_SECURE === '1',
+    entra: given === 3 ? e : null,
+    photoStore,
+    dataDir: resolve(repoRoot, env.DATA_DIR?.trim() || 'data'),
+    trustProxyHops,
+  };
+}
