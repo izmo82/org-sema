@@ -212,9 +212,11 @@ describe('hatalar doğru sayfa/satır/sütunla', () => {
   });
 
   it('eksik sayfa ve beklenmeyen başlık', async () => {
-    const buf = await buildBook({ ...BASE, omit: ['Efor'] });
-    const a = await parseWorkbook(buf);
-    expect(a.errors).toContainEqual(expect.objectContaining({ sheet: 'Efor', code: 'required' }));
+    const a = await parseWorkbook(await buildBook({ ...BASE, omit: ['Birimler'] }));
+    expect(a.errors).toContainEqual(expect.objectContaining({ sheet: 'Birimler', code: 'required' }));
+    // Efor sayfası isteğe bağlı (karar: yoksa var olan kişilerin eforu korunur).
+    const e = await parseWorkbook(await buildBook({ ...BASE, omit: ['Efor'] }));
+    expect(e.errors).toEqual([]);
 
     const wb = await readBook(await buildBook({ ...BASE }));
     wb.getWorksheet('Personel')!.getCell('B1').value = 'İsim';
@@ -328,6 +330,8 @@ describe('içe aktarma birleştirme (canlıya karşı)', () => {
     }, live());
     expect(r.errors).toEqual([]);
     expect(r.summary).toMatchObject({ add: 1, update: 1, unchanged: 1, missingFromFile: ['S2'], reactivated: ['S3'] });
+    // Yalnız güncellenen kişiler; alan adları Türkçe sütun etiketi; tutar değeri yok, yalnız "Tutar".
+    expect(r.summary.changes).toEqual([{ employeeNo: 'S3', fields: ['Yönetici Sicil No', 'Tutar', 'Yeniden işe alım'] }]);
     expect(r.summary.structure).toEqual({
       hospitals: { add: 0, update: 0, unchanged: 1 },
       departments: { add: 0, update: 1, unchanged: 0 },
@@ -347,6 +351,35 @@ describe('içe aktarma birleştirme (canlıya karşı)', () => {
     expect(p4.id).toMatch(/^id-/);
     expect(p4).toMatchObject({ managerId: 'p-2', unitId: s.units.find((u) => u.name === 'Destek')!.id, hasPhoto: false, active: true });
     expect(s.units.find((u) => u.name === 'Destek')!.headPersonId).toBe(p4.id);
+  });
+
+  it('var olan kişi: Efor satırı yoksa özel efor korunur; kadro değişip efor varsayılansa yeni hastaneye %100', async () => {
+    const l = live();
+    l.hospitals.push({ id: 'h-mrk', code: 'MRK', name: 'Merkez', isDistributor: false, sortOrder: 1 },
+      { id: 'h-kzy', code: 'KZY', name: 'Kuzey', isDistributor: false, sortOrder: 2 });
+    const custom = [{ hospitalId: 'h-gm', bp: 5000 }, { hospitalId: 'h-mrk', bp: 3000 }, { hospitalId: 'h-kzy', bp: 2000 }];
+    l.people[0]!.effort = custom; // S1: özel 3 hastaneli efor
+    const rows = [
+      // S1: aynı kadro, Efor satırı yok → özel efor korunur
+      personRow({ no: 'S1', first: 'Ali', last: 'Kaya', title: 'Müdür', dept: 'Bilgi Teknolojileri', hospital: 'GM', start: '01.01.2015', amount: '50.000,00' }),
+      // S2: kadro GM → MRK, eforu varsayılan → MRK %100
+      personRow({ no: 'S2', first: 'Ayşe', last: 'Demir', title: 'Uzman', dept: 'Bilgi Teknolojileri', unit: 'Altyapı', manager: 'S1', hospital: 'MRK', start: '01.01.2018', amount: '30.000,00' }),
+    ];
+    for (const omit of [[], ['Efor']] as const) {
+      const r = await parseAndMerge({ Hastaneler: [], Departmanlar: [], Birimler: [], Personel: rows, omit: [...omit] }, l);
+      expect(r.errors).toEqual([]);
+      expect(r.state.people.find((p) => p.employeeNo === 'S1')!.effort).toEqual(custom);
+      expect(r.state.people.find((p) => p.employeeNo === 'S2')!.effort).toEqual([{ hospitalId: 'h-mrk', bp: 10000 }]);
+      expect(r.summary).toMatchObject({ update: 1, unchanged: 1 });
+      expect(r.summary.changes).toEqual([{ employeeNo: 'S2', fields: ['Kadro Hastanesi Kodu', 'Efor'] }]);
+    }
+    // Kadro değişir ama efor özel → efor korunur (alan modelindeki setPayrollHospital kuralı).
+    const r2 = await parseAndMerge({
+      Hastaneler: [], Departmanlar: [], Birimler: [],
+      Personel: [personRow({ no: 'S1', first: 'Ali', last: 'Kaya', title: 'Müdür', dept: 'Bilgi Teknolojileri', hospital: 'KZY', start: '01.01.2015', amount: '50.000,00' })],
+    }, l);
+    expect(r2.state.people.find((p) => p.employeeNo === 'S1')!.effort).toEqual(custom);
+    expect(r2.summary.changes).toEqual([{ employeeNo: 'S1', fields: ['Kadro Hastanesi Kodu'] }]);
   });
 
   it('ayrılmış ve dosyada olmayan yönetici → unknownRef', async () => {

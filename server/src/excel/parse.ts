@@ -222,13 +222,15 @@ const TEXT_MAX = 200;
 const LONG_MAX = 2000;
 
 /**
- * Sayfayı satır satır okur: başlık denetlenir (uymazsa satırlar okunmaz), boş satırlar atlanır.
+ * Sayfayı satır satır okur: başlık denetlenir (uymazsa satırlar okunmaz), boş satırlar atlanır. Zorunlu sayfa yoksa hata.
  * `fn` her veri satırı için çağrılır.
  */
-function readSheet(wb: ExcelJS.Workbook, sheet: string, cols: readonly string[], out: Collector, fn: (r: RowReader) => void): void {
+function readSheet(
+  wb: ExcelJS.Workbook, sheet: string, cols: readonly string[], out: Collector, fn: (r: RowReader) => void, o: { optional?: boolean } = {},
+): void {
   const ws = wb.worksheets.find((w) => normKey(w.name) === normKey(sheet));
   if (!ws) {
-    out.add(sheet, 0, '', 'required', `"${sheet}" sayfası bulunamadı`);
+    if (!o.optional) out.add(sheet, 0, '', 'required', `"${sheet}" sayfası bulunamadı`);
     return;
   }
   const head = ws.getRow(1);
@@ -448,7 +450,7 @@ export async function parseWorkbook(buf: Buffer): Promise<{ org: ImportedOrg; er
       if (seen.has(k)) { out.add(sh, r.row, cHosp, 'duplicate', `${employeeNo} için bu hastane ${seen.get(k)}. satırda da var`); return; }
       seen.set(k, r.row);
       org.efforts.push({ row: r.row, employeeNo, hospitalCode, bp });
-    });
+    }, { optional: true }); // Efor sayfası yoksa var olan kişilerin eforu korunur
   }
 
   return { org, errors: out.errors };

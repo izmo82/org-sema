@@ -32,7 +32,7 @@ const HELP: [string, string, string, string][] = [
   [SHEET.people, 'Özel Durum', 'Yarı zamanlı, engelli indirimi gibi not (isteğe bağlı). Kartta "maliyet yaklaşık" uyarısı çıkar.', 'Metin'],
   [SHEET.effort, 'Sicil No', 'Personel sayfasındaki kişi.', 'Sicil'],
   [SHEET.effort, 'Hastane Kodu', 'Kişinin hizmet verdiği hastane.', 'Hastane kodu'],
-  [SHEET.effort, 'Yüzde', 'O hastaneye ayrılan çalışma payı. Kişinin satırlarının toplamı tam %100 olmalı. Satırı olmayan kişi kadro hastanesine %100 sayılır.', 'Ör. 60, %60, 59,5'],
+  [SHEET.effort, 'Yüzde', 'O hastaneye ayrılan çalışma payı. Kişinin satırlarının toplamı tam %100 olmalı. Satırı olmayan yeni kişi kadro hastanesine %100 sayılır; var olan kişinin eforu korunur (kadro hastanesi değişmiş ve eforu tek hastanede %100 ise yeni kadro hastanesine %100 olur). Efor sayfası hiç yoksa da var olan eforlar korunur.', 'Ör. 60, %60, 59,5'],
 ];
 
 const NOTES = [
@@ -42,7 +42,7 @@ const NOTES = [
   'İçe aktarma silme yapmaz: dosyada olmayan kişi, hastane, departman ya da birim olduğu gibi kalır; dosyada olmayan aktif kişiler önizlemede "dosyada yok" diye listelenir.',
   'Ayrılmış bir kişinin sicili Personel sayfasında yer alırsa kişi yeniden işe alınmış sayılır ve etkinleşir.',
   'Personel sayfasındaki satır kişinin kaydını belirler: boş bırakılan Görev, Birim, Yönetici ve Özel Durum kişinin kaydında boşaltılır.',
-  'Önce önizleme gösterilir (eklenecek / güncellenecek / değişmeyecek sayıları ve satır-sütun hataları); onaylanınca tek işlemde uygulanır.',
+  'Önce önizleme gösterilir (eklenecek / güncellenecek / değişmeyecek sayıları, güncellenecek her kişinin değişen alanları ve satır-sütun hataları); onaylanınca tek işlemde uygulanır.',
 ];
 
 export async function buildTemplate(): Promise<Buffer> {

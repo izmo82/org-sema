@@ -188,6 +188,35 @@ describe('POST /api/excel/import/:batchId/commit', () => {
     expect(org.people.filter((x) => x.active)).toHaveLength(10);
   });
 
+  it('yeniden içe aktarma: Efor sayfası olmayan dosya özel 3 hastaneli eforu korur; kadro değişip efor varsayılansa yeni hastaneye %100; önizleme değişen alanları listeler', async () => {
+    const spec = okSpec();
+    spec.Hastaneler!.push(['KZY', 'Kuzey Tıp Merkezi', 'Hayır', 2]);
+    spec.Efor = [['X1002', 'GM', 50], ['X1002', 'MRK', 30], ['X1002', 'KZY', 20]];
+    expect((await post(`/api/excel/import/${(await previewOk(spec)).batchId}/commit`)).statusCode).toBe(200);
+    const before = await getOrg(t.app, admin);
+    const x2before = before.people.find((x) => x.employeeNo === 'X1002')!;
+    expect(x2before.effort).toHaveLength(3);
+
+    // Yalnız Personel: X1001 kadro GM → MRK (efor varsayılan) + görev + tutar; X1002 aynen.
+    const again = okSpec();
+    again.Personel![0] = personRow({ no: 'X1001', first: 'Şükrü Çağlar', last: 'Işık', title: 'Kıdemli Uzman', dept: 'Bilgi Teknolojileri', unit: 'Kullanıcı Destek', hospital: 'MRK', manager: 'S000101', amount: '46.000,00' });
+    again.omit = ['Efor'];
+    const p = await previewOk(again);
+    expect(p.errors).toEqual([]);
+    expect(p.summary).toMatchObject({ add: 0, update: 1, unchanged: 1 });
+    expect((p.summary as unknown as { changes: unknown }).changes).toEqual([
+      { employeeNo: 'X1001', fields: ['Görev', 'Kadro Hastanesi Kodu', 'Tutar', 'Efor'] },
+    ]);
+    expect(JSON.stringify(p)).not.toMatch(/4600000|46\.000|4500000/);
+    expect((await post(`/api/excel/import/${p.batchId}/commit`)).statusCode).toBe(200);
+    const after = await getOrg(t.app, admin);
+    const mrk = after.hospitals.find((h) => h.code === 'MRK')!;
+    expect(after.people.find((x) => x.employeeNo === 'X1002')!.effort).toEqual(x2before.effort);
+    expect(after.people.find((x) => x.employeeNo === 'X1001')).toMatchObject({ payrollHospitalId: mrk.id, effort: [{ hospitalId: mrk.id, bp: 10000 }] });
+    const au = await auditRows(db, 'excel.import');
+    expect(JSON.stringify(au.at(-1)!.detail)).not.toMatch(/X1001|Tutar/); // denetimde yalnız sayılar
+  });
+
   it('ayrılmış kişinin sicili: yeniden işe alım (reactivated), kayıt aynı kimlikle etkinleşir', async () => {
     const before = await getOrg(t.app, admin);
     const leaver = before.people.find((x) => x.employeeNo === 'S000108')!;

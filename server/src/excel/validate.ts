@@ -6,7 +6,11 @@
 // - Kişi sicille eşleşir: aktif kişi güncellenir; ayrılmış kişi yeniden işe alınır (etkinleşir, `reactivated`).
 //   Dosyada olmayan aktif kişi silinmez, pasifleşmez: `missingFromFile`.
 // - Personel satırı kişinin kaydını belirler (boş Birim/Yönetici/Görev/Özel Durum boşaltır); boş SGK Teşviki mevcut
-//   değeri korur (yeni kişide Hayır). Efor satırı olmayan kişi kadro hastanesine %100.
+//   değeri korur (yeni kişide Hayır).
+// - Efor (karar, sıfır gerileme): Efor satırı olmayan (ya da Efor sayfası olmayan) var olan kişinin eforu korunur;
+//   yalnız kadro hastanesi değişmiş ve eforu varsayılan [{eskiKadro, %100}] ise yeni kadroya %100 olur (setPayrollHospital
+//   kuralı). Yeni kişi kadro hastanesine %100.
+// - Önizleme, güncellenen her kişi için değişen alanları Türkçe sütun etiketiyle listeler (`changes`); değer içermez.
 // - Fotoğraf, departman rengi gibi dosyada olmayan alanlara dokunulmaz.
 import { randomUUID } from 'node:crypto';
 import { validateState, type EffortShare, type Id, type OrgState, type Person } from '@os/domain';
@@ -21,12 +25,18 @@ export interface ImportSummary extends Counts {
   missingFromFile: string[];
   /** Ayrılmışken dosyada yer aldığı için yeniden etkinleşecek kişilerin sicilleri (`update` içinde sayılır). */
   reactivated: string[];
+  /** Güncellenen (eklenen ve değişmeyen hariç) kişiler ve değişen alanların sütun etiketleri; değer yok (tutar yalnız "Tutar"). */
+  changes: { employeeNo: string; fields: string[] }[];
   structure: { hospitals: Counts; departments: Counts; units: Counts };
 }
 
 const P = COLS.people;
-const PERSON_KEYS = ['employeeNo', 'firstName', 'lastName', 'title', 'payType', 'payAmount', 'sgkIncentive', 'specialCase',
-  'departmentId', 'unitId', 'managerId', 'payrollHospitalId', 'startDate', 'active'] as const satisfies readonly (keyof Person)[];
+/** Karşılaştırılan kişi alanları ve önizlemedeki Türkçe etiketleri (sütun sırasıyla). */
+const FIELD_LABELS: [keyof Person, string][] = [
+  ['employeeNo', 'Sicil No'], ['firstName', 'Ad'], ['lastName', 'Soyad'], ['title', 'Görev'], ['departmentId', 'Departman'],
+  ['unitId', 'Birim'], ['managerId', 'Yönetici Sicil No'], ['payrollHospitalId', 'Kadro Hastanesi Kodu'], ['startDate', 'İşe Başlama'],
+  ['payType', 'Ücret Tipi'], ['payAmount', 'Tutar'], ['sgkIncentive', 'SGK Teşviki'], ['specialCase', 'Özel Durum'],
+];
 const effortKey = (e: EffortShare[]) => e.map((x) => `${x.hospitalId}:${x.bp}`).sort().join(',');
 const pct = (bp: number) => (bp / 100).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
 
@@ -175,10 +185,14 @@ export function mergeImport(
     list.push(e);
     effortRows.set(e.employeeNo, list);
   }
+  const liveById = new Map(live.people.map((p) => [p.id, p]));
   for (const [no, p] of fileByNo) {
     const rows = effortRows.get(no);
     if (!rows) {
-      p.effort = p.payrollHospitalId ? [{ hospitalId: p.payrollHospitalId, bp: 10000 }] : [];
+      const old = liveById.get(p.id);
+      const isDefault = old !== undefined && old.effort.length === 1 && old.effort[0]!.hospitalId === old.payrollHospitalId && old.effort[0]!.bp === 10000;
+      if (old && !(isDefault && p.payrollHospitalId && p.payrollHospitalId !== old.payrollHospitalId)) p.effort = structuredClone(old.effort);
+      else p.effort = p.payrollHospitalId ? [{ hospitalId: p.payrollHospitalId, bp: 10000 }] : [];
       continue;
     }
     const effort: EffortShare[] = [];
@@ -229,10 +243,15 @@ export function mergeImport(
 
   // ---- Sayımlar ----
   const people = counts();
+  const changes: ImportSummary['changes'] = [];
   for (const p of fileByNo.values()) {
-    const old = live.people.find((x) => x.id === p.id);
-    const changed = !old || PERSON_KEYS.some((k) => old[k] !== p[k]) || effortKey(old.effort) !== effortKey(p.effort);
-    tally(people, !old, changed);
+    const old = liveById.get(p.id);
+    if (!old) { tally(people, true, true); continue; }
+    const fields = FIELD_LABELS.filter(([k]) => old[k] !== p[k]).map(([, label]) => label);
+    if (effortKey(old.effort) !== effortKey(p.effort)) fields.push('Efor');
+    if (!old.active) fields.push('Yeniden işe alım');
+    tally(people, false, fields.length > 0);
+    if (fields.length > 0) changes.push({ employeeNo: p.employeeNo, fields });
   }
   for (const d of s.departments) {
     if (!deptRow.has(d.id)) continue;
@@ -270,7 +289,7 @@ export function mergeImport(
 
   return {
     state: s,
-    summary: { ...people, missingFromFile, reactivated, structure },
+    summary: { ...people, missingFromFile, reactivated, changes, structure },
     errors: sortErrors(errors),
   };
 }
