@@ -63,6 +63,7 @@ export const tr = {
   'login.devSubmitting': 'Giriş yapılıyor…',
   'login.error.yetkisiz': 'Bu Microsoft hesabının uygulamaya erişim yetkisi yok. Erişim için uygulama yöneticisine başvurun.',
   'login.error.giris': 'Giriş tamamlanamadı. Yeniden deneyin; sorun sürerse uygulama yöneticisine bildirin.',
+  'login.error.entra_yok': 'Microsoft ile giriş bu ortamda yapılandırılmadı. Uygulama yöneticisine başvurun.',
   'login.diagramLabel': 'Genel Müdürlük, departmanlar ve birimlerden oluşan örnek yapı çizimi',
   'login.signIn': 'Giriş',
   'login.devUnknown': 'Bu e-postayla kayıtlı, etkin bir kullanıcı yok.',

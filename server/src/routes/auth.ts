@@ -11,8 +11,10 @@ import type { AppCtx } from './context.ts';
 
 /** Entra dönüşü reddedilirse (kayıtsız, pasif, konuk, başka kiracı) web giriş ekranı bu adresle açılır. */
 export const LOGIN_DENIED = '/giris?hata=yetkisiz';
-/** Entra dönüşü geçersizse (state, kod, jeton) web giriş ekranı bu adresle açılır. */
+/** Entra başlangıcı ya da dönüşü tamamlanamazsa (sağlayıcıya ulaşılamadı; state, kod, jeton geçersiz) web giriş ekranı bu adresle açılır. */
 export const LOGIN_FAILED = '/giris?hata=giris';
+/** Entra bu ortamda yapılandırılmamışsa başlangıç web giriş ekranını bu adresle açar. */
+export const LOGIN_NOT_CONFIGURED = '/giris?hata=entra_yok';
 
 export async function authRoutes(app: FastifyInstance, ctx: AppCtx, authLimiter: preHandlerAsyncHookHandler): Promise<void> {
   // /api/auth/* (me hariç): genel sınır yerine IP başına ortak, daha sıkı kova.
@@ -49,9 +51,21 @@ export async function authRoutes(app: FastifyInstance, ctx: AppCtx, authLimiter:
     return { ok: true };
   });
 
-  app.get('/api/auth/entra/start', limited, async (_req, reply) => {
-    if (!ctx.entra) throw new AppError(503, 'entra_not_configured');
-    const { url, state } = await ctx.entra.begin(ctx.db, redirectUri);
+  // Başlangıç tam sayfa gezinmedir: tarayıcı hiçbir durumda ham JSON görmez, giriş ekranına sabit bir kodla döner.
+  app.get('/api/auth/entra/start', limited, async (req, reply) => {
+    if (!ctx.entra) {
+      req.log.warn('entra yapılandırılmamış; giriş ekranına dönülüyor');
+      return reply.redirect(LOGIN_NOT_CONFIGURED, 302);
+    }
+    let url: string;
+    let state: string;
+    try {
+      ({ url, state } = await ctx.entra.begin(ctx.db, redirectUri));
+    } catch (err) {
+      if (err instanceof AppError) req.log.warn({ code: err.code }, 'entra başlangıcı tamamlanamadı');
+      else req.log.error({ err, correlationId: req.id }, 'entra başlangıcı hatası');
+      return reply.redirect(LOGIN_FAILED, 302);
+    }
     reply.setCookie(FLOW_COOKIE, state, { httpOnly: true, sameSite: 'lax', secure, path: FLOW_COOKIE_PATH, maxAge: FLOW_MINUTES * 60 });
     return reply.redirect(url, 302);
   });

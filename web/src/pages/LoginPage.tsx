@@ -1,5 +1,6 @@
 // Giriş: "Microsoft ile giriş" (Entra, tam sayfa yönlendirme). Geliştirme derlemesinde ayrıca e-postayla dev giriş
-// (üretim derlemesinden import.meta.env.DEV ile tamamen çıkar). Entra dönüşü hata verirse ?hata=yetkisiz|giris.
+// (üretim derlemesinden import.meta.env.DEV ile tamamen çıkar). Entra başlangıcı/dönüşü tamamlanamazsa
+// ?hata=yetkisiz|giris|entra_yok (bkz. loginError.ts).
 // Görsel: insan görseli yok; yalnız çizgiyle çizilmiş örnek bir yapı paftası.
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
@@ -8,14 +9,10 @@ import { ApiError, api, describeError, setCsrf } from '../api.ts';
 import { TitleCell } from '../components/Shell.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { t, type TrKey } from '../i18n/tr.ts';
+import { loginErrorKey } from '../loginError.ts';
 import { ME_KEY, useMe, type MeResponse } from '../session.tsx';
 
 const HOME = '/sema';
-
-const LOGIN_ERRORS: Record<string, TrKey> = {
-  yetkisiz: 'login.error.yetkisiz',
-  giris: 'login.error.giris',
-};
 
 function MicrosoftMark() {
   return (
@@ -133,7 +130,7 @@ function DevLogin() {
 export function LoginPage() {
   const me = useMe();
   const [params] = useSearchParams();
-  const errKey = LOGIN_ERRORS[params.get('hata') ?? ''];
+  const errKey = loginErrorKey(params.get('hata'));
 
   if (me.data) return <Navigate to={HOME} replace />;
 

@@ -473,12 +473,27 @@ describe('Entra ID girişi (sahte OIDC; gerçek Entra değil)', () => {
     } finally { await closeApp(down, { keepDb: true }); }
   });
 
-  it('Entra yapılandırılmamışsa başlangıç 503', async () => {
+  // Kontrolcü kararı (Task 9 incelemesi öncesi): başlangıç da tam sayfa gezinmedir; tarayıcıya ham JSON kodu
+  // gösterilmez. Eski beklenti 503 + {error:'entra_not_configured'} idi; artık giriş ekranına hata=entra_yok.
+  it('Entra yapılandırılmamışsa başlangıç JSON değil, giriş ekranına hata=entra_yok', async () => {
     const off = await makeApp({ db, config: { entra: null } });
     try {
       const r = await off.app.inject({ method: 'GET', url: '/api/auth/entra/start' });
-      expect(r.statusCode).toBe(503);
-      expect(r.json()).toEqual({ error: 'entra_not_configured' });
+      expect(r.statusCode).toBe(302);
+      expect(r.headers.location).toBe('/giris?hata=entra_yok');
+      expect(cookieOf(r, 'os_oidc')).toBeUndefined();
     } finally { await closeApp(off, { keepDb: true }); }
+  });
+
+  it('başlangıçta sağlayıcıya ulaşılamazsa (keşif hatası) JSON değil, giriş ekranına hata=giris', async () => {
+    const down = await makeApp({ db, oidcFetch: (async () => { throw new Error('ağ yok'); }) as typeof fetch });
+    try {
+      const before = Number((await db.query<{ n: number }>('select count(*)::int as n from oidc_flows')).rows[0]!.n);
+      const r = await down.app.inject({ method: 'GET', url: '/api/auth/entra/start' });
+      expect(r.statusCode).toBe(302);
+      expect(r.headers.location).toBe('/giris?hata=giris');
+      expect(cookieOf(r, 'os_oidc')).toBeUndefined();
+      expect(Number((await db.query<{ n: number }>('select count(*)::int as n from oidc_flows')).rows[0]!.n)).toBe(before);
+    } finally { await closeApp(down, { keepDb: true }); }
   });
 });
