@@ -28,7 +28,16 @@ export function computePosition(anchor: Rect, card: Box, viewport: Box, preferre
       case 'right': return anchor.right + GAP + card.width <= viewport.width - MARGIN;
     }
   };
-  const placement = !fits(preferred) && fits(opposite[preferred]) ? opposite[preferred] : preferred;
+  let placement: Placement = preferred;
+  if (!fits(preferred)) {
+    if (fits(opposite[preferred])) placement = opposite[preferred];
+    else if (preferred === 'left' || preferred === 'right') {
+      // dar ekran: yan tarafa sıkıştırılan kart bağlı öğenin üstüne biner; alta/üste geçilir (sığmazsa geniş olan)
+      if (fits('bottom')) placement = 'bottom';
+      else if (fits('top')) placement = 'top';
+      else placement = anchor.top > viewport.height - anchor.bottom ? 'top' : 'bottom';
+    }
+  }
   let top: number;
   let left: number;
   if (placement === 'top' || placement === 'bottom') {
@@ -46,7 +55,7 @@ const enterOffset: Record<Placement, { x: number; y: number }> = {
   top: { x: 0, y: 6 }, bottom: { x: 0, y: -6 }, left: { x: 6, y: 0 }, right: { x: -6, y: 0 },
 };
 
-export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 'bottom', children, className }: {
+export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 'bottom', children, className, boundary, dismissOnTap = false }: {
   /** Kartın bağlı olduğu öğe. Olaylar (üzerine gelme, odak, Esc) bu öğeden dinlenir. */
   anchor: RefObject<HTMLElement | null>;
   /** Verilirse açık/kapalı dışarıdan yönetilir (ör. klavyeyle seçili kişi). */
@@ -55,6 +64,10 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
   placement?: Placement;
   children: ReactNode;
   className?: string;
+  /** Verilirse kart bu öğenin alanı içinde konumlanır (ör. tuval; antetin üstüne binip aramayı örtmesin). */
+  boundary?: RefObject<HTMLElement | null>;
+  /** Karta dokununca/tıklayınca kapanır (dokunmatikte kartın altındaki öğeye ulaşmak için). */
+  dismissOnTap?: boolean;
 }) {
   const id = useId();
   const reduce = useReducedMotion();
@@ -119,10 +132,16 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
       const a = anchor.current;
       const c = card.current;
       if (!a || !c) return;
-      const pos = computePosition(a.getBoundingClientRect(), { width: c.offsetWidth, height: c.offsetHeight },
-        { width: window.innerWidth, height: window.innerHeight }, placement);
-      c.style.top = `${pos.top}px`;
-      c.style.left = `${pos.left}px`;
+      const b = boundary?.current?.getBoundingClientRect();
+      const ox = b ? Math.max(0, b.left) : 0;
+      const oy = b ? Math.max(0, b.top) : 0;
+      const vw = b ? Math.min(window.innerWidth, b.right) - ox : window.innerWidth;
+      const vh = b ? Math.min(window.innerHeight, b.bottom) - oy : window.innerHeight;
+      const r = a.getBoundingClientRect();
+      const rel = { top: r.top - oy, left: r.left - ox, right: r.right - ox, bottom: r.bottom - oy, width: r.width, height: r.height };
+      const pos = computePosition(rel, { width: c.offsetWidth, height: c.offsetHeight }, { width: vw, height: vh }, placement);
+      c.style.top = `${pos.top + oy}px`;
+      c.style.left = `${pos.left + ox}px`;
       setSide(pos.placement);
     };
     place();
@@ -132,7 +151,7 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
       window.removeEventListener('scroll', place, true);
       window.removeEventListener('resize', place);
     };
-  }, [open, anchor, placement]);
+  }, [open, anchor, placement, boundary]);
 
   const off = enterOffset[side];
   return createPortal(
@@ -147,6 +166,7 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
           data-side={side}
           onPointerEnter={() => window.clearTimeout(timer.current)}
           onPointerLeave={() => { if (controlled === undefined) schedule(false, CLOSE_DELAY_MS); }}
+          onClick={dismissOnTap ? () => setOpen(false) : undefined}
           initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97, x: off.x, y: off.y }}
           animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
           exit={reduce ? { opacity: 0, transition: { duration: 0.08 } } : { opacity: 0, scale: 0.98, transition: { duration: 0.1 } }}

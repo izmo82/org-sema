@@ -26,7 +26,10 @@ export interface LaidOutNode {
   parentId: string | null;
   /** Kullanıcı daralttı. */
   collapsed: boolean;
-  /** Daraltma ya da ayrıntı düzeyi yüzünden çizilmeyen alt düğüm (birim + kişi) sayısı. */
+  /**
+   * "+N" rozeti: çizilmeyen doğrudan çocukların alt ağaçlarındaki düğüm (birim + kişi) sayısı; daraltılmışsa tüm alt
+   * ağaç. Görünen çocukların altındaki gizliler o çocuğun rozetinde sayılır (iki kez sayılmaz).
+   */
   hiddenChildCount: number;
   /** Arama eşleşmesi yok (ne kendisi ne altı). */
   dimmed: boolean;
@@ -56,7 +59,7 @@ export interface LayoutOptions {
 /** Kart boyutları (ölçek 1, kişi ayrıntısı). */
 export const BASE: Readonly<Record<ChartNodeKind, { w: number; h: number }>> = {
   root: { w: 248, h: 92 },
-  department: { w: 232, h: 120 },
+  department: { w: 232, h: 104 },
   unit: { w: 224, h: 104 },
   person: { w: 216, h: 64 },
 };
@@ -262,7 +265,6 @@ export function layoutChart(s: OrgState, o: LayoutOptions): ChartLayout {
   if (match) markMatch(root);
 
   const inGrid = new Set<string>();
-  const visibleDesc = new Map<string, number>();
   const order: TNode[] = [];
   const parentId = new Map<string, string | null>([[root.id, null]]);
 
@@ -273,12 +275,10 @@ export function layoutChart(s: OrgState, o: LayoutOptions): ChartLayout {
     const leaves = depGrid ? kids : kids.filter((k) => k.kind === 'person' && visibleKids(k).length === 0);
     const gridded = depGrid || leaves.length >= LEAF_COLUMN_MIN ? new Set(leaves) : new Set<TNode>();
     const children: LNode[] = [];
-    let vis = 0;
     for (const k of kids) {
       parentId.set(k.id, n.id);
       if (gridded.has(k)) continue;
       const l = toL(k);
-      vis += 1 + visibleDesc.get(k.id)!;
       children.push(l);
     }
     if (gridded.size > 0) {
@@ -293,19 +293,23 @@ export function layoutChart(s: OrgState, o: LayoutOptions): ChartLayout {
         for (const m of row.row!.members) {
           order.push(m);
           inGrid.add(m.id);
-          visibleDesc.set(m.id, 0);
         }
         if (tail) tail.children.push(row);
         else head = row;
         tail = row;
       }
-      vis += members.length;
       children.push(head!);
     }
-    visibleDesc.set(n.id, vis);
     return { node: n, row: null, w: BASE[n.kind].w, h: BASE[n.kind].h, children };
   };
   const lroot = toL(root);
+  const hiddenCount = (n: TNode): number => {
+    if (collapsed.has(n.id)) return n.desc;
+    const vis = new Set(visibleKids(n));
+    let c = 0;
+    for (const k of n.children) if (!vis.has(k)) c += 1 + k.desc;
+    return c;
+  };
 
   const h = hierarchy<LNode>(lroot, (d) => d.children);
   tree<LNode>()
@@ -353,7 +357,7 @@ export function layoutChart(s: OrgState, o: LayoutOptions): ChartLayout {
       h: BASE[n.kind].h * k,
       parentId: parentId.get(n.id) ?? null,
       collapsed: collapsed.has(n.id),
-      hiddenChildCount: n.desc - (visibleDesc.get(n.id) ?? 0),
+      hiddenChildCount: hiddenCount(n),
       dimmed: match ? !matched.get(n.id) : false,
     };
   });
@@ -393,4 +397,12 @@ export function departmentColumnsFor(s: OrgState, avail: { w: number; h: number 
     }
   }
   return best;
+}
+
+/**
+ * Çizilecek kenarlar: ağaç kenarları her zaman; kesikli (kap dışı yönetici) bağı yalnız uçlarından biri etkinken
+ * (üzerine gelinen, odaktaki, seçili ya da kartı açık düğüm). Kişi görünümünde kalabalık eğriler şemayı örtmesin.
+ */
+export function shownEdges(edges: readonly LaidOutEdge[], active: ReadonlySet<string>): LaidOutEdge[] {
+  return edges.filter((e) => e.style === 'solid' || active.has(e.from) || active.has(e.to));
 }

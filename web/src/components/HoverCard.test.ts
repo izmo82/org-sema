@@ -24,4 +24,17 @@ describe('HoverCard konumu', () => {
     expect(p.placement).toBe('bottom');
     expect(p.top).toBe(192);
   });
+  it('yan tarafların ikisi de sığmazsa (dar ekran) bağlı öğeyi örtmemek için alta, o da olmazsa üste geçer', () => {
+    const phone = { width: 375, height: 800 };
+    const c = { width: 359, height: 300 };
+    const below = computePosition(rect(80, 100, 216, 64), c, phone, 'right');
+    expect(below.placement).toBe('bottom');
+    expect(below.top).toBe(172);
+    const above = computePosition(rect(80, 600, 216, 64), c, phone, 'right');
+    expect(above.placement).toBe('top');
+    expect(above.top + c.height).toBeLessThanOrEqual(600);
+    // hiçbiri tam sığmazsa daha geniş dikey taraf seçilir (yan taraf seçilip kartın üstüne binmez)
+    const tall = computePosition(rect(80, 500, 216, 64), { width: 359, height: 560 }, phone, 'right');
+    expect(tall.placement).toBe('top');
+  });
 });

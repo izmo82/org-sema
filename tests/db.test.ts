@@ -130,6 +130,20 @@ describe('seed', () => {
     for (const r of nos) expect(decryptPay(key, r.pay_amount_enc)).toBe(want.get(r.employee_no));
   });
 
+  it('large: yarı zamanlı ve engelli indirimli kişiler net/brüt girilir (kartta "maliyet yaklaşık" örneği)', () => {
+    const active = buildSeedState('large').people.filter((p) => p.active);
+    const partTime = active.filter((p) => p.specialCase === 'Yarı zamanlı');
+    const disabled = active.filter((p) => p.specialCase === 'Engelli indirimli');
+    expect(partTime.length).toBeGreaterThanOrEqual(1);
+    expect(disabled.length).toBeGreaterThanOrEqual(1);
+    for (const p of [...partTime, ...disabled]) expect(['net', 'gross']).toContain(p.payType);
+    // SGDP ve doğrudan maliyet etiketleri değişmedi
+    for (const p of active) {
+      if (p.payType === 'sgdp') expect(p.specialCase).toBe('Emekli (SGDP)');
+      if (p.payType === 'direct') expect(p.specialCase).toBe('Dış kaynak');
+    }
+  });
+
   it('deterministik', () => {
     expect(JSON.stringify(buildSeedState('large'))).toBe(JSON.stringify(buildSeedState('large')));
   });

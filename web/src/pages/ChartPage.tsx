@@ -1,6 +1,7 @@
 // /sema: canlı yapının organizasyon şeması. Veriyi bu ekran alır (canlı yapı + bordro parametreleri), maliyeti
 // istemcide hesaplar (costPeople → summarize; liste ve tablolarla aynı kaynak) ve şemaya prop olarak verir.
-// Kapsam antetin "Kapsam" hücresinde, düğmeler "Ekran eylemleri" hücresinde. Kısayollar: 0 sığdır, / ara, + / − yakınlaştır.
+// Kapsam antetin "Kapsam" hücresinde, düğmeler "Ekran eylemleri" hücresinde (≤1024 px'te yakınlaştırma, sığdırma ve mini
+// harita düğmeleri tuvalin sağ altındaki gruba geçer). Kısayollar: 0 sığdır, / ara, + / − yakınlaştır.
 import { costPeople, summarize, type Id, type OrgState } from '@os/domain';
 import { useQuery } from '@tanstack/react-query';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -91,6 +92,7 @@ export function ChartPage() {
   }, []);
 
   const goTo = useCallback((id: Id) => chart.current?.goTo(id), []);
+  const toggleMinimap = useCallback(() => setShowMinimap((v) => !v), []);
 
   const s = org.data;
   const loadError = org.error ?? params.error;
@@ -132,7 +134,7 @@ export function ChartPage() {
                 <button type="button" className="icon-button chart-action--wide" aria-label={t('chart.zoomIn')} title={`${t('chart.zoomIn')} (+)`} onClick={() => chart.current?.zoomBy(1.25)}>
                   <Icon name="plus" size={18} />
                 </button>
-                <button type="button" className="icon-button" aria-label={t('chart.fit')} title={t('chart.fitTitle')} onClick={() => chart.current?.fit()}>
+                <button type="button" className="icon-button chart-action--wide" aria-label={t('chart.fit')} title={t('chart.fitTitle')} onClick={() => chart.current?.fit()}>
                   <Icon name="fit" size={18} />
                 </button>
                 <button
@@ -140,7 +142,7 @@ export function ChartPage() {
                   className="icon-button chart-action--wide"
                   aria-label={showMinimap ? t('chart.minimapHide') : t('chart.minimapShow')}
                   title={showMinimap ? t('chart.minimapHide') : t('chart.minimapShow')}
-                  onClick={() => setShowMinimap((v) => !v)}
+                  onClick={toggleMinimap}
                 >
                   <Icon name="minimap" size={18} />
                 </button>
@@ -179,6 +181,7 @@ export function ChartPage() {
           summary={money.summary}
           match={match}
           showMinimap={showMinimap}
+          onToggleMinimap={toggleMinimap}
         />
       )}
     </div>

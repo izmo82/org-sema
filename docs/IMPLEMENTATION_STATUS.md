@@ -18,16 +18,16 @@ node tests/perf/chart-fps.ts http://localhost:5380
 CHART_FPS_CPU=4 node tests/perf/chart-fps.ts    # Chrome CPU yavaşlatma ×4 (orta sınıf dizüstü yaklaşımı)
 ```
 
-Sonuçlar (Apple M5 Max, Vite geliştirme sunucusu, 1280×800, 2026-12-08):
+Sonuçlar (Apple M5 Max, Vite geliştirme sunucusu, 1280×800, 2026-12-08; düzeltme turu 1 sonrası yeniden ölçüldü):
 
 | Senaryo | ort. fps | p95 kare | >33 ms kare | ort. fps (CPU ×4) | >33 ms kare (CPU ×4) | en çok düğüm / çizgi |
 |---|---|---|---|---|---|---|
-| Kaydırma, genel bakış (departmanlar) | 60 | 16,7 ms | 0 | 60 | 0 | 9 / 8 |
-| Tekerlek yakınlaştırma, departman → birim → kişi → geri | 59,5 | 16,8 ms | 1 | 57,5 | 4 | 58 / 68 |
-| Kaydırma, kişi ayrıntısı (ölçek ≈0,79) | 60 | 16,7 ms | 0 | 60 | 0 | 39 / 47 |
-| Tekerlek yakınlaştırma, kişi ayrıntısından (birim eşiğini geçer) | 60 | 16,8 ms | 0 | 59,5 | 1 | 25 / 24 |
+| Kaydırma, genel bakış (departmanlar) | 60 | 16,8 ms | 0 | 60 | 0 | 9 / 8 |
+| Tekerlek yakınlaştırma, departman → birim → kişi → geri | 59,6 | 16,7 ms | 1 | 57,6 | 5 | 58 / 64 |
+| Kaydırma, kişi ayrıntısı (ölçek ≈0,79) | 60 | 16,8 ms | 0 | 59,9 | 0 | 39 / 44 |
+| Tekerlek yakınlaştırma, kişi ayrıntısından (birim eşiğini geçer) | 60 | 16,8 ms | 0 | 59,3 | 1 | 25 / 24 |
 
-Tüm senaryolar hedefin (≥55 fps) üstünde. Şemadaki toplam düğüm sayısı 232; aynı anda en çok 58 düğüm çizildi.
+Tüm senaryolar hedefin (≥55 fps) üstünde. Şemadaki toplam düğüm sayısı 232; aynı anda en çok 58 düğüm çizildi. Kesikli (matris) bağlar artık yalnız uçlarından biri üzerine gelinmiş, odaklanmış ya da seçiliyken çizildiği için çizgi sayıları ilk ölçümden biraz düşük.
 
 Sınırlar:
 - Ölçüm geliştirme derlemesinde ve başsız Chromium'da yapıldı. Üretim derlemesi daha hızlı olmalı. Gerçek GPU/ekran yenileme hızı ve Safari/Firefox ölçülmedi.

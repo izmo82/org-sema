@@ -301,6 +301,14 @@ function generate(size: 'large' | 'small'): { state: OrgState; leftAt: Map<strin
     else p.effort = [{ hospitalId: p.payrollHospitalId, bp: 10000 }];
   });
 
+  // Yarı zamanlı ve engelli indirimli kişiler (spec §6): net ya da brüt girilir, özel durum etiketi taşır; kartta
+  // "maliyet yaklaşık". Rastgele sayı tüketmez (diğer tohum verisi değişmesin): uygun aktif çalışanlardan sabit adımla.
+  const eligible = people.filter((p) => p.active && roleOf.get(p.id) === 'staff' && (p.payType === 'net' || p.payType === 'gross') && !p.specialCase);
+  const nSpecial = Math.min(4, Math.ceil(eligible.length / 40));
+  for (let j = 0; j < nSpecial; j++) {
+    eligible[Math.floor((j * eligible.length) / nSpecial)]!.specialCase = j % 2 === 0 ? 'Yarı zamanlı' : 'Engelli indirimli';
+  }
+
   const state: OrgState = { version: 1, rootName: 'Genel Müdürlük', hospitals, departments, units, people };
   const problems = validateState(state);
   if (problems.length) {

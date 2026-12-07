@@ -1,33 +1,12 @@
 // Bağlantı çizgileri: her yolun uçları düğümlerin aynı Motion değerlerinden türetilir (useTransform), bu yüzden
-// yeniden düzende çizgi kartlardan kopmaz. Çizgi kalınlığı ekranda sabit (vector-effect: non-scaling-stroke).
+// yeniden düzende çizgi kartlardan kopmaz. Çizgi kalınlığı ve kesik aralığı kamera ölçeğine bölünür (ekranda sabit).
 import { motion, useTransform, type MotionValue } from 'motion/react';
 import { memo } from 'react';
 import type { NodeMV } from './ChartNode.tsx';
 import { BASE, GAP_LEVEL, GRID_COL_GAP, type ChartNodeKind, type LaidOutEdge } from './layout.ts';
+import { combPath, elbowPath, managerPath } from './paths.ts';
 
 export interface EdgeEnd { mv: NodeMV; kind: ChartNodeKind }
-
-const R = 6;
-
-/** Dik açılı ağaç bağı: ebeveynin altından ortak hatta, oradan çocuğun üstüne; köşeler hafif yuvarlak. */
-export function elbowPath(px: number, py: number, busY: number, cx: number, cy: number): string {
-  const dx = cx - px;
-  if (Math.abs(dx) < 1) return `M${px},${py}V${cy}`;
-  const r = Math.min(R, Math.abs(dx) / 2, Math.max(0, busY - py), Math.max(0, cy - busY));
-  const sx = Math.sign(dx);
-  return `M${px},${py}V${busY - r}Q${px},${busY} ${px + sx * r},${busY}H${cx - sx * r}Q${cx},${busY} ${cx},${busY + r}V${cy}`;
-}
-
-/** Izgara/sütun bağı: ortak hattan sütunun solundaki omurgaya, omurgadan karta kısa çentik. */
-export function combPath(px: number, py: number, busY: number, spineX: number, cy: number, cx: number): string {
-  return `M${px},${py}V${busY}H${spineX}V${cy}H${cx}`;
-}
-
-/** Kap dışı yönetici bağı: yöneticinin altından kişinin üstüne yumuşak eğri. */
-export function curvePath(mx: number, my: number, cx: number, cy: number): string {
-  const d = Math.max(40, Math.abs(cy - my) / 2);
-  return `M${mx},${my}C${mx},${my + d} ${cx},${cy - d} ${cx},${cy}`;
-}
 
 function useEdgeD(edge: LaidOutEdge, from: EdgeEnd, to: EdgeEnd): MotionValue<string> {
   const fb = BASE[from.kind];
@@ -37,7 +16,9 @@ function useEdgeD(edge: LaidOutEdge, from: EdgeEnd, to: EdgeEnd): MotionValue<st
     ([fx, fy, fk, tx, ty, tk]: number[]) => {
       const px = fx! + (fb.w * fk!) / 2;
       const py = fy! + fb.h * fk!;
-      if (edge.route === 'curve') return curvePath(px, py, tx! + (tb.w * tk!) / 2, ty!);
+      if (edge.route === 'curve') {
+        return managerPath({ x: fx!, y: fy!, w: fb.w * fk!, h: fb.h * fk! }, { x: tx!, y: ty!, w: tb.w * tk!, h: tb.h * tk! });
+      }
       const busY = py + (GAP_LEVEL * fk!) / 2;
       if (edge.route === 'comb') {
         return combPath(px, py, busY, tx! - (GRID_COL_GAP * tk!) / 2, ty! + (tb.h * tk!) / 2, tx!);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { layoutChart } from './layout.ts';
-import { navTarget, treeInfo, visibleFallback } from './chartNav.ts';
+import { badgeAction, navTarget, toggleAction, treeInfo, visibleFallback } from './chartNav.ts';
+import type { Detail } from './layout.ts';
 import { smallOrg } from './testFixtures.ts';
 
 const people = () => layoutChart(smallOrg(), { collapsed: new Set(), detail: 'people' }).nodes;
@@ -60,5 +61,47 @@ describe('visibleFallback', () => {
     expect(visibleFallback('per:p2', visible, parents)).toBe('dep:d1');
     expect(visibleFallback('dep:d1', visible, parents)).toBe('dep:d1');
     expect(visibleFallback('yok', visible, parents)).toBe('root');
+  });
+});
+
+describe('badgeAction / toggleAction (+N rozeti yalnız gösterir; daraltma çift tık ve Enter/boşlukta)', () => {
+  const details: Detail[] = ['departments', 'units', 'people'];
+  const collapsedSets = [new Set<string>(), new Set(['unit:u1']), new Set(['dep:d1', 'per:p4']), new Set(['root'])];
+
+  it('rozet tıklaması hiçbir düğümde, hiçbir ayrıntı düzeyinde daraltmaz', () => {
+    for (const detail of details) {
+      for (const collapsed of collapsedSets) {
+        const nodes = layoutChart(smallOrg(), { collapsed, detail }).nodes;
+        for (const n of nodes) {
+          const a = badgeAction(n, detail);
+          expect(a === null || a === 'expand' || a === 'drill').toBe(true);
+          if (n.hiddenChildCount === 0) expect(a).toBeNull();
+          else expect(a).not.toBeNull();
+          if (n.collapsed) expect(a).toBe('expand');
+        }
+      }
+    }
+  });
+
+  it('birim görünümünde birimleri açık departman: rozet bir alt düzeye iner, çift tık daraltır', () => {
+    const nodes = layoutChart(smallOrg(), { collapsed: new Set(), detail: 'units' }).nodes;
+    const d1 = nodes.find((n) => n.id === 'dep:d1')!;
+    const info = treeInfo(nodes).get('dep:d1')!;
+    expect(d1.hiddenChildCount).toBeGreaterThan(0);
+    expect(badgeAction(d1, 'units')).toBe('drill');
+    expect(toggleAction(d1, info.expanded, 'units')).toBe('collapse');
+  });
+
+  it('toggleAction: daraltılmış → aç; açık → daralt; kapalı ve gizli çocuklu → alt düzey; yaprak → yok', () => {
+    const col = layoutChart(smallOrg(), { collapsed: new Set(['unit:u1']), detail: 'people' }).nodes;
+    const u1 = col.find((n) => n.id === 'unit:u1')!;
+    expect(toggleAction(u1, treeInfo(col).get('unit:u1')!.expanded, 'people')).toBe('expand');
+    const ppl = layoutChart(smallOrg(), { collapsed: new Set(), detail: 'people' }).nodes;
+    const info = treeInfo(ppl);
+    expect(toggleAction(ppl.find((n) => n.id === 'unit:u1')!, info.get('unit:u1')!.expanded, 'people')).toBe('collapse');
+    expect(toggleAction(ppl.find((n) => n.id === 'per:p3')!, info.get('per:p3')!.expanded, 'people')).toBeNull();
+    const dep = layoutChart(smallOrg(), { collapsed: new Set(), detail: 'departments' }).nodes;
+    const d1 = dep.find((n) => n.id === 'dep:d1')!;
+    expect(toggleAction(d1, treeInfo(dep).get('dep:d1')!.expanded, 'departments')).toBe('drill');
   });
 });

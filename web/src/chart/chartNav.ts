@@ -1,6 +1,6 @@
 // Şema klavye modeli (saf): görünür düğümler üzerinde ağaç gezinmesi ve ARIA ağaç bilgileri.
 // Düğüm listesi yerleşimin ağaç sırasıdır (ön sıra, kardeşler soldan sağa / ızgarada satır satır).
-import type { LaidOutNode } from './layout.ts';
+import type { Detail, LaidOutNode } from './layout.ts';
 
 export type NavKey = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End';
 export const NAV_KEYS: readonly string[] = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'];
@@ -70,4 +70,30 @@ export function visibleFallback(id: string, visible: ReadonlySet<string>, parent
     cur = parentOf.get(cur);
   }
   return 'root';
+}
+
+const NEXT_DETAIL: Record<Detail, Detail | null> = { departments: 'units', units: 'people', people: null };
+
+/** Görünür bir sonraki ayrıntı düzeyi (kişi düzeyinde yok). */
+export function nextDetail(detail: Detail): Detail | null {
+  return NEXT_DETAIL[detail];
+}
+
+export type NodeAction = 'expand' | 'collapse' | 'drill';
+
+/**
+ * "+N" rozeti: yalnız gösterir. Daraltılmış dal açılır; yoksa bir alt ayrıntı düzeyine inilir. Hiçbir zaman daraltmaz
+ * (daraltma çift tık ve Enter/boşlukta).
+ */
+export function badgeAction(n: Pick<LaidOutNode, 'collapsed' | 'hiddenChildCount'>, detail: Detail): Exclude<NodeAction, 'collapse'> | null {
+  if (n.hiddenChildCount === 0) return null;
+  if (n.collapsed) return 'expand';
+  return nextDetail(detail) ? 'drill' : null;
+}
+
+/** Çift tık, Enter, boşluk: daraltılmışsa açar, açıksa daraltır, kapalı ve gizli çocukluysa bir alt düzeye iner. */
+export function toggleAction(n: Pick<LaidOutNode, 'collapsed' | 'hiddenChildCount'>, expanded: boolean | undefined, detail: Detail): NodeAction | null {
+  if (n.collapsed) return 'expand';
+  if (expanded === true) return 'collapse';
+  return badgeAction(n, detail);
 }

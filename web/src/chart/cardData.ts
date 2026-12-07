@@ -132,7 +132,9 @@ export function nodeCardData(
         payrollHospital: hospitals.get(p.payrollHospitalId)?.name ?? '',
         effort,
         specialCase: p.specialCase,
-        approximate: p.specialCase !== null && p.specialCase.trim() !== '',
+        // spec §6: yarı zamanlı / engelli indirimli kişiler net ya da brüt girilir, maliyet yaklaşıktır; SGDP ve
+        // doğrudan maliyet kendi kuralıyla kesin hesaplanır (özel durum etiketi olsa da)
+        approximate: p.specialCase !== null && p.specialCase.trim() !== '' && (p.payType === 'net' || p.payType === 'gross'),
         manager: m ? { name: fullName(m), outside: m.unitId !== p.unitId || m.departmentId !== p.departmentId } : null,
         departmentName: s.departments.find((d) => d.id === p.departmentId)?.name ?? '',
         unitName: unit?.name ?? null,

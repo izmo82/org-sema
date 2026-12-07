@@ -47,7 +47,7 @@ function GroupBody({ node, card }: { node: LaidOutNode; card: CardData | null })
   return (
     <>
       <span className="node__name">{card.name}</span>
-      {node.kind === 'unit' && (
+      {(node.kind === 'unit' || node.kind === 'department') && (
         <span className="node__sub">{card.head ? `${t('chart.head')}: ${card.head.name}` : t('chart.headNone')}</span>
       )}
       <span className="node__meta">

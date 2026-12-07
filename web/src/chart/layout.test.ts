@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OrgState } from '@os/domain';
-import { departmentColumnsFor, detailForScale, layoutChart, type LaidOutNode } from './layout.ts';
+import { departmentColumnsFor, detailForScale, layoutChart, shownEdges, type LaidOutNode } from './layout.ts';
 import { largeOrg, smallOrg } from './testFixtures.ts';
 
 const none = new Set<string>();
@@ -86,6 +86,27 @@ describe('layoutChart', () => {
     expect(nodes.find((n) => n.id === 'dep:d1')!.hiddenChildCount).toBe(2 + 6); // 2 birim + 6 kişi
   });
 
+  it('+N rozeti yalnız gizli doğrudan çocukların alt ağaçlarını sayar (görünen çocukların altındakileri değil)', () => {
+    const s = smallOrg();
+    // departman görünümü: tüm departmanlar görünür → kökte rozet yok; departmanın tüm çocukları gizli → alt ağacın tamamı
+    const dep = byId(layoutChart(s, { collapsed: none, detail: 'departments' }).nodes);
+    expect(dep.get('root')!.hiddenChildCount).toBe(0);
+    expect(dep.get('dep:d1')!.hiddenChildCount).toBe(2 + 6);
+    // birim görünümü: departmanın birimleri görünür, yalnız birimsiz kişileri (ve onların altı) gizli
+    const units = byId(layoutChart(s, { collapsed: none, detail: 'units' }).nodes);
+    expect(units.get('root')!.hiddenChildCount).toBe(0);
+    const unitless = s.people.filter((p) => p.active && p.departmentId === 'd1' && p.unitId === null).length;
+    expect(units.get('dep:d1')!.hiddenChildCount).toBe(unitless);
+    expect(units.get('dep:d3')!.hiddenChildCount).toBe(0);
+    // kişi görünümünde daraltma yoksa hiçbir düğümde rozet yok
+    expect(layoutChart(s, { collapsed: none, detail: 'people' }).nodes.every((n) => n.hiddenChildCount === 0)).toBe(true);
+    // daraltılan düğüm: tüm alt ağacı; ataları yalnız gizli doğrudan çocukları sayar (burada hiçbiri)
+    const col = byId(layoutChart(s, { collapsed: new Set(['unit:u1']), detail: 'people' }).nodes);
+    expect(col.get('unit:u1')!.hiddenChildCount).toBe(2); // p2, p3
+    expect(col.get('dep:d1')!.hiddenChildCount).toBe(0);
+    expect(col.get('root')!.hiddenChildCount).toBe(0);
+  });
+
   it("detail:'departments' + departmentColumns: departmanlar dengeli ızgarada, çakışmaz, tarak kenarlı", () => {
     const s = largeOrg({ seed: 1 });
     const { nodes, edges, bounds } = layoutChart(s, { collapsed: none, detail: 'departments', departmentColumns: 4 });
@@ -153,6 +174,17 @@ describe('layoutChart', () => {
     expect(edges.find((e) => e.from === 'per:p2' && e.to === 'per:p3')!.style).toBe('solid');
     // p7 (u3) → p6 (d2 departman düzeyi) de birim dışı
     expect(edges.filter((e) => e.style === 'dashed').map((e) => e.id).sort()).toEqual(['per:p1~per:p2', 'per:p6~per:p7', 'per:p7~per:p9']);
+  });
+
+  it('shownEdges: kesikli yönetici bağı yalnız uçlarından biri etkinken (üzerinde, odakta, seçili) çizilir', () => {
+    const { edges } = layoutChart(smallOrg(), { collapsed: none, detail: 'people' });
+    const solid = edges.filter((e) => e.style === 'solid');
+    expect(shownEdges(edges, new Set())).toEqual(solid);
+    const withP9 = shownEdges(edges, new Set(['per:p9']));
+    expect(withP9.filter((e) => e.style === 'dashed').map((e) => e.id)).toEqual(['per:p7~per:p9']);
+    const withP7 = shownEdges(edges, new Set(['per:p7']));
+    expect(withP7.filter((e) => e.style === 'dashed').map((e) => e.id).sort()).toEqual(['per:p6~per:p7', 'per:p7~per:p9']);
+    expect(withP7.filter((e) => e.style === 'solid')).toEqual(solid);
   });
 
   it('kesikli kenarın ucu gizliyse kenar üretilmez', () => {

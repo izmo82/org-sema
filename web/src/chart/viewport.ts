@@ -116,3 +116,43 @@ export function visibleWorld(v: View, size: Size, marginPx: number): { x0: numbe
 export function intersects(r: Rect, w: { x0: number; y0: number; x1: number; y1: number }): boolean {
   return r.x < w.x1 && r.x + r.w > w.x0 && r.y < w.y1 && r.y + r.h > w.y0;
 }
+
+/** Tuval kenarındaki katmanlar (gösterge sol altta; tuval düğmeleri ve mini harita sağ altta üst üste). */
+export const OVERLAY = { edge: 16, gap: 8, legendH: 28 } as const;
+
+/**
+ * Sığdırma ve odak için kenar payı: başlık üstte, gösterge/mini harita/tuval düğmeleri altta. Düğüm hiçbir zaman bu
+ * katmanların altına getirilmez (kaydırma sırasında altına girebilir, odak ve sığdırma payı korur).
+ */
+export function chartPad(size: Size, overlays: { minimapH: number; controlsH: number }): Pad {
+  const phone = size.w > 0 && size.w <= 720;
+  const base: Pad = phone ? { top: 64, right: 16, bottom: 56, left: 16 } : { top: 88, right: 40, bottom: 64, left: 40 };
+  const { controlsH, minimapH } = overlays;
+  const right = controlsH + (minimapH > 0 ? (controlsH > 0 ? OVERLAY.gap : 0) + minimapH : 0);
+  const bottom = Math.max(base.bottom, OVERLAY.edge + Math.max(OVERLAY.legendH, right) + OVERLAY.edge);
+  return { ...base, bottom };
+}
+
+/**
+ * Alt düzeye inince ya da dal açılınca: açılan alt ağaç (düğüm dahil) görünür alana alınır. Sığıyorsa en az
+ * kaydırmayla; dikeyde sığmıyorsa düğüm üst paya çıkar (çocuklar altında); yatayda sığmıyorsa düğüm ortalanır.
+ * Ölçek değişmez. Değişiklik gerekmiyorsa aynı nesne döner.
+ */
+export function revealView(v: View, node: Rect, sub: Rect, size: Size, pad: Pad): View {
+  const s = v.s;
+  const axis = (pos: number, nodeStart: number, nodeLen: number, subStart: number, subLen: number, lo: number, hi: number, centerIfWide: boolean) => {
+    const a = pos + s * subStart;
+    const len = s * subLen;
+    if (len <= hi - lo) {
+      if (a < lo) return lo - a;
+      if (a + len > hi) return hi - (a + len);
+      return 0;
+    }
+    if (centerIfWide) return (lo + hi) / 2 - (pos + s * (nodeStart + nodeLen / 2));
+    return lo - (pos + s * nodeStart);
+  };
+  const dx = axis(v.x, node.x, node.w, sub.x, sub.w, pad.left, size.w - pad.right, true);
+  const dy = axis(v.y, node.y, node.h, sub.y, sub.h, pad.top, size.h - pad.bottom, false);
+  if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return v;
+  return { s, x: v.x + dx, y: v.y + dy };
+}

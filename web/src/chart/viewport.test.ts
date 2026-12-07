@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DETAIL_K } from './layout.ts';
 import {
-  chooseFit, ensureVisible, fitView, rebasePoint, rebaseView, resolveDetail, screenRect, visibleWorld, zoomAt,
+  chartPad, chooseFit, ensureVisible, revealView, fitView, rebasePoint, rebaseView, resolveDetail, screenRect, visibleWorld, zoomAt,
   type View,
 } from './viewport.ts';
 
@@ -126,5 +126,52 @@ describe('visibleWorld', () => {
   it('ekranın dünya dikdörtgeni, pay ile', () => {
     const w = visibleWorld({ x: 100, y: 50, s: 0.5 }, size, 10);
     expect(w).toEqual({ x0: -220, y0: -120, x1: 1820, y1: 1120 });
+  });
+});
+
+describe('revealView (alt düzeye inince ya da dal açılınca açılan dal görünür olur)', () => {
+  it('alt ağaç ekranın altından taşarsa düğüm üst paya çıkar (üst yarı boş kalmaz)', () => {
+    const v: View = { x: 0, y: 0, s: 1 };
+    const node = { x: 400, y: 500, w: 200, h: 100 };
+    const sub = { x: 200, y: 500, w: 600, h: 900 };
+    const r = revealView(v, node, sub, size, pad);
+    expect(r.s).toBe(1);
+    expect(r.y + r.s * node.y).toBeCloseTo(pad.top);
+  });
+  it('sığan alt ağaç en az kaydırmayla pay içine alınır', () => {
+    const v: View = { x: 0, y: 0, s: 1 };
+    const node = { x: 400, y: 300, w: 200, h: 100 };
+    const sub = { x: 300, y: 300, w: 400, h: 400 };
+    const r = revealView(v, node, sub, size, pad);
+    expect(r.y + sub.y + sub.h).toBeCloseTo(size.h - pad.bottom);
+    expect(r.x).toBe(0);
+  });
+  it('zaten görünürse aynı görünüm döner', () => {
+    const v: View = { x: 0, y: 0, s: 1 };
+    const node = { x: 400, y: 100, w: 200, h: 100 };
+    expect(revealView(v, node, { x: 300, y: 100, w: 400, h: 300 }, size, pad)).toBe(v);
+  });
+  it('alt ağaç yatayda sığmazsa düğüm yatayda ortalanır', () => {
+    const v: View = { x: 0, y: 0, s: 1 };
+    const node = { x: 1400, y: 100, w: 200, h: 100 };
+    const r = revealView(v, node, { x: 0, y: 100, w: 3000, h: 300 }, size, pad);
+    expect(r.x + r.s * (node.x + node.w / 2)).toBeCloseTo(size.w / 2);
+  });
+});
+
+describe('chartPad (gösterge, mini harita ve tuval düğmelerinin alanı sığdırma/odakta ayrılır)', () => {
+  it('mini harita varken alt pay onun yüksekliğini de kapsar', () => {
+    const plain = chartPad({ w: 1280, h: 800 }, { minimapH: 0, controlsH: 0 });
+    const withMap = chartPad({ w: 1280, h: 800 }, { minimapH: 120, controlsH: 0 });
+    expect(withMap.bottom).toBeGreaterThanOrEqual(120 + 2 * 16);
+    expect(withMap.bottom).toBeGreaterThan(plain.bottom);
+    expect(plain.bottom).toBeGreaterThanOrEqual(16 + 28 + 8);
+  });
+  it('tuval düğmeleri ve mini harita üst üste: ikisinin toplamı', () => {
+    const p = chartPad({ w: 768, h: 900 }, { minimapH: 100, controlsH: 44 });
+    expect(p.bottom).toBeGreaterThanOrEqual(16 + 44 + 8 + 100 + 8);
+  });
+  it('telefonda yan paylar dar', () => {
+    expect(chartPad({ w: 375, h: 700 }, { minimapH: 0, controlsH: 44 }).left).toBeLessThan(chartPad({ w: 1280, h: 800 }, { minimapH: 0, controlsH: 0 }).left);
   });
 });

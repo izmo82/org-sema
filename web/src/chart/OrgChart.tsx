@@ -14,25 +14,26 @@
 // Home/End, Enter/boşluk dalı açar-kapatır. Odak alan düğüm görünür alana getirilir ve bilgi kartı açılır.
 import type { CostMap, Id, OrgState, Person, Summary } from '@os/domain';
 import { animate, motion, motionValue, useReducedMotion, type Transition } from 'motion/react';
-import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type Ref, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useSyncExternalStore, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type Ref, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { DeptTone } from '../components/Avatar.tsx';
 import { HoverCard, OPEN_DELAY_MS } from '../components/HoverCard.tsx';
+import { Icon } from '../components/Icon.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { reducedTransition, springs } from '../motion.ts';
 import { nodeCardData, type CardData } from './cardData.ts';
-import { navTarget, NAV_KEYS, treeInfo, visibleFallback } from './chartNav.ts';
+import { badgeAction, navTarget, NAV_KEYS, nextDetail, toggleAction, treeInfo, visibleFallback, type NodeAction } from './chartNav.ts';
 import { ChartNode, type NodeMV } from './ChartNode.tsx';
 import { Edges, type EdgeEnd } from './Edges.tsx';
-import { BASE, buildStructure, departmentColumnsFor, DETAIL_K, DETAIL_THRESHOLDS, layoutChart, nodeIds, type ChartLayout, type Detail, type LaidOutNode } from './layout.ts';
-import { Minimap } from './Minimap.tsx';
+import { BASE, buildStructure, departmentColumnsFor, DETAIL_K, DETAIL_THRESHOLDS, layoutChart, nodeIds, shownEdges, type ChartLayout, type Detail, type LaidOutNode } from './layout.ts';
+import { Minimap, minimapBox } from './Minimap.tsx';
 import { NodeCard } from './NodeCard.tsx';
 import { departmentTones } from './tones.ts';
 import { useViewport } from './useViewport.ts';
 import {
-  chooseFit, fitScale, intersects, MAX_SCALE, rebasePoint, rebaseView, resolveDetail, visibleWorld, zoomAt,
-  type Pad, type Point, type Size, type View,
+  chartPad, chooseFit, fitScale, intersects, MAX_SCALE, rebasePoint, rebaseView, resolveDetail, revealView, visibleWorld, zoomAt,
+  type Pad, type Point, type Rect, type Size, type View,
 } from './viewport.ts';
 
 export interface OrgChartHandle {
@@ -52,6 +53,8 @@ export interface OrgChartProps {
   /** Arama: eşleşmeyen dallar soluklaşır. */
   match?: (p: Person) => boolean;
   showMinimap: boolean;
+  /** Tablet ve telefonda tuvaldeki düğme grubundan mini haritayı aç/kapat (antette yer yok). */
+  onToggleMinimap?: () => void;
   handleRef?: Ref<OrgChartHandle>;
   selectedId?: string | null;
   onSelectedChange?: (id: string | null) => void;
@@ -77,11 +80,39 @@ const CULL_MARGIN = 240;
 const SETTLE_MS = 400;
 const EPS = 0.01;
 
-const padFor = (size: Size): Pad => (size.w <= 720
-  ? { top: 64, right: 16, bottom: 56, left: 16 }
-  : { top: 88, right: 40, bottom: 64, left: 40 });
+/** Ekran (pencere) kırılımları, CSS ile aynı: telefon ≤720, tablet ≤1024 (tuval düğme grubu; antette yer yok). */
+const PHONE_MQ = '(max-width: 720px)';
+const TABLET_MQ = '(max-width: 1024px)';
+const CONTROLS_H = 44;
 
-const nextDetail: Record<Detail, Detail | null> = { departments: 'units', units: 'people', people: null };
+function useMedia(query: string): boolean {
+  return useSyncExternalStore(
+    (cb) => {
+      const m = window.matchMedia(query);
+      m.addEventListener('change', cb);
+      return () => m.removeEventListener('change', cb);
+    },
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
+}
+const MINIMAP_CHROME = 10;
+
+/** Düğüm ve görünen tüm torunlarının dünya dikdörtgeni (açılan dalı görünür kılmak için). */
+function subtreeRect(L: ChartLayout, id: string): Rect | null {
+  const root = L.nodes.find((n) => n.id === id);
+  if (!root) return null;
+  const inside = new Set([id]);
+  let x0 = root.x; let y0 = root.y; let x1 = root.x + root.w; let y1 = root.y + root.h;
+  for (const n of L.nodes) {
+    // yerleşim ön sıralı: ebeveyn her zaman çocuğundan önce gelir
+    if (n.parentId && inside.has(n.parentId)) {
+      inside.add(n.id);
+      x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + n.w); y1 = Math.max(y1, n.y + n.h);
+    }
+  }
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+}
 
 function sameSet(a: Set<string>, b: Set<string>): boolean {
   if (a.size !== b.size) return false;
@@ -96,7 +127,7 @@ function srLabel(card: CardData | null): string {
   return t(`chart.sr.${card.kind}`, { name: card.name, count: card.headcount, cost });
 }
 
-export function OrgChart({ state, costs, summary, match, showMinimap, handleRef, selectedId: selectedProp, onSelectedChange, onDetailChange }: OrgChartProps) {
+export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMinimap, handleRef, selectedId: selectedProp, onSelectedChange, onDetailChange }: OrgChartProps) {
   const reduce = useReducedMotion() ?? false;
   const helpId = useId();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
@@ -109,6 +140,9 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
   const [card, setCard] = useState<{ id: string; open: boolean } | null>(null);
   const [vis, setVis] = useState<Vis>(() => ({ nodes: new Set(), edges: new Set() }));
   const [ghostTick, setGhostTick] = useState(0);
+  /** Fare altındaki düğüm (kesikli yönetici bağı yalnız etkin düğümde çizilir). */
+  const [hoverId, setHoverId] = useState<string | null>(null);
+  const [treeFocused, setTreeFocused] = useState(false);
 
   const detailRef = useRef(detail);
   detailRef.current = detail;
@@ -175,6 +209,16 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
   }, []);
 
   const sizeRef = useRef<Size>({ w: 0, h: 0 });
+  /** Mini harita için ayrılacak yükseklik (gösterilecekse): ayrıntı düzeylerinin en yükseği; render'da güncellenir. */
+  const minimapReserve = useRef(0);
+  const isPhone = useMedia(PHONE_MQ);
+  const showControls = useMedia(TABLET_MQ);
+  const overlayRef = useRef({ isPhone, showControls });
+  overlayRef.current = { isPhone, showControls };
+  const padFor = useCallback((size: Size): Pad => chartPad(size, {
+    minimapH: overlayRef.current.isPhone ? 0 : minimapReserve.current,
+    controlsH: overlayRef.current.showControls ? CONTROLS_H : 0,
+  }), []);
   const vp = useViewport({
     pad: padFor(sizeRef.current),
     limits: () => {
@@ -230,6 +274,9 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
 
   const boundsRefs = useRef(boundsByDetail);
   boundsRefs.current = boundsByDetail;
+  minimapReserve.current = showMinimap
+    ? Math.max(...(['departments', 'units', 'people'] as const).map((d) => minimapBox(boundsByDetail[d]).h)) + MINIMAP_CHROME
+    : 0;
 
   const fit = useCallback((instant = false) => {
     const size = sizeRef.current;
@@ -505,51 +552,85 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
     return n ? { x: n.x, y: n.y, w: n.w, h: n.h } : null;
   }, []);
 
+  /**
+   * Bilgi kartını aç. Telefonda kart ekranın neredeyse tamamı kadar: düğüm önce tuvalin üst payına kayar, kart altına
+   * açılır (düğüm ve odak halkası kartın altında kalmaz).
+   */
+  const openCard = useCallback((id: string) => {
+    let p: Promise<void> = Promise.resolve();
+    const r = rectOf(id);
+    if (overlayRef.current.isPhone && r) {
+      const v = vp.get();
+      const top = padFor(sizeRef.current).top;
+      if (Math.abs(v.y + v.s * r.y - top) > 8) p = vp.animateTo({ ...v, y: top - v.s * r.y });
+    }
+    void p.then(() => setCard({ id, open: true }));
+  }, [rectOf, vp, padFor]);
+
   const openCardWhenSettled = useCallback((id: string, p: Promise<void>) => {
     void p.then(() => {
       const el = els.current.get(id);
-      if (el && document.activeElement === el) setCard({ id, open: true });
+      if (el && document.activeElement === el) openCard(id);
     });
-  }, []);
+  }, [openCard]);
 
   // ---- Daraltma / açma / ayrıntıya inme ----
-  const toggle = useCallback((id: string) => {
+  /** Açılan dal (ya da inilen ayrıntı) görünür alana gelsin: ölçek gerekirse band başına, sonra en az kaydırma. */
+  const revealAfter = useCallback((id: string, zoomTo: number | null) => ({ view, layout: L }: { view: View; layout: ChartLayout }) => {
+    const m = L.nodes.find((x) => x.id === id);
+    const sub = subtreeRect(L, id);
+    if (!m || !sub) return;
+    let v = view;
+    if (zoomTo !== null && !lockedRef.current && view.s < zoomTo) {
+      v = zoomAt(view, zoomTo / view.s, { x: view.x + view.s * (m.x + m.w / 2), y: view.y + view.s * (m.y + m.h / 2) }, { min: 0.01, max: MAX_SCALE });
+    }
+    const size = sizeRef.current;
+    v = revealView(v, m, sub, size, padFor(size));
+    if (v !== view) void vp.animateTo(v);
+  }, [vp, padFor]);
+
+  const act = useCallback((id: string, action: NodeAction | null) => {
     const n = layoutRef.current.nodes.find((x) => x.id === id);
-    if (!n) return;
+    if (!n || !action) return;
     closeCard();
     const v = vp.get();
-    const expanded = info.get(id)?.expanded;
-    if (n.collapsed || expanded === true) {
-      pending.current = { from: v, s: v.s, anchor: { id } };
+    if (action === 'expand' || action === 'collapse') {
+      pending.current = { from: v, s: v.s, anchor: { id }, after: action === 'expand' ? revealAfter(id, null) : undefined };
       setCollapsed((c) => {
         const next = new Set(c);
-        if (n.collapsed) next.delete(id);
+        if (action === 'expand') next.delete(id);
         else next.add(id);
         return next;
       });
       return;
     }
     const d = detailRef.current;
-    const nd = nextDetail[d];
-    if (n.hiddenChildCount === 0 || !nd) return;
-    // ayrıntıya in: bir sonraki düzeye geç, düğüm yerinde kalır; ölçek yeni bandın altındaysa band başına yakınlaş
-    const s = (v.s * DETAIL_K[d]) / DETAIL_K[nd];
+    const nd = nextDetail(d);
+    if (!nd) return;
+    // ayrıntıya in: bir sonraki düzeye geç, düğüm yerinde kalır; ölçek yeni bandın altındaysa band başına yakınlaş,
+    // sonra açılan dal görünür alana alınır
     const lower = nd === 'people' ? DETAIL_THRESHOLDS.people : DETAIL_THRESHOLDS.units;
-    pending.current = {
-      from: v,
-      s,
-      anchor: { id },
-      after: ({ view, layout: L }) => {
-        const m = L.nodes.find((x) => x.id === id);
-        if (!m) return;
-        if (!lockedRef.current && view.s < lower) {
-          const target = lower * 1.08;
-          void vp.animateTo(zoomAt(view, target / view.s, { x: view.x + view.s * (m.x + m.w / 2), y: view.y + view.s * (m.y + m.h / 2) }, { min: 0.01, max: MAX_SCALE }));
-        }
-      },
-    };
+    pending.current = { from: v, s: (v.s * DETAIL_K[d]) / DETAIL_K[nd], anchor: { id }, after: revealAfter(id, lower * 1.08) };
     setDetail(nd);
-  }, [vp, info, closeCard]);
+  }, [vp, closeCard, revealAfter]);
+
+  /** Çift tık, Enter, boşluk: aç / kapat / alt düzeye in. */
+  const toggle = useCallback((id: string) => {
+    const n = layoutRef.current.nodes.find((x) => x.id === id);
+    if (n) act(id, toggleAction(n, info.get(id)?.expanded, detailRef.current));
+  }, [act, info]);
+  /** "+N" rozeti: yalnız gösterir (açar ya da alt düzeye iner), daraltmaz. */
+  const reveal = useCallback((id: string) => {
+    const n = layoutRef.current.nodes.find((x) => x.id === id);
+    if (n) act(id, badgeAction(n, detailRef.current));
+  }, [act]);
+
+  // Arama yazılınca açık bilgi kartı kapanır (sonuç listesini ve soluklaşmayı örtmesin)
+  const firstMatch = useRef(true);
+  useEffect(() => {
+    if (firstMatch.current) { firstMatch.current = false; return; }
+    closeCard();
+  }, [match, closeCard]);
 
   const goTo = useCallback((personId: Id) => {
     const target = nodeIds.person(personId);
@@ -569,7 +650,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
       focusRequest.current = target;
       skipFollow.current = target;
       const p = vp.center({ x: n.x, y: n.y, w: n.w, h: n.h }, s);
-      void p.then(() => setCard({ id: target, open: true }));
+      void p.then(() => openCard(target));
     };
     if (d === 'people' && !needsExpand) {
       finish(layoutRef.current, vp.get());
@@ -585,7 +666,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
     };
     if (needsExpand) setCollapsed((c) => new Set([...c].filter((x) => !ancestors.includes(x))));
     if (d !== 'people') setDetail('people');
-  }, [structure, collapsed, closeCard, select, vp]);
+  }, [structure, collapsed, closeCard, select, vp, openCard]);
 
   useImperativeHandle(handleRef, () => ({
     fit: () => fit(false),
@@ -607,6 +688,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
   const onPointerOver = (e: ReactPointerEvent) => {
     if (e.pointerType === 'touch') return;
     const id = nodeIdOf(e.target);
+    setHoverId(id);
     window.clearTimeout(hoverTimer.current);
     if (!id) return;
     if (card?.open && card.id === id) return;
@@ -618,6 +700,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
   };
   const onPointerLeave = () => {
     window.clearTimeout(hoverTimer.current);
+    setHoverId(null);
   };
 
   const onClick = (e: ReactMouseEvent) => {
@@ -630,11 +713,11 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
     }
     setFocusId(id);
     if (action) {
-      toggle(id);
+      reveal(id);
       return;
     }
     select(id);
-    if (lastPointer.current === 'touch') setCard({ id, open: true });
+    if (lastPointer.current === 'touch') openCard(id);
   };
   const onDoubleClick = (e: ReactMouseEvent) => {
     const id = nodeIdOf(e.target);
@@ -643,10 +726,14 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
     toggle(id);
   };
   const onBlur = (e: ReactFocusEvent) => {
-    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) hasFocus.current = false;
+    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) {
+      hasFocus.current = false;
+      setTreeFocused(false);
+    }
   };
   const onFocus = (e: ReactFocusEvent) => {
     hasFocus.current = true;
+    setTreeFocused(true);
     const id = nodeIdOf(e.target);
     if (!id || (e.target as HTMLElement).dataset.nodeId !== id) return;
     setFocusId(id);
@@ -691,9 +778,18 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, layout, byId, vis, effectiveFocus, selectedId, card, ghostTick]);
   const renderedIds = useMemo(() => new Set(rendered.map((r) => r.node.id)), [rendered]);
+  // Kesikli (kap dışı yönetici) bağı yalnız etkin düğümde: üzerine gelinen, odaktaki, seçili, kartı açık
+  const activeIds = useMemo(() => {
+    const a = new Set<string>();
+    if (hoverId) a.add(hoverId);
+    if (treeFocused) a.add(effectiveFocus);
+    if (selectedId) a.add(selectedId);
+    if (card?.open) a.add(card.id);
+    return a;
+  }, [hoverId, treeFocused, effectiveFocus, selectedId, card]);
   const edges = useMemo(
-    () => (ready ? layout.edges.filter((e) => vis.edges.has(e.id) || renderedIds.has(e.from) || renderedIds.has(e.to)) : []),
-    [ready, layout, vis, renderedIds],
+    () => (ready ? shownEdges(layout.edges, activeIds).filter((e) => vis.edges.has(e.id) || renderedIds.has(e.from) || renderedIds.has(e.to)) : []),
+    [ready, layout, vis, renderedIds, activeIds],
   );
   const dimmedEdge = useCallback((e: { from: string; to: string }) => Boolean(byId.get(e.to)?.dimmed || byId.get(e.from)?.dimmed), [byId]);
 
@@ -702,13 +798,16 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
     const id = card?.id;
     return { get current() { return id ? els.current.get(id) ?? null : null; }, set current(_v) { /* salt okunur */ } };
   }, [card?.id]);
+  const chartEl = useRef<HTMLDivElement | null>(null);
+  const vpBind = vp.bind; // useState ayarlayıcısı: kararlı
+  const bindChart = useCallback((el: HTMLDivElement | null) => { chartEl.current = el; vpBind(el); }, [vpBind]);
   const onCardOpenChange = useCallback((open: boolean) => { if (!open) closeCard(); }, [closeCard]);
 
-  const hasDashed = layout.edges.some((e) => e.style === 'dashed');
-  const isPhone = vp.size.w > 0 && vp.size.w <= 720;
+  // gösterge kesikli çizgiyi yalnız ekranda kesikli bir bağ varken açıklar (seçili/üzerine gelinen kişide)
+  const hasDashed = edges.some((e) => e.style === 'dashed');
 
   return (
-    <div className="chart" ref={vp.bind} data-detail={detail}>
+    <div className="chart" ref={bindChart} data-detail={detail}>
       <div
         className="chart__tree"
         role="tree"
@@ -762,6 +861,31 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
         )}
       </div>
 
+      {showControls && (
+        <div className="chart__controls" role="group" aria-label={t('chart.controls')}>
+          <button type="button" className="icon-button" aria-label={t('chart.zoomOut')} title={`${t('chart.zoomOut')} (−)`} onClick={() => { closeCard(); vp.zoomBy(0.8); }}>
+            <Icon name="minus" size={18} />
+          </button>
+          <button type="button" className="icon-button" aria-label={t('chart.zoomIn')} title={`${t('chart.zoomIn')} (+)`} onClick={() => { closeCard(); vp.zoomBy(1.25); }}>
+            <Icon name="plus" size={18} />
+          </button>
+          <button type="button" className="icon-button" aria-label={t('chart.fit')} title={t('chart.fitTitle')} onClick={() => fit(false)}>
+            <Icon name="fit" size={18} />
+          </button>
+          {!isPhone && onToggleMinimap && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={showMinimap ? t('chart.minimapHide') : t('chart.minimapShow')}
+              title={showMinimap ? t('chart.minimapHide') : t('chart.minimapShow')}
+              onClick={onToggleMinimap}
+            >
+              <Icon name="minimap" size={18} />
+            </button>
+          )}
+        </div>
+      )}
+
       {showMinimap && !isPhone && !locked && ready && (
         <Minimap
           layout={layout}
@@ -780,7 +904,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, handleRef,
       )}
 
       {card && cardData && (
-        <HoverCard key={card.id} anchor={anchor} open={card.open} onOpenChange={onCardOpenChange} placement="right" className="hovercard--node">
+        <HoverCard key={card.id} anchor={anchor} open={card.open} onOpenChange={onCardOpenChange} placement="right" className="hovercard--node" boundary={chartEl} dismissOnTap>
           <NodeCard data={cardData} toggleHint={(byId.get(card.id)?.hiddenChildCount ?? 0) > 0 || info.get(card.id)?.expanded === true} />
         </HoverCard>
       )}
