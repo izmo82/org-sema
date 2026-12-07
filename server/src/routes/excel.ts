@@ -106,8 +106,8 @@ export async function excelRoutes(app: FastifyInstance, ctx: AppCtx): Promise<vo
       const errors = sortErrors([...parseErrors, ...mergeErrors]);
       const payload = errors.length === 0 ? sealPayload(key, org) : null;
       const id = (await c.query<{ id: string }>(
-        `insert into import_batches(created_by, status, summary, payload) values ($1, 'preview', $2, $3) returning id`,
-        [actor.id, JSON.stringify({ ...summary, errorCount: errors.length }), payload === null ? null : JSON.stringify(payload)])).rows[0]!.id;
+        `insert into import_batches(created_by, status, summary, payload, base_version) values ($1, 'preview', $2, $3, $4) returning id`,
+        [actor.id, JSON.stringify({ ...summary, errorCount: errors.length }), payload === null ? null : JSON.stringify(payload), live.version])).rows[0]!.id;
       await audit(c, { actorId: actor.id, action: 'excel.preview', resourceType: 'import_batch', resourceId: id, detail: summaryDetail(summary, errors.length) });
       return { batchId: id, summary: { ...summary, errorCount: errors.length }, errors: errors.slice(0, MAX_ERRORS) };
     });
@@ -117,20 +117,30 @@ export async function excelRoutes(app: FastifyInstance, ctx: AppCtx): Promise<vo
     const actor = requireAdmin(req);
     const { batchId } = batchParams.parse(req.params);
     emptyBody.parse(req.body);
+    let out: { applied: object; version: number } | 'expired';
     try {
-      return await withTx(ctx.db, async (c) => {
+      out = await withTx(ctx.db, async (c) => {
         // Kilit sırası her yerde aynı: önce org_meta, sonra kayıt.
-        await lockOrg(c);
-        const b = (await c.query<{ status: string; payload: StoredPayload | null }>(
-          'select status, payload from import_batches where id = $1 for update', [batchId])).rows[0];
+        const current = await lockOrg(c);
+        const b = (await c.query<{ status: string; payload: StoredPayload | null; base_version: number | null; expired: boolean }>(
+          `select status, payload, base_version, created_at < now() - interval '24 hours' as expired
+             from import_batches where id = $1 for update`, [batchId])).rows[0];
         if (!b) throw notFound();
         if (b.status !== 'preview') throw new AppError(409, 'batchClosed');
+        if (b.expired) {
+          // Süresi dolan önizlemenin maaş içeren yükü hemen silinir; hata transaction'dan sonra döner (güncelleme kalsın).
+          await c.query('update import_batches set payload = null where id = $1', [batchId]);
+          return 'expired' as const;
+        }
         if (!b.payload) throw new AppError(409, 'hasErrors');
         const org = openPayload(key, b.payload);
-        // Canlı önizlemeden sonra değişmiş olabilir: birleştirme güncel canlıya karşı yeniden yapılır.
         const live = await loadLive(c, key);
         const { state, summary, errors } = mergeImport(live, org);
-        if (errors.length > 0) throw new AppError(409, 'stale', { errors: errors.slice(0, MAX_ERRORS) });
+        // Önizlemeden sonra canlı değiştiyse (çakışmasa bile) onaylanan önizleme artık uygulanacak şeyle aynı değil:
+        // hiçbir şey yazılmaz, yeniden önizleme gerekir. Güncel canlıya karşı birleştirme hataları da bilgi olarak döner.
+        if (b.base_version !== current || errors.length > 0) {
+          throw new AppError(409, 'stale', { baseVersion: b.base_version, version: current, errors: errors.slice(0, MAX_ERRORS) });
+        }
         const n = await persistStateDiff(c, live, state, key);
         const version = n.inserted + n.updated + n.deleted > 0 ? await bumpVersion(c) : live.version;
         await c.query(`update import_batches set status = 'committed', payload = null, summary = $2 where id = $1`,
@@ -142,6 +152,8 @@ export async function excelRoutes(app: FastifyInstance, ctx: AppCtx): Promise<vo
       if (isUniqueViolation(e)) throw new AppError(409, 'duplicate');
       throw e;
     }
+    if (out === 'expired') throw new AppError(409, 'batchExpired');
+    return out;
   });
 
   app.post('/api/excel/import/:batchId/discard', async (req) => {

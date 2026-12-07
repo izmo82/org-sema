@@ -76,6 +76,8 @@ export async function peopleRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
       active: true,
     };
     const { version } = await liveWrite(ctx, actor.id, (live) => {
+      // Ayrılmış kişinin sicili: yeniden işe alım Excel içe aktarmayla (kayıt etkinleşir); burada ayrı hata kodu.
+      if (live.people.some((p) => !p.active && p.employeeNo === person.employeeNo)) throw new AppError(409, 'employeeNoTaken');
       const { state, results } = applyOps(live, [{ id: 'hire', createdAt: '', createdBy: actor.id, body: { kind: 'addPerson', person } }]);
       const r = results[0]!;
       if (!r.ok) throw opError(r.error!);

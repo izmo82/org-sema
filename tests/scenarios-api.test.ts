@@ -239,6 +239,30 @@ describe('onay', () => {
     expect(byName(await getOrg(t.app, admin), 'Ömer').payAmount).toBe(9_999_900);
   });
 
+  it('ayrılmış kişinin sicilini kullanan addPerson: onayda işlem bazında employeeNoTaken çakışması; canlı değişmez', async () => {
+    const kemal = byName(live, 'Kemal');
+    const omer = byName(live, 'Ömer');
+    const person = (employeeNo: string) => ({
+      id: randomUUID(), employeeNo, firstName: 'Senaryo', lastName: 'Kişisi', title: 'Eğitmen', payType: 'net' as const, payAmount: 3_000_000,
+      sgkIncentive: false, specialCase: null, departmentId: kemal.departmentId, unitId: null, managerId: null, payrollHospitalId: live.hospitals[0]!.id,
+      startDate: '2027-01-01', hasPhoto: false, active: true, effort: [{ hospitalId: live.hospitals[0]!.id, bp: 10000 }],
+    });
+    expect((await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: '2026-11-30' })).statusCode).toBe(200);
+    const m = await create();
+    const a = await addOp(m.id, { kind: 'addPerson', person: person(kemal.employeeNo) }, 0);
+    // Aynı senaryoda çıkarılıp sicili yeniden kullanılan kişi de (tabloda sicil tüm kayıtlarda tekil).
+    const rm = await addOp(m.id, { kind: 'removePerson', personId: omer.id }, a.revision);
+    const b = await addOp(m.id, { kind: 'addPerson', person: person(omer.employeeNo) }, rm.revision);
+    const before = await getOrg(t.app, admin);
+    const r = await send('POST', `/api/scenarios/${m.id}/approve`, { revision: b.revision });
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toEqual({
+      error: 'conflicts',
+      conflicts: [{ opId: a.op.id, ok: false, error: 'employeeNoTaken' }, { opId: b.op.id, ok: false, error: 'employeeNoTaken' }],
+    });
+    expect(await getOrg(t.app, admin)).toEqual(before);
+  });
+
   it('yapı işlemleri: departman ekle, birim taşı, birim sil (üyeler hedefe), kişi çıkar — tablolara yazılır', async () => {
     const m = await create();
     const [u1, u2] = live.units;

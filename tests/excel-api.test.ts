@@ -265,6 +265,52 @@ describe('POST /api/excel/import/:batchId/commit', () => {
     expect((await db.query('select status from import_batches where id = $1', [p.batchId])).rows[0].status).toBe('preview');
   });
 
+  it('önizlemeden sonra çakışmayan bir canlı düzeltme (dosya dışı kişi) ya da onaylanan ücret değişikliği: 409 stale; canlı ve payload değişmez', async () => {
+    const payloadOf = async (id: string) => (await db.query('select status, payload from import_batches where id = $1', [id])).rows[0];
+    // 1) Dosyada olmayan kişinin unvanı değişir.
+    const p1 = await previewOk();
+    const before1 = await payloadOf(p1.batchId);
+    const org = await getOrg(t.app, admin);
+    const other = org.people.find((x) => x.employeeNo === 'S000105')!;
+    expect((await t.app.inject({ method: 'PATCH', url: `/api/people/${other.id}`, headers: admin.headers, payload: { title: 'Başka Unvan' } })).statusCode).toBe(200);
+    const liveBefore = await getOrg(t.app, admin);
+    const c1 = await post(`/api/excel/import/${p1.batchId}/commit`);
+    expect(c1.statusCode).toBe(409);
+    expect(c1.json()).toMatchObject({ error: 'stale', baseVersion: liveBefore.version - 1, version: liveBefore.version });
+    expect(await getOrg(t.app, admin)).toEqual(liveBefore);
+    expect(await payloadOf(p1.batchId)).toEqual(before1);
+    expect(await auditRows(db, 'excel.import')).toHaveLength(0);
+
+    // 2) Senaryo onayıyla bir kişinin ücreti değişir (dosyadaki kişileri etkilemese de).
+    const p2 = await previewOk();
+    const s = await t.app.inject({ method: 'POST', url: '/api/scenarios', headers: admin.headers, payload: { name: 'Ücret', raisePct: 0, paramsYear: 2026 } });
+    const sid = s.json().id as string;
+    const mgr = liveBefore.people.find((x) => x.employeeNo === 'S000101')!;
+    const op = await t.app.inject({ method: 'POST', url: `/api/scenarios/${sid}/ops`, headers: admin.headers, payload: { body: { kind: 'setPay', personId: mgr.id, payType: 'net', payAmount: 9_000_000 }, revision: 0 } });
+    expect(op.statusCode).toBe(201);
+    expect((await t.app.inject({ method: 'POST', url: `/api/scenarios/${sid}/approve`, headers: admin.headers, payload: { revision: 1 } })).statusCode).toBe(200);
+    const live2 = await getOrg(t.app, admin);
+    const c2 = await post(`/api/excel/import/${p2.batchId}/commit`);
+    expect(c2.statusCode).toBe(409);
+    expect(c2.json()).toMatchObject({ error: 'stale' });
+    expect(JSON.stringify(c2.json())).not.toContain('9000000');
+    expect(await getOrg(t.app, admin)).toEqual(live2);
+    expect((await payloadOf(p2.batchId)).payload).not.toBeNull();
+  });
+
+  it('24 saatten eski önizleme: onay 409 batchExpired, payload null; canlı değişmez; tekrar denemede yine batchExpired', async () => {
+    const p = await previewOk();
+    await db.query(`update import_batches set created_at = now() - interval '25 hours' where id = $1`, [p.batchId]);
+    const v = await version();
+    const c = await post(`/api/excel/import/${p.batchId}/commit`);
+    expect(c.statusCode).toBe(409);
+    expect(c.json()).toEqual({ error: 'batchExpired' });
+    expect((await db.query('select payload from import_batches where id = $1', [p.batchId])).rows[0].payload).toBeNull();
+    expect(await version()).toBe(v);
+    expect((await getOrg(t.app, admin)).people.some((x) => x.employeeNo === 'X1001')).toBe(false);
+    expect((await post(`/api/excel/import/${p.batchId}/commit`)).json()).toEqual({ error: 'batchExpired' });
+  });
+
   it('bilinmeyen batch 404; biçimsiz kimlik 400', async () => {
     expect((await post('/api/excel/import/7c1d2e3f-0000-4000-8000-000000000999/commit')).statusCode).toBe(404);
     expect((await post('/api/excel/import/abc/commit')).statusCode).toBe(400);

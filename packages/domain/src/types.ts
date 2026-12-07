@@ -48,7 +48,11 @@ export type OpBody =
   | { kind: 'setPay'; personId: Id; payType: PayType; payAmount: number };
 
 export interface ScenarioOp { id: Id; createdAt: string; createdBy: Id; body: OpBody }
-export type OpError = 'notFound' | 'cycle' | 'invalidTarget' | 'effortSum' | 'inactive' | 'duplicate';
+/**
+ * `employeeNoTaken`: sicil ayrılmış bir kişiye ait. `applyOps` bunu üretmez (senaryo önizlemesinde ayrılanın sicili
+ * yeniden kullanılabilir); sunucu canlı yazma ve onayda verir, çünkü sicil tabloda tüm kayıtlar arasında tekildir.
+ */
+export type OpError = 'notFound' | 'cycle' | 'invalidTarget' | 'effortSum' | 'inactive' | 'duplicate' | 'employeeNoTaken';
 export interface OpResult { opId: Id; ok: boolean; error?: OpError; warning?: 'effortKept' }
 
 // --- Zod şemaları (sıkı: bilinmeyen anahtar reddedilir) ---

@@ -1,6 +1,6 @@
 // Senaryolar: işlem günlüğü (revizyon kapısıyla), onay (çakışma denetimi, tek transaction), arşiv.
 // Canlı tablolara yalnız onayda yazılır.
-import { applyOps, opBodySchema, validateState, type OpBody, type OrgState } from '@os/domain';
+import { applyOps, opBodySchema, validateState, type OpBody, type OpResult, type OrgState } from '@os/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit } from '../audit.ts';
@@ -150,7 +150,15 @@ export async function scenarioRoutes(app: FastifyInstance, ctx: AppCtx): Promise
         const live = await loadLive(c, ctx.config.payEncKey);
         const ops = await listOps(c, id, ctx.config.payEncKey);
         const { state, results } = applyOps(live, ops);
-        const conflicts = results.filter((r) => !r.ok);
+        // Sicil tabloda tüm kayıtlar arasında tekil: ayrılmış (ya da senaryoda çıkarılmış) kişinin sicilini kullanan
+        // addPerson, toplu 23505 yerine işlem bazında employeeNoTaken çakışması olur.
+        const conflicts = results.map((r, i): OpResult => {
+          const b = ops[i]!.body;
+          if (r.ok && b.kind === 'addPerson' && state.people.some((p) => p.id !== b.person.id && p.employeeNo === b.person.employeeNo)) {
+            return { opId: r.opId, ok: false, error: 'employeeNoTaken' };
+          }
+          return r;
+        }).filter((r) => !r.ok);
         if (conflicts.length > 0) throw new AppError(409, 'conflicts', { conflicts });
         const problems = newProblems(live, state);
         if (problems.length > 0) throw new AppError(409, 'invalidState', { problems });

@@ -175,6 +175,28 @@ describe('POST /api/people', () => {
   });
 });
 
+describe('POST /api/people — ayrılmış kişinin sicili', () => {
+  it('ayrılmış kişinin sicili 409 employeeNoTaken; aktif kişinin sicili duplicate kalır; canlı değişmez', async () => {
+    const s = await getOrg(t.app, admin);
+    const kemal = byName(s, 'Kemal');
+    const burcu = byName(s, 'Burcu');
+    expect((await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: '2026-11-30' })).statusCode).toBe(200);
+    const v = await version();
+    const hire = (employeeNo: string) => ({
+      employeeNo, firstName: 'Yeni', lastName: 'Kişi', title: 'Teknisyen', payType: 'net', payAmount: 4_500_000, sgkIncentive: false,
+      specialCase: null, departmentId: burcu.departmentId, unitId: burcu.unitId, managerId: burcu.id, payrollHospitalId: s.hospitals[0]!.id,
+      startDate: '2026-12-01',
+    });
+    const r = await send('POST', '/api/people', hire(kemal.employeeNo));
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toEqual({ error: 'employeeNoTaken' });
+    const r2 = await send('POST', '/api/people', hire(burcu.employeeNo));
+    expect(r2.statusCode).toBe(409);
+    expect(r2.json()).toEqual({ error: 'duplicate' });
+    expect(await version()).toBe(v);
+  });
+});
+
 describe('hastane, departman, birim düzeltmeleri', () => {
   it('hastane ekle/düzenle: sürüm artar, denetim; yinelenen kod 409', async () => {
     const r = await send('POST', '/api/hospitals', { code: 'H2', name: 'İkinci Hastane', isDistributor: false, sortOrder: 2 });
