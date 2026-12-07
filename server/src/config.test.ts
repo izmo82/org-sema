@@ -55,4 +55,20 @@ describe('loadConfig', () => {
     expect(() => loadConfig({ TRUST_PROXY_HOPS: '-1' })).toThrow(/TRUST_PROXY_HOPS/);
     expect(() => loadConfig({ TRUST_PROXY_HOPS: 'x' })).toThrow(/TRUST_PROXY_HOPS/);
   });
+
+  it('tanınmayan NODE_ENV fırlatır (prod yazım hatası dahil); boş = development', () => {
+    expect(() => loadConfig({ NODE_ENV: 'prod' })).toThrow(/NODE_ENV/);
+    expect(() => loadConfig({ NODE_ENV: 'Production' })).toThrow(/NODE_ENV/);
+    expect(loadConfig({ NODE_ENV: '' }).env).toBe('development');
+    expect(loadConfig({ NODE_ENV: 'development' }).env).toBe('development');
+  });
+
+  it('geliştirme anahtarı uzak veritabanı sunucusuyla reddedilir', () => {
+    expect(() => loadConfig({ DATABASE_URL: 'postgres://db.example.com:5432/org_sema' })).toThrow(/yerel/);
+    expect(() => loadConfig({ DATABASE_URL: 'postgres://db.example.com/org_sema', PAY_ENC_KEY: DEV_ONLY_PAY_ENC_KEY.toString('base64') })).toThrow(/yerel/);
+    expect(() => loadConfig({ DATABASE_URL: 'postgres://db.example.com/org_sema', PAY_ENC_KEY: key })).not.toThrow();
+    for (const u of ['postgres://localhost/org_sema', 'postgres://127.0.0.1/org_sema', 'postgres://[::1]/org_sema', 'postgresql://server@/org_sema?host=/tmp']) {
+      expect(() => loadConfig({ DATABASE_URL: u })).not.toThrow();
+    }
+  });
 });

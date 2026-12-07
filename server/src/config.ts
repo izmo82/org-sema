@@ -26,12 +26,26 @@ function parseKey(raw: string): Buffer | null {
   return b.length === 32 ? b : null;
 }
 
+function isLocalDbUrl(url: string): boolean {
+  if (/^[a-z]+:\/\/([^@/]*@)?\//.test(url)) return true; // ana bilgisayar yok: unix soket
+  try {
+    const h = new URL(url).hostname.replace(/^\[|\]$/g, '');
+    return h === '' || h === 'localhost' || h === '127.0.0.1' || h === '::1';
+  } catch {
+    return false;
+  }
+}
+
 /** Ortam değişkenleri (ve varsa kök .env). Hata iletileri gizli değer içermez. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const envFile = join(repoRoot, '.env');
   if (env === process.env && existsSync(envFile)) process.loadEnvFile(envFile);
 
-  const mode = env.NODE_ENV === 'production' ? 'production' : env.NODE_ENV === 'test' ? 'test' : 'development';
+  const rawMode = env.NODE_ENV?.trim() ?? '';
+  if (rawMode !== '' && rawMode !== 'development' && rawMode !== 'test' && rawMode !== 'production') {
+    throw new Error('NODE_ENV development, test ya da production olmalı');
+  }
+  const mode: Config['env'] = rawMode === '' ? 'development' : rawMode;
   const prod = mode === 'production';
 
   let payEncKey: Buffer;
@@ -61,6 +75,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   const databaseUrl = env.DATABASE_URL?.trim() || (prod ? '' : DEFAULT_DATABASE_URL);
   if (!databaseUrl) throw new Error('DATABASE_URL üretimde zorunlu');
+  if (payEncKey.equals(DEV_ONLY_PAY_ENC_KEY) && !isLocalDbUrl(databaseUrl)) {
+    throw new Error('Geliştirme şifreleme anahtarı yalnız yerel veritabanıyla kullanılabilir; PAY_ENC_KEY verin');
+  }
 
   return {
     env: mode,

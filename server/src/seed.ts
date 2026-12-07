@@ -3,7 +3,7 @@ import type { PayType, PayrollParams } from '@os/cost';
 import { payrollParamsSchema } from '@os/cost';
 import type { Department, EffortShare, Hospital, OrgState, Person, Unit } from '@os/domain';
 import { validateState } from '@os/domain';
-import { loadConfig } from './config.ts';
+import { loadConfig, type Config } from './config.ts';
 import { encryptPay } from './crypto.ts';
 import { assertOrgDb, createDb, withTx, type Db } from './db.ts';
 
@@ -327,7 +327,22 @@ function splitEffort(r: Rand, home: string, hospitals: Hospital[], k: number): E
   });
 }
 
-export async function seed(db: Db, o: { size: 'large' | 'small'; payKey?: Buffer }): Promise<void> {
+/** CLI koruması: üretimde tohum hiçbir koşulda çalışmaz. */
+export function assertSeedAllowedEnv(env: Config['env']): void {
+  if (env === 'production') throw new Error('Üretimde tohum verisi çalıştırılamaz');
+}
+
+/**
+ * force: canlı geliştirme veritabanında (org_sema) kişi varken silmeye açık izin (--force / ALLOW_SEED=1).
+ * Bağlı veritabanı org_sema / org_sema_test dışındaysa hiçbir şey yazılmaz.
+ */
+export async function seed(db: Db, o: { size: 'large' | 'small'; payKey?: Buffer; force?: boolean }): Promise<void> {
+  const name = (await db.query<{ n: string }>('select current_database() n')).rows[0]?.n ?? '';
+  if (name !== 'org_sema' && name !== 'org_sema_test') throw new Error(`Yanlış veritabanı: ${name}`);
+  if (name === 'org_sema' && !o.force) {
+    const n = Number((await db.query<{ n: string }>('select count(*) n from people')).rows[0]!.n);
+    if (n > 0) throw new Error('Veritabanında kişi var; silmek için --force (ya da ALLOW_SEED=1) gerekli');
+  }
   const key = o.payKey ?? loadConfig().payEncKey;
   const { state, leftAt } = generate(o.size); // doğrulanmadan hiçbir şey yazılmaz
   const params = payrollParamsSchema.parse(PLACEHOLDER_PARAMS_2026);
@@ -371,10 +386,11 @@ export async function seed(db: Db, o: { size: 'large' | 'small'; payKey?: Buffer
 if (import.meta.main) {
   const size = process.argv.includes('--small') ? 'small' : 'large';
   const config = loadConfig();
+  assertSeedAllowedEnv(config.env);
   assertOrgDb(config.databaseUrl);
   const db = createDb(config.databaseUrl, 2);
   try {
-    await seed(db, { size, payKey: config.payEncKey });
+    await seed(db, { size, payKey: config.payEncKey, force: process.argv.includes('--force') || process.env.ALLOW_SEED === '1' });
     const q = async (sql: string) => Number((await db.query<{ n: string }>(sql)).rows[0]!.n);
     console.log(`tohum (${size}): ${await q('select count(*) n from hospitals')} hastane, ${await q('select count(*) n from departments')} departman, `
       + `${await q('select count(*) n from units')} birim, ${await q('select count(*) n from people')} kişi `

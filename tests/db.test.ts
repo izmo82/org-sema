@@ -5,7 +5,7 @@ import { loadConfig } from '../server/src/config.ts';
 import { decryptPay } from '../server/src/crypto.ts';
 import { assertOrgDb, withTx, type Db } from '../server/src/db.ts';
 import { migrate } from '../server/src/migrate.ts';
-import { buildSeedState, seed } from '../server/src/seed.ts';
+import { assertSeedAllowedEnv, buildSeedState, seed } from '../server/src/seed.ts';
 import { TEST_URL, testDb } from './helpers/env.ts';
 
 const key = loadConfig({ NODE_ENV: 'test' }).payEncKey;
@@ -169,5 +169,33 @@ describe('seed', () => {
     const before = await count('select count(*) n from people');
     await expect(withTx(db, async () => { throw new Error('geri al'); })).rejects.toThrow('geri al');
     expect(await count('select count(*) n from people')).toBe(before);
+  });
+
+  it('üretimde tohum reddedilir', () => {
+    expect(() => assertSeedAllowedEnv('production')).toThrow(/Üretimde/);
+    expect(() => assertSeedAllowedEnv('development')).not.toThrow();
+  });
+
+  it('yanlış veritabanına bağlı havuzda hiçbir şey yazmaz', async () => {
+    const calls: string[] = [];
+    const stub = { query: async (sql: string) => { calls.push(sql); return { rows: [{ n: 'intranet' }] }; }, connect: async () => { throw new Error('bağlanmamalı'); } };
+    await expect(seed(stub as unknown as Db, { size: 'small', payKey: key })).rejects.toThrow(/Yanlış veritabanı: intranet/);
+    expect(calls).toHaveLength(1);
+  });
+
+  it('org_sema\'da kişi varken --force olmadan reddeder, force ile çalışır', async () => {
+    let people = 3;
+    const calls: string[] = [];
+    const stub = {
+      query: async (sql: string) => { calls.push(sql); return { rows: [sql.includes('current_database') ? { n: 'org_sema' } : { n: String(people) }] }; },
+      connect: async () => { throw new Error('yazma denemesi'); },
+    } as unknown as Db;
+    await expect(seed(stub, { size: 'small', payKey: key })).rejects.toThrow(/--force/);
+    expect(calls.some((s) => s.includes('truncate'))).toBe(false);
+    // force ile guard geçilir (connect taklidi yazma noktasına ulaşıldığını gösterir)
+    await expect(seed(stub, { size: 'small', payKey: key, force: true })).rejects.toThrow(/yazma denemesi/);
+    // boş DB'de force gerekmez
+    people = 0;
+    await expect(seed(stub, { size: 'small', payKey: key })).rejects.toThrow(/yazma denemesi/);
   });
 });
