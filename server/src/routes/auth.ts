@@ -2,12 +2,17 @@ import type { Id } from '@os/domain';
 import type { FastifyInstance, FastifyReply, FastifyRequest, preHandlerAsyncHookHandler } from 'fastify';
 import { audit } from '../audit.ts';
 import { devLoginBody, devLoginEnabled, findDevUser } from '../auth/dev.ts';
-import { FLOW_COOKIE, FLOW_COOKIE_PATH, FLOW_MINUTES } from '../auth/entra.ts';
+import { FLOW_COOKIE, FLOW_COOKIE_PATH, FLOW_MINUTES, type EntraResult } from '../auth/entra.ts';
 import { requireSession } from '../auth/guards.ts';
 import { COOKIE, SESSION_HOURS, createSession, deleteSession, loadSession } from '../auth/session.ts';
 import { withTx } from '../db.ts';
-import { AppError, forbidden, unauthorized } from '../errors.ts';
+import { AppError, unauthorized } from '../errors.ts';
 import type { AppCtx } from './context.ts';
+
+/** Entra dönüşü reddedilirse (kayıtsız, pasif, konuk, başka kiracı) web giriş ekranı bu adresle açılır. */
+export const LOGIN_DENIED = '/giris?hata=yetkisiz';
+/** Entra dönüşü geçersizse (state, kod, jeton) web giriş ekranı bu adresle açılır. */
+export const LOGIN_FAILED = '/giris?hata=giris';
 
 export async function authRoutes(app: FastifyInstance, ctx: AppCtx, authLimiter: preHandlerAsyncHookHandler): Promise<void> {
   // /api/auth/* (me hariç): genel sınır yerine IP başına ortak, daha sıkı kova.
@@ -56,18 +61,27 @@ export async function authRoutes(app: FastifyInstance, ctx: AppCtx, authLimiter:
     const query = new URLSearchParams(req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '');
     const cookieState = req.cookies[FLOW_COOKIE];
     reply.clearCookie(FLOW_COOKIE, { path: FLOW_COOKIE_PATH, httpOnly: true, sameSite: 'lax', secure });
-    const r = await ctx.entra.complete(ctx.db, redirectUri, query, cookieState);
+    let r: EntraResult;
+    try {
+      r = await ctx.entra.complete(ctx.db, redirectUri, query, cookieState);
+    } catch (err) {
+      // Sağlayıcıya ulaşılamadı (entra_unavailable) ya da beklenmeyen hata: kullanıcı yine giriş ekranına döner.
+      if (err instanceof AppError) req.log.warn({ code: err.code }, 'entra dönüşü tamamlanamadı');
+      else req.log.error({ err, correlationId: req.id }, 'entra dönüşü hatası');
+      return reply.redirect(LOGIN_FAILED, 302);
+    }
     if (r.ok) {
       await startSession(req, reply, r.userId, 'entra');
       return reply.redirect('/', 302);
     }
+    // Tarayıcı tam sayfa dönüşte JSON değil giriş ekranını görür; neden yalnız sabit bir kodla (değer içermez) iletilir.
     if (r.status === 403) {
       await audit(ctx.db, { actorId: null, action: 'auth.denied', detail: { tid: r.tid, oid: r.oid } });
       req.log.warn({ reason: r.reason }, 'entra girişi reddedildi');
-      throw forbidden();
+      return reply.redirect(LOGIN_DENIED, 302);
     }
     req.log.warn({ reason: r.reason }, 'entra dönüşü geçersiz');
-    throw new AppError(400, 'auth_failed');
+    return reply.redirect(LOGIN_FAILED, 302);
   });
 
   if (devLoginEnabled(ctx.config)) {

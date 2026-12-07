@@ -1,0 +1,161 @@
+// Bilgi kartı: bağlı öğenin üzerine gelince 120 ms sonra, klavye odağıyla hemen açılır; Esc kapatır.
+// Kenara sığmazsa karşı tarafa çevrilir, çapraz eksende ekrana sıkıştırılır. Etkileşimsiz içerik içindir
+// (role=tooltip, bağlı öğeye aria-describedby).
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
+import { springs } from '../motion.ts';
+
+export type Placement = 'top' | 'bottom' | 'left' | 'right';
+
+export const OPEN_DELAY_MS = 120;
+const CLOSE_DELAY_MS = 90;
+const GAP = 8;
+const MARGIN = 8;
+
+const opposite: Record<Placement, Placement> = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' };
+
+interface Box { width: number; height: number }
+interface Rect { top: number; left: number; right: number; bottom: number; width: number; height: number }
+
+/** Kartın konumu: tercih edilen taraf sığmazsa (ve karşısı sığıyorsa) çevrilir; sonra ekrana sıkıştırılır. */
+export function computePosition(anchor: Rect, card: Box, viewport: Box, preferred: Placement): { top: number; left: number; placement: Placement } {
+  const fits = (p: Placement): boolean => {
+    switch (p) {
+      case 'top': return anchor.top - GAP - card.height >= MARGIN;
+      case 'bottom': return anchor.bottom + GAP + card.height <= viewport.height - MARGIN;
+      case 'left': return anchor.left - GAP - card.width >= MARGIN;
+      case 'right': return anchor.right + GAP + card.width <= viewport.width - MARGIN;
+    }
+  };
+  const placement = !fits(preferred) && fits(opposite[preferred]) ? opposite[preferred] : preferred;
+  let top: number;
+  let left: number;
+  if (placement === 'top' || placement === 'bottom') {
+    top = placement === 'top' ? anchor.top - GAP - card.height : anchor.bottom + GAP;
+    left = anchor.left + anchor.width / 2 - card.width / 2;
+  } else {
+    left = placement === 'left' ? anchor.left - GAP - card.width : anchor.right + GAP;
+    top = anchor.top + anchor.height / 2 - card.height / 2;
+  }
+  const clamp = (v: number, size: number, max: number) => Math.min(Math.max(v, MARGIN), Math.max(MARGIN, max - size - MARGIN));
+  return { top: clamp(top, card.height, viewport.height), left: clamp(left, card.width, viewport.width), placement };
+}
+
+const enterOffset: Record<Placement, { x: number; y: number }> = {
+  top: { x: 0, y: 6 }, bottom: { x: 0, y: -6 }, left: { x: 6, y: 0 }, right: { x: -6, y: 0 },
+};
+
+export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 'bottom', children, className }: {
+  /** Kartın bağlı olduğu öğe. Olaylar (üzerine gelme, odak, Esc) bu öğeden dinlenir. */
+  anchor: RefObject<HTMLElement | null>;
+  /** Verilirse açık/kapalı dışarıdan yönetilir (ör. klavyeyle seçili kişi). */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  placement?: Placement;
+  children: ReactNode;
+  className?: string;
+}) {
+  const id = useId();
+  const reduce = useReducedMotion();
+  const [inner, setInner] = useState(false);
+  const open = controlled ?? inner;
+  const timer = useRef<number | undefined>(undefined);
+  const card = useRef<HTMLDivElement>(null);
+  const [side, setSide] = useState<Placement>(placement);
+
+  const setOpen = useCallback((v: boolean) => {
+    window.clearTimeout(timer.current);
+    setInner(v);
+    onOpenChange?.(v);
+  }, [onOpenChange]);
+
+  const schedule = useCallback((v: boolean, ms: number) => {
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setOpen(v), ms);
+  }, [setOpen]);
+
+  // Bağlı öğenin olayları
+  useEffect(() => {
+    const el = anchor.current;
+    if (!el) return;
+    const enter = (e: PointerEvent) => { if (e.pointerType !== 'touch') schedule(true, OPEN_DELAY_MS); };
+    const leave = () => schedule(false, CLOSE_DELAY_MS);
+    const focus = () => { if (el.matches(':focus-visible')) setOpen(true); };
+    const blur = () => setOpen(false);
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    el.addEventListener('pointerenter', enter);
+    el.addEventListener('pointerleave', leave);
+    el.addEventListener('focusin', focus);
+    el.addEventListener('focusout', blur);
+    el.addEventListener('keydown', key);
+    return () => {
+      el.removeEventListener('pointerenter', enter);
+      el.removeEventListener('pointerleave', leave);
+      el.removeEventListener('focusin', focus);
+      el.removeEventListener('focusout', blur);
+      el.removeEventListener('keydown', key);
+      window.clearTimeout(timer.current);
+    };
+  }, [anchor, schedule, setOpen]);
+
+  // Açıkken bağlı öğe kartla ilişkilendirilir; Esc her yerden kapatır
+  useEffect(() => {
+    const el = anchor.current;
+    if (!open || !el) return;
+    el.setAttribute('aria-describedby', id);
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('keydown', key);
+    return () => {
+      el.removeAttribute('aria-describedby');
+      document.removeEventListener('keydown', key);
+    };
+  }, [open, anchor, id, setOpen]);
+
+  // Konum: açılışta, kaydırma ve yeniden boyutlandırmada
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const a = anchor.current;
+      const c = card.current;
+      if (!a || !c) return;
+      const pos = computePosition(a.getBoundingClientRect(), { width: c.offsetWidth, height: c.offsetHeight },
+        { width: window.innerWidth, height: window.innerHeight }, placement);
+      c.style.top = `${pos.top}px`;
+      c.style.left = `${pos.left}px`;
+      setSide(pos.placement);
+    };
+    place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => {
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+    };
+  }, [open, anchor, placement]);
+
+  const off = enterOffset[side];
+  return createPortal(
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          key="card"
+          ref={card}
+          id={id}
+          role="tooltip"
+          className={className ? `hovercard ${className}` : 'hovercard'}
+          data-side={side}
+          onPointerEnter={() => window.clearTimeout(timer.current)}
+          onPointerLeave={() => { if (controlled === undefined) schedule(false, CLOSE_DELAY_MS); }}
+          initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97, x: off.x, y: off.y }}
+          animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
+          exit={reduce ? { opacity: 0, transition: { duration: 0.08 } } : { opacity: 0, scale: 0.98, transition: { duration: 0.1 } }}
+          transition={reduce ? { duration: 0.12 } : springs.snappy}
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>,
+    document.body,
+  );
+}

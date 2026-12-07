@@ -1,0 +1,129 @@
+// Uygulamanın kendi ikon takımı: 20 px ızgara, 1,6 px çizgi, yuvarlak uç; pafta çizgisi diliyle aynı.
+// Emoji ya da Unicode simge kullanılmaz.
+import type { ReactNode } from 'react';
+
+const paths = {
+  // Şema: kök kutu, iki dal, iki alt kutu
+  chart: (
+    <>
+      <rect x="7" y="2.5" width="6" height="4.5" rx="1" />
+      <rect x="2.5" y="13" width="6" height="4.5" rx="1" />
+      <rect x="11.5" y="13" width="6" height="4.5" rx="1" />
+      <path d="M10 7v3M5.5 13v-3h9v3" />
+    </>
+  ),
+  // Liste: satırlar ve sütun çizgisi
+  list: (
+    <>
+      <path d="M3 4.5h14M3 10h14M3 15.5h14" />
+      <path d="M7.5 2.5v15" />
+    </>
+  ),
+  // Hastane: bina, artı işareti, kapı
+  hospital: (
+    <>
+      <path d="M3.5 17.5V5.5h13v12" />
+      <path d="M2 17.5h16" />
+      <path d="M10 7.5v4M8 9.5h4" />
+      <path d="M8.5 17.5v-3h3v3" />
+    </>
+  ),
+  // Dağıtım: bir kaynaktan üç hedefe
+  distribute: (
+    <>
+      <circle cx="4.5" cy="10" r="2" />
+      <path d="M6.5 10h3.5M10 10l5.5-5.5M10 10h5.5M10 10l5.5 5.5" />
+      <path d="M13.5 4.5h2v2M15.5 13.5v2h-2" />
+    </>
+  ),
+  // Senaryolar: üst üste paftalar
+  scenarios: (
+    <>
+      <path d="M6 5.5V3h11v10.5h-2.5" />
+      <rect x="3" y="6.5" width="11" height="10.5" rx="1" />
+      <path d="M6 10.5h5M6 13.5h3" />
+    </>
+  ),
+  // Karşılaştır: iki sütun, ortada ayrım
+  compare: (
+    <>
+      <rect x="2.5" y="3.5" width="6" height="13" rx="1" />
+      <rect x="11.5" y="3.5" width="6" height="13" rx="1" />
+      <path d="M10 2v16" />
+    </>
+  ),
+  // Kullanıcılar: iki kimlik kartı (insan figürü yok)
+  users: (
+    <>
+      <rect x="2.5" y="4.5" width="10" height="7" rx="1" />
+      <path d="M7.5 14.5h10v-7h-2.5" />
+      <path d="M5 8h5M5 10h3" />
+    </>
+  ),
+  // Parametreler: sürgüler
+  sliders: (
+    <>
+      <path d="M3 5h14M3 10h14M3 15h14" />
+      <circle cx="7" cy="5" r="1.8" />
+      <circle cx="13" cy="10" r="1.8" />
+      <circle cx="9" cy="15" r="1.8" />
+    </>
+  ),
+  // İçe aktar: tepsiye inen ok
+  import: (
+    <>
+      <path d="M10 2.5v9M6.5 8l3.5 3.5L13.5 8" />
+      <path d="M3 12.5v4h14v-4" />
+    </>
+  ),
+  // Denetim: kayıt defteri
+  audit: (
+    <>
+      <rect x="4" y="2.5" width="12" height="15" rx="1" />
+      <path d="M7 6.5h6M7 9.5h6M7 12.5h3.5" />
+    </>
+  ),
+  logout: (
+    <>
+      <path d="M8 3.5H4v13h4" />
+      <path d="M8.5 10h9M14.5 6.5L18 10l-3.5 3.5" />
+    </>
+  ),
+  close: <path d="M5 5l10 10M15 5L5 15" />,
+  alert: (
+    <>
+      <path d="M10 2.8l8 14H2z" />
+      <path d="M10 8v4M10 14.2v.3" />
+    </>
+  ),
+  check: <path d="M4 10.5l4 4 8-9" />,
+  info: (
+    <>
+      <circle cx="10" cy="10" r="7.5" />
+      <path d="M10 9v5M10 6.2v.3" />
+    </>
+  ),
+  arrowLeft: <path d="M16 10H4M8.5 5.5L4 10l4.5 4.5" />,
+} satisfies Record<string, ReactNode>;
+
+export type IconName = keyof typeof paths;
+
+export function Icon({ name, size = 20, className }: { name: IconName; size?: number; className?: string }) {
+  return (
+    <svg
+      className={className ? `icon ${className}` : 'icon'}
+      width={size}
+      height={size}
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {paths[name]}
+    </svg>
+  );
+}

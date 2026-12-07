@@ -13,7 +13,7 @@
     "dev:web": "pnpm --filter ./web dev",
     "e2e": "playwright test",
     "audit:deps": "pnpm audit --audit-level high",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {

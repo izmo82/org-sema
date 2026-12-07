@@ -1,0 +1,137 @@
+/*
+ * Tasarım tokenları. Kaynak ve gerekçe: docs/DESIGN.md (kontrast oranları orada).
+ * Dünya: çizim paftası — açık kâğıt zemin, koyu mürekkep, bordo kesit rengi, ince çizgiler, başlık bloğu.
+ */
+:root {
+  color-scheme: light;
+
+  /* Zemin ve mürekkep */
+  --ground: #f3f4f6;          /* sayfa zemini (pafta kâğıdı) */
+  --surface: #ffffff;         /* çalışma yüzeyi, kartlar, açılır pencereler */
+  --surface-sunken: #eceef1;  /* gömük alan: ızgara tuvali, giriş alanı zemini */
+  --ink: #17181c;             /* ana metin — 17.74:1 yüzeyde */
+  --ink-2: #474b54;           /* ikincil metin — 8.74:1 */
+  --ink-3: #646973;           /* üçüncül metin, yer tutucu — 5.51:1 (zeminde 5.01:1) */
+  --line: #d9dce1;            /* ayırıcı ince çizgi (metin değil) */
+  --line-strong: #80858f;     /* denetim kenarı — yüzeyde 3.70, zeminde 3.37, gömükte 3.19 (UI ≥3:1) */
+  --grid: #e3e5e9;            /* şema tuvali pafta ızgarası */
+
+  /* Bordo vurgu */
+  --bordo: #7b1e34;           /* vurgu, birincil düğme, seçili — 10.11:1 */
+  --bordo-hover: #6a1a2d;     /* üstüne gelince — beyaz metinle 11.68:1 */
+  --bordo-deep: #5a1427;      /* sol ray zemini — beyaz metinle 13.43:1 */
+  --bordo-rail-active: #7a2840; /* raydaki etkin öğe — beyaz metinle 9.52:1 */
+  --bordo-tint: #f7ecef;      /* seçili satır zemini — bordo metin 8.76:1, mürekkep 15.37:1 */
+  --on-bordo: #ffffff;
+  --on-bordo-2: #e8c6d0;      /* raydaki ikincil metin — 8.58:1 */
+
+  /* Durum renkleri (yalnız anlam taşıdığında; her zaman metin/ikonla birlikte) */
+  --danger: #b3261e;          /* 6.54:1 */
+  --danger-tint: #fcedec;     /* danger metin 5.75:1 */
+  --warning: #8a5300;         /* 6.33:1 */
+  --warning-tint: #fbf1e0;    /* warning metin 5.65:1 */
+  --success: #1e6b3a;         /* 6.52:1 */
+  --success-tint: #e8f3ec;    /* success metin 5.73:1 */
+
+  /* 8 departman aksanı: renk beyazda ≥6:1, kendi açık tonunda ≥5.1:1; mürekkep açık tonda ≥14.8:1 */
+  --dept-1: #0e6e6b;  --dept-1-tint: #e4efef;  /* çam yeşili */
+  --dept-2: #1f5fa8;  --dept-2-tint: #e6edf5;  /* mavi */
+  --dept-3: #4b45a6;  --dept-3-tint: #ebebf5;  /* çivit */
+  --dept-4: #8a2f7a;  --dept-4-tint: #f2e8f0;  /* erik */
+  --dept-5: #a3441c;  --dept-5-tint: #f5eae6;  /* kiremit */
+  --dept-6: #7e5a06;  --dept-6-tint: #f1ede4;  /* hardal */
+  --dept-7: #2f6e2a;  --dept-7-tint: #e8efe8;  /* yaprak */
+  --dept-8: #4d5f73;  --dept-8-tint: #ebedf0;  /* arduvaz */
+
+  /* Yazı */
+  --font: 'Archivo Variable', 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --wdth-text: 100%;
+  --wdth-label: 88%;          /* dar, çizim yazısı gibi etiketler */
+  --wdth-display: 106%;       /* geniş, ağır başlıklar */
+  --fs-xs: 0.75rem;     /* 12 */
+  --fs-sm: 0.8125rem;   /* 13 */
+  --fs-md: 0.9375rem;   /* 15 — gövde */
+  --fs-lg: 1.0625rem;   /* 17 */
+  --fs-xl: 1.25rem;     /* 20 */
+  --fs-2xl: 1.5rem;     /* 24 */
+  --fs-3xl: 1.875rem;   /* 30 */
+  --fs-4xl: 2.375rem;   /* 38 — sayfa başlığı */
+  --fs-5xl: 3rem;       /* 48 — giriş başlığı */
+  --lh-tight: 1.08;
+  --lh-snug: 1.25;
+  --lh-text: 1.5;
+  --fw-text: 400;
+  --fw-medium: 520;
+  --fw-label: 600;
+  --fw-heading: 760;
+  --fw-display: 820;
+  --track-display: -0.025em;
+  --track-heading: -0.012em;
+  --track-label: 0.01em;
+
+  /* Boşluk (4 px taban) */
+  --s-1: 0.25rem;  /* 4 */
+  --s-2: 0.5rem;   /* 8 */
+  --s-3: 0.75rem;  /* 12 */
+  --s-4: 1rem;     /* 16 */
+  --s-5: 1.5rem;   /* 24 */
+  --s-6: 2rem;     /* 32 */
+  --s-7: 3rem;     /* 48 */
+  --s-8: 4rem;     /* 64 */
+
+  /* Yerleşim */
+  --rail-w: 5.5rem;          /* 88 */
+  --bar-h: 3.5rem;           /* 56 — senaryo çubuğu */
+  --content-max: 90rem;
+  --measure: 68ch;
+
+  /* Köşe: hiyerarşiye göre; denetimler keskin (çizim hassasiyeti), yüzeyler yumuşak */
+  --r-control: 3px;
+  --r-surface: 6px;
+  --r-pop: 8px;
+  --r-round: 999px;
+
+  /* Gölge: her zaman ofsetli ve yumuşak */
+  --shadow-1: 0 1px 2px rgb(23 24 28 / 0.06), 0 1px 1px rgb(23 24 28 / 0.04);
+  --shadow-pop: 0 12px 28px -10px rgb(23 24 28 / 0.28), 0 3px 8px -2px rgb(23 24 28 / 0.10);
+  --shadow-lift: 0 22px 44px -14px rgb(23 24 28 / 0.34), 0 6px 14px -4px rgb(23 24 28 / 0.14);
+  --shadow-dialog: 0 32px 64px -20px rgb(23 24 28 / 0.40), 0 8px 20px -6px rgb(23 24 28 / 0.16);
+
+  /* Odak halkası: bordo 2 px + 2 px ofset; koyu zeminde beyaz */
+  --focus-ring: 0 0 0 2px var(--surface), 0 0 0 4px var(--bordo);
+  --focus-ring-on-dark: 0 0 0 2px var(--bordo-deep), 0 0 0 4px #ffffff;
+
+  /*
+   * Hareket. Yaylar CSS'te linear() ile örneklenir; Motion karşılıkları web/src/motion.ts içinde (aynı sabitler).
+   * --spring-snappy: k=520, c=40, m=1 → 420 ms, %0,25 aşma (açılır pencere, seçim, düğme)
+   * --spring-gentle: k=180, c=20, m=1 → 660 ms, %2,9 aşma (yeniden düzen, bırakınca oturma)
+   * Sayaç (CountUp) yalnız Motion'da: k=180, c=27, kritik sönüm, aşma yok (springs.count).
+   */
+  --spring-snappy: linear(0, 0.0706, 0.2071, 0.3709, 0.517, 0.6494, 0.7498, 0.8312, 0.8877, 0.9302, 0.9576, 0.9768, 0.9883, 0.9956, 0.9995, 1.0015, 1.0023, 1.0025, 1.0022, 1.0019, 1.0015, 1.0011, 1.0008, 1.0006, 1);
+  --spring-snappy-dur: 420ms;
+  --spring-gentle: linear(0, 0.0608, 0.1908, 0.3538, 0.5104, 0.6554, 0.7711, 0.8641, 0.9295, 0.9759, 1.0041, 1.0204, 1.0273, 1.0285, 1.0263, 1.0222, 1.0176, 1.013, 1.0092, 1.0059, 1.0035, 1.0017, 1.0005, 0.9998, 1);
+  --spring-gentle-dur: 660ms;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* üstel yavaşlama: renk/gölge geçişleri */
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
+  --hover-delay: 120ms;                       /* HoverCard açılış gecikmesi */
+
+  /* Katmanlar */
+  --z-rail: 20;
+  --z-bar: 30;
+  --z-pop: 60;
+  --z-dialog: 80;
+  --z-toast: 90;
+}
+
+/* Azaltılmış hareket: yaylar anlık, kısa geçişler ≤120 ms */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --spring-snappy: linear(0, 1);
+    --spring-snappy-dur: 0ms;
+    --spring-gentle: linear(0, 1);
+    --spring-gentle-dur: 0ms;
+    --dur-base: 120ms;
+    --dur-fast: 80ms;
+  }
+}

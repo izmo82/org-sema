@@ -1,0 +1,56 @@
+// Rotalar. /giris oturumsuz; diğerleri kabuk içinde ve oturum ister. Sonraki görevlerin ekranları şimdilik yer tutucu.
+import { Navigate, Route, Routes } from 'react-router';
+import { Shell } from './components/Shell.tsx';
+import { t } from './i18n/tr.ts';
+import { LoginPage } from './pages/LoginPage.tsx';
+import { NotFound, Placeholder } from './pages/Placeholder.tsx';
+import { RequireSession } from './session.tsx';
+
+function Boot() {
+  return (
+    <div className="boot" role="status">
+      <span className="boot__mark" aria-hidden="true" />
+      <span>{t('app.loading')}</span>
+    </div>
+  );
+}
+
+function BootFailed({ retry }: { retry: () => void }) {
+  return (
+    <div className="boot">
+      <p className="boot__error" role="alert">{t('err.network')}</p>
+      <button type="button" className="button button--secondary" onClick={retry}>{t('action.retry')}</button>
+    </div>
+  );
+}
+
+export function App() {
+  return (
+    <Routes>
+      <Route path="/giris" element={<LoginPage />} />
+      <Route
+        element={(
+          <RequireSession loading={<Boot />} failed={(retry) => <BootFailed retry={retry} />}>
+            <Shell />
+          </RequireSession>
+        )}
+      >
+        <Route index element={<Navigate to="/sema" replace />} />
+        <Route path="sema" element={<Placeholder title="page.sema" canvas />} />
+        <Route path="liste" element={<Placeholder title="page.liste" />} />
+        <Route path="hastaneler" element={<Placeholder title="page.hastaneler" />} />
+        <Route path="dagitim" element={<Placeholder title="page.dagitim" />} />
+        <Route path="senaryolar" element={<Placeholder title="page.senaryolar" />} />
+        <Route path="senaryolar/karsilastir" element={<Placeholder title="page.karsilastir" />} />
+        <Route path="yonetim">
+          <Route index element={<Navigate to="/yonetim/kullanicilar" replace />} />
+          <Route path="kullanicilar" element={<Placeholder title="page.kullanicilar" />} />
+          <Route path="parametreler" element={<Placeholder title="page.parametreler" />} />
+          <Route path="ice-aktar" element={<Placeholder title="page.iceAktar" />} />
+          <Route path="denetim" element={<Placeholder title="page.denetim" />} />
+        </Route>
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
+  );
+}

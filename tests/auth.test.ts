@@ -290,6 +290,17 @@ describe('yetki korumaları: requireUser / requireAdmin', () => {
 });
 
 describe('Entra ID girişi (sahte OIDC; gerçek Entra değil)', () => {
+  // Kontrolcü kararı (Task 6'dan taşınan, Task 9'da uygulandı): tarayıcı tam sayfa dönüşte JSON değil giriş ekranını
+  // görür. Ret (403 nedenleri) → /giris?hata=yetkisiz; geçersiz dönüş (eski 400) → /giris?hata=giris.
+  const expectDenied = (r: { statusCode: number; headers: Record<string, unknown> }) => {
+    expect(r.statusCode).toBe(302);
+    expect(r.headers.location).toBe('/giris?hata=yetkisiz');
+  };
+  const expectFailed = (r: { statusCode: number; headers: Record<string, unknown> }) => {
+    expect(r.statusCode).toBe(302);
+    expect(r.headers.location).toBe('/giris?hata=giris');
+  };
+
   async function flow(claims: Record<string, unknown>, o: { tamperState?: boolean; dropCookie?: boolean } = {}) {
     const start = await t.app.inject({ method: 'GET', url: '/api/auth/entra/start' });
     expect(start.statusCode).toBe(302);
@@ -339,7 +350,7 @@ describe('Entra ID girişi (sahte OIDC; gerçek Entra değil)', () => {
     expect(oidc.pkceFailures).toBe(0);
     // tekrar oynatma: aynı state/kod ikinci kez reddedilir
     const again = await t.app.inject({ method: 'GET', url: `/api/auth/entra/callback?code=${code}&state=${state}`, headers: { cookie: `os_oidc=${flowCookie}` } });
-    expect(again.statusCode).toBe(400);
+    expectFailed(again);
     expect(cookieOf(again, 'os_session')).toBeUndefined();
   });
 
@@ -362,10 +373,10 @@ describe('Entra ID girişi (sahte OIDC; gerçek Entra değil)', () => {
 
   it('bekleyen kayıt başka kiracıdaysa ya da oid zaten bağlıysa e-postayla bağlanmaz', async () => {
     await createUser(db, { oid: null, email: `kiraci@${TEST_EMAIL_DOMAIN}`, tid: 'baska-kiraci' });
-    expect((await flow(member('oid-k', { preferred_username: `kiraci@${TEST_EMAIL_DOMAIN}` }))).cb.statusCode).toBe(403);
+    expectDenied((await flow(member('oid-k', { preferred_username: `kiraci@${TEST_EMAIL_DOMAIN}` }))).cb);
     const bound = await createUser(db, { oid: 'oid-asil', email: `bagli@${TEST_EMAIL_DOMAIN}` });
     const r = await flow(member('oid-sahte', { preferred_username: `bagli@${TEST_EMAIL_DOMAIN}` }));
-    expect(r.cb.statusCode).toBe(403);
+    expectDenied(r.cb);
     expect((await db.query<{ entra_oid: string }>('select entra_oid from users where id = $1', [bound.id])).rows[0]!.entra_oid).toBe('oid-asil');
   });
 
@@ -390,10 +401,9 @@ describe('Entra ID girişi (sahte OIDC; gerçek Entra değil)', () => {
     await expect(resolveEntraUser(broken, { tid: TEST_TENANT, oid: 'oid-yaris', preferred_username: `yaris@${TEST_EMAIL_DOMAIN}` }, TEST_TENANT, issuer)).rejects.toThrow(/bağlantı/);
   });
 
-  it('kayıtsız oid 403 + auth.denied (yalnız tid, oid; jeton yok)', async () => {
+  it('kayıtsız oid reddedilir (hata=yetkisiz) + auth.denied (yalnız tid, oid; jeton yok)', async () => {
     const { cb } = await flow(member('oid-kayitsiz', { preferred_username: `kimse@${TEST_EMAIL_DOMAIN}` }));
-    expect(cb.statusCode).toBe(403);
-    expect(cb.json()).toEqual({ error: 'forbidden' });
+    expectDenied(cb);
     expect(cookieOf(cb, 'os_session')).toBeUndefined();
     const a = await auditRows('auth.denied');
     expect(a).toHaveLength(1);
@@ -405,21 +415,21 @@ describe('Entra ID girişi (sahte OIDC; gerçek Entra değil)', () => {
   it('farklı tid reddedilir', async () => {
     await createUser(db, { oid: 'oid-ali' });
     const { cb } = await flow({ oid: 'oid-ali', tid: '00000000-0000-0000-0000-00000000dead' });
-    expect(cb.statusCode).toBe(403);
+    expectDenied(cb);
     expect(cookieOf(cb, 'os_session')).toBeUndefined();
     expect((await auditRows('auth.denied'))[0]!.detail).toEqual({ tid: '00000000-0000-0000-0000-00000000dead', oid: 'oid-ali' });
     // o kiracıyla kayıtlı bir satır olsa bile yapılandırılmış kiracı dışı reddedilir
     await createUser(db, { oid: 'oid-dis', tid: '00000000-0000-0000-0000-00000000dead' });
     const other = await flow({ oid: 'oid-dis', tid: '00000000-0000-0000-0000-00000000dead' });
-    expect(other.cb.statusCode).toBe(403);
+    expectDenied(other.cb);
     expect(cookieOf(other.cb, 'os_session')).toBeUndefined();
   });
 
   it('konuk hesaplar reddedilir (acct=1 ya da farklı idp)', async () => {
     await createUser(db, { oid: 'oid-konuk' });
-    expect((await flow(member('oid-konuk', { acct: 1 }))).cb.statusCode).toBe(403);
-    expect((await flow(member('oid-konuk', { idp: 'https://sts.windows.net/baska-kiraci/' }))).cb.statusCode).toBe(403);
-    expect((await flow(member('oid-konuk', { idp: 'live.com' }))).cb.statusCode).toBe(403);
+    expectDenied((await flow(member('oid-konuk', { acct: 1 }))).cb);
+    expectDenied((await flow(member('oid-konuk', { idp: 'https://sts.windows.net/baska-kiraci/' }))).cb);
+    expectDenied((await flow(member('oid-konuk', { idp: 'live.com' }))).cb);
     // kendi kiracısının idp değeri kabul
     expect((await flow(member('oid-konuk', { idp: `https://sts.windows.net/${TEST_TENANT}/` }))).cb.statusCode).toBe(302);
     expect((await flow(member('oid-konuk', { acct: 0 }))).cb.statusCode).toBe(302);
@@ -428,7 +438,7 @@ describe('Entra ID girişi (sahte OIDC; gerçek Entra değil)', () => {
   it('pasif kullanıcı reddedilir', async () => {
     await createUser(db, { oid: 'oid-pasif', active: false });
     const { cb } = await flow(member('oid-pasif'));
-    expect(cb.statusCode).toBe(403);
+    expectDenied(cb);
     expect(cookieOf(cb, 'os_session')).toBeUndefined();
   });
 
@@ -436,22 +446,31 @@ describe('Entra ID girişi (sahte OIDC; gerçek Entra değil)', () => {
     await createUser(db, { oid: 'oid-ali' });
     const calls = oidc.tokenCalls;
     const bad = await flow(member('oid-ali'), { tamperState: true });
-    expect(bad.cb.statusCode).toBe(400);
-    expect(bad.cb.json()).toEqual({ error: 'auth_failed' });
+    expectFailed(bad.cb);
     expect(cookieOf(bad.cb, 'os_session')).toBeUndefined();
     const noCookie = await flow(member('oid-ali'), { dropCookie: true });
-    expect(noCookie.cb.statusCode).toBe(400);
+    expectFailed(noCookie.cb);
     expect(cookieOf(noCookie.cb, 'os_session')).toBeUndefined();
     // kod jetona hiç çevrilmedi
     expect(oidc.tokenCalls).toBe(calls);
   });
 
-  it('sağlayıcının hata dönüşü (error=access_denied) 400', async () => {
+  it('sağlayıcının hata dönüşü (error=access_denied) giriş ekranına hata=giris ile döner', async () => {
     const start = await t.app.inject({ method: 'GET', url: '/api/auth/entra/start' });
     const state = cookieOf(start, 'os_oidc')!;
     const r = await t.app.inject({ method: 'GET', url: `/api/auth/entra/callback?error=access_denied&state=${state}`, headers: { cookie: `os_oidc=${state}` } });
-    expect(r.statusCode).toBe(400);
+    expectFailed(r);
     expect(cookieOf(r, 'os_session')).toBeUndefined();
+  });
+
+  it('dönüşte sağlayıcıya ulaşılamazsa (entra_unavailable) JSON değil, giriş ekranına hata=giris', async () => {
+    const down = await makeApp({ db, oidcFetch: (async () => { throw new Error('ağ yok'); }) as typeof fetch });
+    try {
+      await db.query(`insert into oidc_flows(state, nonce, verifier, expires_at) values ($1, 'n', 'v', now() + interval '5 minutes')`, ['durum-ulasilamaz']);
+      const r = await down.app.inject({ method: 'GET', url: '/api/auth/entra/callback?code=k&state=durum-ulasilamaz', headers: { cookie: 'os_oidc=durum-ulasilamaz' } });
+      expectFailed(r);
+      expect(cookieOf(r, 'os_session')).toBeUndefined();
+    } finally { await closeApp(down, { keepDb: true }); }
   });
 
   it('Entra yapılandırılmamışsa başlangıç 503', async () => {
