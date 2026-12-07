@@ -19,6 +19,7 @@
   "devDependencies": {
     "@os/cost": "workspace:*",
     "@os/domain": "workspace:*",
+    "@playwright/test": "^1.65.2",
     "@types/node": "^22.20.5",
     "exceljs": "4.4.0",
     "sharp": "^0.35.6",

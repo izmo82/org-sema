@@ -109,6 +109,24 @@ const paths = {
   sort: <path d="M7 8l3-3.5L13 8M7 12l3 3.5 3-3.5" />,
   sortAsc: <path d="M10 15.5v-11M6 8l4-3.5L14 8" />,
   sortDesc: <path d="M10 4.5v11M6 12l4 3.5 4-3.5" />,
+  // Şema denetimleri
+  search: (
+    <>
+      <circle cx="8.5" cy="8.5" r="5" />
+      <path d="M12.3 12.3L17 17" />
+    </>
+  ),
+  plus: <path d="M10 4v12M4 10h12" />,
+  minus: <path d="M4 10h12" />,
+  // Ekrana sığdır: dört köşe işareti
+  fit: <path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" />,
+  // Mini harita: çerçeve içinde küçük çerçeve
+  minimap: (
+    <>
+      <rect x="2.5" y="4" width="15" height="12" rx="1" />
+      <rect x="9.5" y="9.5" width="5.5" height="4" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

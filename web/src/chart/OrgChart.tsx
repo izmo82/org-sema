@@ -1,0 +1,789 @@
+// Organizasyon şeması tuvali. Veri almaz: durum (canlı ya da senaryo), maliyetler ve özet prop olarak gelir.
+//
+// Çizim: tüm düğümler tek dönüşüm katmanında mutlak konumlu DOM kartlarıdır. Her düğümün konumu (x, y), ayrıntı
+// ölçeği (k) ve opaklığı (o) kararlı düğüm kimliğine bağlı Motion değerleridir; yeniden düzende hedefe yayla
+// (springs.gentle; azaltılmış harekette ≤120 ms) gider (FLIP: yalnız transform/opacity). Çizgiler aynı değerlerden
+// türetilir. Ekranın dışındaki düğümler çizilmez (ayıklama).
+//
+// Anlamsal yakınlaştırma: kamera ölçeği eşiği geçince ayrıntı düzeyi değişir; yeni yerleşimde kart dünya boyu
+// küçülür/büyür (DETAIL_K), kamera ölçeği aynı oranda ters değişir ve tüm düğümlerin Motion değerleri yeni dünya
+// birimine taşınır (ekranda hiçbir şey zıplamaz); sonra kartlar yeni yerlerine akar. İmlece en yakın ortak düğüm
+// çapa olur, ekranda yerinde kalır.
+//
+// Erişilebilirlik: role=tree, düğümler treeitem (aria-level/setsize/posinset/expanded), dolaşan tabindex; ok tuşları,
+// Home/End, Enter/boşluk dalı açar-kapatır. Odak alan düğüm görünür alana getirilir ve bilgi kartı açılır.
+import type { CostMap, Id, OrgState, Person, Summary } from '@os/domain';
+import { animate, motion, motionValue, useReducedMotion, type Transition } from 'motion/react';
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type Ref, type RefObject } from 'react';
+import { flushSync } from 'react-dom';
+import type { DeptTone } from '../components/Avatar.tsx';
+import { HoverCard, OPEN_DELAY_MS } from '../components/HoverCard.tsx';
+import { fmt } from '../format.ts';
+import { t } from '../i18n/tr.ts';
+import { reducedTransition, springs } from '../motion.ts';
+import { nodeCardData, type CardData } from './cardData.ts';
+import { navTarget, NAV_KEYS, treeInfo, visibleFallback } from './chartNav.ts';
+import { ChartNode, type NodeMV } from './ChartNode.tsx';
+import { Edges, type EdgeEnd } from './Edges.tsx';
+import { BASE, buildStructure, departmentColumnsFor, DETAIL_K, DETAIL_THRESHOLDS, layoutChart, nodeIds, type ChartLayout, type Detail, type LaidOutNode } from './layout.ts';
+import { Minimap } from './Minimap.tsx';
+import { NodeCard } from './NodeCard.tsx';
+import { departmentTones } from './tones.ts';
+import { useViewport } from './useViewport.ts';
+import {
+  chooseFit, fitScale, intersects, MAX_SCALE, rebasePoint, rebaseView, resolveDetail, visibleWorld, zoomAt,
+  type Pad, type Point, type Size, type View,
+} from './viewport.ts';
+
+export interface OrgChartHandle {
+  /** Anlamsal "ekrana sığdır". */
+  fit: () => void;
+  /** Ekran ortasına göre yakınlaştır/uzaklaştır. */
+  zoomBy: (factor: number) => void;
+  /** Kişiyi göster: ata dallarını açar, kişi düzeyine geçer, ortalar, seçer ve bilgi kartını açar. */
+  goTo: (personId: Id) => void;
+}
+
+export interface OrgChartProps {
+  state: OrgState;
+  /** Bordro parametresi yoksa null: tutarlar "—". */
+  costs: CostMap | null;
+  summary: Summary | null;
+  /** Arama: eşleşmeyen dallar soluklaşır. */
+  match?: (p: Person) => boolean;
+  showMinimap: boolean;
+  handleRef?: Ref<OrgChartHandle>;
+  selectedId?: string | null;
+  onSelectedChange?: (id: string | null) => void;
+  /** Ayrıntı düzeyi değişince (ekranın göstergesi için). */
+  onDetailChange?: (detail: Detail) => void;
+}
+
+/** Ayrıntı geçişi ya da daraltma sonrası bekleyen kamera/düğüm taşıma işi (yerleşim işlenince uygulanır). */
+interface Pending {
+  /** Geçişten hemen önceki (ya da tekerlekle istenen) kamera. */
+  from: View;
+  /** Yeni ayrıntı düzeyinde eşdeğer kamera ölçeği. */
+  s: number;
+  anchor: { point: Point } | { id: string };
+  /** Hareketsiz uygula (ilk sığdırma, yeniden boyutlanma). */
+  instant?: boolean;
+  after?: (ctx: { view: View; layout: ChartLayout }) => void;
+}
+
+interface Vis { nodes: Set<string>; edges: Set<string> }
+
+const CULL_MARGIN = 240;
+const SETTLE_MS = 400;
+const EPS = 0.01;
+
+const padFor = (size: Size): Pad => (size.w <= 720
+  ? { top: 64, right: 16, bottom: 56, left: 16 }
+  : { top: 88, right: 40, bottom: 64, left: 40 });
+
+const nextDetail: Record<Detail, Detail | null> = { departments: 'units', units: 'people', people: null };
+
+function sameSet(a: Set<string>, b: Set<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const x of a) if (!b.has(x)) return false;
+  return true;
+}
+
+function srLabel(card: CardData | null): string {
+  if (!card) return '';
+  const cost = card.annual === null ? t('fmt.empty') : fmt.money(card.annual);
+  if (card.kind === 'person') return t('chart.sr.person', { name: card.name, title: card.title, cost });
+  return t(`chart.sr.${card.kind}`, { name: card.name, count: card.headcount, cost });
+}
+
+export function OrgChart({ state, costs, summary, match, showMinimap, handleRef, selectedId: selectedProp, onSelectedChange, onDetailChange }: OrgChartProps) {
+  const reduce = useReducedMotion() ?? false;
+  const helpId = useId();
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  const [detail, setDetail] = useState<Detail>('people');
+  const [locked, setLocked] = useState(true);
+  const [ready, setReady] = useState(false);
+  const [selectedInner, setSelectedInner] = useState<string | null>(null);
+  const selectedId = selectedProp !== undefined ? selectedProp : selectedInner;
+  const [focusId, setFocusId] = useState<string>(nodeIds.root);
+  const [card, setCard] = useState<{ id: string; open: boolean } | null>(null);
+  const [vis, setVis] = useState<Vis>(() => ({ nodes: new Set(), edges: new Set() }));
+  const [ghostTick, setGhostTick] = useState(0);
+
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
+  const lockedRef = useRef(locked);
+  lockedRef.current = locked;
+  const pending = useRef<Pending | null>(null);
+  const mvs = useRef(new Map<string, NodeMV>());
+  const ends = useRef(new Map<string, EdgeEnd>());
+  const els = useRef(new Map<string, HTMLElement>());
+  const ghosts = useRef(new Map<string, LaidOutNode>());
+  const prevLayout = useRef<ChartLayout | null>(null);
+  const hoverTimer = useRef<number | undefined>(undefined);
+  const lastPointer = useRef<string>('mouse');
+  const focusRequest = useRef<string | null>(null);
+  const focusIdRef = useRef(focusId);
+  focusIdRef.current = focusId;
+  /** Klavye odağı şema içinde (düğüm kaldırılınca blur olayı gelmeyebilir). */
+  const hasFocus = useRef(false);
+  /** Bu düğüm odak alınca kamera kıpırdamaz (kamerayı goTo zaten götürüyor). */
+  const skipFollow = useRef<string | null>(null);
+  const settleTimer = useRef<number | undefined>(undefined);
+  const transition: Transition = reduce ? reducedTransition : springs.gentle;
+  const transitionRef = useRef(transition);
+  transitionRef.current = transition;
+
+  // ---- Veri ----
+  const structure = useMemo(() => buildStructure(state), [state]);
+  const tones = useMemo(() => departmentTones(state.departments), [state.departments]);
+  const deptOfMap = useMemo(() => {
+    const m = new Map<string, Id>();
+    for (const d of state.departments) m.set(nodeIds.department(d.id), d.id);
+    for (const u of state.units) m.set(nodeIds.unit(u.id), u.departmentId);
+    for (const p of state.people) m.set(nodeIds.person(p.id), p.departmentId);
+    return m;
+  }, [state]);
+  const deptOf = useCallback((id: string) => deptOfMap.get(id) ?? null, [deptOfMap]);
+  const toneOf = useCallback((id: string): DeptTone | null => {
+    const d = deptOfMap.get(id);
+    return d ? tones.get(d) ?? null : null;
+  }, [deptOfMap, tones]);
+
+  // Kart verisi ve ekran okuyucu metni: durum/maliyet değişene kadar düğüm başına bir kez
+  const cardCache = useMemo(() => new Map<string, { card: CardData | null; sr: string }>(), [state, summary, costs, tones]);
+  const cardOf = useCallback((n: { id: string; kind: LaidOutNode['kind']; refId: Id | null }) => {
+    let c = cardCache.get(n.id);
+    if (!c) {
+      const data = nodeCardData(n, state, summary, costs, tones);
+      c = { card: data, sr: srLabel(data) };
+      cardCache.set(n.id, c);
+    }
+    return c;
+  }, [cardCache, state, summary, costs, tones]);
+
+  useEffect(() => { onDetailChange?.(detail); }, [detail, onDetailChange]);
+
+  // ---- Kamera ----
+  const select = useCallback((id: string | null) => {
+    setSelectedInner(id);
+    onSelectedChange?.(id);
+  }, [onSelectedChange]);
+  const closeCard = useCallback(() => {
+    window.clearTimeout(hoverTimer.current);
+    setCard((c) => (c && c.open ? { ...c, open: false } : c));
+  }, []);
+
+  const sizeRef = useRef<Size>({ w: 0, h: 0 });
+  const vp = useViewport({
+    pad: padFor(sizeRef.current),
+    limits: () => {
+      if (!lockedRef.current) return { min: 0.06, max: MAX_SCALE };
+      const f = fitScale(boundsRefs.current.people, sizeRef.current, padFor(sizeRef.current), 1);
+      return { min: Math.min(0.4, f * 0.6), max: MAX_SCALE };
+    },
+    onGestureStart: closeCard,
+    onZoom: (next, point, animated) => {
+      const cur = detailRef.current;
+      const r = lockedRef.current ? { detail: cur, scale: next.s } : resolveDetail(cur, next.s, false);
+      if (r.detail === cur) {
+        if (animated) void vp.animateTo(next);
+        else vp.set(next);
+        return;
+      }
+      if (animated) {
+        const from = vp.get();
+        const factor = next.s / from.s;
+        pending.current = {
+          from,
+          s: (from.s * DETAIL_K[cur]) / DETAIL_K[r.detail],
+          anchor: { point },
+          after: ({ view }) => { void vp.animateTo(zoomAt(view, factor, point, { min: 0.01, max: MAX_SCALE })); },
+        };
+      } else {
+        pending.current = { from: next, s: r.scale, anchor: { point } };
+      }
+      flushSync(() => setDetail(r.detail));
+    },
+  });
+  sizeRef.current = vp.size;
+
+  // Departman görünümünde dar ekranda departmanlar ızgaraya dizilir (genel bakış okunur kalsın)
+  const deptCols = useMemo(() => {
+    if (!vp.size.w) return 0;
+    const p = padFor(vp.size);
+    return departmentColumnsFor(state, { w: vp.size.w - p.left - p.right, h: vp.size.h - p.top - p.bottom });
+  }, [state, vp.size]);
+  const layout = useMemo(
+    () => layoutChart(state, { collapsed, detail, match, departmentColumns: deptCols }),
+    [state, collapsed, detail, match, deptCols],
+  );
+  const layoutRef = useRef(layout);
+  const byId = useMemo(() => new Map(layout.nodes.map((n) => [n.id, n])), [layout]);
+  const info = useMemo(() => treeInfo(layout.nodes), [layout]);
+  const boundsByDetail = useMemo(() => ({
+    departments: detail === 'departments' ? layout.bounds : layoutChart(state, { collapsed, detail: 'departments', departmentColumns: deptCols }).bounds,
+    units: layoutChart(state, { collapsed, detail: 'units' }).bounds,
+    people: detail === 'people' ? layout.bounds : layoutChart(state, { collapsed, detail: 'people' }).bounds,
+  }), [state, collapsed, detail, layout, deptCols]);
+  const fullPeopleBounds = useMemo(() => layoutChart(state, { collapsed: new Set(), detail: 'people' }).bounds, [state]);
+
+  const boundsRefs = useRef(boundsByDetail);
+  boundsRefs.current = boundsByDetail;
+
+  const fit = useCallback((instant = false) => {
+    const size = sizeRef.current;
+    if (!size.w || !size.h) return;
+    const c = chooseFit(boundsRefs.current, size, padFor(size), fullPeopleBoundsRef.current);
+    lockedRef.current = c.locked;
+    setLocked(c.locked);
+    vp.markFitted();
+    closeCard();
+    const cur = detailRef.current;
+    if (c.detail === cur) {
+      void vp.animateTo(c.view, instant);
+      return;
+    }
+    const v = vp.get();
+    pending.current = {
+      from: v,
+      s: (v.s * DETAIL_K[cur]) / DETAIL_K[c.detail],
+      anchor: { id: nodeIds.root },
+      instant,
+      after: () => { void vp.animateTo(c.view, instant); },
+    };
+    setDetail(c.detail);
+  }, [vp, closeCard]);
+  const fullPeopleBoundsRef = useRef(fullPeopleBounds);
+  fullPeopleBoundsRef.current = fullPeopleBounds;
+
+  // İlk sığdırma: boyut belli olunca ayrıntı düzeyi ve kamera seçilir, sonra çizilir
+  useLayoutEffect(() => {
+    if (ready || !vp.size.w || !vp.size.h) return;
+    const c = chooseFit(boundsByDetail, vp.size, padFor(vp.size), fullPeopleBounds);
+    lockedRef.current = c.locked;
+    setLocked(c.locked);
+    setDetail(c.detail);
+    pending.current = { from: vp.get(), s: c.view.s, anchor: { id: nodeIds.root }, instant: true, after: () => vp.set(c.view) };
+    vp.markFitted();
+    setReady(true);
+  }, [ready, vp, boundsByDetail, fullPeopleBounds]);
+
+  // Yeniden boyutlanınca: kullanıcı kamerayı oynatmadıysa yeniden sığdır
+  const lastSize = useRef(vp.size);
+  useEffect(() => {
+    const prev = lastSize.current;
+    lastSize.current = vp.size;
+    if (!ready || (prev.w === vp.size.w && prev.h === vp.size.h)) return;
+    if (!vp.userMoved()) fit(true);
+  }, [vp.size, ready, fit, vp]);
+
+  // ---- Motion değerleri ----
+  const ensureMV = useCallback((n: LaidOutNode): NodeMV => {
+    let m = mvs.current.get(n.id);
+    if (m) return m;
+    const k = DETAIL_K[detailRef.current];
+    // yeni düğüm: en yakın mevcut atanın yerinden, görünmez başlar (hareketsiz geçişte doğrudan hedefte)
+    let start: { x: number; y: number; k: number; o: number } = { x: n.x, y: n.y, k, o: 1 };
+    if (!pending.current?.instant && prevLayout.current) {
+      let a = structure.parentOf.get(n.id) ?? n.parentId;
+      while (a) {
+        const am = mvs.current.get(a);
+        if (am) {
+          start = { x: am.x.get(), y: am.y.get(), k: am.k.get(), o: 0 };
+          break;
+        }
+        a = structure.parentOf.get(a) ?? null;
+      }
+    }
+    m = { x: motionValue(start.x), y: motionValue(start.y), k: motionValue(start.k), o: motionValue(start.o) };
+    mvs.current.set(n.id, m);
+    return m;
+  }, [structure]);
+
+  const endOf = useCallback((id: string): EdgeEnd | undefined => {
+    let e = ends.current.get(id);
+    if (e) return e;
+    const m = mvs.current.get(id);
+    const n = byId.get(id);
+    if (!m || !n) return undefined;
+    e = { mv: m, kind: n.kind };
+    ends.current.set(id, e);
+    return e;
+  }, [byId]);
+
+  if (ready) for (const n of layout.nodes) ensureMV(n);
+
+  const dropMV = (id: string) => {
+    mvs.current.delete(id);
+    ends.current.delete(id);
+  };
+
+  // ---- Ayıklama (görünür düğüm/çizgi kümesi) ----
+  const computeVisible = useCallback(() => {
+    const size = sizeRef.current;
+    const L = layoutRef.current;
+    if (!size.w) return;
+    const w = visibleWorld(vp.get(), size, CULL_MARGIN);
+    const nodes = new Set<string>();
+    let moving = false;
+    for (const n of L.nodes) {
+      if (intersects(n, w)) { nodes.add(n.id); continue; }
+      const m = mvs.current.get(n.id);
+      if (m) {
+        // canlanan düğüm sökülmez: Motion öğesi kaldırılınca değerin animasyonu yarıda durur
+        if (m.x.isAnimating() || m.y.isAnimating() || m.k.isAnimating() || m.o.isAnimating()) {
+          nodes.add(n.id);
+          moving = true;
+          continue;
+        }
+        const k = m.k.get();
+        if (intersects({ x: m.x.get(), y: m.y.get(), w: BASE[n.kind].w * k, h: BASE[n.kind].h * k }, w)) nodes.add(n.id);
+      }
+    }
+    const pos = new Map(L.nodes.map((n) => [n.id, n]));
+    const edges = new Set<string>();
+    for (const e of L.edges) {
+      if (nodes.has(e.from) || nodes.has(e.to)) { edges.add(e.id); continue; }
+      const a = pos.get(e.from);
+      const b = pos.get(e.to);
+      if (!a || !b) continue;
+      const x0 = Math.min(a.x, b.x);
+      const y0 = Math.min(a.y, b.y);
+      const r = { x: x0, y: y0, w: Math.max(a.x + a.w, b.x + b.w) - x0, h: Math.max(a.y + a.h, b.y + b.h) - y0 };
+      if (intersects(r, w)) edges.add(e.id);
+    }
+    setVis((v) => (sameSet(v.nodes, nodes) && sameSet(v.edges, edges) ? v : { nodes, edges }));
+    window.clearTimeout(settleTimer.current);
+    if (moving) settleTimer.current = window.setTimeout(() => computeRef.current(), SETTLE_MS);
+  }, [vp]);
+  const computeRef = useRef(computeVisible);
+  computeRef.current = computeVisible;
+
+  useEffect(() => {
+    let raf = 0;
+    const schedule = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => { raf = 0; computeVisible(); });
+    };
+    const offs = [vp.x.on('change', schedule), vp.y.on('change', schedule), vp.scale.on('change', schedule)];
+    return () => {
+      offs.forEach((off) => off());
+      cancelAnimationFrame(raf);
+    };
+  }, [vp, computeVisible]);
+  useEffect(() => { computeVisible(); }, [vp.size, computeVisible]);
+
+  // ---- Yerleşim değişince: taşıma (gerekirse), sonra hedeflere yay ----
+  useLayoutEffect(() => {
+    if (!ready) return;
+    const prev = prevLayout.current;
+    const prevById = new Map(prev?.nodes.map((n) => [n.id, n]) ?? []);
+    const nextById = byId;
+    const pend = pending.current;
+    pending.current = null;
+    layoutRef.current = layout;
+    const k = DETAIL_K[detail];
+    const instant = pend?.instant ?? false;
+
+    // 1. Ayrıntı/daraltma geçişi: çapa ekranda yerinde kalacak şekilde kamera ve tüm değerler yeni birime taşınır
+    let view = vp.get();
+    if (pend) {
+      let anchorId: string | null = null;
+      if ('id' in pend.anchor) {
+        anchorId = prevById.has(pend.anchor.id) && nextById.has(pend.anchor.id)
+          ? pend.anchor.id
+          : visibleFallback(pend.anchor.id, new Set([...nextById.keys()].filter((id) => prevById.has(id))), structure.parentOf);
+      } else {
+        const p = pend.anchor.point;
+        let best = Infinity;
+        for (const [id, n] of prevById) {
+          if (!nextById.has(id)) continue;
+          const cx = pend.from.x + pend.from.s * (n.x + n.w / 2);
+          const cy = pend.from.y + pend.from.s * (n.y + n.h / 2);
+          const d = (cx - p.x) ** 2 + (cy - p.y) ** 2;
+          if (d < best) { best = d; anchorId = id; }
+        }
+      }
+      const a0 = anchorId ? prevById.get(anchorId) : undefined;
+      const a1 = anchorId ? nextById.get(anchorId) : undefined;
+      view = a0 && a1 ? rebaseView(pend.from, a0, a1, pend.s) : { ...pend.from, s: pend.s };
+      const ratio = pend.from.s / view.s;
+      for (const m of mvs.current.values()) {
+        const q = rebasePoint({ x: m.x.get(), y: m.y.get() }, pend.from, view);
+        m.x.jump(q.x);
+        m.y.jump(q.y);
+        m.k.jump(m.k.get() * ratio);
+      }
+      vp.set(view);
+    }
+
+    // 2. Hedefler. Ekran dışında başlayıp ekran dışında biten düğüm yay yerine atlar.
+    const size = sizeRef.current;
+    const w = visibleWorld(view, size, CULL_MARGIN);
+    const tr = transitionRef.current;
+    const go = (m: NodeMV, to: { x: number; y: number; k: number; o: number }, onScreen: boolean) => {
+      const still = Math.abs(m.x.get() - to.x) < EPS && Math.abs(m.y.get() - to.y) < EPS
+        && Math.abs(m.k.get() - to.k) < 1e-4 && Math.abs(m.o.get() - to.o) < 1e-3;
+      if (still && !m.x.isAnimating() && !m.o.isAnimating()) return null;
+      if (instant || !onScreen) {
+        m.x.jump(to.x); m.y.jump(to.y); m.k.jump(to.k); m.o.jump(to.o);
+        return null;
+      }
+      animate(m.x, to.x, tr);
+      animate(m.y, to.y, tr);
+      animate(m.k, to.k, tr);
+      return animate(m.o, to.o, reduce ? reducedTransition : { duration: 0.24, ease: 'easeOut' });
+    };
+    const curRect = (m: NodeMV, kind: LaidOutNode['kind']) => ({ x: m.x.get(), y: m.y.get(), w: BASE[kind].w * m.k.get(), h: BASE[kind].h * m.k.get() });
+
+    for (const n of layout.nodes) {
+      const m = mvs.current.get(n.id);
+      if (!m) continue;
+      ghosts.current.delete(n.id);
+      go(m, { x: n.x, y: n.y, k, o: 1 }, intersects(n, w) || intersects(curRect(m, n.kind), w));
+    }
+
+    // 3. Çıkan düğümler: en yakın kalan atasına doğru küçülüp solar (ekrandaysa), sonra kaldırılır
+    const leaving = new Map<string, LaidOutNode>(ghosts.current);
+    if (prev) for (const n of prev.nodes) if (!nextById.has(n.id)) leaving.set(n.id, n);
+    for (const [id, n] of leaving) {
+      const m = mvs.current.get(id);
+      if (!m) { ghosts.current.delete(id); continue; }
+      let a: string | null = structure.parentOf.get(id) ?? n.parentId;
+      while (a && !nextById.has(a)) a = structure.parentOf.get(a) ?? prevById.get(a)?.parentId ?? null;
+      const target = a ? nextById.get(a) : undefined;
+      if (instant || !target || !intersects(curRect(m, n.kind), w)) {
+        ghosts.current.delete(id);
+        dropMV(id);
+        continue;
+      }
+      ghosts.current.set(id, n);
+      const c = go(m, { x: target.x, y: target.y, k, o: 0 }, true);
+      const done = () => {
+        if (ghosts.current.get(id) === n && !layoutRef.current.nodes.some((x) => x.id === id)) {
+          ghosts.current.delete(id);
+          dropMV(id);
+          setGhostTick((x) => x + 1);
+        }
+      };
+      if (c) void c.finished.then(done, () => {});
+      else done();
+    }
+    // odak artık çizilmeyen (çıkan ya da kaldırılan) bir düğümdeyse en yakın görünür ataya geçer
+    const fid = focusIdRef.current;
+    if (hasFocus.current && !nextById.has(fid)) {
+      focusRequest.current = visibleFallback(fid, new Set(nextById.keys()), structure.parentOf);
+      setFocusId(focusRequest.current);
+    }
+
+    prevLayout.current = layout;
+    setGhostTick((x) => x + 1);
+    pend?.after?.({ view, layout });
+    computeVisible();
+    window.clearTimeout(settleTimer.current);
+    settleTimer.current = window.setTimeout(computeVisible, SETTLE_MS);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [layout, ready]);
+
+  useEffect(() => () => window.clearTimeout(settleTimer.current), []);
+
+  // ---- Odak ----
+  const effectiveFocus = byId.has(focusId) ? focusId : visibleFallback(focusId, new Set(byId.keys()), structure.parentOf);
+  useLayoutEffect(() => {
+    const id = focusRequest.current;
+    if (!id) return;
+    const el = els.current.get(id);
+    if (el) {
+      focusRequest.current = null;
+      el.focus({ preventScroll: true });
+    }
+  });
+
+  const rectOf = useCallback((id: string) => {
+    const n = layoutRef.current.nodes.find((x) => x.id === id);
+    return n ? { x: n.x, y: n.y, w: n.w, h: n.h } : null;
+  }, []);
+
+  const openCardWhenSettled = useCallback((id: string, p: Promise<void>) => {
+    void p.then(() => {
+      const el = els.current.get(id);
+      if (el && document.activeElement === el) setCard({ id, open: true });
+    });
+  }, []);
+
+  // ---- Daraltma / açma / ayrıntıya inme ----
+  const toggle = useCallback((id: string) => {
+    const n = layoutRef.current.nodes.find((x) => x.id === id);
+    if (!n) return;
+    closeCard();
+    const v = vp.get();
+    const expanded = info.get(id)?.expanded;
+    if (n.collapsed || expanded === true) {
+      pending.current = { from: v, s: v.s, anchor: { id } };
+      setCollapsed((c) => {
+        const next = new Set(c);
+        if (n.collapsed) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+      return;
+    }
+    const d = detailRef.current;
+    const nd = nextDetail[d];
+    if (n.hiddenChildCount === 0 || !nd) return;
+    // ayrıntıya in: bir sonraki düzeye geç, düğüm yerinde kalır; ölçek yeni bandın altındaysa band başına yakınlaş
+    const s = (v.s * DETAIL_K[d]) / DETAIL_K[nd];
+    const lower = nd === 'people' ? DETAIL_THRESHOLDS.people : DETAIL_THRESHOLDS.units;
+    pending.current = {
+      from: v,
+      s,
+      anchor: { id },
+      after: ({ view, layout: L }) => {
+        const m = L.nodes.find((x) => x.id === id);
+        if (!m) return;
+        if (!lockedRef.current && view.s < lower) {
+          const target = lower * 1.08;
+          void vp.animateTo(zoomAt(view, target / view.s, { x: view.x + view.s * (m.x + m.w / 2), y: view.y + view.s * (m.y + m.h / 2) }, { min: 0.01, max: MAX_SCALE }));
+        }
+      },
+    };
+    setDetail(nd);
+  }, [vp, info, closeCard]);
+
+  const goTo = useCallback((personId: Id) => {
+    const target = nodeIds.person(personId);
+    if (!structure.byId.has(target)) return;
+    closeCard();
+    const ancestors: string[] = [];
+    let a = structure.parentOf.get(target) ?? null;
+    while (a) { ancestors.push(a); a = structure.parentOf.get(a) ?? null; }
+    const needsExpand = ancestors.some((x) => collapsed.has(x));
+    const d = detailRef.current;
+    const finish = (L: ChartLayout, view: View) => {
+      const n = L.nodes.find((x) => x.id === target);
+      if (!n) return;
+      const s = Math.min(MAX_SCALE, Math.max(view.s, 1));
+      select(target);
+      setFocusId(target);
+      focusRequest.current = target;
+      skipFollow.current = target;
+      const p = vp.center({ x: n.x, y: n.y, w: n.w, h: n.h }, s);
+      void p.then(() => setCard({ id: target, open: true }));
+    };
+    if (d === 'people' && !needsExpand) {
+      finish(layoutRef.current, vp.get());
+      return;
+    }
+    const v = vp.get();
+    const visibleAnc = visibleFallback(target, new Set(layoutRef.current.nodes.map((n) => n.id)), structure.parentOf);
+    pending.current = {
+      from: v,
+      s: (v.s * DETAIL_K[d]) / DETAIL_K.people,
+      anchor: { id: visibleAnc },
+      after: ({ view, layout: L }) => finish(L, view),
+    };
+    if (needsExpand) setCollapsed((c) => new Set([...c].filter((x) => !ancestors.includes(x))));
+    if (d !== 'people') setDetail('people');
+  }, [structure, collapsed, closeCard, select, vp]);
+
+  useImperativeHandle(handleRef, () => ({
+    fit: () => fit(false),
+    zoomBy: (f) => { closeCard(); vp.zoomBy(f); },
+    goTo,
+  }), [fit, vp, goTo, closeCard]);
+
+  // ---- Olaylar (temsilci) ----
+  const nodeIdOf = (target: EventTarget | null): string | null => {
+    const el = (target as HTMLElement | null)?.closest?.('[data-node-id]');
+    return el ? el.getAttribute('data-node-id') : null;
+  };
+
+  const registerEl = useCallback((id: string, el: HTMLElement | null) => {
+    if (el) els.current.set(id, el);
+    else if (els.current.get(id)?.isConnected === false) els.current.delete(id);
+  }, []);
+
+  const onPointerOver = (e: ReactPointerEvent) => {
+    if (e.pointerType === 'touch') return;
+    const id = nodeIdOf(e.target);
+    window.clearTimeout(hoverTimer.current);
+    if (!id) return;
+    if (card?.open && card.id === id) return;
+    const host = e.currentTarget as HTMLElement;
+    hoverTimer.current = window.setTimeout(() => {
+      if (host.closest('[data-moving]') || host.dataset.panning) return;
+      setCard({ id, open: true });
+    }, OPEN_DELAY_MS);
+  };
+  const onPointerLeave = () => {
+    window.clearTimeout(hoverTimer.current);
+  };
+
+  const onClick = (e: ReactMouseEvent) => {
+    const id = nodeIdOf(e.target);
+    const action = (e.target as HTMLElement).closest?.('[data-action="expand"]');
+    if (!id) {
+      select(null);
+      closeCard();
+      return;
+    }
+    setFocusId(id);
+    if (action) {
+      toggle(id);
+      return;
+    }
+    select(id);
+    if (lastPointer.current === 'touch') setCard({ id, open: true });
+  };
+  const onDoubleClick = (e: ReactMouseEvent) => {
+    const id = nodeIdOf(e.target);
+    if (!id || (e.target as HTMLElement).closest?.('[data-action="expand"]')) return;
+    e.preventDefault();
+    toggle(id);
+  };
+  const onBlur = (e: ReactFocusEvent) => {
+    if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) hasFocus.current = false;
+  };
+  const onFocus = (e: ReactFocusEvent) => {
+    hasFocus.current = true;
+    const id = nodeIdOf(e.target);
+    if (!id || (e.target as HTMLElement).dataset.nodeId !== id) return;
+    setFocusId(id);
+    if (skipFollow.current === id) {
+      skipFollow.current = null;
+      return;
+    }
+    const el = e.target as HTMLElement;
+    if (!el.matches(':focus-visible')) return;
+    const r = rectOf(id);
+    openCardWhenSettled(id, r ? vp.focus(r) : Promise.resolve());
+  };
+  const onKeyDown = (e: ReactKeyboardEvent) => {
+    const id = nodeIdOf(e.target);
+    if (!id || e.altKey || e.ctrlKey || e.metaKey) return;
+    if (NAV_KEYS.includes(e.key)) {
+      e.preventDefault();
+      const to = navTarget(layoutRef.current.nodes, id, e.key);
+      if (to) {
+        closeCard();
+        setFocusId(to);
+        focusRequest.current = to;
+      }
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggle(id);
+    }
+  };
+
+  // ---- Çizim listesi ----
+  const rendered = useMemo(() => {
+    if (!ready) return [] as { node: LaidOutNode; exiting: boolean }[];
+    const keep = new Set(vis.nodes);
+    keep.add(effectiveFocus);
+    if (selectedId) keep.add(selectedId);
+    if (card) keep.add(card.id);
+    const out: { node: LaidOutNode; exiting: boolean }[] = [];
+    for (const n of layout.nodes) if (keep.has(n.id)) out.push({ node: n, exiting: false });
+    for (const g of ghosts.current.values()) if (!byId.has(g.id) && mvs.current.has(g.id)) out.push({ node: g, exiting: true });
+    return out;
+    // ghostTick: hayalet listesi ref'te
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, layout, byId, vis, effectiveFocus, selectedId, card, ghostTick]);
+  const renderedIds = useMemo(() => new Set(rendered.map((r) => r.node.id)), [rendered]);
+  const edges = useMemo(
+    () => (ready ? layout.edges.filter((e) => vis.edges.has(e.id) || renderedIds.has(e.from) || renderedIds.has(e.to)) : []),
+    [ready, layout, vis, renderedIds],
+  );
+  const dimmedEdge = useCallback((e: { from: string; to: string }) => Boolean(byId.get(e.to)?.dimmed || byId.get(e.from)?.dimmed), [byId]);
+
+  const cardData = card ? cardOf(byId.get(card.id) ?? { id: card.id, kind: 'root', refId: null }).card : null;
+  const anchor = useMemo<RefObject<HTMLElement | null>>(() => {
+    const id = card?.id;
+    return { get current() { return id ? els.current.get(id) ?? null : null; }, set current(_v) { /* salt okunur */ } };
+  }, [card?.id]);
+  const onCardOpenChange = useCallback((open: boolean) => { if (!open) closeCard(); }, [closeCard]);
+
+  const hasDashed = layout.edges.some((e) => e.style === 'dashed');
+  const isPhone = vp.size.w > 0 && vp.size.w <= 720;
+
+  return (
+    <div className="chart" ref={vp.bind} data-detail={detail}>
+      <div
+        className="chart__tree"
+        role="tree"
+        aria-label={t('chart.treeLabel', { root: state.rootName })}
+        aria-describedby={helpId}
+        onPointerDown={(e) => { lastPointer.current = e.pointerType; }}
+        onPointerOver={onPointerOver}
+        onPointerLeave={onPointerLeave}
+        onClick={onClick}
+        onDoubleClick={onDoubleClick}
+        onFocus={onFocus}
+        onBlur={onBlur}
+        onKeyDown={onKeyDown}
+      >
+        <motion.div className="chart__layer" style={{ x: vp.x, y: vp.y, scale: vp.scale, originX: 0, originY: 0 }}>
+          <Edges edges={edges} ends={endOf} dimmed={dimmedEdge} scale={vp.scale} />
+          {rendered.map(({ node, exiting }) => {
+            const m = mvs.current.get(node.id)!;
+            const c = cardOf(node);
+            return (
+              <ChartNode
+                key={node.id}
+                node={node}
+                mv={m}
+                info={exiting ? undefined : info.get(node.id)}
+                card={c.card}
+                srLabel={c.sr}
+                tone={toneOf(node.id)}
+                focusable={!exiting && node.id === effectiveFocus}
+                selected={!exiting && node.id === selectedId}
+                exiting={exiting}
+                registerEl={registerEl}
+              />
+            );
+          })}
+        </motion.div>
+      </div>
+      <p id={helpId} className="sr-only">{t('chart.keyboardHelp')}</p>
+
+      <div className="chart__legend">
+        <span className="chart__detail" role="status">
+          <span className="chart__detail-label">{t('chart.detailLabel')}</span>
+          <span className="sr-only">{t('chart.detailAnnounce', { level: t(`chart.detail.${detail}`) })}</span>
+          <span aria-hidden="true">{t(`chart.detail.${detail}`)}</span>
+        </span>
+        {hasDashed && (
+          <span className="chart__legend-item">
+            <svg width="28" height="8" aria-hidden="true" focusable="false"><path d="M1 4H27" className="edge edge--dashed" /></svg>
+            {t('chart.legendDashed')}
+          </span>
+        )}
+      </div>
+
+      {showMinimap && !isPhone && !locked && ready && (
+        <Minimap
+          layout={layout}
+          x={vp.x}
+          y={vp.y}
+          scale={vp.scale}
+          size={vp.size}
+          tones={tones}
+          deptOf={deptOf}
+          onCenter={(p) => {
+            closeCard();
+            const v = vp.get();
+            vp.set({ s: v.s, x: vp.size.w / 2 - v.s * p.x, y: vp.size.h / 2 - v.s * p.y });
+          }}
+        />
+      )}
+
+      {card && cardData && (
+        <HoverCard key={card.id} anchor={anchor} open={card.open} onOpenChange={onCardOpenChange} placement="right" className="hovercard--node">
+          <NodeCard data={cardData} toggleHint={(byId.get(card.id)?.hiddenChildCount ?? 0) > 0 || info.get(card.id)?.expanded === true} />
+        </HoverCard>
+      )}
+    </div>
+  );
+}

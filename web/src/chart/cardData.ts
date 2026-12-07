@@ -1,0 +1,143 @@
+// Bilgi kartı verisi (saf). Rakamlar doğrudan `summarize` / `costPeople` çıktısından okunur; burada yeniden
+// hesaplanmaz (kartta görünen her tutar tablo/liste ekranlarıyla aynı kaynaktan gelir).
+import type { CostMap, Id, OrgState, Person, Rollup, Summary } from '@os/domain';
+import type { DeptTone } from '../components/Avatar.tsx';
+import type { ChartNodeKind } from './layout.ts';
+
+export interface ServedRow { hospitalId: Id; name: string; code: string; share: number; annual: number }
+export interface EffortRow { hospitalId: Id; name: string; code: string; bp: number }
+
+export interface GroupCard {
+  kind: 'root' | 'department' | 'unit';
+  name: string;
+  description: string;
+  headcount: number;
+  /** Bordro parametresi yoksa null (ekranda "—"). */
+  monthlyAvg: number | null;
+  annual: number | null;
+  /** Hizmet verilen hastaneler: efor-ağırlıklı maliyet payı (baz puan, toplam 10000). */
+  served: ServedRow[];
+  head: { name: string; title: string } | null;
+  departmentName: string | null;
+  unitCount: number | null;
+  tone: DeptTone | null;
+}
+
+export interface PersonCard {
+  kind: 'person';
+  personId: Id;
+  firstName: string;
+  lastName: string;
+  name: string;
+  title: string;
+  hasPhoto: boolean;
+  monthlyAvg: number | null;
+  annual: number | null;
+  startDate: string;
+  payrollHospital: string;
+  effort: EffortRow[];
+  specialCase: string | null;
+  /** Özel durum (yarı zamanlı, engelli indirimi vb.) girilmişse maliyet yaklaşıktır (spec §6). */
+  approximate: boolean;
+  manager: { name: string; outside: boolean } | null;
+  departmentName: string;
+  unitName: string | null;
+  tone: DeptTone | null;
+}
+
+export type CardData = GroupCard | PersonCard;
+
+const fullName = (p: Pick<Person, 'firstName' | 'lastName'>) => `${p.firstName} ${p.lastName}`.trim();
+
+export function nodeCardData(
+  node: { kind: ChartNodeKind; refId: Id | null },
+  s: OrgState,
+  summary: Summary | null,
+  costs: CostMap | null,
+  tones?: ReadonlyMap<Id, DeptTone>,
+): CardData | null {
+  const active = s.people.filter((p) => p.active);
+  const personById = new Map(active.map((p) => [p.id, p]));
+  const hospitals = new Map(s.hospitals.map((h) => [h.id, h]));
+  const hospitalOrder = new Map(s.hospitals.map((h, i) => [h.id, i]));
+  const head = (id: Id | null) => {
+    const p = id ? personById.get(id) : undefined;
+    return p ? { name: fullName(p), title: p.title } : null;
+  };
+  const served = (r: Rollup | undefined): ServedRow[] => (r?.servedHospitals ?? []).map((x) => ({
+    hospitalId: x.hospitalId,
+    name: hospitals.get(x.hospitalId)?.name ?? '',
+    code: hospitals.get(x.hospitalId)?.code ?? '',
+    share: x.share,
+    annual: x.annual,
+  }));
+  const group = (kind: GroupCard['kind'], r: Rollup | undefined, count: number, rest: Omit<GroupCard, 'kind' | 'headcount' | 'monthlyAvg' | 'annual' | 'served'>): GroupCard => ({
+    kind,
+    headcount: r ? r.headcount : count,
+    monthlyAvg: summary ? (r?.monthlyAvg ?? 0) : null,
+    annual: summary ? (r?.annual ?? 0) : null,
+    served: summary ? served(r) : [],
+    ...rest,
+  });
+
+  switch (node.kind) {
+    case 'root':
+      return group('root', summary?.total, active.length, {
+        name: s.rootName, description: '', head: null, departmentName: null, unitCount: null, tone: null,
+      });
+    case 'department': {
+      const d = s.departments.find((x) => x.id === node.refId);
+      if (!d) return null;
+      return group('department', summary?.byDepartment.get(d.id), active.filter((p) => p.departmentId === d.id).length, {
+        name: d.name,
+        description: d.description,
+        head: head(d.headPersonId),
+        departmentName: null,
+        unitCount: s.units.filter((u) => u.departmentId === d.id).length,
+        tone: tones?.get(d.id) ?? null,
+      });
+    }
+    case 'unit': {
+      const u = s.units.find((x) => x.id === node.refId);
+      if (!u) return null;
+      return group('unit', summary?.byUnit.get(u.id), active.filter((p) => p.unitId === u.id).length, {
+        name: u.name,
+        description: u.description,
+        head: head(u.headPersonId),
+        departmentName: s.departments.find((d) => d.id === u.departmentId)?.name ?? null,
+        unitCount: null,
+        tone: tones?.get(u.departmentId) ?? null,
+      });
+    }
+    case 'person': {
+      const p = node.refId ? personById.get(node.refId) : undefined;
+      if (!p) return null;
+      const c = costs?.get(p.id);
+      const m = p.managerId ? personById.get(p.managerId) : undefined;
+      const unit = p.unitId ? s.units.find((u) => u.id === p.unitId) : undefined;
+      const effort = [...p.effort]
+        .sort((a, b) => (hospitalOrder.get(a.hospitalId) ?? 1e9) - (hospitalOrder.get(b.hospitalId) ?? 1e9))
+        .map((e) => ({ hospitalId: e.hospitalId, name: hospitals.get(e.hospitalId)?.name ?? '', code: hospitals.get(e.hospitalId)?.code ?? '', bp: e.bp }));
+      return {
+        kind: 'person',
+        personId: p.id,
+        firstName: p.firstName,
+        lastName: p.lastName,
+        name: fullName(p),
+        title: p.title,
+        hasPhoto: p.hasPhoto,
+        monthlyAvg: c ? c.monthlyAvg : null,
+        annual: c ? c.annual : null,
+        startDate: p.startDate,
+        payrollHospital: hospitals.get(p.payrollHospitalId)?.name ?? '',
+        effort,
+        specialCase: p.specialCase,
+        approximate: p.specialCase !== null && p.specialCase.trim() !== '',
+        manager: m ? { name: fullName(m), outside: m.unitId !== p.unitId || m.departmentId !== p.departmentId } : null,
+        departmentName: s.departments.find((d) => d.id === p.departmentId)?.name ?? '',
+        unitName: unit?.name ?? null,
+        tone: tones?.get(p.departmentId) ?? null,
+      };
+    }
+  }
+}

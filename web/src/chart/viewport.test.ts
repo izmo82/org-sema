@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import { DETAIL_K } from './layout.ts';
+import {
+  chooseFit, ensureVisible, fitView, rebasePoint, rebaseView, resolveDetail, screenRect, visibleWorld, zoomAt,
+  type View,
+} from './viewport.ts';
+
+const size = { w: 1000, h: 600 };
+const pad = { top: 40, right: 40, bottom: 40, left: 40 };
+
+describe('zoomAt', () => {
+  it('imleç altındaki dünya noktası yerinde kalır', () => {
+    const v: View = { x: 100, y: 50, s: 0.5 };
+    const p = { x: 420, y: 310 };
+    const world = { x: (p.x - v.x) / v.s, y: (p.y - v.y) / v.s };
+    const z = zoomAt(v, 1.6, p, { min: 0.1, max: 2 });
+    expect(z.s).toBeCloseTo(0.8);
+    expect(z.x + z.s * world.x).toBeCloseTo(p.x);
+    expect(z.y + z.s * world.y).toBeCloseTo(p.y);
+  });
+  it('ölçek sınırlarda kesilir', () => {
+    expect(zoomAt({ x: 0, y: 0, s: 1.9 }, 3, { x: 0, y: 0 }, { min: 0.1, max: 2 }).s).toBe(2);
+    expect(zoomAt({ x: 0, y: 0, s: 0.12 }, 0.1, { x: 0, y: 0 }, { min: 0.1, max: 2 }).s).toBe(0.1);
+  });
+});
+
+describe('fitView', () => {
+  it('sınırlar dolgu içinde ortalanır', () => {
+    const v = fitView({ w: 1840, h: 260 }, size, pad, 1);
+    expect(v.s).toBeCloseTo(0.5);
+    expect(v.x).toBeCloseTo(40);
+    expect(v.y).toBeCloseTo(40 + (520 - 130) / 2);
+  });
+  it('küçük şema büyütülmez (en çok maxScale)', () => {
+    expect(fitView({ w: 100, h: 100 }, size, pad, 1).s).toBe(1);
+  });
+});
+
+describe('chooseFit (anlamsal sığdırma)', () => {
+  it('kişi ayrıntısı rahat sığıyorsa kişilere kilitlenir', () => {
+    const f = chooseFit({ people: { w: 1400, h: 600 }, units: { w: 1600, h: 650 }, departments: { w: 1800, h: 600 } }, { w: 1200, h: 800 }, pad);
+    expect(f.locked).toBe(true);
+    expect(f.detail).toBe('people');
+    expect(f.view.s).toBeCloseTo(1120 / 1400);
+  });
+  it('büyük şemada departman görünümüne, eşiğin altında bir ölçekle sığar', () => {
+    const f = chooseFit({ people: { w: 17000, h: 1000 }, units: { w: 9000, h: 650 }, departments: { w: 4800, h: 600 } }, { w: 1200, h: 800 }, pad);
+    expect(f.locked).toBe(false);
+    expect(f.detail).toBe('departments');
+    expect(f.view.s).toBeCloseTo(1120 / 4800);
+    expect(f.view.s).toBeLessThan(0.35);
+  });
+  it('birimler sığıyorsa birim görünümü; ölçek kişi eşiğinin altında kalır', () => {
+    const f = chooseFit({ people: { w: 5000, h: 900 }, units: { w: 1500, h: 400 }, departments: { w: 1200, h: 300 } }, { w: 1200, h: 800 }, pad);
+    expect(f.detail).toBe('units');
+    expect(f.view.s).toBeLessThan(0.7);
+    expect(f.view.s).toBeGreaterThanOrEqual(0.35);
+  });
+});
+
+describe('resolveDetail (eşik geçişi)', () => {
+  it('aynı bantta ölçek değişmez', () => {
+    expect(resolveDetail('units', 0.5, false)).toEqual({ detail: 'units', scale: 0.5 });
+  });
+  it('departmandan birime geçerken kamera ölçeği kart boyunu korur', () => {
+    const r = resolveDetail('departments', 0.36, false);
+    expect(r.detail).toBe('units');
+    expect(r.scale * DETAIL_K.units).toBeCloseTo(0.36 * DETAIL_K.departments);
+  });
+  it('kişiden geriye büyük adımda iki düzey birden geçer', () => {
+    const r = resolveDetail('people', 0.5, false);
+    expect(r.detail).toBe('departments');
+    expect(r.scale * DETAIL_K.departments).toBeCloseTo(0.5 * DETAIL_K.people);
+  });
+  it('geçişten sonra yeni ölçek yeni bandın içindedir (titreme yok)', () => {
+    for (const s of [0.35, 0.4, 0.69, 0.7, 1.2]) {
+      for (const d of ['departments', 'units', 'people'] as const) {
+        const r = resolveDetail(d, s, false);
+        expect(resolveDetail(r.detail, r.scale, false)).toEqual(r);
+      }
+    }
+  });
+  it('kilitliyken her ölçekte kişiler', () => {
+    expect(resolveDetail('people', 0.2, true)).toEqual({ detail: 'people', scale: 0.2 });
+  });
+});
+
+describe('rebase', () => {
+  it('çapa düğümü ekranda yerinde kalır; diğer noktalar ekranda aynı yerde başlar', () => {
+    const v: View = { x: 30, y: 20, s: 0.3 };
+    const aOld = { x: 1000, y: 200 };
+    const aNew = { x: 700, y: 150 };
+    const v2 = rebaseView(v, aOld, aNew, 0.45);
+    expect(v2.s).toBe(0.45);
+    expect(v2.x + v2.s * aNew.x).toBeCloseTo(v.x + v.s * aOld.x);
+    expect(v2.y + v2.s * aNew.y).toBeCloseTo(v.y + v.s * aOld.y);
+    const p = { x: 123, y: 456 };
+    const p2 = rebasePoint(p, v, v2);
+    expect(v2.x + v2.s * p2.x).toBeCloseTo(v.x + v.s * p.x);
+    expect(v2.y + v2.s * p2.y).toBeCloseTo(v.y + v.s * p.y);
+  });
+});
+
+describe('ensureVisible', () => {
+  it('görünürse kamera değişmez', () => {
+    const v: View = { x: 0, y: 0, s: 1 };
+    expect(ensureVisible(v, { x: 100, y: 100, w: 200, h: 60 }, size, 24)).toBe(v);
+  });
+  it('sağda taşan düğüm için en az kaydırma', () => {
+    const v: View = { x: 0, y: 0, s: 1 };
+    const r = ensureVisible(v, { x: 900, y: 100, w: 200, h: 60 }, size, 24);
+    expect(r.s).toBe(1);
+    expect(screenRect(r, { x: 900, y: 100, w: 200, h: 60 }).x + 200).toBeCloseTo(1000 - 24);
+    expect(r.y).toBe(0);
+  });
+  it('solda ve yukarıda taşan düğüm', () => {
+    const v: View = { x: 0, y: 0, s: 0.5 };
+    const r = ensureVisible(v, { x: -400, y: -300, w: 200, h: 60 }, size, 24);
+    const sr = screenRect(r, { x: -400, y: -300, w: 200, h: 60 });
+    expect(sr.x).toBeCloseTo(24);
+    expect(sr.y).toBeCloseTo(24);
+  });
+});
+
+describe('visibleWorld', () => {
+  it('ekranın dünya dikdörtgeni, pay ile', () => {
+    const w = visibleWorld({ x: 100, y: 50, s: 0.5 }, size, 10);
+    expect(w).toEqual({ x0: -220, y0: -120, x1: 1820, y1: 1120 });
+  });
+});
