@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampShift, menuKey } from './menuModel.ts';
+import { clampShift, floatPlacement, menuKey } from './menuModel.ts';
 
 describe('menü düğmesi klavye modeli (WAI-ARIA menu button)', () => {
   it('düğmede Enter, Boşluk ve Aşağı ilk öğeyi; Yukarı son öğeyi açar', () => {
@@ -38,5 +38,23 @@ describe('clampShift (açılır kutu görüntü alanında kalır)', () => {
   it('alandan geniş kutu sol kenara hizalanır', () => {
     expect(clampShift(-50, 450, 375)).toBe(58);
     expect(clampShift(40, 540, 375)).toBe(-32);
+  });
+});
+
+describe('floatPlacement (Task 13: kayan sütun içindeki menü, sabit konum)', () => {
+  const vp = { w: 1280, h: 800 };
+  it('düğmenin altında; sona hizalı menü sağ kenarı düğmeyle hizalar', () => {
+    const b = { left: 900, top: 300, right: 928, bottom: 328 };
+    expect(floatPlacement(b, { w: 200, h: 100 }, vp, 'end')).toEqual({ x: 728, y: 332, up: false });
+    expect(floatPlacement(b, { w: 200, h: 100 }, vp, 'start')).toEqual({ x: 900, y: 332, up: false });
+  });
+  it('altta yer yoksa üste açılır; üstte de yoksa ekranın içinde kalır', () => {
+    const b = { left: 900, top: 740, right: 928, bottom: 768 };
+    expect(floatPlacement(b, { w: 200, h: 100 }, vp, 'end')).toEqual({ x: 728, y: 636, up: true });
+    expect(floatPlacement({ left: 10, top: 60, right: 38, bottom: 88 }, { w: 200, h: 760 }, vp, 'start').y).toBe(32);
+  });
+  it('yatayda görüntü alanında kalır (8 px pay)', () => {
+    expect(floatPlacement({ left: 4, top: 100, right: 32, bottom: 128 }, { w: 200, h: 100 }, vp, 'end').x).toBe(8);
+    expect(floatPlacement({ left: 1250, top: 100, right: 1278, bottom: 128 }, { w: 200, h: 100 }, vp, 'start').x).toBe(1072);
   });
 });

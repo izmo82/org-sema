@@ -144,6 +144,10 @@
 }
 .menu__list--start { left: 0; }
 .menu__list--end { right: 0; transform-origin: top right; }
+/* Kayan kutunun içindeki menü (Task 13, satır işlemleri): sabit konum, kutu kırpmaz; yer Menu.tsx floatPlacement */
+.menu__list--float { position: fixed; top: var(--menu-y, 0px); left: var(--menu-x, 0px); right: auto; translate: none; }
+.menu__list--float[data-up='true'] { transform-origin: bottom right; }
+.menu__trigger--icon[aria-expanded='true'] { background: var(--surface-sunken); color: var(--ink); }
 .menu__item {
   display: flex;
   align-items: center;

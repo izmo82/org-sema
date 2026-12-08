@@ -1,0 +1,438 @@
+// /hastaneler: hastane kadroları. Hastane başına bir sütun (kadro hastanesine göre etkin kişiler; departman → birim
+// grupları), başlıkta kişi sayısı, "Kadro maliyeti (12 ay)" ve "Efor payı maliyeti (12 ay)". Canlı yapı ya da açık senaryo
+// (`?senaryo=<id>`). Yazma yalnız senaryo taslağında ve yöneticide (canEdit): kişi satırı ya da birim başlığı başka
+// sütuna sürüklenir (setPayrollHospital), "Başka hastaneye taşı…" seçicisi aynı işi sürüklemesiz yapar, "Eforu düzenle…"
+// tek setEffort işlemi gönderir. Canlıda iki rol de tam kadroyu salt okunur görür (kısa ipucu + senaryo seçici).
+// Yerleşim: ≥1025 sütunlar yan yana; 721–1024 yatay kayar (yakın tutunma); ≤720 tek sütun + hastane seçici.
+// Tutarlar kuruş tamsayıdan fmt ile; hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
+import { DragDropProvider } from '@dnd-kit/react';
+import { applyOps, type EffortShare, type Id, type OpBody, type ScenarioOp } from '@os/domain';
+import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { describeError } from '../api.ts';
+import { Empty, Select, Skeleton } from '../components/Data.tsx';
+import { CHANGES_ICON, Icon } from '../components/Icon.tsx';
+import { MenuButton, type MenuItem } from '../components/Menu.tsx';
+import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
+import { useToast } from '../components/Toast.tsx';
+import { DragCard } from '../chart/DragCard.tsx';
+import { useMedia } from '../chart/OrgChart.tsx';
+import { pickPayrollParams } from '../chart/payrollYear.ts';
+import { departmentTones } from '../chart/tones.ts';
+import { DRAG_PLUGINS, DRAG_SENSORS } from '../chart/useChartDrag.ts';
+import { fmt } from '../format.ts';
+import { t } from '../i18n/tr.ts';
+import { reducedTransition, springs } from '../motion.ts';
+import { useSession } from '../session.tsx';
+import { ChangeList } from '../scenario/ChangeList.tsx';
+import { paramsForYear } from '../scenario/data.ts';
+import { DiffStrip } from '../scenario/DiffStrip.tsx';
+import { describeOps } from '../scenario/model.ts';
+import { ScenarioSwitcher } from '../scenario/ScenarioBar.tsx';
+import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
+import { ApproveDialog, ArchiveDialog } from '../scenario/ScenarioDialogs.tsx';
+import { buildBoard, effortKeptPeople, groupsOpenByDefault } from '../hospitals/board.ts';
+import { EffortEditor } from '../hospitals/EffortEditor.tsx';
+import { HospitalColumn } from '../hospitals/HospitalColumn.tsx';
+import { dragPersonIds, type HospitalDrag } from '../hospitals/hospitalDnd.ts';
+import { MoveDialog } from '../hospitals/MoveDialog.tsx';
+import type { RosterCtx } from '../hospitals/RosterGroup.tsx';
+import { esc, pressCue } from '../hospitals/dragDom.ts';
+import { useHospitalDrag } from '../hospitals/useHospitalDrag.ts';
+
+/** Sayfa antetin altından ekranın sonuna kadar: üst kenar ölçülür (antet telefonda iki satıra sarar). */
+function useFillHeight() {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => el.style.setProperty('--hosp-top', `${Math.max(0, Math.round(el.getBoundingClientRect().top + window.scrollY))}px`);
+    measure();
+    const ro = new ResizeObserver(measure);
+    const bar = document.querySelector('.title-block');
+    if (bar) ro.observe(bar);
+    window.addEventListener('resize', measure);
+    return () => { ro.disconnect(); window.removeEventListener('resize', measure); };
+  }, []);
+  return ref;
+}
+
+/** Değişiklik listesi paneli yalnız çok geniş ekranda (≥1600 px) açık başlar: dört sütun panelle birlikte sığsın. */
+const wideScreen = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1600px)').matches;
+
+type DialogName = 'approve' | 'archive' | null;
+
+export function HospitalsPage() {
+  return (
+    <ScenarioProvider>
+      <HospitalsScreen />
+    </ScenarioProvider>
+  );
+}
+
+function HospitalsScreen() {
+  const { isAdmin } = useSession();
+  const toast = useToast();
+  const sc = useScenario();
+  const reduce = useReducedMotion() ?? false;
+  const phone = useMedia('(max-width: 720px)');
+  const fillRef = useFillHeight();
+  const boardRef = useRef<HTMLDivElement>(null);
+  const liveRef = useRef<HTMLParagraphElement>(null);
+  const helpId = useId();
+  const [overrides, setOverrides] = useState<ReadonlyMap<string, boolean>>(() => new Map());
+  const [current, setCurrent] = useState(0);
+  const [moving, setMoving] = useState<HospitalDrag | null>(null);
+  const [effortOf, setEffortOf] = useState<Id | null>(null);
+  const [dialog, setDialog] = useState<DialogName>(null);
+  const [busy, setBusy] = useState(false);
+  const [changesOpen, setChangesOpen] = useState(wideScreen);
+  const reveal = useRef<{ selector: string; focus: boolean } | null>(null);
+
+  const { live, paramsRows, scenario, shown, view, canEdit, diff } = sc;
+  const state = shown?.state ?? live;
+  const picked = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows) : null), [paramsRows]);
+  const scenarioParams = scenario ? paramsForYear(paramsRows, scenario.paramsYear) : null;
+  const board = useMemo(() => (state ? buildBoard(state, shown?.costs ?? null, shown?.summary ?? null) : null), [state, shown]);
+  const order = useMemo(() => board?.map((c) => c.hospital.id) ?? [], [board]);
+  const canMove = order.length > 1;
+  const headcount = useMemo(() => new Map(board?.map((c) => [c.hospital.id, c.headcount]) ?? []), [board]);
+  const tones = useMemo(() => (state ? departmentTones(state.departments) : new Map()), [state]);
+  const hospitalsById = useMemo(() => new Map(state?.hospitals.map((h) => [h.id, h]) ?? []), [state]);
+  const livePayroll = useMemo(() => (scenario && live ? new Map(live.people.map((p) => [p.id, p.payrollHospitalId])) : null), [scenario, live]);
+  const kept = useMemo(() => (scenario && view ? effortKeptPeople(view, sc.ops, sc.results) : new Set<Id>()), [scenario, view, sc.ops, sc.results]);
+  const activePeople = useMemo(() => state?.people.filter((p) => p.active).length ?? 0, [state]);
+
+  const isOpen = useCallback((h: Id, key: string) => overrides.get(`${h}|${key}`) ?? groupsOpenByDefault(headcount.get(h) ?? 0), [overrides, headcount]);
+  const onToggle = useCallback((h: Id, key: string) => setOverrides((m) => new Map(m).set(`${h}|${key}`, !(m.get(`${h}|${key}`) ?? groupsOpenByDefault(headcount.get(h) ?? 0)))), [headcount]);
+  const allKeys = useMemo(() => board?.flatMap((c) => c.departments.flatMap((d) => d.groups.map((g) => [c.hospital.id, g.key] as const))) ?? [], [board]);
+  const anyOpen = allKeys.some(([h, k]) => isOpen(h, k));
+  const toggleAll = useCallback(() => setOverrides(new Map(allKeys.map(([h, k]) => [`${h}|${k}`, !anyOpen]))), [allKeys, anyOpen]);
+  const openGroup = (h: Id, key: string) => setOverrides((m) => (m.get(`${h}|${key}`) === true ? m : new Map(m).set(`${h}|${key}`, true)));
+
+  const announce = useCallback((msg: string) => {
+    const el = liveRef.current;
+    if (!el) return;
+    el.textContent = '';
+    requestAnimationFrame(() => { el.textContent = msg; });
+  }, []);
+
+  /** İşlemin insan dilinde anlatımı; efor korunuyorsa uyarıyla. */
+  const describe = useCallback((body: OpBody) => {
+    if (!view) return '';
+    const op: ScenarioOp = { id: 'preview', createdAt: '', createdBy: '', body };
+    const text = describeOps(view, [op])[0]?.text ?? '';
+    const res = applyOps(view, [op]).results[0];
+    return res?.ok && res.warning === 'effortKept' ? t('hospitals.droppedKept', { text, warning: t('opWarn.effortKept') }) : text;
+  }, [view]);
+
+  const showColumn = useCallback((id: Id, instant: boolean) => {
+    const b = boardRef.current;
+    const col = b?.querySelector<HTMLElement>(`[data-column-id="${esc(id)}"]`);
+    if (!b || !col) return;
+    const br = b.getBoundingClientRect();
+    const cr = col.getBoundingClientRect();
+    let left = b.scrollLeft;
+    if (cr.left < br.left) left += cr.left - br.left;
+    else if (cr.right > br.right) left += Math.min(cr.right - br.right, cr.left - br.left);
+    if (left !== b.scrollLeft) b.scrollTo({ left, behavior: instant || reduce ? 'instant' : 'smooth' });
+  }, [reduce]);
+
+  /** Taşıma: hedefte ilgili grup açılır (iniş görünsün), işlem senaryoya eklenir. */
+  const commit = useCallback((body: OpBody, src: HospitalDrag, target: Id) => {
+    if (view && body.kind === 'setPayrollHospital') {
+      const people = new Map(view.people.map((p) => [p.id, p]));
+      const keys = new Set(dragPersonIds(view, src).map((id) => { const p = people.get(id); return p ? p.unitId ?? `dep:${p.departmentId}` : ''; }));
+      if (src.kind === 'person' || isOpen(src.hospitalId, src.unitId)) for (const k of keys) if (k) openGroup(target, k);
+    }
+    void sc.addOp(body);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, isOpen, sc.addOp]);
+
+  const sourceName = useCallback((src: HospitalDrag) => {
+    if (!view) return '';
+    if (src.kind === 'person') {
+      const p = view.people.find((x) => x.id === src.id);
+      return p ? `${p.firstName} ${p.lastName}`.trim() : '';
+    }
+    const u = view.units.find((x) => x.id === src.unitId);
+    return t('hospitals.dragUnit', { unit: u?.name ?? '', n: fmt.count(dragPersonIds(view, src).length) });
+  }, [view]);
+
+  const drag = useHospitalDrag({
+    enabled: canEdit && canMove,
+    view,
+    boardRef,
+    order,
+    reduce,
+    hospitalName: (id) => hospitalsById.get(id)?.name ?? '',
+    sourceName,
+    describe,
+    announce,
+    commit,
+    showColumn,
+  });
+  const { afterCommit } = drag;
+  // Her çizimden sonra: bekleyen iniş (kopya yeni satıra oturur) ve değişiklik listesinden istenen satır
+  useLayoutEffect(() => {
+    afterCommit();
+    const r = reveal.current;
+    if (!r) return;
+    const el = boardRef.current?.querySelector<HTMLElement>(r.selector);
+    if (!el) return;
+    reveal.current = null;
+    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduce ? 'instant' : 'smooth' });
+    el.dataset.flash = '1';
+    window.setTimeout(() => { delete el.dataset.flash; }, 1600);
+    if (r.focus && el.tabIndex >= 0) el.focus({ preventScroll: true });
+  });
+
+  const pickMove = useCallback((src: HospitalDrag, target: Id) => {
+    setMoving(null);
+    // iletişim kutusu kapanıp odak geri döndükten sonra uçuş başlar
+    requestAnimationFrame(() => {
+      const body = drag.flyMove(src, target);
+      if (body) toast.show(t('dnd.dropped', { text: describe(body) }), 'success');
+    });
+  }, [drag.flyMove, describe, toast]);
+
+  const saveEffort = useCallback((personId: Id, effort: EffortShare[]) => {
+    setEffortOf(null);
+    const p = view?.people.find((x) => x.id === personId);
+    void sc.addOp({ kind: 'setEffort', personId, effort }).then((ok) => {
+      if (ok && p) toast.show(t('effort.saved', { name: `${p.firstName} ${p.lastName}`.trim() }), 'success');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, sc.addOp, toast]);
+
+  const layoutTransition = reduce ? reducedTransition : springs.gentle;
+  const onMove = useCallback((src: HospitalDrag) => {
+    if (canMove) setMoving(src);
+    else toast.show(t('hospitals.moveNone'), 'error');
+  }, [canMove, toast]);
+  const ctxFor = useMemo(() => (hospitalId: Id): RosterCtx => ({
+    hospitalId, canEdit, canMove, tones, hospitals: hospitalsById, livePayroll, kept, helpId, layoutTransition,
+    onMove, onEffort: setEffortOf,
+  }), [canEdit, canMove, tones, hospitalsById, livePayroll, kept, helpId, layoutTransition, onMove]);
+  const ctxs = useMemo(() => new Map(order.map((id) => [id, ctxFor(id)])), [order, ctxFor]);
+
+  // Telefonda gösterilen sütun: kaydırma konumundan; seçici kaydırır
+  const onBoardScroll = () => {
+    const b = boardRef.current;
+    if (!phone || !b || b.clientWidth === 0) return;
+    const cols = [...b.querySelectorAll<HTMLElement>('[data-column-id]')];
+    let i = 0;
+    cols.forEach((c, k) => { if (Math.abs(c.offsetLeft - b.scrollLeft) < Math.abs(cols[i]!.offsetLeft - b.scrollLeft)) i = k; });
+    if (i !== current) setCurrent(i);
+  };
+  const pickColumn = (i: number) => {
+    setCurrent(i);
+    const id = order[i];
+    if (id) showColumn(id, false);
+  };
+  useEffect(() => { if (current >= order.length && order.length > 0) setCurrent(0); }, [current, order.length]);
+
+  const onShowChange = useCallback((nodeId: string) => {
+    if (!state) return;
+    if (nodeId.startsWith('per:')) {
+      const p = state.people.find((x) => x.id === nodeId.slice(4));
+      if (!p || !p.active) return;
+      openGroup(p.payrollHospitalId, p.unitId ?? `dep:${p.departmentId}`);
+      reveal.current = { selector: `[data-column-id="${esc(p.payrollHospitalId)}"] [data-drag-id="${esc(nodeId)}"]`, focus: canEdit };
+      if (phone) setCurrent(Math.max(0, order.indexOf(p.payrollHospitalId)));
+      showColumn(p.payrollHospitalId, false);
+    } else if (nodeId.startsWith('unit:')) {
+      const unitId = nodeId.slice(5);
+      reveal.current = { selector: `[data-drag-id^="grp:"][data-drag-id$=":${esc(unitId)}"]`, focus: false };
+    }
+    setOverrides((m) => new Map(m));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, canEdit, phone, order, showColumn]);
+
+  const approve = async () => {
+    setBusy(true);
+    const r = await sc.approve();
+    setBusy(false);
+    setDialog(null);
+    if (r === 'conflicts') setChangesOpen(true);
+  };
+  const archive = async () => {
+    setBusy(true);
+    await sc.archive();
+    setBusy(false);
+    setDialog(null);
+  };
+
+  const loading = sc.loading || (sc.requestedId && !scenario && !sc.notFound);
+  const showChanges = Boolean(scenario && changesOpen && live);
+  const editPerson = effortOf && view ? view.people.find((p) => p.id === effortOf) ?? null : null;
+  const phoneItems: MenuItem[] = [{ key: 'toggle', label: anyOpen ? t('list.collapseAll') : t('list.expandAll'), onSelect: toggleAll }];
+  if (canEdit) phoneItems.push({ key: 'archive', label: t('scenario.archive'), onSelect: () => setDialog('archive') });
+
+  return (
+    <div className={phone ? 'page page--hospitals is-phone' : 'page page--hospitals'} ref={fillRef}>
+      <div className="hosp-page__head">
+        <h1 className="hosp-page__title">{t('page.hastaneler')}</h1>
+        {live && <ScenarioSwitcher />}
+        {picked === null && paramsRows !== undefined && (
+          <div className="notice notice--warning" role="status"><Icon name="alert" className="notice__icon" /><p>{t('err.noPayrollParams')}</p></div>
+        )}
+        {scenario && paramsRows !== undefined && scenarioParams === null && (
+          <div className="notice notice--warning" role="status"><Icon name="alert" className="notice__icon" /><p>{t('scenario.paramsMissing', { year: scenario.paramsYear })}</p></div>
+        )}
+        {sc.notFound && (
+          <div className="notice notice--warning" role="status"><Icon name="info" className="notice__icon" /><p>{t('scenario.notFound')}</p></div>
+        )}
+        {scenario && scenario.status !== 'draft' && (
+          <div className="notice" role="status"><Icon name="info" className="notice__icon" /><p>{t(`scenario.closed.${scenario.status}`)}</p></div>
+        )}
+        {!scenario && live && !loading && (
+          <div className="notice notice--neutral hosp-page__hint" role="note"><Icon name="info" className="notice__icon" /><p>{isAdmin ? t('hospitals.liveHintAdmin') : t('hospitals.liveHintUser')}</p></div>
+        )}
+        {(diff || scenario) && live && (
+          <div className="scenario-head">
+            {diff && (
+              <DiffStrip
+                diff={diff}
+                live={live}
+                view={view ?? shown?.state ?? live}
+                raisePct={scenario ? scenario.raisePct : sc.liveRaise.pct}
+                label={scenario ? t('diff.scenario') : t('scenario.raiseView')}
+              />
+            )}
+            {scenario && (
+              <div className="scenario-cmds" role="group" aria-label={scenario.name}>
+                <button type="button" className="button button--ghost button--sm" aria-expanded={changesOpen} onClick={() => setChangesOpen((v) => !v)}>
+                  <Icon name={CHANGES_ICON} size={16} />
+                  <span className="scenario-cmds__label">{t('scenario.changesCount', { n: sc.ops.length })}</span>
+                </button>
+                {canEdit && (
+                  <>
+                    <button type="button" className="button button--ghost button--sm phone-fold" onClick={() => setDialog('archive')}>{t('scenario.archive')}</button>
+                    <button type="button" className="button button--primary button--sm" onClick={() => setDialog('approve')}>
+                      <Icon name="check" size={16} />{t('scenario.approve')}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} />}
+      {state && (
+        <>
+          <BarScope>{t('scenarioBar.scopeCount', { hospitals: fmt.count(state.hospitals.length), people: fmt.count(activePeople) })}</BarScope>
+          {activePeople > 0 && (
+            <BarActions>
+              <span className="list-actions">
+                <button type="button" className="button button--ghost button--sm phone-fold" aria-pressed={!anyOpen} onClick={toggleAll}>
+                  {anyOpen ? t('list.collapseAll') : t('list.expandAll')}
+                </button>
+                <MenuButton className="phone-only" align="start" label={t('list.actions')} items={phoneItems} />
+              </span>
+            </BarActions>
+          )}
+        </>
+      )}
+
+      {sc.error ? (
+        <div className="chart-page__state">
+          <div className="notice notice--danger" role="alert"><Icon name="alert" className="notice__icon" /><p>{describeError(sc.error)}</p></div>
+          <button type="button" className="button button--secondary" onClick={sc.retry}>{t('action.retry')}</button>
+        </div>
+      ) : loading || !state || !board ? (
+        <Skeleton rows={6} />
+      ) : board.length === 0 ? (
+        <Empty title={t('list.noPeopleTitle')}><p>{t('list.noPeopleBody')}</p></Empty>
+      ) : (
+        <div className={showChanges ? 'hosp-body with-panel' : 'hosp-body'}>
+          <div className="hosp-main">
+            {phone && board.length > 1 && (
+              board.length <= 4 ? (
+                <div className="segmented hosp-switch" role="radiogroup" aria-label={t('hospitals.pick')}>
+                  {board.map((c, i) => (
+                    <label key={c.hospital.id} className={i === current ? 'segmented__item is-on' : 'segmented__item'}>
+                      <input type="radio" name={`${helpId}-col`} checked={i === current} onChange={() => pickColumn(i)} />
+                      <span>{c.hospital.name}</span>
+                    </label>
+                  ))}
+                </div>
+              ) : (
+                <Select className="hosp-switch" aria-label={t('hospitals.pick')} value={String(current)} onChange={(e) => pickColumn(Number(e.target.value))}>
+                  {board.map((c, i) => <option key={c.hospital.id} value={i}>{c.hospital.name}</option>)}
+                </Select>
+              )
+            )}
+            <DragDropProvider sensors={DRAG_SENSORS} plugins={DRAG_PLUGINS} {...drag.handlers}>
+              <LayoutGroup>
+                <motion.div
+                  layoutScroll
+                  ref={boardRef}
+                  className="hosp-board"
+                  role="region"
+                  aria-label={t('hospitals.board')}
+                  data-edit={canEdit ? 'true' : undefined}
+                  onScroll={onBoardScroll}
+                  onPointerDown={canEdit ? (e) => pressCue(e) : undefined}
+                >
+                  {board.map((c, i) => (
+                    <HospitalColumn
+                      key={c.hospital.id}
+                      column={c}
+                      isOpen={isOpen}
+                      onToggle={onToggle}
+                      ctx={ctxs.get(c.hospital.id)!}
+                      dragKey={drag.session?.key ?? null}
+                      current={phone && i === current}
+                    />
+                  ))}
+                </motion.div>
+              </LayoutGroup>
+            </DragDropProvider>
+          </div>
+          {showChanges && live && scenario && (
+            <ChangeList
+              live={live}
+              ops={sc.ops}
+              results={sc.results}
+              conflicts={sc.conflicts}
+              pending={sc.pending}
+              canEdit={canEdit}
+              onUndo={(id) => { void sc.removeOp(id); }}
+              onShow={onShowChange}
+              onClose={() => setChangesOpen(false)}
+            />
+          )}
+        </div>
+      )}
+
+      <p id={helpId} className="sr-only">{t('hospitals.keyboardHelp')}</p>
+      <p className="sr-only" aria-live="polite" aria-atomic="true" ref={liveRef} />
+      <div className="hosp-drag-layer">{drag.overlay && <DragCard overlay={drag.overlay} mv={drag.mv} cardRef={drag.cardRef} />}</div>
+
+      {canEdit && view && (
+        <>
+          <MoveDialog src={moving} view={view} headcount={headcount} onClose={() => setMoving(null)} onMove={pickMove} />
+          <EffortEditor person={editPerson} hospitals={view.hospitals} onClose={() => setEffortOf(null)} onSave={saveEffort} />
+        </>
+      )}
+      {canEdit && scenario && (
+        <>
+          <ApproveDialog
+            open={dialog === 'approve'}
+            onClose={() => setDialog(null)}
+            name={scenario.name}
+            diff={diff}
+            opCount={sc.ops.length}
+            failing={sc.results.filter((r) => !r.ok).length}
+            busy={busy}
+            onConfirm={() => { void approve(); }}
+          />
+          <ArchiveDialog open={dialog === 'archive'} onClose={() => setDialog(null)} name={scenario.name} busy={busy} onConfirm={() => { void archive(); }} />
+        </>
+      )}
+    </div>
+  );
+}

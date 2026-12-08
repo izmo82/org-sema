@@ -1,0 +1,118 @@
+import { validateEffort } from '@os/domain';
+import { describe, expect, it } from 'vitest';
+import { smallOrg } from '../chart/testFixtures.ts';
+import { checkEffort, effortRows, evenSplit, formatEffortInput, parseEffortPercent, setRow, type EffortRow } from './effortInput.ts';
+
+describe('parseEffortPercent: Türkçe yüzde → baz puan', () => {
+  it('tam sayı, virgüllü, yüzde işaretli', () => {
+    expect(parseEffortPercent('50')).toBe(5000);
+    expect(parseEffortPercent('33,33')).toBe(3333);
+    expect(parseEffortPercent('12,5')).toBe(1250);
+    expect(parseEffortPercent('%25')).toBe(2500);
+    expect(parseEffortPercent('25 %')).toBe(2500);
+    expect(parseEffortPercent(' 7 ')).toBe(700);
+    expect(parseEffortPercent('0')).toBe(0);
+    expect(parseEffortPercent('100')).toBe(10000);
+    expect(parseEffortPercent('100,00')).toBe(10000);
+    expect(parseEffortPercent('0,01')).toBe(1);
+  });
+  it('nokta da ondalık ayırıcı sayılır (yüzdede binlik yok)', () => {
+    expect(parseEffortPercent('33.33')).toBe(3333);
+  });
+  it('ikiden çok ondalık: baz puana yarım çifte yuvarlanır (banker)', () => {
+    expect(parseEffortPercent('33,335')).toBe(3334); // 3333,5 → çift olan 3334
+    expect(parseEffortPercent('33,345')).toBe(3334); // 3334,5 → çift olan 3334
+    expect(parseEffortPercent('33,3451')).toBe(3335); // yarıdan büyük → yukarı
+    expect(parseEffortPercent('0,004')).toBe(0);
+    expect(parseEffortPercent('99,999')).toBe(10000);
+  });
+  it('geçersiz: boş, harf, negatif, 100\'ü aşan, çift ayırıcı', () => {
+    for (const s of ['', '  ', 'abc', '-5', '−5', '100,01', '101', '1,2,3', ',5', '5,', '1e2', '50%%']) {
+      expect(parseEffortPercent(s), s).toBeNull();
+    }
+  });
+});
+
+describe('formatEffortInput: baz puan → alan metni', () => {
+  it('gereksiz sıfır yok, virgül', () => {
+    expect(formatEffortInput(3333)).toBe('33,33');
+    expect(formatEffortInput(5000)).toBe('50');
+    expect(formatEffortInput(1250)).toBe('12,5');
+    expect(formatEffortInput(1)).toBe('0,01');
+    expect(formatEffortInput(0)).toBe('0');
+    expect(formatEffortInput(10000)).toBe('100');
+  });
+  it('parse ile gidiş-dönüş', () => {
+    for (const bp of [0, 1, 99, 100, 1234, 3333, 5000, 9999, 10000]) expect(parseEffortPercent(formatEffortInput(bp))).toBe(bp);
+  });
+});
+
+const s = smallOrg();
+const p8 = s.people.find((p) => p.id === 'p8')!; // h1 %60, h2 %40 (kadro h2)
+const p3 = s.people.find((p) => p.id === 'p3')!; // h1 %100
+
+describe('effortRows', () => {
+  it('her hastane için bir satır, hastane sırasıyla; payı olmayan 0', () => {
+    expect(effortRows(p8, s.hospitals)).toEqual([
+      { hospitalId: 'h1', bp: 6000, text: '60', valid: true },
+      { hospitalId: 'h2', bp: 4000, text: '40', valid: true },
+    ]);
+    expect(effortRows(p3, s.hospitals).map((r) => r.bp)).toEqual([10000, 0]);
+  });
+});
+
+describe('setRow', () => {
+  it('metin geçerliyse baz puan güncellenir, değilse satır geçersiz işaretlenir ve eski baz puan kalır', () => {
+    const rows = effortRows(p3, s.hospitals);
+    const a = setRow(rows, 'h2', { text: '33,33' });
+    expect(a[1]).toEqual({ hospitalId: 'h2', bp: 3333, text: '33,33', valid: true });
+    const b = setRow(a, 'h2', { text: 'x' });
+    expect(b[1]).toEqual({ hospitalId: 'h2', bp: 3333, text: 'x', valid: false });
+    const c = setRow(b, 'h2', { bp: 4200 });
+    expect(c[1]).toEqual({ hospitalId: 'h2', bp: 4200, text: '42', valid: true });
+    expect(c[0]).toBe(rows[0]);
+  });
+});
+
+describe('checkEffort', () => {
+  const ids = new Set(s.hospitals.map((h) => h.id));
+  it('toplam tam 10000 ve değişmişse kaydedilebilir; gövde payı olan hastaneler, hastane sırasıyla', () => {
+    const rows: EffortRow[] = setRow(setRow(effortRows(p3, s.hospitals), 'h1', { bp: 7000 }), 'h2', { bp: 3000 });
+    const c = checkEffort(rows, p3.effort, ids);
+    expect(c).toEqual({ total: 10000, status: 'ok', block: null, effort: [{ hospitalId: 'h1', bp: 7000 }, { hospitalId: 'h2', bp: 3000 }] });
+    expect(validateEffort(c.effort, ids)).toBeNull();
+  });
+  it('eksik ya da fazla toplam: neden sum, fark baz puan olarak', () => {
+    const under = checkEffort(setRow(effortRows(p3, s.hospitals), 'h1', { bp: 9334 }), p3.effort, ids);
+    expect(under).toMatchObject({ total: 9334, status: 'under', block: 'sum' });
+    const over = checkEffort(setRow(effortRows(p3, s.hospitals), 'h2', { bp: 300 }), p3.effort, ids);
+    expect(over).toMatchObject({ total: 10300, status: 'over', block: 'sum' });
+  });
+  it('değişmemiş dağılım: same; geçersiz alan: invalid (toplamdan önce)', () => {
+    expect(checkEffort(effortRows(p8, s.hospitals), p8.effort, ids)).toMatchObject({ status: 'ok', block: 'same' });
+    const bad = setRow(effortRows(p8, s.hospitals), 'h1', { text: '1,2,3' });
+    expect(checkEffort(bad, p8.effort, ids)).toMatchObject({ block: 'invalid' });
+  });
+  it('sıra farkı değişiklik sayılmaz', () => {
+    const reversed = [...p8.effort].reverse();
+    expect(checkEffort(effortRows(p8, s.hospitals), reversed, ids).block).toBe('same');
+  });
+});
+
+describe('evenSplit (splitEvenly)', () => {
+  it('payı olan hastaneler arasında eşit; kalan ilk hastaneye', () => {
+    const hs = [...s.hospitals, { id: 'h3', code: 'GNY', name: 'Güney', isDistributor: false, sortOrder: 3 }];
+    const rows = effortRows({ ...p3, effort: [{ hospitalId: 'h1', bp: 5000 }, { hospitalId: 'h2', bp: 2000 }, { hospitalId: 'h3', bp: 100 }] }, hs);
+    const split = evenSplit(rows)!;
+    expect(split.map((r) => r.bp)).toEqual([3334, 3333, 3333]);
+    expect(split.map((r) => r.text)).toEqual(['33,34', '33,33', '33,33']);
+    expect(split.reduce((a, r) => a + r.bp, 0)).toBe(10000);
+  });
+  it('payı olan hastane ikiden azsa null (Eşit böl kapalı)', () => {
+    expect(evenSplit(effortRows(p3, s.hospitals))).toBeNull();
+  });
+  it('geçersiz metinli satır, metnine göre değil baz puanına göre sayılır ve düzeltilir', () => {
+    const rows = setRow(setRow(effortRows(p3, s.hospitals), 'h2', { bp: 2000 }), 'h2', { text: 'x' });
+    expect(evenSplit(rows)!.map((r) => [r.bp, r.valid])).toEqual([[5000, true], [5000, true]]);
+  });
+});

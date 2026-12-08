@@ -33,3 +33,25 @@ export function clampShift(left: number, right: number, viewport: number, margin
   if (right > viewport - margin) return viewport - margin - right;
   return 0;
 }
+
+/**
+ * Sabit konumlu (kayan bir kutunun içinde kırpılmayan) açılır menünün sol üst köşesi (görüntü alanı pikseli): düğmenin
+ * 4 px altında, `align` kenarı düğmeyle hizalı; altta yer yoksa üstte (`up`); ikisi de yetmezse ekranın altına yaslanır
+ * (üst kenar `margin`'den yukarı çıkmaz). Yatayda `margin` payıyla görüntü alanında kalır.
+ */
+export function floatPlacement(
+  button: { left: number; top: number; right: number; bottom: number },
+  list: { w: number; h: number },
+  viewport: { w: number; h: number },
+  align: 'start' | 'end',
+  margin = 8,
+): { x: number; y: number; up: boolean } {
+  const gap = 4;
+  const rawX = align === 'end' ? button.right - list.w : button.left;
+  const x = Math.max(margin, Math.min(rawX, viewport.w - margin - list.w));
+  const below = button.bottom + gap;
+  if (below + list.h <= viewport.h - margin) return { x, y: below, up: false };
+  const above = button.top - gap - list.h;
+  if (above >= margin) return { x, y: above, up: true };
+  return { x, y: Math.max(margin, viewport.h - margin - list.h), up: false };
+}

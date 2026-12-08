@@ -152,6 +152,19 @@ const paths = {
   ),
   // Filtre: daralan üç çizgi (huni değil; ince çizim dili)
   filter: <path d="M3.5 5.5h13M6 10h8M8.5 14.5h3" />,
+  // Satır işlemleri (menü): yatay üç nokta
+  more: (
+    <>
+      <circle cx="4.5" cy="10" r="1.1" /><circle cx="10" cy="10" r="1.1" /><circle cx="15.5" cy="10" r="1.1" />
+    </>
+  ),
+  // Başka hastaneye taşı: kutudan dışarı ok
+  moveTo: (
+    <>
+      <path d="M11 4.5H4.5v11H11" />
+      <path d="M8.5 10h9M14.5 7l3 3-3 3" />
+    </>
+  ),
   // Dışa aktar (indir): aşağı ok + taban
   download: <path d="M10 3.5v9M6 8.5l4 4 4-4M4 16.5h12" />,
 } satisfies Record<string, ReactNode>;

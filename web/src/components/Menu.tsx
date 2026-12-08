@@ -4,7 +4,7 @@
 // Açılan liste görüntü alanında tutulur (useViewportClamp; hizalama ne olursa olsun ekran dışına taşmaz).
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Icon, type IconName } from './Icon.tsx';
-import { clampShift, menuKey } from './menuModel.ts';
+import { clampShift, floatPlacement, menuKey } from './menuModel.ts';
 
 export interface MenuItem {
   key: string;
@@ -38,12 +38,44 @@ export function useViewportClamp(ref: RefObject<HTMLElement | null>, open: boole
   }, [ref, open]);
 }
 
-export function MenuButton({ label, icon, items, className, align = 'end' }: {
+/**
+ * Kayan bir kutunun (ör. hastane sütunu) içindeki menü: liste sabit konumla açılır, kutu onu kırpmaz (`floatPlacement`;
+ * konum CSSOM özel özellikleriyle). Sayfa ya da kutu kayarsa menü kapanır (düğmeden kopmaz).
+ */
+function useFloatPlacement(button: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, open: boolean, enabled: boolean, align: 'start' | 'end', close: () => void) {
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  useLayoutEffect(() => {
+    const el = list.current;
+    const b = button.current;
+    if (!enabled || !open || !el || !b) return undefined;
+    const r = b.getBoundingClientRect();
+    const at = floatPlacement(r, { w: el.offsetWidth, h: el.offsetHeight }, { w: document.documentElement.clientWidth, h: window.innerHeight }, align);
+    el.style.setProperty('--menu-x', `${Math.round(at.x)}px`);
+    el.style.setProperty('--menu-y', `${Math.round(at.y)}px`);
+    el.dataset.up = at.up ? 'true' : 'false';
+    const onScroll = (e: Event) => { if (!el.contains(e.target as Node)) closeRef.current(); };
+    const onResize = () => closeRef.current();
+    window.addEventListener('scroll', onScroll, true);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('scroll', onScroll, true);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [button, list, open, enabled, align]);
+}
+
+export function MenuButton({ label, icon, items, className, align = 'end', variant = 'button', float = false }: {
+  /** Düğme metni; `variant="icon"` iken erişilebilir ad ve ipucu (dize olmalı). */
   label: ReactNode;
   icon?: IconName;
   items: readonly MenuItem[];
   className?: string;
   align?: 'start' | 'end';
+  /** `icon`: yalnız simgeli küçük düğme (satır işlemleri); varsayılan metinli ikincil düğme. */
+  variant?: 'button' | 'icon';
+  /** Liste sabit konumla açılır (kayan kutuda kırpılmaz). */
+  float?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(-1);
@@ -53,7 +85,9 @@ export function MenuButton({ label, icon, items, className, align = 'end' }: {
   const itemEls = useRef<(HTMLButtonElement | null)[]>([]);
   const list = useRef<HTMLDivElement>(null);
   const noteId = useId();
-  useViewportClamp(list, open);
+  useViewportClamp(list, open && !float);
+  useFloatPlacement(button, list, open, float, align, () => { setOpen(false); setIndex(-1); });
+  const iconOnly = variant === 'icon';
 
   useEffect(() => {
     if (open && index >= 0) itemEls.current[index]?.focus();
@@ -88,7 +122,9 @@ export function MenuButton({ label, icon, items, className, align = 'end' }: {
       <button
         ref={button}
         type="button"
-        className="button button--secondary button--sm"
+        className={iconOnly ? 'icon-button icon-button--sm menu__trigger--icon' : 'button button--secondary button--sm'}
+        aria-label={iconOnly ? String(label) : undefined}
+        title={iconOnly ? String(label) : undefined}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? id : undefined}
@@ -96,12 +132,16 @@ export function MenuButton({ label, icon, items, className, align = 'end' }: {
         // Enter/Boşluk düğmenin kendi tıklamasıyla açar (ilk öğe odaklanır); oklar burada
         onKeyDown={open ? undefined : (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') onKey(e); }}
       >
-        {icon && <Icon name={icon} size={16} />}
-        {label}
-        <Icon name="chevronDown" size={16} className={open ? 'chevron is-open' : 'chevron'} />
+        {iconOnly ? <Icon name={icon ?? 'more'} size={18} /> : (
+          <>
+            {icon && <Icon name={icon} size={16} />}
+            {label}
+            <Icon name="chevronDown" size={16} className={open ? 'chevron is-open' : 'chevron'} />
+          </>
+        )}
       </button>
       {open && (
-        <div ref={list} id={id} role="menu" className={`menu__list menu__list--${align}`} onKeyDown={onKey}>
+        <div ref={list} id={id} role="menu" className={`menu__list menu__list--${align}${float ? ' menu__list--float' : ''}`} onKeyDown={onKey}>
           {items.map((it, i) => (
             <button
               key={it.key}

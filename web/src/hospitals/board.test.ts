@@ -1,0 +1,91 @@
+import type { PayrollParams } from '@os/cost';
+import { applyOps, costPeople, summarize, type OpResult, type ScenarioOp } from '@os/domain';
+import { describe, expect, it } from 'vitest';
+import { smallOrg } from '../chart/testFixtures.ts';
+import { buildBoard, customEffort, effortKeptPeople, groupsOpenByDefault, OPEN_LIMIT } from './board.ts';
+
+// Sentetik bordro parametreleri (gerçek yıl değeri değil).
+const P: PayrollParams = {
+  year: 2099,
+  minWageGross: 1_000_000,
+  sgkCeilingMultiplier: 9,
+  employee: { sgk: 0.14, unemployment: 0.01 },
+  employer: { sgk: 0.2075, incentivePoints: 0.05, unemployment: 0.02 },
+  sgdp: { employee: 0.075, employer: 0.2475 },
+  stampTaxRate: 0,
+  incomeTaxBrackets: [{ upTo: 10_000_000, rate: 0.15 }, { upTo: null, rate: 0.2 }],
+  minWageExemption: false,
+  verified: false,
+  sourceNote: 'test: sentetik',
+};
+
+describe('buildBoard', () => {
+  const s = smallOrg();
+  const costs = costPeople(s, P);
+  const board = buildBoard(s, costs, summarize(s, costs));
+  it('hastane sırasıyla bir sütun; kadro = o hastanedeki etkin kişiler', () => {
+    expect(board.map((c) => c.hospital.id)).toEqual(['h1', 'h2']);
+    expect(board.map((c) => c.headcount)).toEqual([7, 2]);
+  });
+  it('gruplar departman → birim (birimsizler önce), satırlar soyada göre; ayrılmış kişi yok', () => {
+    const h1 = board[0]!;
+    expect(h1.departments.map((d) => [d.departmentId, d.groups.map((g) => g.key)])).toEqual([
+      ['d1', ['dep:d1', 'u2', 'u1']], // Bütçe < Muhasebe
+      ['d2', ['u3']],
+    ]);
+    expect(h1.departments[0]!.count).toBe(6);
+    expect(h1.departments[0]!.groups.find((g) => g.key === 'u1')!.rows.map((r) => r.person.id)).toEqual(['p2', 'p3']);
+  });
+  it('başlık rakamları özetten: kadro maliyeti byPayrollHospital, efor payı maliyeti byEffortHospital', () => {
+    const sum = summarize(s, costs);
+    expect(board[1]!.payrollAnnual).toBe(sum.byPayrollHospital.get('h2')!.annual);
+    expect(board[1]!.effortAnnual).toBe(sum.byEffortHospital.get('h2')!.annual);
+    // p8: h2 kadrosunda, eforunun %60'ı h1'de → h2'nin efor payı kadro maliyetinden az
+    expect(board[1]!.effortAnnual!).toBeLessThan(board[1]!.payrollAnnual!);
+  });
+  it('maliyet yoksa rakamlar null', () => {
+    const b = buildBoard(s, null, null);
+    expect(b[0]!.payrollAnnual).toBeNull();
+    expect(b[0]!.effortAnnual).toBeNull();
+    expect(b[0]!.headcount).toBe(7);
+  });
+});
+
+describe('groupsOpenByDefault', () => {
+  it(`küçük sütunda gruplar açık, ${OPEN_LIMIT} kişiden kalabalıkta kapalı`, () => {
+    expect(groupsOpenByDefault(8)).toBe(true);
+    expect(groupsOpenByDefault(OPEN_LIMIT)).toBe(true);
+    expect(groupsOpenByDefault(OPEN_LIMIT + 1)).toBe(false);
+  });
+});
+
+describe('customEffort', () => {
+  it('efor kadro hastanesinde %100 değilse elle girilmiştir', () => {
+    const s = smallOrg();
+    expect(customEffort(s.people.find((p) => p.id === 'p8')!)).toBe(true);
+    expect(customEffort(s.people.find((p) => p.id === 'p3')!)).toBe(false);
+  });
+});
+
+describe('effortKeptPeople', () => {
+  const s = smallOrg();
+  const op = (id: string, body: ScenarioOp['body']): ScenarioOp => ({ id, createdAt: '', createdBy: '', body });
+  const run = (ops: ScenarioOp[]) => {
+    const r = applyOps(s, ops);
+    return effortKeptPeople(r.state, ops, r.results);
+  };
+  it('effortKept uyarılı taşımada yalnız elle eforlu kişiler', () => {
+    // u3 grubu: p7 (h1, varsayılan efor) ve p8 (h2, elle efor) h1'e: yalnız p8 rozet alır
+    expect([...run([op('a', { kind: 'setPayrollHospital', personIds: ['p7', 'p8'], hospitalId: 'h2' })])]).toEqual([]);
+    expect([...run([op('a', { kind: 'setPayrollHospital', personIds: ['p8', 'p3'], hospitalId: 'h1' })])]).toEqual(['p8']);
+  });
+  it('sonradan eforu düzenlenen kişi rozeti kaybeder; başarısız işlem rozet vermez', () => {
+    const ops = [
+      op('a', { kind: 'setPayrollHospital', personIds: ['p8'], hospitalId: 'h1' }),
+      op('b', { kind: 'setEffort', personId: 'p8', effort: [{ hospitalId: 'h1', bp: 10000 }] }),
+    ];
+    expect([...run(ops)]).toEqual([]);
+    const results: OpResult[] = [{ opId: 'a', ok: false, error: 'inactive' }];
+    expect([...effortKeptPeople(s, [ops[0]!], results)]).toEqual([]);
+  });
+});

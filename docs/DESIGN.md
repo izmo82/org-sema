@@ -628,6 +628,64 @@ mantık `web/src/filter.ts`, `web/src/listModel.ts` (birim testli). Metin her za
   notu taşır, bildirim "… indirildi. Dosya tüm personeli içerir." der (`exportScope`, birim testli). Arşivlenmiş
   senaryoda düğme soluk (`aria-disabled`), görünür not nedeni söyler, basınca neden bildirimi çıkar.
 
+### Hastane kadroları (Task 13)
+
+Stiller `web/src/styles/hospitals.css`; ekran `web/src/pages/HospitalsPage.tsx`; bileşenler `web/src/hospitals/`
+(`HospitalColumn`, `RosterGroup`, `EffortEditor`, `MoveDialog`, `useHospitalDrag`); saf mantık `board.ts`,
+`hospitalDnd.ts`, `effortInput.ts` (birim testli). Metin her zaman `t()`.
+
+- **Pano:** hastane başına bir sütun (`.hosp-col`, yüzey + `--shadow-1`, zemin `--ground`; ızgara deseni yok). Sütun
+  kadro hastanesine göre etkin kişileri listeler; gruplar listeyle aynı sırada (departman → birimsizler → birimler).
+  Başlık hep görünür, gövde kendi içinde kayar (`overscroll-behavior: contain`). Başlıkta ad, dağıtıcı hastanede
+  `<Tag>` "Dağıtıcı" (açıklama `title` ve ekran okuyucuda), "n kişi" ve iki etiketli tutar: "Kadro maliyeti (12 ay)"
+  (`byPayrollHospital`) ve "Efor payı maliyeti (12 ay)" (`byEffortHospital`); ikisi de `fmt.money` ile `CountUp`
+  (taşımadan sonra iki sütunun tutarı sayarak değişir, DiffStrip ile aynı toplamlar). Tutar hiç bölünmez; sığmazsa
+  etiketin altına sağa yaslı iner.
+- **Gruplar:** departman etiketi (`<Tag tone>`) + sayı; altında birim grupları. Grup başlığı: chevron düğmesi
+  (`aria-expanded`), birim adı, "n kişi · grup tutarı". Başlığa basmak da açar/kapar (sürüklemenin ardından gelen
+  tıklama sayılmaz). Varsayılan: sütunda ≤24 kişi varsa gruplar açık (küçük tohum, 8 kişi), daha kalabalıksa kapalı
+  (büyük tohum, hastane başına 33–81 kişi: birim başlıkları bir bakışta okunur, grup sürüklenebilir).
+  "Tümünü aç/daralt" antetin eylem hücresinde (telefonda "İşlemler" menüsünde).
+- **Satır:** baş harf rozeti (departman tonu), ad + yıllık maliyet (sağda, sığmazsa alta), unvan; elle girilmiş efor
+  varsa hastane kodu + yüzde (`fmt.pct`; tam adlar `title`'da ve ekran okuyucuda). Senaryoda kadro hastanesi canlıdan
+  farklıysa "Taşındı" rozeti (bordo metin, `.node__diff--moved` ile aynı dil). `effortKept` uyarılı taşımada eforu
+  hâlâ elle girilmiş kişide "Efor korundu" rozeti (uyarı tonu, düğme): basınca açıklama satırı açılır
+  (`opWarn.effortKept`); uyarı sessiz kalmaz, değişiklik listesinde de yazılır. Eforu sonradan düzenlenen kişi rozeti
+  kaybeder.
+- **Düzenleme yalnız senaryo + yönetici:** satır ve birim başlığı odaklanır (Boşluk kaldırır), tutamak/imleç ve küçük
+  "…" menüsü (`MenuButton variant="icon" float`: liste sabit konumla açılır, kayan sütunda kırpılmaz). Satır menüsü:
+  "Başka hastaneye taşı…", "Eforu düzenle…"; birim başlığı menüsü: "Başka hastaneye taşı…". Canlıda ve kullanıcı
+  rolünde tutamak, odak durağı ve menü yok; canlıda kısa ipucu (`.notice--neutral`) senaryo seçiciye yönlendirir.
+  Tek hastaneli yapıda taşıma yok (tutamak yok, menü öğesi kapalı + "Taşınabilecek başka hastane yok.").
+- **Sürükle-bırak (Task 11 sözleşmesi, ortak parçalar):** `DRAG_SENSORS`/`DRAG_PLUGINS` (fare 6 px, dokunma 350 ms
+  uzun basış + `[data-pressing]` ipucu, klavye Boşluk), `DragCard` kopyası (burada `position: fixed` katmanda, ekran
+  pikseli), `--lift-scale` 1,03, `tiltFromVelocity` (≤3°), `springs.gentle` oturma. Hedef sütunun tamamı; üzerinde
+  durulan sütun `[data-drop-over='valid']` bordo çerçeve + `--shadow-pop`, kaynak sütun `noop` (gövde .45, etiket
+  "Zaten burada"). Kopya işaretçinin sağ üstünde; sütun üstündeyken kopya ve iniş etiketi ("→ Hastane adı") sütun
+  başlığının altında kalır (başlık ve iki toplam hiç örtülmez). Kaynak yerinde soluk kesik çerçeveli boşluk. Pano
+  kenarında (56 px) yatay otomatik kaydırma. Bırakınca işlem senaryoya eklenir, hedefte ilgili grup açılır, satır
+  hedefte gizli doğar ve kopya ona yayla oturur; iki sütunun kardeşleri Motion `layout="position"` ile kayar. Hedef
+  görünmüyorsa (telefon) kopya o yöne süzülüp solar. Kare başına React durumu yok (DOM öznitelikleri + Motion
+  değerleri). Klavye: Boşluk kaldırır, sol/sağ (yukarı/aşağı) oklar sütunlar arasında gezer (sütun görünür alana
+  gelir), Boşluk/Enter bırakır, Esc/Tab vazgeçer; odak bırakınca taşınan satıra (yeni yerinde) döner. Türkçe canlı
+  bölge duyuruları (`dnd.*`; bırakmada efor korunuyorsa uyarı da okunur).
+- **"Başka hastaneye taşı…" (`MoveDialog`, küçük Dialog):** konu satırı ("Ad · şu an Hastane" ya da "Birim birimi ·
+  n kişi · şu an Hastane"), hastane başına radyo satırı (mevcut hastane kapalı "Şu anki hastane", diğerlerinde kişi
+  sayısı, dağıtıcı etiketi), elle eforlu kişi varsa efor korunur notu, birincil "Taşı". Seçince satır aynı uçuşla
+  hedefe akar ve bildirim çıkar. Telefonda birincil yol budur.
+- **Efor düzenleyici (`EffortEditor`, Dialog):** hastane başına kaydırıcı (0–%100; oklar %1, PageUp/PageDown %10,
+  sürüklerken %0,5 adım) + Türkçe yüzde alanı (`inputMode=decimal`, "33,33", "50", "%25"; nokta da ondalık). En çok
+  iki ondalık tam karşılık bulur; fazlası baz puana yarım çifte yuvarlanır ve alan odak çıkınca yuvarlanmış değeri
+  gösterir. Kadro hastanesi ve dağıtıcı etiketli. Toplam göstergesi: değer + durum ("Tam %100" başarı tonu, "%x
+  eksik/fazla" tehlike tonu, simge + metin) + ölçek çubuğu. "Eşit böl" payı olan hastaneler arasında `splitEvenly`
+  (ikiden azsa kapalı, nedeni yazılı). Kaydet toplam tam 10000 değilse, alan geçersizse ya da dağılım değişmediyse
+  `aria-disabled` + görünür neden (eylem satırında, `aria-describedby`). Kaydet tek `setEffort` gönderir.
+- **Yerleşim:** ≥1025 sütunlar yan yana (`flex: 1 1 0`, 17–32 rem; sığmazsa pano yatay kayar). 721–1024 sütun
+  `min(20rem, 82vw)`, yatay kayar, `scroll-snap-type: x proximity`. ≤720 tek sütun (tam genişlik, `mandatory`
+  tutunma) + üstte hastane seçici (≤4 hastanede `.segmented` 2×2, fazlasında `<Select>`); kaydırınca seçici izler.
+  Telefonda sayfa kayar, pano bir ekran boyu. Sürüklerken tutunma kapalı. Değişiklik listesi paneli ≥1600'de açık
+  başlar (dört sütun panelle sığsın), daha darda kapalı.
+
 ## Hareket
 
 | Token | CSS | Motion (`web/src/motion.ts`) | Süre | Aşma | Kullanım |

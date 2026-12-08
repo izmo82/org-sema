@@ -84,8 +84,8 @@ function PersonBody({ card, tone }: { card: CardData | null; tone: DeptTone | nu
   );
 }
 
-/** dnd-kit sürüklenebiliri: yalnız düzenlenebilir düğümde bağlanır (diğerleri hiç kaydolmaz). */
-function DragBind({ id, element }: { id: string; element: RefObject<HTMLElement | null> }) {
+/** dnd-kit sürüklenebiliri: yalnız düzenlenebilir düğümde bağlanır (diğerleri hiç kaydolmaz). Hastane panosu da kullanır. */
+export function DragBind({ id, element }: { id: string; element: RefObject<HTMLElement | null> }) {
   const { ref } = useDraggable({ id, element });
   // useDraggable öğeyi kendi düzen etkisinde okur; ilk çizimde o an üst düğümün ref'i henüz bağlı değildir (çocuğun
   // etkisi önce çalışır) ve başka bir yeniden çizim gelmezse kart hiç sürüklenmez (ör. küçük şema, dokunulmamış sayfa).

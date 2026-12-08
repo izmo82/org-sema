@@ -1,0 +1,74 @@
+/**
+ * Hastane kadro panosu (saf): hastane başına bir sütun. Sütun, o hastanenin kadrosundaki etkin kişilerin personel
+ * listesidir (`buildList`, kadro hastanesi filtresiyle; gruplama ve sıralama listeyle aynı: departman sırası,
+ * birimsizler önce, birimler ada göre, kişiler soyada göre). Başlık rakamları özetten gelir: kadro maliyeti
+ * `byPayrollHospital`, efor payı maliyeti `byEffortHospital` (ikisi de yıllık, 12 ay, kuruş).
+ */
+import type { CostMap, Hospital, Id, OpResult, OrgState, Person, ScenarioOp, Summary } from '@os/domain';
+import { EMPTY_FILTER } from '../filter.ts';
+import { buildList, type ListGroup } from '../listModel.ts';
+
+export interface BoardDepartment { departmentId: Id; name: string; count: number; groups: ListGroup[] }
+
+export interface BoardColumn {
+  hospital: Hospital;
+  headcount: number;
+  /** Parametre yoksa null. */
+  payrollAnnual: number | null;
+  effortAnnual: number | null;
+  departments: BoardDepartment[];
+}
+
+/**
+ * Kalabalık sütunda birim grupları kapalı başlar (birim başlıkları bir bakışta okunur, grup sürüklenebilir); az kişide
+ * açık. 200 kişilik tohumda hastane başına ~50 kişi → kapalı; 8 kişilik tohumda açık.
+ */
+export const OPEN_LIMIT = 24;
+export const groupsOpenByDefault = (headcount: number) => headcount <= OPEN_LIMIT;
+
+export function buildBoard(s: OrgState, costs: CostMap | null, summary: Summary | null): BoardColumn[] {
+  return s.hospitals.map((h) => {
+    const list = buildList(s, costs, { ...EMPTY_FILTER, hospitalIds: [h.id] }, null);
+    const departments: BoardDepartment[] = [];
+    for (const g of list.groups) {
+      let d = departments[departments.length - 1];
+      if (!d || d.departmentId !== g.departmentId) {
+        d = { departmentId: g.departmentId, name: g.departmentName, count: 0, groups: [] };
+        departments.push(d);
+      }
+      d.groups.push(g);
+      d.count += g.rows.length;
+    }
+    return {
+      hospital: h,
+      headcount: list.total.count,
+      payrollAnnual: summary?.byPayrollHospital.get(h.id)?.annual ?? (summary ? 0 : null),
+      effortAnnual: summary?.byEffortHospital.get(h.id)?.annual ?? (summary ? 0 : null),
+      departments,
+    };
+  });
+}
+
+/** Efor elle girilmiş mi: kadro hastanesinde %100 değil. Taşınınca korunur (`applyOps` effortKept). */
+export function customEffort(p: Pick<Person, 'effort' | 'payrollHospitalId'>): boolean {
+  return !(p.effort.length === 1 && p.effort[0]!.hospitalId === p.payrollHospitalId && p.effort[0]!.bp === 10000);
+}
+
+/**
+ * Satırında "Efor korundu" rozeti gösterilecek kişiler: `effortKept` uyarısı veren bir kadro taşımasındaki, eforu hâlâ
+ * elle girilmiş kişiler; sonradan eforu düzenlenen kişi rozetini kaybeder.
+ */
+export function effortKeptPeople(view: OrgState, ops: readonly ScenarioOp[], results: readonly OpResult[]): Set<Id> {
+  const warned = new Set(results.filter((r) => r.ok && r.warning === 'effortKept').map((r) => r.opId));
+  const out = new Set<Id>();
+  for (const o of ops) {
+    if (o.body.kind === 'setPayrollHospital' && warned.has(o.id)) for (const id of o.body.personIds) out.add(id);
+    else if (o.body.kind === 'setEffort') out.delete(o.body.personId);
+  }
+  const people = new Map(view.people.map((p) => [p.id, p]));
+  for (const id of out) {
+    const p = people.get(id);
+    if (!p || !p.active || !customEffort(p)) out.delete(id);
+  }
+  return out;
+}

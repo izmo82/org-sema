@@ -128,3 +128,39 @@ Doğrulanmayan / sınırlar:
 - Excel'e aktarma filtreyi uygulamaz (sunucu ucu yalnız `scenarioId` alır); düğmenin açıklaması bunu söyler. Canlı
   "Artışlı görünüm" açıkken dosyada artış yoktur; açıklama bunu da söyler.
 - Gerçek dokunmatik cihaz, Safari ve Firefox denenmedi. Kare hızı yalnız fareyle ve geliştirme derlemesinde ölçüldü.
+
+## Hastane kadroları (Task 13, 2026-12-08)
+
+`/hastaneler`: hastane başına sütun (kadro hastanesine göre etkin kişiler), başlıkta kişi sayısı, "Kadro maliyeti
+(12 ay)" ve "Efor payı maliyeti (12 ay)". Senaryo + yönetici: kişi satırı ya da birim grubu başka sütuna sürüklenir
+(`setPayrollHospital`), "Başka hastaneye taşı…" seçicisi aynısını sürüklemesiz yapar, "Eforu düzenle…" tek `setEffort`
+gönderir. Canlıda ve kullanıcı rolünde salt okunur. Tasarım: docs/DESIGN.md "Hastane kadroları (Task 13)".
+
+Kare hızı (hedef ≥55 fps): `tests/perf/hospitals-fps.ts` (yöntem chart-fps.ts ile aynı: rAF örnekleyici, ortalama fps =
+1000 / ortalama kare aralığı, CDP CPU yavaşlatma). Geçici senaryoda bütün gruplar açılır (200 satır çizili), bir kişi
+satırı ve bir birim başlığı dört sütun boyunca ileri geri, aşağı yukarı 300 adımda (≈5 sn) sürüklenir, Esc ile iptal
+edilir; senaryo sonunda arşivlenir. 1280×800, Chromium (Playwright 1.65.2, başsız), geliştirme derlemesi.
+
+```sh
+node tests/perf/hospitals-fps.ts
+HOSP_FPS_CPU=4 node tests/perf/hospitals-fps.ts
+```
+
+| Senaryo | ort. fps | p95 kare | >33 ms kare | ort. fps (CPU ×4) | p95 (CPU ×4) | >33 ms kare (CPU ×4) |
+|---|---|---|---|---|---|---|
+| Kişi satırı sürükleme (200 satır, 4 sütun) | 59,7 | 16,8 ms | 1 | 57,5 | 16,8 ms | 2 |
+| Birim grubu sürükleme (200 satır, 4 sütun) | 59,7 | 16,7 ms | 1 | 56,9 | 16,8 ms | 6 |
+
+Tarayıcıyla doğrulanan (Playwright Chromium; yönetici ve kullanıcı; canlı ve senaryo; büyük ve küçük tohum;
+1280×800, 1366×768, 768×1024 dokunmatik, 375×812 dokunmatik): fareyle kişi ve birim grubu taşıma (iki sütunun
+toplamı ve fark şeridi değişir), aynı hastaneye bırakma ("Zaten burada", iptal duyurusu), klavyeyle grup taşıma (odak
+yeni yerine döner), seçiciyle taşıma (masaüstü ve telefon), dokunmayla uzun basıp taşıma (768), efor düzenleyici
+(toplam ≠ %100'de Kaydet kapalı + neden, "Eşit böl" 33,34/33,33/33,33, kaydet), "Efor korundu" rozeti, telefonda
+hastane seçici ve kaydırma eşlemesi, kullanıcıda tutamak/menü/odak durağı yok (canlı ve senaryo), tek hastaneli
+küçük tohum (taşıma kapalı, nedeni yazılı).
+
+Doğrulanmayan / sınırlar:
+- Gerçek dokunmatik cihaz, Safari ve Firefox denenmedi; dokunma CDP ile benzetildi. Kare hızı yalnız fareyle.
+- Telefonda sürükleme mümkün (pano kenarında yatay otomatik kaydırma) ama birincil yol "Başka hastaneye taşı…".
+- Değişiklik listesinden birime gitme (`unit:` odağı) birimin ilk grubunu gösterir; birim birden çok hastanede ise
+  yalnız ilki.
