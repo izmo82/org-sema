@@ -18,7 +18,7 @@ import type { ListGroup, ListRow } from '../listModel.ts';
 import { customEffort } from './board.ts';
 import { dragId, type HospitalDrag } from './hospitalDnd.ts';
 import { justDragged } from './dragDom.ts';
-import { ENTER_FROM, ENTER_TO, useEntry } from './entry.ts';
+import { ENTER_FROM, ENTER_TO, ROW_ENTER_FROM, ROW_ENTER_TO, useEntry } from './entry.ts';
 
 export interface RosterCtx {
   hospitalId: Id;
@@ -134,7 +134,6 @@ export const RosterGroup = memo(function RosterGroup({ group, open, onToggle, ct
         {draggable && (
           <MenuButton variant="icon" float align="end" label={t('hospitals.groupActions', { unit: name })} items={items} className="roster-group__menu" />
         )}
-        {slots && <span className="roster-group__menu roster-group__slot roster-group__slot--menu" aria-hidden="true" />}
       </div>
       {open ? (
         <RosterList id={listId} enter={listEnter} ctx={ctx}>
@@ -196,9 +195,9 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging, enter }: { row: 
     <motion.li
       ref={el}
       layout="position"
-      transition={{ layout: ctx.layoutTransition, height: ctx.enterTransition, opacity: ctx.enterTransition }}
-      initial={entry.entering ? ENTER_FROM : false}
-      animate={entry.entering ? ENTER_TO : undefined}
+      transition={{ layout: ctx.layoutTransition, height: ctx.enterTransition, opacity: ctx.enterTransition, paddingTop: ctx.enterTransition, paddingBottom: ctx.enterTransition }}
+      initial={entry.entering ? ROW_ENTER_FROM : false}
+      animate={entry.entering ? ROW_ENTER_TO : undefined}
       onAnimationComplete={entry.done}
       data-entering={entry.entering ? 'true' : undefined}
       className={dragging ? 'roster-row is-drag-source' : 'roster-row'}

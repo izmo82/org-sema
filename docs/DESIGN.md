@@ -649,7 +649,8 @@ Stiller `web/src/styles/hospitals.css`; ekran `web/src/pages/HospitalsPage.tsx`;
   tıklama sayılmaz). Varsayılan: sütunda ≤24 kişi varsa gruplar açık (küçük tohum, 8 kişi), daha kalabalıksa kapalı
   (büyük tohum, hastane başına 33–81 kişi: birim başlıkları bir bakışta okunur, grup sürüklenebilir).
   "Tümünü aç/daralt" antetin eylem hücresinde (telefonda "İşlemler" menüsünde). Düzenlemede "Doğrudan departmana
-  bağlı" başlığı boş tutamak ve menü yuvası alır: aç/kapa okları kardeşleriyle aynı hizada.
+  bağlı" başlığı boş tutamak yuvası alır: aç/kapa okları kardeşleriyle aynı hizada; menü yuvası yok, etiket menü
+  sütununu da kullanır (1280'de tek satır).
 - **Satır:** baş harf rozeti (departman tonu), ad + yıllık maliyet (sağda, sığmazsa alta), unvan; elle girilmiş efor
   varsa hastane kodu + yüzde (`fmt.pct`; tam adlar `title`'da ve ekran okuyucuda). Senaryoda kadro hastanesi canlıdan
   farklıysa "Taşındı" rozeti (bordo metin, `.node__diff--moved` ile aynı dil). `effortKept` uyarılı taşımada eforu
@@ -671,7 +672,7 @@ Stiller `web/src/styles/hospitals.css`; ekran `web/src/pages/HospitalsPage.tsx`;
   hedefte gizli doğar ve kopya ona yayla oturur; iki sütunun kardeşleri Motion `layout="position"` ile kayar. Pano
   çizildikten sonra doğan içerik (açılan grubun listesi, taşınıp gelen satır/grup, yeni departman bölümü) yüksekliği
   0'dan açılarak ve solukluktan belirerek girer (`--dur-base`, `--ease-out`; azaltılmış harekette anlık,
-  `hospitals/entry.ts`): doğduğu çizimde kardeşleri itmez, açıldıkça akışla iter; kayan bir başlık hiçbir an yeni
+  `hospitals/entry.ts`; kişi satırında dikey dolgu da 0'dan açılır): doğduğu çizimde kardeşleri itmez, açıldıkça akışla iter; kayan bir başlık hiçbir an yeni
   satırların üstünden geçmez. Ayrılan içerik anında kalkar, kardeşler boşalan yere kayar. Hedef
   görünmüyorsa (telefon) kopya o yöne süzülüp solar. Kare başına React durumu yok (DOM öznitelikleri + Motion
   değerleri). Hedef işareti, kopya etiketi, uçuş, eğim, kenar kaydırması, klavye okları ve uzun basış ipucu şemayla

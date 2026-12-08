@@ -8,6 +8,14 @@ import { useCallback, useState } from 'react';
 export const ENTER_FROM = { height: 0, opacity: 0 } as const;
 export const ENTER_TO = { height: 'auto', opacity: 1 } as const;
 
+/**
+ * Kişi satırı girişi: satırın kendi dikey dolgusu (.roster-row, --s-2) da 0'dan açılır. Yoksa border-box satır
+ * yükseklik 0'da bile dolgu kadar (~16 px) yer kaplar; açık bir listeye doğan satır kardeşlerini o an iter ve kırpma
+ * altında içeriğinin bir kısmı görünür (fix round 2, R1). Hedef CSS değişkeni: dolgu belirteçten gelir.
+ */
+export const ROW_ENTER_FROM = { ...ENTER_FROM, paddingTop: 0, paddingBottom: 0 } as const;
+export const ROW_ENTER_TO = { ...ENTER_TO, paddingTop: 'var(--s-2)', paddingBottom: 'var(--s-2)' } as const;
+
 /** Girişin süresi ve eğrisi: --dur-base, --ease-out (tokens.css); azaltılmış harekette anlık. */
 export const enterTransition = (reduce: boolean) => (reduce ? { duration: 0 } : { duration: 0.2, ease: [0.16, 1, 0.3, 1] as const });
 

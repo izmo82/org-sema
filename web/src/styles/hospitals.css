@@ -122,9 +122,10 @@
 .roster-group__head:has(> .roster-group__grip) { grid-template-columns: auto auto minmax(0, 1fr) auto; }
 .hosp-board[data-edit] .roster-group__head[data-draggable] { cursor: grab; -webkit-touch-callout: none; }
 .roster-group__grip { color: var(--ink-3); margin-left: var(--s-1); }
-/* "Doğrudan departmana bağlı" başlığında boş tutamak ve menü yuvaları: aç/kapa okları kardeşleriyle aynı hizada */
+/* "Doğrudan departmana bağlı" başlığında boş tutamak yuvası: aç/kapa okları kardeşleriyle aynı hizada. Menü yuvası yok;
+   etiket menü sütununu da kullanır (1280'de "Doğrudan departmana bağlı" tek satır, fix round 2 N1). */
 .roster-group__slot { display: block; width: 16px; height: 16px; }
-.roster-group__slot--menu { width: 1.75rem; height: 1.75rem; margin: 0; }
+.roster-group__slot ~ .roster-group__label { grid-column: span 2; }
 .roster-group__toggle .chevron { transition: rotate var(--dur-base) var(--ease-out); }
 .roster-group__toggle .chevron.is-collapsed { rotate: -90deg; }
 .roster-group__label { display: grid; min-width: 0; padding-block: var(--s-1); }
