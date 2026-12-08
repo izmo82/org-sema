@@ -18,18 +18,20 @@
 import { KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom';
 import type { BeforeDragStartEvent, DragEndEvent, DragMoveEvent, DragStartEvent } from '@dnd-kit/react';
 import type { OpBody, OrgState } from '@os/domain';
-import { animate, motionValue, type MotionValue } from 'motion/react';
+import { animate, motionValue } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { liftScale, tiltFromVelocity } from '../canvasMotion.ts';
+import { liftScale } from '../canvasMotion.ts';
 import { t } from '../i18n/tr.ts';
 import { reducedTransition, springs } from '../motion.ts';
 import type { NodeMV } from './ChartNode.tsx';
+import { captureArrows, edgeSpeed, flyCopy, LONG_PRESS_MS, markDropTarget, steerTilt, writeCopyChip, type DragMV } from './dragShared.ts';
 import { chipOffset, clampCopy, createDropJudge, dragChipText, hitTest, keyboardCopySpot, nextTarget, sourceOfNode, targetOfNode, type CopySpot, type DropReason, type DropVerdict } from './dnd.ts';
 import { BASE, type ChartLayout, type ChartStructure, type LaidOutNode } from './layout.ts';
 import type { Viewport } from './useViewport.ts';
 
-/** Fare/kalem: 6 px hareketle başlar (tıklama ve çift tıklama aynen çalışır). Dokunma: 350 ms uzun basış. */
-export const LONG_PRESS_MS = 350;
+// Uzun basış süresi, kopya değerleri ve DOM yazıcıları hastane panosuyla ortak: dragShared.ts
+export { LONG_PRESS_MS };
+export type { DragMV };
 const MOUSE_DISTANCE = 6;
 const TOUCH_TOLERANCE = 6;
 
@@ -52,7 +54,6 @@ export const DRAG_PLUGINS: never[] = [];
 
 const EDGE = 56;
 const EDGE_SPEED = 16;
-const TILT_IDLE_MS = 80;
 /** İşaretçi bir hedefte bu kadar durunca hedef duyurulur. */
 const POINTER_ANNOUNCE_MS = 450;
 /** Kopyanın işaretçiye göre kayması (ekran pikseli): sol alt köşesi işaretçinin bu kadar sağ üstünde. */
@@ -111,16 +112,6 @@ export interface ChartDragDeps {
   announce: (msg: string) => void;
 }
 
-export type DragMV = {
-  x: MotionValue<number>; y: MotionValue<number>; k: MotionValue<number>; o: MotionValue<number>; tilt: MotionValue<number>;
-  /** İşaretçiye göre kayma (dünya birimi; klavyede 0). */
-  ox: MotionValue<number>; oy: MotionValue<number>;
-  /** Görünür tuvale sığdırma kayması (dünya birimi; kare başına yazılır, bırakınca söner). */
-  cx: MotionValue<number>; cy: MotionValue<number>;
-  /** Üzerinde durulan kartın yanındaki yer (dünya) ve ona geçiş oranı (0: parmağı izler, 1: kartın yanında). */
-  sx: MotionValue<number>; sy: MotionValue<number>; sw: MotionValue<number>;
-};
-
 export interface ChartDrag {
   session: DragSession | null;
   overlay: DragOverlayState | null;
@@ -173,11 +164,9 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
   const settling = useRef<{ srcId: string; timer: number } | null>(null);
   const raf = useRef(0);
   const tiltIdle = useRef<number | undefined>(undefined);
-  const keyHandler = useRef<((e: KeyboardEvent) => void) | null>(null);
+  const keyRelease = useRef<(() => void) | null>(null);
   /** Klavyeyle başlayan sürüklemede, bitince odak taşınan karta geri döner (gizlenen kart odağı düşürür). */
   const refocus = useRef<string | null>(null);
-
-  const transition = () => (deps.current.reduce ? reducedTransition : springs.gentle);
 
   const toWorld = useCallback((c: { x: number; y: number }) => {
     const el = deps.current.chartEl.current;
@@ -187,33 +176,14 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
   }, []);
 
   const markOver = useCallback((prev: string | null, next: string | null, v: DropVerdict | null) => {
-    const state = overState(v);
+    const state = next && v ? overState(v) : null;
     const els = deps.current.els.current;
-    if (prev) els?.get(prev)?.removeAttribute('data-drop-over');
-    if (next && state) els?.get(next)?.setAttribute('data-drop-over', state);
     // imleç: geçersiz hedefin üstünde "bırakılamaz" (html[data-drop-over='invalid'], canvas.css)
-    const root = document.documentElement;
-    if (next && state) root.dataset.dropOver = state;
-    else delete root.dataset.dropOver;
-    // kopya: durum + iniş/neden etiketi
-    const card = cardRef.current;
-    if (!card) return;
-    const text = card.querySelector('.drag-card__chip-text');
-    if (next && v && state) {
-      card.dataset.over = state;
-      const label = dragChipText(v, deps.current.nameOf(next));
-      if (text) text.textContent = label;
-      // etiket en çok iki satır: uzun metinde genişlik harf sayısıyla büyür (canvas.css, --chip-chars; CSSOM ile yazılır)
-      card.style.setProperty('--chip-chars', String(label.length));
-      // etiket ekranda sabit boyutlu: tuvale sığdırma için bir kez ölçülür (yalnız hedef değişince; kare başına değil)
-      const r = card.querySelector('.drag-card__chip')?.getBoundingClientRect();
-      chipBox.current = r ? { w: r.width, h: r.height + 8 } : { w: 0, h: 0 };
-    } else {
-      delete card.dataset.over;
-      card.style.removeProperty('--chip-chars');
-      if (text) text.textContent = '';
-      chipBox.current = { w: 0, h: 0 };
-    }
+    markDropTarget(prev ? els?.get(prev) : null, next ? els?.get(next) : null, state);
+    // kopya: durum + iniş/neden etiketi; etiket ekranda sabit boyutlu: tuvale sığdırma için bir kez ölçülür (yalnız
+    // hedef değişince; kare başına değil)
+    const box = writeCopyChip(cardRef.current, state, next && v && state ? dragChipText(v, deps.current.nameOf(next)) : '');
+    if (box) chipBox.current = box;
   }, []);
 
   const announceOver = useCallback((id: string | null, v: DropVerdict | null) => {
@@ -300,7 +270,7 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     const el = deps.current.chartEl.current;
     if (!a || a.mode !== 'pointer' || !el) { raf.current = 0; return; }
     const r = el.getBoundingClientRect();
-    const speed = (dist: number) => (dist < EDGE ? Math.min(1, (EDGE - dist) / EDGE) * EDGE_SPEED : 0);
+    const speed = (dist: number) => edgeSpeed(dist, EDGE, EDGE_SPEED);
     const dx = speed(a.client.x - r.left) - speed(r.right - a.client.x);
     const dy = speed(a.client.y - r.top) - speed(r.bottom - a.client.y);
     if (dx || dy) {
@@ -321,10 +291,8 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     raf.current = 0;
     window.clearTimeout(tiltIdle.current);
     window.clearTimeout(overAnnounce.current);
-    if (keyHandler.current) {
-      document.removeEventListener('keydown', keyHandler.current, true);
-      keyHandler.current = null;
-    }
+    keyRelease.current?.();
+    keyRelease.current = null;
     delete document.documentElement.dataset.dragging;
     delete deps.current.chartEl.current?.dataset.dragging;
   }, [markOver, setSide]);
@@ -341,15 +309,10 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
 
   /** Kopyayı dünya noktasına yayla götür; bitince `done`. */
   const flyTo = useCallback((to: { x: number; y: number; k: number; o?: number }, done: () => void) => {
-    const tr = transition();
-    animate(mv.tilt, 0, deps.current.reduce ? reducedTransition : springs.snappy);
     // kopya işaretçinin sağ üstünden hedef yerine iner: kayma da aynı yayla söner
-    const cs = [animate(mv.x, to.x, tr), animate(mv.y, to.y, tr), animate(mv.k, to.k, tr), animate(mv.ox, 0, tr), animate(mv.oy, 0, tr),
-      animate(mv.cx, 0, tr), animate(mv.cy, 0, tr), animate(mv.sw, 0, tr)];
+    const flight = flyCopy(mv, to, deps.current.reduce);
     snapId.current = null;
-    if (to.o !== undefined) cs.push(animate(mv.o, to.o, deps.current.reduce ? reducedTransition : { duration: 0.24, ease: 'easeOut' }));
-    void Promise.all(cs.map((c) => c.finished)).then(done, done);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void flight.then(done, done);
   }, [mv]);
 
   const springBack = useCallback((srcId: string) => {
@@ -498,14 +461,7 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     const name = dd.nameOf(srcId);
     dd.announce(keyboard ? t('dnd.lifted', { name }) : t('dnd.liftedPointer', { name }));
     if (keyboard) {
-      const onKey = (ev: KeyboardEvent) => {
-        if (!ev.key.startsWith('Arrow') || ev.altKey || ev.ctrlKey || ev.metaKey) return;
-        ev.preventDefault();
-        ev.stopPropagation();
-        keyMove(ev.key);
-      };
-      keyHandler.current = onKey;
-      document.addEventListener('keydown', onKey, true);
+      keyRelease.current = captureArrows(keyMove);
     } else {
       raf.current = requestAnimationFrame(edgeLoop);
     }
@@ -517,19 +473,7 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     const p = e.to ?? e.operation.position.current;
     a.client = { x: p.x, y: p.y };
     follow();
-    // eğim: yatay hızın üstel ortalaması → tiltFromVelocity → yay (yarıda kesilen yay hızını korur)
-    const now = performance.now();
-    const dt = Math.max(1, now - a.lastMove.t);
-    const inst = ((p.x - a.lastMove.x) / dt) * 1000;
-    a.vx = a.vx * 0.7 + inst * 0.3;
-    a.lastMove = { x: p.x, t: now };
-    const tr = deps.current.reduce ? reducedTransition : springs.snappy;
-    animate(mv.tilt, tiltFromVelocity(a.vx, deps.current.reduce), tr);
-    window.clearTimeout(tiltIdle.current);
-    tiltIdle.current = window.setTimeout(() => {
-      if (active.current) active.current.vx = 0;
-      animate(mv.tilt, 0, tr);
-    }, TILT_IDLE_MS);
+    steerTilt(a, p.x, mv.tilt, deps.current.reduce, tiltIdle);
   }, [mv, follow]);
 
   const onDragEnd = useCallback((e: DragEndEvent) => {

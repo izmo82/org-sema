@@ -384,6 +384,7 @@ export const tr = {
   'effort.under': '{pct} eksik',
   'effort.over': '{pct} fazla',
   'effort.blockedSum': 'Kaydetmek için toplam tam %100 olmalı; şu an {total}.',
+  'effort.blockedRule': 'Bu dağılım kaydedilemez: paylar bu senaryonun hastanelerine, her hastaneye en çok bir kez ve en az %0,01 verilmeli.',
   'effort.blockedSame': 'Dağılım değişmedi; kaydedilecek bir şey yok.',
   'effort.blockedInvalid': 'Kaydetmeden önce geçersiz yüzdeyi düzeltin.',
   'effort.split': 'Eşit böl',

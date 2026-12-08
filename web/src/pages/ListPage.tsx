@@ -23,7 +23,7 @@ import { pickPayrollParams } from '../chart/payrollYear.ts';
 import { departmentTones } from '../chart/tones.ts';
 import { useSession } from '../session.tsx';
 import { paramsForYear } from '../scenario/data.ts';
-import { ScenarioSwitcher } from '../scenario/ScenarioBar.tsx';
+import { ScenarioSwitcher, useScenarioPhoneCommands } from '../scenario/ScenarioBar.tsx';
 import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
 
 /** Az kayıtlı kadro (5–10 kişi): tablonun altında tek satır yönlendirme. */
@@ -66,6 +66,8 @@ function ListScreen() {
   const { isAdmin } = useSession();
   const toast = useToast();
   const sc = useScenario();
+  // Telefonda senaryodayken katlanan "Yeni senaryo" ve ücret artışı İşlemler menüsünde (şemanın Düzenle sırasıyla)
+  const phoneCmds = useScenarioPhoneCommands();
   const [filter, setFilter] = useUrlFilter();
   const shownFilter = useDeferredValue(filter);
   const [sort, setSort] = useState<SortState | null>({ key: 'name', dir: 'asc' });
@@ -131,6 +133,7 @@ function ListScreen() {
   const menuItems: MenuItem[] = [
     { key: 'export', label: exportLabel, note: exportNotes || undefined, disabled: scope.disabled, icon: 'download', onSelect: () => { if (!exporting) void runExport(); } },
     { key: 'toggle', label: allCollapsed ? t('list.expandAll') : t('list.collapseAll'), onSelect: toggleAll },
+    ...phoneCmds.items,
   ];
 
   const loading = sc.loading || (sc.requestedId && !scenario && !sc.notFound);
@@ -347,6 +350,7 @@ function ListScreen() {
           )}
         </>
       )}
+      {phoneCmds.dialogs}
     </div>
   );
 }

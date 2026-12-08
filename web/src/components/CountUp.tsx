@@ -1,8 +1,16 @@
 // Değişen sayı yayla sayarak yeni değerine akar (spec §10: "maliyet rakamları sayarak değişir").
 // Ekran okuyucu yalnız son değeri okur; ara kareler aria-hidden. Azaltılmış harekette anlık.
+// Yay ham değeri (kuruş) değil 0 → 1 ilerlemeyi sürer: süre tutarın büyüklüğünden bağımsız (~700 ms; ham kuruşu
+// yaylamak milyonlarca liralık farkta son basamakları ~2 sn oynatıyordu). Bitince tam değer yazılır.
 import { animate, useReducedMotion } from 'motion/react';
 import { useLayoutEffect, useRef } from 'react';
 import { springs } from '../motion.ts';
+
+/** İlerleme yayı: springs.count (aşmasız), 0,001'de durur. */
+export const COUNT_TRANSITION = { ...springs.count, restDelta: 0.001 } as const;
+
+/** İlerleme `p` (0 → 1) için ekrandaki tamsayı değer. */
+export const countFrame = (from: number, to: number, p: number) => (p >= 1 ? to : Math.round(from + (to - from) * p));
 
 export function CountUp({ value, format, className }: {
   /** Tamsayı (ör. kuruş). Ara değerler tamsayıya yuvarlanır. */
@@ -28,10 +36,9 @@ export function CountUp({ value, format, className }: {
       return;
     }
     draw(from);
-    const controls = animate(from, value, {
-      ...springs.count,
-      restDelta: 0.5,
-      onUpdate: (v) => draw(Math.round(v)),
+    const controls = animate(0, 1, {
+      ...COUNT_TRANSITION,
+      onUpdate: (p) => draw(countFrame(from, value, p)),
       onComplete: () => draw(value),
     });
     return () => controls.stop();

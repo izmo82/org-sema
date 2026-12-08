@@ -3,9 +3,11 @@
 // (Boşluk kaldırır) ve "Başka hastaneye taşı…" / "Eforu düzenle…" işlemleri olan küçük menü taşır. Salt okunur
 // görünümde (canlı yapı ya da kullanıcı rolü) tutamak, odak durağı ve menü yoktur.
 // Satırlar Motion `layout="position"`: taşıma sonrası sütundaki kardeşler yeni yerlerine yayla kayar.
+// Pano çizildikten sonra doğan içerik (açılan grubun listesi, taşınıp gelen satır ya da grup) yüksekliği 0'dan açılarak
+// ve solukluktan belirerek girer (entry.ts): kardeşler onunla birlikte itilir, hiçbir an yazı yazının üstüne binmez.
 import type { Hospital, Id } from '@os/domain';
-import { motion } from 'motion/react';
-import { memo, useId, useRef, useState, type MouseEvent } from 'react';
+import { motion, type Transition } from 'motion/react';
+import { memo, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Avatar, type DeptTone } from '../components/Avatar.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { MenuButton, type MenuItem } from '../components/Menu.tsx';
@@ -16,6 +18,7 @@ import type { ListGroup, ListRow } from '../listModel.ts';
 import { customEffort } from './board.ts';
 import { dragId, type HospitalDrag } from './hospitalDnd.ts';
 import { justDragged } from './dragDom.ts';
+import { ENTER_FROM, ENTER_TO, useEntry } from './entry.ts';
 
 export interface RosterCtx {
   hospitalId: Id;
@@ -30,7 +33,11 @@ export interface RosterCtx {
   kept: ReadonlySet<Id>;
   /** Klavye yardım metninin kimliği (sürüklenebilir öğelere aria-describedby). */
   helpId: string;
-  layoutTransition: object;
+  layoutTransition: Transition;
+  /** Doğan içeriğin açılma geçişi (azaltılmış harekette anlık). */
+  enterTransition: Transition;
+  /** Pano ilk kez çizildi mi: ondan sonra doğan içerik açılarak girer (ilk yüklemede girmez). */
+  entering: () => boolean;
   onMove: (src: HospitalDrag) => void;
   onEffort: (personId: Id) => void;
 }
@@ -47,15 +54,23 @@ const moveItem = (ctx: RosterCtx, src: HospitalDrag): MenuItem => ({
   onSelect: () => ctx.onMove(src),
 });
 
-export const RosterGroup = memo(function RosterGroup({ group, open, onToggle, ctx, dragKey }: {
+export const RosterGroup = memo(function RosterGroup({ group, open, onToggle, ctx, dragKey, enter }: {
   group: ListGroup;
   open: boolean;
   onToggle: (key: string) => void;
   ctx: RosterCtx;
   /** Sürüklenen öğenin anahtarı (kaynak soluk çizilir). */
   dragKey: string | null;
+  /** Grup pano çizildikten sonra doğdu (ör. taşınıp geldi): açılarak girer. Yalnız ilk çizimde okunur. */
+  enter: boolean;
 }) {
   const listId = useId();
+  const section = useEntry(enter);
+  // Liste bu çizimde mi doğuyor (grup yeni açıldı ya da grup yeni doğdu): satırları ayrıca girmez, liste bütün açılır
+  const wasOpen = useRef<boolean | null>(null);
+  const listBorn = open && wasOpen.current !== true;
+  const listEnter = open && wasOpen.current === false && ctx.entering();
+  useEffect(() => { wasOpen.current = open; });
   const head = useRef<HTMLDivElement>(null);
   const isUnit = group.unitId !== null;
   const name = group.unitName ?? t('list.noUnit');
@@ -63,6 +78,8 @@ export const RosterGroup = memo(function RosterGroup({ group, open, onToggle, ct
   const src: HospitalDrag | null = group.unitId ? { kind: 'unitInHospital', unitId: group.unitId, hospitalId: ctx.hospitalId } : null;
   const key = src ? dragId(src) : null;
   const draggable = ctx.canEdit && ctx.canMove && src !== null;
+  // Düzenlemede "Doğrudan departmana bağlı" başlığında da tutamak ve menü yuvası (boş): aç/kapa okları aynı hizada
+  const slots = ctx.canEdit && ctx.canMove && src === null;
   const toggle = () => onToggle(group.key);
   const onHeadClick = (e: MouseEvent) => {
     if (justDragged() || (e.target as HTMLElement).closest('button, [role="menu"]')) return;
@@ -72,7 +89,16 @@ export const RosterGroup = memo(function RosterGroup({ group, open, onToggle, ct
   const cls = ['roster-group', open ? 'is-open' : 'is-collapsed', key && dragKey === key ? 'is-drag-source' : ''].filter(Boolean).join(' ');
 
   return (
-    <motion.section layout="position" transition={ctx.layoutTransition} className={cls} aria-label={t('hospitals.groupLabel', { unit: name, n: fmt.count(n) })}>
+    <motion.section
+      layout="position"
+      transition={{ layout: ctx.layoutTransition, height: ctx.enterTransition, opacity: ctx.enterTransition }}
+      initial={section.entering ? ENTER_FROM : false}
+      animate={section.entering ? ENTER_TO : undefined}
+      onAnimationComplete={section.done}
+      data-entering={section.entering ? 'true' : undefined}
+      className={cls}
+      aria-label={t('hospitals.groupLabel', { unit: name, n: fmt.count(n) })}
+    >
       <div
         ref={head}
         className="roster-group__head"
@@ -87,6 +113,7 @@ export const RosterGroup = memo(function RosterGroup({ group, open, onToggle, ct
       >
         {draggable && <DragBind id={key!} element={head} />}
         {draggable && <Icon name="grip" size={16} className="roster-group__grip" />}
+        {slots && <span className="roster-group__grip roster-group__slot" aria-hidden="true" />}
         <button
           type="button"
           className="icon-button icon-button--sm roster-group__toggle"
@@ -107,18 +134,46 @@ export const RosterGroup = memo(function RosterGroup({ group, open, onToggle, ct
         {draggable && (
           <MenuButton variant="icon" float align="end" label={t('hospitals.groupActions', { unit: name })} items={items} className="roster-group__menu" />
         )}
+        {slots && <span className="roster-group__menu roster-group__slot roster-group__slot--menu" aria-hidden="true" />}
       </div>
-      <ul id={listId} className="roster-list" hidden={!open}>
-        {open && group.rows.map((r) => (
-          <RosterRow key={r.person.id} row={r} ctx={ctx} dragging={dragKey === dragId({ kind: 'person', id: r.person.id })} />
-        ))}
-      </ul>
+      {open ? (
+        <RosterList id={listId} enter={listEnter} ctx={ctx}>
+          {group.rows.map((r) => (
+            <RosterRow
+              key={r.person.id}
+              row={r}
+              ctx={ctx}
+              enter={!listBorn && ctx.entering()}
+              dragging={dragKey === dragId({ kind: 'person', id: r.person.id })}
+            />
+          ))}
+        </RosterList>
+      ) : <ul id={listId} className="roster-list" hidden />}
     </motion.section>
   );
 });
 
-const RosterRow = memo(function RosterRow({ row, ctx, dragging }: { row: ListRow; ctx: RosterCtx; dragging: boolean }) {
+/** Açık grubun listesi: grup açılınca yüksekliği 0'dan açılır (altındaki gruplar onunla birlikte itilir). */
+function RosterList({ id, enter, ctx, children }: { id: string; enter: boolean; ctx: RosterCtx; children: ReactNode }) {
+  const e = useEntry(enter);
+  return (
+    <motion.ul
+      id={id}
+      className="roster-list"
+      transition={{ height: ctx.enterTransition, opacity: ctx.enterTransition }}
+      initial={e.entering ? ENTER_FROM : false}
+      animate={e.entering ? ENTER_TO : undefined}
+      onAnimationComplete={e.done}
+      data-entering={e.entering ? 'true' : undefined}
+    >
+      {children}
+    </motion.ul>
+  );
+}
+
+const RosterRow = memo(function RosterRow({ row, ctx, dragging, enter }: { row: ListRow; ctx: RosterCtx; dragging: boolean; enter: boolean }) {
   const el = useRef<HTMLLIElement>(null);
+  const entry = useEntry(enter);
   const [explain, setExplain] = useState(false);
   const explainId = useId();
   const p = row.person;
@@ -134,14 +189,18 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging }: { row: ListRow
     moveItem(ctx, { kind: 'person', id: p.id }),
     { key: 'effort', label: t('hospitals.effortAction'), icon: 'sliders', onSelect: () => ctx.onEffort(p.id) },
   ];
-  const label = [t('hospitals.rowLabel', { name: full, title: p.title }), custom ? t('hospitals.effortShares', { list: shares }) : '', moved ? t('diff.tag.moved') : '', kept ? t('hospitals.effortKept') : '']
+  const label = [t('hospitals.rowLabel', { name: full, title: p.title }), money(row.annual), custom ? t('hospitals.effortShares', { list: shares }) : '', moved ? t('diff.tag.moved') : '', kept ? t('hospitals.effortKept') : '']
     .filter(Boolean).join('. ');
 
   return (
     <motion.li
       ref={el}
       layout="position"
-      transition={ctx.layoutTransition}
+      transition={{ layout: ctx.layoutTransition, height: ctx.enterTransition, opacity: ctx.enterTransition }}
+      initial={entry.entering ? ENTER_FROM : false}
+      animate={entry.entering ? ENTER_TO : undefined}
+      onAnimationComplete={entry.done}
+      data-entering={entry.entering ? 'true' : undefined}
       className={dragging ? 'roster-row is-drag-source' : 'roster-row'}
       data-drag-id={key}
       data-draggable={drag ? 'true' : undefined}
@@ -176,6 +235,7 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging }: { row: ListRow
                 className="roster-badge roster-badge--warning"
                 aria-expanded={explain}
                 aria-controls={explainId}
+                aria-label={t('hospitals.effortKeptToggle')}
                 title={t('opWarn.effortKept')}
                 onClick={() => setExplain((v) => !v)}
               >

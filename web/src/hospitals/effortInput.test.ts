@@ -1,7 +1,7 @@
 import { validateEffort } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import { smallOrg } from '../chart/testFixtures.ts';
-import { checkEffort, effortRows, evenSplit, formatEffortInput, parseEffortPercent, setRow, type EffortRow } from './effortInput.ts';
+import { checkEffort, draftRows, editDraft, effortRows, evenSplit, formatEffortInput, parseEffortPercent, setRow, type EffortRow } from './effortInput.ts';
 
 describe('parseEffortPercent: Türkçe yüzde → baz puan', () => {
   it('tam sayı, virgüllü, yüzde işaretli', () => {
@@ -93,6 +93,10 @@ describe('checkEffort', () => {
     const bad = setRow(effortRows(p8, s.hospitals), 'h1', { text: '1,2,3' });
     expect(checkEffort(bad, p8.effort, ids)).toMatchObject({ block: 'invalid' });
   });
+  it('alanlar geçerli ve toplam %100 ama kural reddederse (bilinmeyen hastane): ayrı neden rule, sum değil (M6)', () => {
+    const rows: EffortRow[] = [{ hospitalId: 'hX', bp: 10000, text: '100', valid: true }];
+    expect(checkEffort(rows, p3.effort, ids)).toMatchObject({ total: 10000, status: 'ok', block: 'rule' });
+  });
   it('sıra farkı değişiklik sayılmaz', () => {
     const reversed = [...p8.effort].reverse();
     expect(checkEffort(effortRows(p8, s.hospitals), reversed, ids).block).toBe('same');
@@ -114,5 +118,26 @@ describe('evenSplit (splitEvenly)', () => {
   it('geçersiz metinli satır, metnine göre değil baz puanına göre sayılır ve düzeltilir', () => {
     const rows = setRow(setRow(effortRows(p3, s.hospitals), 'h2', { bp: 2000 }), 'h2', { text: 'x' });
     expect(evenSplit(rows)!.map((r) => [r.bp, r.valid])).toEqual([[5000, true], [5000, true]]);
+  });
+});
+
+describe('taslak kişiye bağlı (Task 13 fix round 1, M1)', () => {
+  const edited = editDraft(null, p3, s.hospitals, (rs) => setRow(rs, 'h1', { text: '60' }));
+  it('ilk çizimde taslak yoksa kişinin kayıtlı eforu (önceki kişinin satırları değil)', () => {
+    expect(draftRows(null, p3, s.hospitals)).toEqual(effortRows(p3, s.hospitals));
+    expect(draftRows(edited, p8, s.hospitals)).toEqual(effortRows(p8, s.hospitals));
+  });
+  it('aynı kişinin nesnesi yenilense de (ör. bekleyen işlem sonuçlandı) yazılan taslak kalır', () => {
+    const refreshed = { ...p3, effort: [...p3.effort] };
+    expect(draftRows(edited, refreshed, s.hospitals).find((r) => r.hospitalId === 'h1')?.text).toBe('60');
+  });
+  it('düzenleme taslağın üstüne yazılır; başka kişi için baştan kurulur', () => {
+    const twice = editDraft(edited, p3, s.hospitals, (rs) => setRow(rs, 'h2', { text: '40' }));
+    expect(twice.rows.map((r) => r.text)).toEqual(['60', '40']);
+    const other = editDraft(twice, p8, s.hospitals, (rs) => rs);
+    expect(other).toEqual({ personId: p8.id, rows: effortRows(p8, s.hospitals) });
+  });
+  it('kişi yoksa satır yok', () => {
+    expect(draftRows(edited, null, s.hospitals)).toEqual([]);
   });
 });

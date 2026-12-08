@@ -8,7 +8,7 @@
 import { DragDropProvider } from '@dnd-kit/react';
 import { applyOps, type EffortShare, type Id, type OpBody, type ScenarioOp } from '@os/domain';
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { describeError } from '../api.ts';
 import { Empty, Select, Skeleton } from '../components/Data.tsx';
 import { CHANGES_ICON, Icon } from '../components/Icon.tsx';
@@ -16,6 +16,7 @@ import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
 import { DragCard } from '../chart/DragCard.tsx';
+import { pressCue } from '../chart/dragShared.ts';
 import { useMedia } from '../chart/OrgChart.tsx';
 import { pickPayrollParams } from '../chart/payrollYear.ts';
 import { departmentTones } from '../chart/tones.ts';
@@ -28,7 +29,7 @@ import { ChangeList } from '../scenario/ChangeList.tsx';
 import { paramsForYear } from '../scenario/data.ts';
 import { DiffStrip } from '../scenario/DiffStrip.tsx';
 import { describeOps } from '../scenario/model.ts';
-import { ScenarioSwitcher } from '../scenario/ScenarioBar.tsx';
+import { ScenarioSwitcher, useScenarioPhoneCommands } from '../scenario/ScenarioBar.tsx';
 import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
 import { ApproveDialog, ArchiveDialog } from '../scenario/ScenarioDialogs.tsx';
 import { buildBoard, effortKeptPeople, groupsOpenByDefault } from '../hospitals/board.ts';
@@ -37,7 +38,8 @@ import { HospitalColumn } from '../hospitals/HospitalColumn.tsx';
 import { dragPersonIds, type HospitalDrag } from '../hospitals/hospitalDnd.ts';
 import { MoveDialog } from '../hospitals/MoveDialog.tsx';
 import type { RosterCtx } from '../hospitals/RosterGroup.tsx';
-import { esc, pressCue } from '../hospitals/dragDom.ts';
+import { esc } from '../hospitals/dragDom.ts';
+import { enterTransition } from '../hospitals/entry.ts';
 import { useHospitalDrag } from '../hospitals/useHospitalDrag.ts';
 
 /** Sayfa antetin altından ekranın sonuna kadar: üst kenar ölçülür (antet telefonda iki satıra sarar). */
@@ -88,7 +90,11 @@ function HospitalsScreen() {
   const [busy, setBusy] = useState(false);
   const [changesOpen, setChangesOpen] = useState(wideScreen);
   const reveal = useRef<{ selector: string; focus: boolean } | null>(null);
-
+  // Değişiklik listesinden gidişte yeni bir çizim ister (açılacak grup zaten açıksa da düzen etkisi çalışsın)
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
+  /** Pano ilk kez çizildi mi: ondan sonra doğan satır/grup/bölüm açılarak girer (entry.ts), ilk yüklemede girmez. */
+  const ready = useRef(false);
+  const phoneCmds = useScenarioPhoneCommands();
   const { live, paramsRows, scenario, shown, view, canEdit, diff } = sc;
   const state = shown?.state ?? live;
   const picked = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows) : null), [paramsRows]);
@@ -102,6 +108,7 @@ function HospitalsScreen() {
   const livePayroll = useMemo(() => (scenario && live ? new Map(live.people.map((p) => [p.id, p.payrollHospitalId])) : null), [scenario, live]);
   const kept = useMemo(() => (scenario && view ? effortKeptPeople(view, sc.ops, sc.results) : new Set<Id>()), [scenario, view, sc.ops, sc.results]);
   const activePeople = useMemo(() => state?.people.filter((p) => p.active).length ?? 0, [state]);
+  useEffect(() => { if (board && board.length > 0) ready.current = true; }, [board]);
 
   const isOpen = useCallback((h: Id, key: string) => overrides.get(`${h}|${key}`) ?? groupsOpenByDefault(headcount.get(h) ?? 0), [overrides, headcount]);
   const onToggle = useCallback((h: Id, key: string) => setOverrides((m) => new Map(m).set(`${h}|${key}`, !(m.get(`${h}|${key}`) ?? groupsOpenByDefault(headcount.get(h) ?? 0)))), [headcount]);
@@ -138,14 +145,14 @@ function HospitalsScreen() {
     if (left !== b.scrollLeft) b.scrollTo({ left, behavior: instant || reduce ? 'instant' : 'smooth' });
   }, [reduce]);
 
-  /** Taşıma: hedefte ilgili grup açılır (iniş görünsün), işlem senaryoya eklenir. */
+  /** Taşıma: hedefte ilgili grup açılır (iniş görünsün), işlem senaryoya eklenir; yazma sonucu döner. */
   const commit = useCallback((body: OpBody, src: HospitalDrag, target: Id) => {
     if (view && body.kind === 'setPayrollHospital') {
       const people = new Map(view.people.map((p) => [p.id, p]));
       const keys = new Set(dragPersonIds(view, src).map((id) => { const p = people.get(id); return p ? p.unitId ?? `dep:${p.departmentId}` : ''; }));
       if (src.kind === 'person' || isOpen(src.hospitalId, src.unitId)) for (const k of keys) if (k) openGroup(target, k);
     }
-    void sc.addOp(body);
+    return sc.addOp(body);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, isOpen, sc.addOp]);
 
@@ -178,21 +185,27 @@ function HospitalsScreen() {
     afterCommit();
     const r = reveal.current;
     if (!r) return;
-    const el = boardRef.current?.querySelector<HTMLElement>(r.selector);
+    const els = [...(boardRef.current?.querySelectorAll<HTMLElement>(r.selector) ?? [])];
+    const el = els[0];
     if (!el) return;
     reveal.current = null;
     el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reduce ? 'instant' : 'smooth' });
-    el.dataset.flash = '1';
-    window.setTimeout(() => { delete el.dataset.flash; }, 1600);
+    for (const x of els) {
+      x.dataset.flash = '1';
+      window.setTimeout(() => { delete x.dataset.flash; }, 1600);
+    }
     if (r.focus && el.tabIndex >= 0) el.focus({ preventScroll: true });
   });
 
   const pickMove = useCallback((src: HospitalDrag, target: Id) => {
     setMoving(null);
-    // iletişim kutusu kapanıp odak geri döndükten sonra uçuş başlar
+    // iletişim kutusu kapanıp odak geri döndükten sonra uçuş başlar; bildirim yazma başarılı olunca (saveEffort gibi).
+    // Anlatım işlemden önceki görünümle kurulur ("A → B").
     requestAnimationFrame(() => {
-      const body = drag.flyMove(src, target);
-      if (body) toast.show(t('dnd.dropped', { text: describe(body) }), 'success');
+      const r = drag.flyMove(src, target);
+      if (!r) return;
+      const text = describe(r.body);
+      void r.done.then((ok) => { if (ok) toast.show(t('dnd.dropped', { text }), 'success'); });
     });
   }, [drag.flyMove, describe, toast]);
 
@@ -206,14 +219,16 @@ function HospitalsScreen() {
   }, [view, sc.addOp, toast]);
 
   const layoutTransition = reduce ? reducedTransition : springs.gentle;
+  const enter = useMemo(() => enterTransition(reduce), [reduce]);
+  const entering = useCallback(() => ready.current, []);
   const onMove = useCallback((src: HospitalDrag) => {
     if (canMove) setMoving(src);
     else toast.show(t('hospitals.moveNone'), 'error');
   }, [canMove, toast]);
   const ctxFor = useMemo(() => (hospitalId: Id): RosterCtx => ({
     hospitalId, canEdit, canMove, tones, hospitals: hospitalsById, livePayroll, kept, helpId, layoutTransition,
-    onMove, onEffort: setEffortOf,
-  }), [canEdit, canMove, tones, hospitalsById, livePayroll, kept, helpId, layoutTransition, onMove]);
+    enterTransition: enter, entering, onMove, onEffort: setEffortOf,
+  }), [canEdit, canMove, tones, hospitalsById, livePayroll, kept, helpId, layoutTransition, enter, entering, onMove]);
   const ctxs = useMemo(() => new Map(order.map((id) => [id, ctxFor(id)])), [order, ctxFor]);
 
   // Telefonda gösterilen sütun: kaydırma konumundan; seçici kaydırır
@@ -242,10 +257,21 @@ function HospitalsScreen() {
       if (phone) setCurrent(Math.max(0, order.indexOf(p.payrollHospitalId)));
       showColumn(p.payrollHospitalId, false);
     } else if (nodeId.startsWith('unit:')) {
+      // birim: üyelerinin bulunduğu hastanelerde grup açılır; ilk hastanenin sütunu gösterilir (telefonda ona geçilir),
+      // o hastanedeki bütün üyeler vurgulanır (grup başlığı ve satırlar)
       const unitId = nodeId.slice(5);
-      reveal.current = { selector: `[data-drag-id^="grp:"][data-drag-id$=":${esc(unitId)}"]`, focus: false };
+      const members = state.people.filter((p) => p.active && p.unitId === unitId);
+      const first = members[0]?.payrollHospitalId ?? null;
+      for (const h of new Set(members.map((p) => p.payrollHospitalId))) openGroup(h, unitId);
+      if (first) {
+        const col = `[data-column-id="${esc(first)}"]`;
+        const ids = members.filter((p) => p.payrollHospitalId === first).map((p) => `${col} [data-drag-id="per:${esc(p.id)}"]`);
+        reveal.current = { selector: [`${col} [data-drag-id^="grp:"][data-drag-id$=":${esc(unitId)}"]`, ...ids].join(', '), focus: false };
+        if (phone) setCurrent(Math.max(0, order.indexOf(first)));
+        showColumn(first, false);
+      }
     }
-    setOverrides((m) => new Map(m));
+    redraw();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, canEdit, phone, order, showColumn]);
 
@@ -267,7 +293,9 @@ function HospitalsScreen() {
   const showChanges = Boolean(scenario && changesOpen && live);
   const editPerson = effortOf && view ? view.people.find((p) => p.id === effortOf) ?? null : null;
   const phoneItems: MenuItem[] = [{ key: 'toggle', label: anyOpen ? t('list.collapseAll') : t('list.expandAll'), onSelect: toggleAll }];
-  if (canEdit) phoneItems.push({ key: 'archive', label: t('scenario.archive'), onSelect: () => setDialog('archive') });
+  // Telefonda senaryo yazma komutları şemadaki gibi tek "Düzenle" menüsünde (Yeni senaryo, Ücret artışı, Arşivle)
+  const editItems: MenuItem[] = [...phoneCmds.items];
+  if (canEdit) editItems.push({ key: 'archive', label: t('scenario.archive'), onSelect: () => setDialog('archive') });
 
   return (
     <div className={phone ? 'page page--hospitals is-phone' : 'page page--hospitals'} ref={fillRef}>
@@ -302,6 +330,7 @@ function HospitalsScreen() {
             )}
             {scenario && (
               <div className="scenario-cmds" role="group" aria-label={scenario.name}>
+                {editItems.length > 0 && <MenuButton className="phone-only" label={t('scenario.editMenu')} items={editItems} align="start" />}
                 <button type="button" className="button button--ghost button--sm" aria-expanded={changesOpen} onClick={() => setChangesOpen((v) => !v)}>
                   <Icon name={CHANGES_ICON} size={16} />
                   <span className="scenario-cmds__label">{t('scenario.changesCount', { n: sc.ops.length })}</span>
@@ -375,7 +404,7 @@ function HospitalsScreen() {
                   aria-label={t('hospitals.board')}
                   data-edit={canEdit ? 'true' : undefined}
                   onScroll={onBoardScroll}
-                  onPointerDown={canEdit ? (e) => pressCue(e) : undefined}
+                  onPointerDown={canEdit ? (e) => pressCue(e, { skipInteractive: true, blockMenu: true }) : undefined}
                 >
                   {board.map((c, i) => (
                     <HospitalColumn
@@ -418,6 +447,7 @@ function HospitalsScreen() {
           <EffortEditor person={editPerson} hospitals={view.hospitals} onClose={() => setEffortOf(null)} onSave={saveEffort} />
         </>
       )}
+      {phoneCmds.dialogs}
       {canEdit && scenario && (
         <>
           <ApproveDialog

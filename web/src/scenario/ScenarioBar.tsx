@@ -1,9 +1,10 @@
 // Şema başlığının yanı (/sema): görünüm seçici (canlı ya da bir senaryo), "Yeni senaryo" (yönetici) ve ücret artışı.
 // Senaryo açıkken artış senaryonun kalıcı alanıdır (yönetici taslakta düzenler, kullanıcı yalnız okur); canlıdayken
 // "artışlı görünüm" anahtarı ve yüzdesi yalnız bellekte tutulur (URL'ye, depoya yazılmaz).
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import { Dialog } from '../components/Dialog.tsx';
+import type { MenuItem } from '../components/Menu.tsx';
 import { Select, Switch } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { liveSearch } from '../components/shellModel.ts';
@@ -253,3 +254,25 @@ export function ScenarioSwitcher() {
   );
 }
 
+
+/**
+ * Telefonda (≤720) ScenarioSwitcher senaryodayken "Yeni senaryo" ve ücret artışı alanını katlar (.phone-fold). Şema
+ * onları kendi "Düzenle" menüsünde taşır; şema dışındaki ekranlar (hastaneler, liste) aynı komutları aynı sırayla, aynı
+ * iletişim kutularıyla ve aynı yetkiyle (yönetici; artış yalnız düzenlenebilir taslakta) bu kancadan alır.
+ */
+export function useScenarioPhoneCommands(): { items: MenuItem[]; dialogs: ReactNode } {
+  const { isAdmin } = useSession();
+  const { scenario, canEdit, setRaise, paramsRows, create } = useScenario();
+  const [dialog, setDialog] = useState<'create' | 'raise' | null>(null);
+  const items: MenuItem[] = [];
+  if (!scenario || !isAdmin) return { items, dialogs: null };
+  items.push({ key: 'create', label: t('scenario.new'), icon: 'plus', onSelect: () => setDialog('create') });
+  if (canEdit) items.push({ key: 'raise', label: t('scenario.raiseValue', { pct: formatPercentTR(scenario.raisePct) }), onSelect: () => setDialog('raise') });
+  const dialogs = (
+    <>
+      <CreateScenarioDialog open={dialog === 'create'} onClose={() => setDialog(null)} paramsRows={paramsRows} create={create} />
+      {canEdit && <RaiseDialog open={dialog === 'raise'} onClose={() => setDialog(null)} value={scenario.raisePct} onSave={(v) => setRaise(v)} />}
+    </>
+  );
+  return { items, dialogs };
+}

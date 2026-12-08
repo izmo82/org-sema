@@ -52,6 +52,22 @@ export function effortRows(person: Pick<Person, 'effort'>, hospitals: readonly P
   });
 }
 
+/** Düzenleyicinin taslağı: hangi kişi için yazıldığıyla birlikte (kişi nesnesi yenilense de taslak kalır). */
+export interface EffortDraft { personId: Id; rows: EffortRow[] }
+
+/** Ekrandaki satırlar: bu kişinin taslağı varsa o, yoksa kişinin kayıtlı eforu; kişi yoksa boş. */
+export function draftRows(draft: EffortDraft | null, person: Pick<Person, 'id' | 'effort'> | null, hospitals: readonly Pick<Hospital, 'id'>[]): EffortRow[] {
+  if (!person) return [];
+  return draft && draft.personId === person.id ? draft.rows : effortRows(person, hospitals);
+}
+
+/** Taslağa bir düzenleme uygular (taslak başka kişininse kişinin kayıtlı eforundan başlar). */
+export function editDraft(
+  draft: EffortDraft | null, person: Pick<Person, 'id' | 'effort'>, hospitals: readonly Pick<Hospital, 'id'>[], edit: (rows: EffortRow[]) => EffortRow[],
+): EffortDraft {
+  return { personId: person.id, rows: edit(draftRows(draft, person, hospitals)) };
+}
+
 /** Bir satırı metinle (alan) ya da baz puanla (kaydırıcı, eşit böl) günceller; diğer satırlar aynı nesne kalır. */
 export function setRow(rows: readonly EffortRow[], hospitalId: Id, change: { text: string } | { bp: number }): EffortRow[] {
   return rows.map((r) => {
@@ -63,8 +79,8 @@ export function setRow(rows: readonly EffortRow[], hospitalId: Id, change: { tex
 }
 
 export type EffortStatus = 'ok' | 'under' | 'over';
-/** Kaydetmeyi engelleyen neden: geçersiz alan, toplam ≠ %100, değişiklik yok. */
-export type EffortBlock = 'invalid' | 'sum' | 'same' | null;
+/** Kaydetmeyi engelleyen neden: geçersiz alan, toplam ≠ %100, dağılım kurala uymuyor (validateEffort), değişiklik yok. */
+export type EffortBlock = 'invalid' | 'sum' | 'rule' | 'same' | null;
 
 export interface EffortCheck {
   total: number;
@@ -77,13 +93,14 @@ export interface EffortCheck {
 const sameEffort = (a: readonly EffortShare[], b: readonly EffortShare[]) =>
   a.length === b.length && a.every((x) => b.some((y) => y.hospitalId === x.hospitalId && y.bp === x.bp));
 
-export function checkEffort(rows: readonly EffortRow[], current: readonly EffortShare[], hospitalIds: ReadonlySet<Id>): EffortCheck {
+export function checkEffort(rows: readonly EffortRow[], current: readonly EffortShare[], hospitalIds: Set<Id>): EffortCheck {
   const total = rows.reduce((a, r) => a + r.bp, 0);
   const status: EffortStatus = total === 10000 ? 'ok' : total < 10000 ? 'under' : 'over';
   const effort = rows.filter((r) => r.bp > 0).map((r) => ({ hospitalId: r.hospitalId, bp: r.bp }));
   let block: EffortBlock = null;
   if (rows.some((r) => !r.valid)) block = 'invalid';
-  else if (status !== 'ok' || validateEffort(effort, new Set(hospitalIds)) !== null) block = 'sum';
+  else if (status !== 'ok') block = 'sum';
+  else if (validateEffort(effort, hospitalIds) !== null) block = 'rule';
   else if (sameEffort(effort, current)) block = 'same';
   return { total, status, block, effort };
 }

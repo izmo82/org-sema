@@ -32,10 +32,17 @@
 }
 
 /* --- Pano ve sütunlar --- */
+/* Pano ızgara: sütunlar sütun akışında, her sütun iki satırı (başlık, gövde) alt ızgarayla paylaşır: başlıklar aynı
+   yükseklikte, gövdeler aynı çizgiden başlar. Sütun genişliği 17–32rem arası eşit paylaşılır. */
 .hosp-board {
   position: relative;
-  display: flex;
-  gap: var(--s-3);
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(17rem, 32rem);
+  grid-template-rows: auto minmax(0, 1fr);
+  justify-content: start;
+  column-gap: var(--s-3);
+  row-gap: 0;
   flex: 1 1 auto;
   min-height: 0;
   overflow-x: auto;
@@ -46,11 +53,10 @@
 }
 .hosp-col {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 0;
-  min-width: 17rem;
-  max-width: 32rem;
+  grid-row: span 2;
+  display: grid;
+  grid-template-rows: subgrid;
+  min-width: 0;
   min-height: 0;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -61,25 +67,35 @@
   outline-offset: 2px;
 }
 .hosp-col__head {
+  container-type: inline-size;
   display: grid;
+  align-content: start;
   gap: var(--s-2);
   padding: var(--s-3) var(--s-4);
   border-bottom: 1px solid var(--line);
 }
-.hosp-col__title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); min-width: 0; }
+/* Başlık satırı: ad hücresi (ad + Dağıtıcı) esner, kişi sayısı sağda tek satır */
+.hosp-col__title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s-1) var(--s-2); }
+.hosp-col__name-cell { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); min-width: 0; }
 .hosp-col__name { font-size: var(--fs-lg); font-weight: var(--fw-heading); line-height: var(--lh-snug); overflow-wrap: anywhere; }
-.hosp-col__title .tag { align-self: center; }
-.hosp-col__count { margin-left: auto; color: var(--ink-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hosp-col__dist { align-self: center; display: inline-flex; }
+.hosp-col__count { color: var(--ink-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hosp-col__figures { display: grid; gap: var(--s-1); margin: 0; }
-/* Etiket solda, tutar sağda; sığmazsa tutar alt satıra (sağa yaslı) iner; tutar hiç bölünmez */
-.hosp-fig { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s-3); min-width: 0; }
+/* İki tutar her zaman aynı düzende: genişte etiket solda, tutar sağda; dar başlıkta (kapsayıcı sorgusu) ikisi birlikte
+   etiket satırı + sağa yaslı tutar satırı. Tutar hiç bölünmez. */
+.hosp-fig { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--s-3); }
 .hosp-fig dt { font-size: var(--fs-xs); color: var(--ink-2); line-height: var(--lh-snug); }
-.hosp-fig dd { margin: 0 0 0 auto; font-size: var(--fs-md); font-weight: var(--fw-label); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hosp-col__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-2) 0 var(--s-3); }
+.hosp-fig dd { margin: 0; text-align: right; font-size: var(--fs-md); font-weight: var(--fw-label); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@container (max-width: 22rem) {
+  .hosp-fig { grid-template-columns: minmax(0, 1fr); }
+  .hosp-fig dd { justify-self: end; }
+}
+.hosp-col__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: var(--s-2) 0 var(--s-3); }
 .hosp-col__empty { display: grid; gap: var(--s-1); margin: var(--s-3) var(--s-4); padding: var(--s-4); border: 1px dashed var(--line-strong); border-radius: var(--r-surface); color: var(--ink-2); }
 
 /* Departman bölümü: etiket + sayı; birim grupları altında */
-.hosp-dept + .hosp-dept { margin-top: var(--s-2); }
+/* Aralıklar kutunun içinde (sözde öğe): açılarak giren bölüm/liste 0 yükseklikte doğar, kardeşleri hiç itmez */
+.hosp-dept + .hosp-dept::before { content: ''; display: block; height: var(--s-2); }
 .hosp-dept__head {
   display: flex;
   align-items: center;
@@ -106,6 +122,9 @@
 .roster-group__head:has(> .roster-group__grip) { grid-template-columns: auto auto minmax(0, 1fr) auto; }
 .hosp-board[data-edit] .roster-group__head[data-draggable] { cursor: grab; -webkit-touch-callout: none; }
 .roster-group__grip { color: var(--ink-3); margin-left: var(--s-1); }
+/* "Doğrudan departmana bağlı" başlığında boş tutamak ve menü yuvaları: aç/kapa okları kardeşleriyle aynı hizada */
+.roster-group__slot { display: block; width: 16px; height: 16px; }
+.roster-group__slot--menu { width: 1.75rem; height: 1.75rem; margin: 0; }
 .roster-group__toggle .chevron { transition: rotate var(--dur-base) var(--ease-out); }
 .roster-group__toggle .chevron.is-collapsed { rotate: -90deg; }
 .roster-group__label { display: grid; min-width: 0; padding-block: var(--s-1); }
@@ -117,7 +136,8 @@
 .roster-group__sub > * + *::before { content: '·'; margin-right: var(--s-2); color: var(--ink-3); }
 
 /* Kişi satırı */
-.roster-list { margin: 0 0 var(--s-1); padding: 0; list-style: none; }
+.roster-list { margin: 0; padding: 0; list-style: none; }
+.roster-list:not([hidden])::after { content: ''; display: block; height: var(--s-1); }
 .roster-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -177,6 +197,8 @@
 /* Kaynak: yerinde soluk boşluk (kopya üstünde); klavyede odak halkası mürekkep */
 .roster-row.is-drag-source, .roster-group.is-drag-source > .roster-group__head { opacity: 0.4; outline: 1.5px dashed var(--line-strong); outline-offset: -1.5px; }
 .roster-row.is-drag-source:focus-visible, .roster-group.is-drag-source > .roster-group__head:focus-visible { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
+/* Pano çizildikten sonra doğan içerik açılarak girerken taşan kısmı kırpılır (entry.ts) */
+[data-entering] { overflow: clip; }
 /* İniş bekleyen yeni yer: kopya oturana dek görünmez */
 [data-landing] { visibility: hidden; }
 /* Uzun basış ipucu */
@@ -204,8 +226,9 @@
 .effort__label { grid-area: label; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .effort__slider { grid-area: slider; width: 100%; accent-color: var(--ink); min-height: 2.5rem; }
 .effort__field { grid-area: field; position: relative; display: flex; align-items: center; }
-.effort__field .input { padding-right: 1.75rem; text-align: right; width: 100%; }
-.effort__unit { position: absolute; right: var(--s-3); color: var(--ink-3); pointer-events: none; }
+/* Türkçe önek: "%33,33" (ücret artışı alanı .pct-field__unit gibi: birim solda, sayı sağa yaslı) */
+.effort__field .input { padding-left: 1.75rem; text-align: right; width: 100%; }
+.effort__unit { position: absolute; left: var(--s-3); color: var(--ink-3); font-size: var(--fs-sm); pointer-events: none; }
 .effort__error { grid-area: error; }
 .effort__total { display: grid; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-surface); background: var(--ground); }
 .effort__total-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2); }
@@ -251,16 +274,19 @@
 /* --- Yerleşim --- */
 /* 721–1024: sütunlar okunur genişlikte, yatay kayar (yakın tutunma) */
 @media (max-width: 1024px) {
-  .hosp-board { scroll-snap-type: x proximity; }
-  .hosp-col { flex: 0 0 min(20rem, 82vw); max-width: none; scroll-snap-align: start; }
+  .hosp-board { scroll-snap-type: x proximity; grid-auto-columns: min(20rem, 82vw); }
+  .hosp-col { scroll-snap-align: start; }
 }
 /* ≤720: tek sütun; hastane seçici + kaydırma tutunması */
 @media (max-width: 720px) {
   /* Telefonda başlık alanı uzun (fark şeridi, komutlar): sayfa kayar, pano ekranın kalanını değil tamamını alır */
   .page--hospitals { height: auto; padding-top: var(--s-3); gap: var(--s-2); grid-template-rows: auto max(26rem, calc(100dvh - var(--sticky-top) - var(--s-4))); }
   .hosp-page__title { font-size: var(--fs-xl); }
-  .hosp-board { scroll-snap-type: x mandatory; gap: var(--s-3); scroll-padding-inline: 0; }
-  .hosp-col { flex: 0 0 100%; min-width: 0; }
+  .hosp-board { scroll-snap-type: x mandatory; column-gap: var(--s-3); scroll-padding-inline: 0; grid-auto-columns: 100%; }
+  /* Telefonda tek sütun ekranda: tutamak yok (hedef sütun görünmez; seçici birincil yol). Uzun basıp sürükleme ve
+     kenar kaydırması aynen çalışır. Boşalan ray satıra geri verilir. */
+  .roster-group__grip { display: none; }
+  .roster-group__head:has(> .roster-group__grip) { grid-template-columns: auto minmax(0, 1fr) auto; }
   .hosp-switch.segmented { width: 100%; }
   .hosp-col__head { padding: var(--s-3); }
   .roster-group { margin: 0 var(--s-1); }

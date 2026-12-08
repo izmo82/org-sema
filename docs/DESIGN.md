@@ -639,13 +639,17 @@ Stiller `web/src/styles/hospitals.css`; ekran `web/src/pages/HospitalsPage.tsx`;
   Başlık hep görünür, gövde kendi içinde kayar (`overscroll-behavior: contain`). Başlıkta ad, dağıtıcı hastanede
   `<Tag>` "Dağıtıcı" (açıklama `title` ve ekran okuyucuda), "n kişi" ve iki etiketli tutar: "Kadro maliyeti (12 ay)"
   (`byPayrollHospital`) ve "Efor payı maliyeti (12 ay)" (`byEffortHospital`); ikisi de `fmt.money` ile `CountUp`
-  (taşımadan sonra iki sütunun tutarı sayarak değişir, DiffStrip ile aynı toplamlar). Tutar hiç bölünmez; sığmazsa
-  etiketin altına sağa yaslı iner.
+  (taşımadan sonra iki sütunun tutarı sayarak değişir, DiffStrip ile aynı toplamlar). Tutar hiç bölünmez. Başlık
+  geometrisi panoda ortak: ad hücresi (ad + Dağıtıcı) esner, "n kişi" sağda tek satır (`minmax(0,1fr) auto`); iki
+  tutar her zaman aynı düzende, genişte etiket solda/tutar sağda, dar başlıkta (kapsayıcı sorgusu, ≤22rem) ikisi
+  birlikte etiket satırı + sağa yaslı tutar satırı. Pano ızgarası alt ızgarayla (`subgrid`) başlıkları aynı
+  yükseklikte tutar: gövdeler aynı çizgiden başlar.
 - **Gruplar:** departman etiketi (`<Tag tone>`) + sayı; altında birim grupları. Grup başlığı: chevron düğmesi
   (`aria-expanded`), birim adı, "n kişi · grup tutarı". Başlığa basmak da açar/kapar (sürüklemenin ardından gelen
   tıklama sayılmaz). Varsayılan: sütunda ≤24 kişi varsa gruplar açık (küçük tohum, 8 kişi), daha kalabalıksa kapalı
   (büyük tohum, hastane başına 33–81 kişi: birim başlıkları bir bakışta okunur, grup sürüklenebilir).
-  "Tümünü aç/daralt" antetin eylem hücresinde (telefonda "İşlemler" menüsünde).
+  "Tümünü aç/daralt" antetin eylem hücresinde (telefonda "İşlemler" menüsünde). Düzenlemede "Doğrudan departmana
+  bağlı" başlığı boş tutamak ve menü yuvası alır: aç/kapa okları kardeşleriyle aynı hizada.
 - **Satır:** baş harf rozeti (departman tonu), ad + yıllık maliyet (sağda, sığmazsa alta), unvan; elle girilmiş efor
   varsa hastane kodu + yüzde (`fmt.pct`; tam adlar `title`'da ve ekran okuyucuda). Senaryoda kadro hastanesi canlıdan
   farklıysa "Taşındı" rozeti (bordo metin, `.node__diff--moved` ile aynı dil). `effortKept` uyarılı taşımada eforu
@@ -664,26 +668,37 @@ Stiller `web/src/styles/hospitals.css`; ekran `web/src/pages/HospitalsPage.tsx`;
   "Zaten burada"). Kopya işaretçinin sağ üstünde; sütun üstündeyken kopya ve iniş etiketi ("→ Hastane adı") sütun
   başlığının altında kalır (başlık ve iki toplam hiç örtülmez). Kaynak yerinde soluk kesik çerçeveli boşluk. Pano
   kenarında (56 px) yatay otomatik kaydırma. Bırakınca işlem senaryoya eklenir, hedefte ilgili grup açılır, satır
-  hedefte gizli doğar ve kopya ona yayla oturur; iki sütunun kardeşleri Motion `layout="position"` ile kayar. Hedef
+  hedefte gizli doğar ve kopya ona yayla oturur; iki sütunun kardeşleri Motion `layout="position"` ile kayar. Pano
+  çizildikten sonra doğan içerik (açılan grubun listesi, taşınıp gelen satır/grup, yeni departman bölümü) yüksekliği
+  0'dan açılarak ve solukluktan belirerek girer (`--dur-base`, `--ease-out`; azaltılmış harekette anlık,
+  `hospitals/entry.ts`): doğduğu çizimde kardeşleri itmez, açıldıkça akışla iter; kayan bir başlık hiçbir an yeni
+  satırların üstünden geçmez. Ayrılan içerik anında kalkar, kardeşler boşalan yere kayar. Hedef
   görünmüyorsa (telefon) kopya o yöne süzülüp solar. Kare başına React durumu yok (DOM öznitelikleri + Motion
-  değerleri). Klavye: Boşluk kaldırır, sol/sağ (yukarı/aşağı) oklar sütunlar arasında gezer (sütun görünür alana
+  değerleri). Hedef işareti, kopya etiketi, uçuş, eğim, kenar kaydırması, klavye okları ve uzun basış ipucu şemayla
+  aynı işlevlerdir (`web/src/chart/dragShared.ts`). Klavye: Boşluk kaldırır, sol/sağ (yukarı/aşağı) oklar sütunlar arasında gezer (sütun görünür alana
   gelir), Boşluk/Enter bırakır, Esc/Tab vazgeçer; odak bırakınca taşınan satıra (yeni yerinde) döner. Türkçe canlı
   bölge duyuruları (`dnd.*`; bırakmada efor korunuyorsa uyarı da okunur).
 - **"Başka hastaneye taşı…" (`MoveDialog`, küçük Dialog):** konu satırı ("Ad · şu an Hastane" ya da "Birim birimi ·
   n kişi · şu an Hastane"), hastane başına radyo satırı (mevcut hastane kapalı "Şu anki hastane", diğerlerinde kişi
   sayısı, dağıtıcı etiketi), elle eforlu kişi varsa efor korunur notu, birincil "Taşı". Seçince satır aynı uçuşla
-  hedefe akar ve bildirim çıkar. Telefonda birincil yol budur.
+  hedefe akar; bildirim yazma başarılı olunca çıkar. Telefonda birincil yol budur.
 - **Efor düzenleyici (`EffortEditor`, Dialog):** hastane başına kaydırıcı (0–%100; oklar %1, PageUp/PageDown %10,
-  sürüklerken %0,5 adım) + Türkçe yüzde alanı (`inputMode=decimal`, "33,33", "50", "%25"; nokta da ondalık). En çok
+  sürüklerken %0,5 adım) + Türkçe yüzde alanı (`inputMode=decimal`, "33,33", "50", "%25"; nokta da ondalık; `%` ücret artışı
+  alanındaki gibi solda önek, sayı sağa yaslı: "%33,33"). Taslak kişiye bağlıdır: açıkken kişi verisi yenilense de
+  yazılan kalır. En çok
   iki ondalık tam karşılık bulur; fazlası baz puana yarım çifte yuvarlanır ve alan odak çıkınca yuvarlanmış değeri
   gösterir. Kadro hastanesi ve dağıtıcı etiketli. Toplam göstergesi: değer + durum ("Tam %100" başarı tonu, "%x
   eksik/fazla" tehlike tonu, simge + metin) + ölçek çubuğu. "Eşit böl" payı olan hastaneler arasında `splitEvenly`
   (ikiden azsa kapalı, nedeni yazılı). Kaydet toplam tam 10000 değilse, alan geçersizse ya da dağılım değişmediyse
-  `aria-disabled` + görünür neden (eylem satırında, `aria-describedby`). Kaydet tek `setEffort` gönderir.
-- **Yerleşim:** ≥1025 sütunlar yan yana (`flex: 1 1 0`, 17–32 rem; sığmazsa pano yatay kayar). 721–1024 sütun
-  `min(20rem, 82vw)`, yatay kayar, `scroll-snap-type: x proximity`. ≤720 tek sütun (tam genişlik, `mandatory`
+  `aria-disabled` + görünür neden (eylem satırında, `aria-describedby`; canlı bölge yalnız toplam durumu). Dağılım
+  kurala uymuyorsa (`validateEffort`) ayrı neden. Kaydet tek `setEffort` gönderir.
+- **Yerleşim:** ≥1025 sütunlar yan yana (ızgara, sütun `minmax(17rem, 32rem)`; sığmazsa pano yatay kayar). 721–1024
+  sütun `min(20rem, 82vw)`, yatay kayar, `scroll-snap-type: x proximity`. ≤720 tek sütun (tam genişlik, `mandatory`
   tutunma) + üstte hastane seçici (≤4 hastanede `.segmented` 2×2, fazlasında `<Select>`); kaydırınca seçici izler.
-  Telefonda sayfa kayar, pano bir ekran boyu. Sürüklerken tutunma kapalı. Değişiklik listesi paneli ≥1600'de açık
+  Telefonda sayfa kayar, pano bir ekran boyu; grup tutamakları gizli (tek sütun ekranda, hedef görünmez; uzun basıp
+  sürükleme ve kenar kaydırması yine çalışır, seçici birincil yol). Senaryo yazma komutları telefonda şemadaki gibi
+  "Düzenle" menüsünde (Yeni senaryo, Ücret artışı, Arşivle; `useScenarioPhoneCommands`), "İşlemler" menüsünde
+  "Tümünü aç/daralt". Sürüklerken tutunma kapalı. Değişiklik listesi paneli ≥1600'de açık
   başlar (dört sütun panelle sığsın), daha darda kapalı.
 
 ## Hareket

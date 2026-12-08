@@ -31,7 +31,8 @@ import { badgeAction, branchButtonLabel, navTarget, NAV_KEYS, nextDetail, toggle
 import { ChartNode, type NodeMV } from './ChartNode.tsx';
 import { DragCard } from './DragCard.tsx';
 import { sourceOfNode } from './dnd.ts';
-import { DRAG_PLUGINS, DRAG_SENSORS, LONG_PRESS_MS, useChartDrag } from './useChartDrag.ts';
+import { pressCue as sharedPressCue } from './dragShared.ts';
+import { DRAG_PLUGINS, DRAG_SENSORS, useChartDrag } from './useChartDrag.ts';
 import { describeOps, GHOST_SUFFIX, type DiffMark } from '../scenario/model.ts';
 import { Edges, type EdgeEnd } from './Edges.tsx';
 import { BASE, buildStructure, departmentColumnsFor, DETAIL_K, DETAIL_THRESHOLDS, GAP_LEVEL, layoutChart, nodeIds, peopleArrangementFor, shownEdges, type ChartLayout, type Detail, type LaidOutNode } from './layout.ts';
@@ -885,25 +886,11 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
   const dragRef = useRef(drag);
   dragRef.current = drag;
 
-  // Dokunmada uzun basış: basılı tutulan kart hafifçe kalkar (sürükleme 350 ms'de başlar); hareket ya da bırakma iptal
+  // Dokunmada uzun basış: basılı tutulan kart hafifçe kalkar (sürükleme 350 ms'de başlar); hareket ya da bırakma iptal.
+  // Ortak işleyici (dragShared.ts); şemada seçeneksiz: kart içindeki düğmeler de ipucu verir, bağlam menüsü engellenmez.
   const pressCue = (e: ReactPointerEvent) => {
-    if (!editRef.current || e.pointerType !== 'touch') return;
-    const el = (e.target as HTMLElement).closest?.('[data-draggable="true"]') as HTMLElement | null;
-    if (!el) return;
-    el.dataset.pressing = '1';
-    const start = { x: e.clientX, y: e.clientY };
-    const stop = () => {
-      delete el.dataset.pressing;
-      window.removeEventListener('pointermove', move, true);
-      window.removeEventListener('pointerup', stop, true);
-      window.removeEventListener('pointercancel', stop, true);
-      window.clearTimeout(timer);
-    };
-    const move = (ev: PointerEvent) => { if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 6) stop(); };
-    const timer = window.setTimeout(stop, LONG_PRESS_MS + 120);
-    window.addEventListener('pointermove', move, true);
-    window.addEventListener('pointerup', stop, true);
-    window.addEventListener('pointercancel', stop, true);
+    if (!editRef.current) return;
+    sharedPressCue(e);
   };
 
   // ---- Olaylar (temsilci) ----

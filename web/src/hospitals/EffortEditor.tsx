@@ -2,14 +2,16 @@
 // göstergesi, "Eşit böl". Toplam tam %100 (10000 baz puan) değilse Kaydet kapalı ve nedeni görünür yazılı; toplam asla
 // sessizce düzeltilmez. Kaydet tek `setEffort` işlemi gönderir. Saf mantık: effortInput.ts.
 // Kaydırıcı adımı %1 (ok tuşları), PageUp/PageDown %10; ince ayar alandan (en çok iki ondalık).
+// Taslak kişiye bağlıdır: açıkken kişi nesnesi yenilense de (ör. bekleyen bir işlem sonuçlandı) yazılan kalır; başka
+// kişiye geçince ya da kapanınca atılır. İlk karede kişinin kayıtlı eforu görünür (önceki kişinin satırları değil).
 import type { EffortShare, Hospital, Id, Person } from '@os/domain';
-import { useEffect, useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useId, useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import { Tag } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
-import { checkEffort, effortRows, evenSplit, formatEffortInput, setRow, type EffortRow } from './effortInput.ts';
+import { checkEffort, draftRows, editDraft, evenSplit, formatEffortInput, setRow, type EffortDraft, type EffortRow } from './effortInput.ts';
 
 const STEP = 100;
 const PAGE = 1000;
@@ -21,13 +23,22 @@ export function EffortEditor({ person, hospitals, onClose, onSave }: {
   onClose: () => void;
   onSave: (personId: Id, effort: EffortShare[]) => void;
 }) {
-  const [rows, setRows] = useState<EffortRow[]>([]);
+  const [draft, setDraft] = useState<EffortDraft | null>(null);
+  // kişi değişince (kapanınca da) taslak atılır: çizim sırasında, eski taslak bir kare bile görünmez
+  const pid = person?.id ?? null;
+  const [draftFor, setDraftFor] = useState<Id | null>(pid);
+  if (draftFor !== pid) {
+    setDraftFor(pid);
+    setDraft(null);
+  }
+  const rows = draftRows(draft && draft.personId === pid ? draft : null, person, hospitals);
+  const setRows = (edit: (rs: EffortRow[]) => EffortRow[]) => {
+    if (person) setDraft((d) => editDraft(d, person, hospitals, edit));
+  };
   const uid = useId();
   const statusId = `${uid}-status`;
   const reasonId = `${uid}-reason`;
   const splitNoteId = `${uid}-split`;
-  // kişi değişince (ya da açılınca) taslak yeniden kurulur
-  useEffect(() => { if (person) setRows(effortRows(person, hospitals)); }, [person, hospitals]);
   const ids = useMemo(() => new Set(hospitals.map((h) => h.id)), [hospitals]);
   const check = person ? checkEffort(rows, person.effort, ids) : null;
   const split = evenSplit(rows);
@@ -46,7 +57,8 @@ export function EffortEditor({ person, hospitals, onClose, onSave }: {
   const reason = !check ? null
     : check.block === 'invalid' ? t('effort.blockedInvalid')
       : check.block === 'sum' ? t('effort.blockedSum', { total: fmt.pct(check.total) })
-        : check.block === 'same' ? t('effort.blockedSame') : null;
+        : check.block === 'rule' ? t('effort.blockedRule')
+          : check.block === 'same' ? t('effort.blockedSame') : null;
   const statusText = !check ? '' : check.status === 'ok' ? t('effort.ok')
     : check.status === 'under' ? t('effort.under', { pct: fmt.pct(10000 - check.total) }) : t('effort.over', { pct: fmt.pct(check.total - 10000) });
 
@@ -63,7 +75,8 @@ export function EffortEditor({ person, hospitals, onClose, onSave }: {
       size="md"
       actions={(
         <>
-          {reason && <p id={reasonId} className="effort__reason" role="status">{reason}</p>}
+          {/* neden Kaydet'in açıklaması (aria-describedby); canlı bölge yalnız toplam durumu: her tuşta bir kez okunur */}
+          {reason && <p id={reasonId} className="effort__reason">{reason}</p>}
           <button type="button" className="button button--ghost" onClick={onClose}>{t('action.cancel')}</button>
           <button
             type="button"
@@ -111,6 +124,7 @@ export function EffortEditor({ person, hospitals, onClose, onSave }: {
                     }}
                   />
                   <span className="effort__field">
+                    <span className="effort__unit" aria-hidden="true">%</span>
                     <input
                       id={fieldId}
                       className="input num"
@@ -123,7 +137,6 @@ export function EffortEditor({ person, hospitals, onClose, onSave }: {
                       onChange={(e) => setRows((rs) => setRow(rs, h.id, { text: e.target.value }))}
                       onBlur={() => { if (r.valid && r.text !== formatEffortInput(r.bp)) setRows((rs) => setRow(rs, h.id, { bp: r.bp })); }}
                     />
-                    <span className="effort__unit" aria-hidden="true">%</span>
                   </span>
                   {!r.valid && <p id={errId} className="field-error effort__error">{t('effort.invalid')}</p>}
                 </li>
@@ -149,7 +162,7 @@ export function EffortEditor({ person, hospitals, onClose, onSave }: {
               className="button button--secondary button--sm"
               aria-disabled={split ? undefined : true}
               aria-describedby={splitNoteId}
-              onClick={() => { if (split) setRows(split); }}
+              onClick={() => { if (split) setRows(() => split); }}
             >
               {t('effort.split')}
             </button>

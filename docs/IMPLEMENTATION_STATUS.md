@@ -151,6 +151,16 @@ HOSP_FPS_CPU=4 node tests/perf/hospitals-fps.ts
 | Kişi satırı sürükleme (200 satır, 4 sütun) | 59,7 | 16,8 ms | 1 | 57,5 | 16,8 ms | 2 |
 | Birim grubu sürükleme (200 satır, 4 sütun) | 59,7 | 16,7 ms | 1 | 56,9 | 16,8 ms | 6 |
 
+Düzeltme turu 1'de (sürüklemenin DOM yazıcıları, kopya uçuşu, eğim, kenar kaydırması, klavye okları ve uzun basış
+ipucu şema ile hastane panosu arasında tek modülde: `web/src/chart/dragShared.ts`) iki ekran yeniden ölçüldü
+(aynı betikler, aynı ortam):
+
+| Senaryo | ort. fps | p95 kare | >33 ms kare | ort. fps (CPU ×4) | p95 (CPU ×4) | >33 ms kare (CPU ×4) |
+|---|---|---|---|---|---|---|
+| Hastaneler: kişi satırı sürükleme (200 satır, 4 sütun) | 59,6 | 16,7 ms | 1 | 56,6 | 16,8 ms | 4 |
+| Hastaneler: birim grubu sürükleme (200 satır, 4 sütun) | 59,8 | 16,8 ms | 1 | 56,3 | 16,8 ms | 7 |
+| Şema: senaryoda kart sürükleme (200 kişi, `chart-fps.ts` 5. ölçüm) | 60 | 16,7 ms | 0 | 59,9 | 16,8 ms | 0 |
+
 Tarayıcıyla doğrulanan (Playwright Chromium; yönetici ve kullanıcı; canlı ve senaryo; büyük ve küçük tohum;
 1280×800, 1366×768, 768×1024 dokunmatik, 375×812 dokunmatik): fareyle kişi ve birim grubu taşıma (iki sütunun
 toplamı ve fark şeridi değişir), aynı hastaneye bırakma ("Zaten burada", iptal duyurusu), klavyeyle grup taşıma (odak
@@ -162,5 +172,6 @@ küçük tohum (taşıma kapalı, nedeni yazılı).
 Doğrulanmayan / sınırlar:
 - Gerçek dokunmatik cihaz, Safari ve Firefox denenmedi; dokunma CDP ile benzetildi. Kare hızı yalnız fareyle.
 - Telefonda sürükleme mümkün (pano kenarında yatay otomatik kaydırma) ama birincil yol "Başka hastaneye taşı…".
-- Değişiklik listesinden birime gitme (`unit:` odağı) birimin ilk grubunu gösterir; birim birden çok hastanede ise
-  yalnız ilki.
+- Değişiklik listesinden birime gitme (`unit:` odağı): birimin üyelerinin bulunduğu her hastanede grup açılır; ilk
+  hastanenin sütunu gösterilir (telefonda ona geçilir) ve oradaki grup başlığı ile bütün üyeler vurgulanır. Diğer
+  hastanelerdeki üyeler açık ama vurgusuz.

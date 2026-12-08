@@ -1,6 +1,7 @@
 // Hastane panosunda sürükle-bırak (senaryo + yönetici). Şemanın (Task 11) sözleşmesi ve parçaları ortak: DRAG_SENSORS /
 // DRAG_PLUGINS, DragCard kopyası (burada sabit katmanda, ekran pikseli), data-over etiketi, tiltFromVelocity,
-// --lift-scale, dnd.* duyuruları. Hedef işaretçinin altındaki sütun (başta ölçülür, pano kayınca yeniden); kare başına
+// --lift-scale, dnd.* duyuruları; hedef işareti, kopya etiketi, iniş uçuşu, eğim, kenar kaydırması ve klavye okları
+// şemayla aynı işlevlerle (chart/dragShared.ts). Hedef işaretçinin altındaki sütun (başta ölçülür, pano kayınca yeniden); kare başına
 // React çizimi yok (DOM öznitelikleri + Motion değerleri). Kopya işaretçinin sağ üstünde, sütun üstündeyken o sütunun
 // başlığının altında; pano kenarında yatay otomatik kaydırma. Klavye: Boşluk kaldırır, oklar sütun değiştirir,
 // Boşluk/Enter bırakır, Esc/Tab vazgeçer; odak taşınan öğeye döner. Geçerli bırakmada işlem gönderilir, öğe hedefte
@@ -10,8 +11,8 @@ import type { BeforeDragStartEvent, DragEndEvent, DragMoveEvent, DragStartEvent 
 import type { Id, OpBody, OrgState } from '@os/domain';
 import { animate, motionValue } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { tiltFromVelocity } from '../canvasMotion.ts';
-import { COPY_EDGE_PAD, COPY_OFFSET, KEY_COPY_CHIP, type DragMV, type DragOverlayState } from '../chart/useChartDrag.ts';
+import { captureArrows, edgeSpeed, flyCopy, markDropTarget, steerTilt, writeCopyChip, type DragMV } from '../chart/dragShared.ts';
+import { COPY_EDGE_PAD, COPY_OFFSET, KEY_COPY_CHIP, type DragOverlayState } from '../chart/useChartDrag.ts';
 import { t } from '../i18n/tr.ts';
 import { reducedTransition, springs } from '../motion.ts';
 import { cloneOf, esc, markDragEnd } from './dragDom.ts';
@@ -22,7 +23,6 @@ import {
 
 const EDGE = 56;
 const EDGE_SPEED = 14;
-const TILT_IDLE_MS = 80;
 const POINTER_ANNOUNCE_MS = 450;
 /** Geçerli bırakmadan sonra yeni çizim bu sürede gelmezse kopya kaynağa döner. */
 const SETTLE_WAIT_MS = 900;
@@ -39,13 +39,13 @@ export interface HospitalDragDeps {
   /** Duyuru metni (işlemin anlatımı; efor korunuyorsa uyarıyla). */
   describe: (body: OpBody) => string;
   announce: (msg: string) => void;
-  /** İşlemi gönderir (ekran hedef grubu önce açar). */
-  commit: (body: OpBody, src: HospitalDrag, target: Id) => void;
+  /** İşlemi gönderir (ekran hedef grubu önce açar); yazma başarılıysa true. */
+  commit: (body: OpBody, src: HospitalDrag, target: Id) => Promise<boolean>;
   /** Sütunu görünür alana getirir (telefonda o sütuna geçer). */
   showColumn: (id: Id, instant: boolean) => void;
 }
 
-export interface HospitalDragSession { key: string; hospitalId: Id }
+export interface HospitalDragSession { key: string }
 
 interface Active {
   src: HospitalDrag;
@@ -82,12 +82,11 @@ export function useHospitalDrag(d: HospitalDragDeps) {
   const raf = useRef(0);
   const tiltIdle = useRef<number | undefined>(undefined);
   const overAnnounce = useRef<number | undefined>(undefined);
-  const keyHandler = useRef<((e: KeyboardEvent) => void) | null>(null);
+  const keyRelease = useRef<(() => void) | null>(null);
   const scrollHandler = useRef<(() => void) | null>(null);
   const refocusKey = useRef<string | null>(null);
 
   const tr = () => (deps.current.reduce ? reducedTransition : springs.snappy);
-  const gentle = () => (deps.current.reduce ? reducedTransition : springs.gentle);
 
   const columnEl = (id: Id) => deps.current.boardRef.current?.querySelector<HTMLElement>(`[data-column-id="${esc(id)}"]`) ?? null;
   const itemEl = (key: string, col?: Id) => {
@@ -121,27 +120,10 @@ export function useHospitalDrag(d: HospitalDragDeps) {
   };
 
   const markOver = useCallback((prev: Id | null, next: Id | null, over: Over) => {
-    if (prev) columnEl(prev)?.removeAttribute('data-drop-over');
-    if (next && over) columnEl(next)?.setAttribute('data-drop-over', over);
-    const root = document.documentElement;
-    if (next && over) root.dataset.dropOver = over;
-    else delete root.dataset.dropOver;
-    const card = cardRef.current;
-    if (!card) return;
-    const text = card.querySelector('.drag-card__chip-text');
-    if (next && over) {
-      card.dataset.over = over;
-      const label = hospitalChipText(over === 'valid', deps.current.hospitalName(next));
-      if (text) text.textContent = label;
-      card.style.setProperty('--chip-chars', String(label.length));
-      const r = card.querySelector('.drag-card__chip')?.getBoundingClientRect();
-      chip.current = r ? r.height + 8 : 0;
-    } else {
-      delete card.dataset.over;
-      card.style.removeProperty('--chip-chars');
-      if (text) text.textContent = '';
-      chip.current = 0;
-    }
+    const state = next ? over : null;
+    markDropTarget(prev ? columnEl(prev) : null, next ? columnEl(next) : null, state);
+    const box = writeCopyChip(cardRef.current, state, next && state ? hospitalChipText(state === 'valid', deps.current.hospitalName(next)) : '');
+    if (box) chip.current = box.h;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -194,7 +176,7 @@ export function useHospitalDrag(d: HospitalDragDeps) {
     const a = active.current;
     const board = deps.current.boardRef.current;
     if (!a || a.mode !== 'pointer' || !board) { raf.current = 0; return; }
-    const speed = (dist: number) => (dist < EDGE ? Math.min(1, (EDGE - dist) / EDGE) * EDGE_SPEED : 0);
+    const speed = (dist: number) => edgeSpeed(dist, EDGE, EDGE_SPEED);
     const dx = speed(a.client.x - a.bounds.left) - speed(a.bounds.right - a.client.x);
     if (dx) {
       const before = board.scrollLeft;
@@ -213,10 +195,8 @@ export function useHospitalDrag(d: HospitalDragDeps) {
     raf.current = 0;
     window.clearTimeout(tiltIdle.current);
     window.clearTimeout(overAnnounce.current);
-    if (keyHandler.current) {
-      document.removeEventListener('keydown', keyHandler.current, true);
-      keyHandler.current = null;
-    }
+    keyRelease.current?.();
+    keyRelease.current = null;
     if (scrollHandler.current) {
       deps.current.boardRef.current?.removeEventListener('scroll', scrollHandler.current, true);
       scrollHandler.current = null;
@@ -239,12 +219,7 @@ export function useHospitalDrag(d: HospitalDragDeps) {
 
   /** Kopyayı ekran noktasına yayla götür (kaldırma ve eğim söner); bitince `done`. */
   const flyTo = useCallback((to: { x: number; y: number; o?: number }, done: () => void) => {
-    const g = gentle();
-    animate(mv.tilt, 0, tr());
-    const cs = [animate(mv.x, to.x, g), animate(mv.y, to.y, g), animate(mv.ox, 0, g), animate(mv.oy, 0, g)];
-    if (to.o !== undefined) cs.push(animate(mv.o, to.o, deps.current.reduce ? reducedTransition : { duration: 0.24, ease: 'easeOut' }));
-    void Promise.all(cs.map((c) => c.finished)).then(done, done);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    void flyCopy(mv, to, deps.current.reduce).then(done, done);
   }, [mv]);
 
   /** Kopyanın şu anki yerini taban konuma topla (kayma sıfır): sonraki uçuş buradan başlar. */
@@ -257,7 +232,6 @@ export function useHospitalDrag(d: HospitalDragDeps) {
 
   const springBack = useCallback((key: string) => {
     setOverlay((o) => (o ? { ...o, phase: 'settling' } : o));
-    setSession((s) => (s ? { ...s } : s));
     const el = itemEl(key);
     freeze();
     if (!el) { flyTo({ x: mv.x.get(), y: mv.y.get(), o: 0 }, finish); return; }
@@ -392,7 +366,7 @@ export function useHospitalDrag(d: HospitalDragDeps) {
       // kopya kart bir sonraki çizimde bağlanır; etiket ve işaret ondan sonra yazılır
       requestAnimationFrame(() => { if (active.current === a && a.overId === null) { setOver(columnAt(a.cols, a.client), false); follow(); } });
     }
-    setSession({ key, hospitalId: srcHospital });
+    setSession({ key });
     document.documentElement.dataset.dragging = '1';
     const board = dd.boardRef.current;
     if (board) {
@@ -404,14 +378,7 @@ export function useHospitalDrag(d: HospitalDragDeps) {
     const name = dd.sourceName(src);
     dd.announce(keyboard ? t('dnd.lifted', { name }) : t('dnd.liftedPointer', { name }));
     if (keyboard) {
-      const onKey = (ev2: KeyboardEvent) => {
-        if (!ev2.key.startsWith('Arrow') || ev2.altKey || ev2.ctrlKey || ev2.metaKey) return;
-        ev2.preventDefault();
-        ev2.stopPropagation();
-        keyMove(ev2.key);
-      };
-      keyHandler.current = onKey;
-      document.addEventListener('keydown', onKey, true);
+      keyRelease.current = captureArrows(keyMove);
     } else {
       raf.current = requestAnimationFrame(edgeLoop);
     }
@@ -424,17 +391,7 @@ export function useHospitalDrag(d: HospitalDragDeps) {
     const p = e.to ?? e.operation.position.current;
     a.client = { x: p.x, y: p.y };
     follow();
-    const now = performance.now();
-    const dt = Math.max(1, now - a.lastMove.t);
-    a.vx = a.vx * 0.7 + (((p.x - a.lastMove.x) / dt) * 1000) * 0.3;
-    a.lastMove = { x: p.x, t: now };
-    animate(mv.tilt, tiltFromVelocity(a.vx, deps.current.reduce), tr());
-    window.clearTimeout(tiltIdle.current);
-    tiltIdle.current = window.setTimeout(() => {
-      if (active.current) active.current.vx = 0;
-      animate(mv.tilt, 0, tr());
-    }, TILT_IDLE_MS);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    steerTilt(a, p.x, mv.tilt, deps.current.reduce, tiltIdle);
   }, [mv, follow]);
 
   const onDragEnd = useCallback((e: DragEndEvent) => {
@@ -456,15 +413,15 @@ export function useHospitalDrag(d: HospitalDragDeps) {
     const landKey = src.kind === 'person' ? key : dragId({ ...src, hospitalId: overId });
     awaitLanding(landKey, overId, mode === 'keyboard', key);
     dd.announce(t('dnd.dropped', { text: dd.describe(v.body) }));
-    dd.commit(v.body, src, overId);
+    void dd.commit(v.body, src, overId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cleanup, springBack, awaitLanding]);
 
   /**
    * Sürüklemesiz taşıma ("Başka hastaneye taşı…"): satır (ya da birim başlığı) yerinden kalkar, işlem gönderilir, yeni
-   * yerine akar. Odak bitince taşınan satıra gider. Kaynak bulunamazsa yalnız işlem gönderilir.
+   * yerine akar. Odak bitince taşınan satıra gider. Kaynak bulunamazsa yalnız işlem gönderilir. `done`: yazma sonucu.
    */
-  const flyMove = useCallback((src: HospitalDrag, target: Id): OpBody | null => {
+  const flyMove = useCallback((src: HospitalDrag, target: Id): { body: OpBody; done: Promise<boolean> } | null => {
     const dd = deps.current;
     const view = dd.view;
     const body = view ? hospitalDropToOp(view, src, target) : null;
@@ -474,12 +431,11 @@ export function useHospitalDrag(d: HospitalDragDeps) {
     const from = sourceHospital(view, src);
     if (el && from && !settle.current && !active.current) {
       startOverlay(src, el, 'settling', { x: 0, y: 0 });
-      setSession({ key, hospitalId: from });
+      setSession({ key });
       const landKey = src.kind === 'person' ? key : dragId({ ...src, hospitalId: target });
       awaitLanding(landKey, target, true, key);
     }
-    dd.commit(body, src, target);
-    return body;
+    return { body, done: dd.commit(body, src, target) };
   }, [startOverlay, awaitLanding]);
 
   useEffect(() => () => { cleanup(); if (settle.current) window.clearTimeout(settle.current.timer); }, [cleanup]);
