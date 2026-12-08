@@ -467,6 +467,7 @@
 .import-codes { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); padding: var(--s-2) 0 0; list-style: none; font-size: var(--fs-sm); }
 .import-details summary { cursor: pointer; font-weight: var(--fw-label); padding-block: var(--s-1); }
 .import-errors { display: grid; gap: var(--s-3); }
+.import-errors__report { display: flex; justify-content: flex-start; }
 .import-error-table { min-width: 36rem; }
 .import-error-table__msg { overflow-wrap: anywhere; }
 .import-error-table__label { display: none; }

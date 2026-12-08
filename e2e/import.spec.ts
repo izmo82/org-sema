@@ -1,12 +1,14 @@
 // İçe aktarma: hatalı dosya → hata tablosu, "İçe al" kapalı; doğru dosya → önizleme (3 eklenecek) → İçe al → sonuç →
 // "Şemaya git": yeni kişiler şemada aranıp bulunur. Dosyalar tests/fixtures/ (makeImportFixtures.ts ile üretilmiş,
 // uydurma adlar; fotoğraf yok).
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page, TestInfo } from '@playwright/test';
 import { nodeById, openChart, searchPerson } from './support/chart.ts';
 import { ROOT } from './support/env.ts';
 import { expect, press, seedEach, test } from './support/fixtures.ts';
 import { org } from './support/scenario.ts';
+import { buildBook, readBook, sheetRows } from '../tests/helpers/xlsx.ts';
 
 const fixture = (name: string) => join(ROOT, 'tests/fixtures', name);
 
@@ -62,5 +64,48 @@ test.describe('içe aktarma, büyük tohum', () => {
     await expect(nodeById(page, `per:${boss.id}`)).toHaveAttribute('aria-label', /^Deneme Birinci, Birim Sorumlusu \(yıllık maliyet ₺/);
     const dept = after.departments.find((d) => d.name === 'Deneme Departmanı');
     expect(dept, 'yeni departman').toBeTruthy();
+  });
+});
+
+// Final fix wave F-C1 (spec §7: satır ve sütun bazlı hata raporu "ekranda ve indirilebilir"). Ekran en çok 500 hata
+// satırı gösterir ve bunu yazar; "Hata raporunu indir" bütün hataları (sayfa, satır, sütun, sorun; tutar yok) Excel
+// dosyası olarak verir.
+test.describe('içe aktarma hata raporu (F-C1)', () => {
+  seedEach('small');
+
+  test('500\'den çok hata: ekranda ilk 500 ve sınır yazılı; indirilen rapor bütün hataları içerir', async ({ page }, info) => {
+    const file = info.outputPath('cok-hatali.xlsx');
+    // her satırda yalnız sicil: her satır birkaç "zorunlu alan boş" hatası verir
+    writeFileSync(file, await buildBook({ Personel: Array.from({ length: 100 }, (_, i) => [`H-${1000 + i}`]) }));
+    await page.goto('/yonetim/ice-aktar');
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page, info, page.getByRole('button', { name: 'Dosya seç' }))]);
+    await chooser.setFiles(file);
+    const title = page.getByText(/^Dosyada [\d.]+ hata var$/);
+    await expect(title).toBeVisible();
+    const total = Number((await title.innerText()).replace(/\D/g, ''));
+    expect(total, 'hata sayısı ekran sınırından büyük').toBeGreaterThan(500);
+    await expect(page.getByText(/İlk 500 hata gösteriliyor/), 'sınır ekranda yazılı').toBeVisible();
+    await expect(page.getByText(/hata raporunda/), 'tümünün raporda olduğu yazılı').toBeVisible();
+    const table = page.getByRole('table', { name: 'Hata satırları' });
+    await expect(table.locator('tbody tr')).toHaveCount(500);
+
+    const [dl] = await Promise.all([page.waitForEvent('download'), press(page, info, page.getByRole('button', { name: 'Hata raporunu indir' }))]);
+    expect(dl.suggestedFilename()).toMatch(/^hata-raporu-\d{4}-\d{2}-\d{2}\.xlsx$/);
+    const rows = sheetRows(await readBook(readFileSync((await dl.path())!)), 'Hatalar');
+    expect(rows[0], 'başlık').toEqual(['Sayfa', 'Satır', 'Sütun', 'Sorun']);
+    expect(rows.length - 1, 'raporda bütün hatalar').toBe(total);
+    expect(rows.slice(1).every((r) => r[0] === 'Personel' && typeof r[1] === 'number' && typeof r[3] === 'string' && (r[3] as string).length > 0), 'her satır dolu').toBe(true);
+  });
+
+  test('az hatalı dosyada da rapor ekrandaki satırların aynısı', async ({ page }, info) => {
+    await page.goto('/yonetim/ice-aktar');
+    await choose(page, info, 'Dosya seç', 'import-errors.xlsx');
+    const table = page.getByRole('table', { name: 'Hata satırları' });
+    await expect(table.locator('tbody tr').first()).toBeVisible();
+    await expect(page.getByText(/İlk 500 hata gösteriliyor/)).toHaveCount(0);
+    const shown = await table.locator('tbody tr').evaluateAll((trs) => trs.map((tr) => [...tr.querySelectorAll('td')].map((td) => (td.lastChild?.textContent ?? '').trim())));
+    const [dl] = await Promise.all([page.waitForEvent('download'), press(page, info, page.getByRole('button', { name: 'Hata raporunu indir' }))]);
+    const rows = sheetRows(await readBook(readFileSync((await dl.path())!)), 'Hatalar').slice(1);
+    expect(rows.map((r) => [String(r[0]), String(r[1]), String(r[2] || '—'), String(r[3])])).toEqual(shown);
   });
 });

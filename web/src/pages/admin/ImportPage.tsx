@@ -390,6 +390,7 @@ function PreviewPanel({ uid, headRef, fileName, preview, committing, stale, prob
             </div>
           </div>
           {errors.length < sum.errorCount && <p className="field-hint">{t('import.errorsShown', { shown: fmt.count(errors.length), n: fmt.count(sum.errorCount) })}</p>}
+          <ErrorReportButton batchId={preview.batchId} />
           <TableWrap label={t('import.errorsTable')}>
             <ImportErrorTable errors={errors} />
           </TableWrap>
@@ -433,6 +434,35 @@ function PreviewPanel({ uid, headRef, fileName, preview, committing, stale, prob
  * Önizleme hata tablosu (sayfa, satır, sütun, sorun). Telefonda yığılmış satır olur (sayfa · Satır n · sütun, altında
  * sorun); display değişse de tablo anlamı açık ARIA rolleriyle korunur (kullanıcı/denetim tabloları gibi).
  */
+/**
+ * Bütün hatalar (ekrandaki 500 sınırı olmadan) Excel olarak (F-C1; spec §7 "ekranda ve indirilebilir"). Sunucu yalnız
+ * admin'e verir ve denetler; dosyada tutar ya da ad yok (sayfa, satır, sütun, sorun).
+ */
+function ErrorReportButton({ batchId }: { batchId: string }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const download = async () => {
+    setBusy(true);
+    try {
+      const { blob, filename } = await api.download(`/api/excel/import/${encodeURIComponent(batchId)}/errors`);
+      const name = filename ?? 'hata-raporu.xlsx';
+      saveBlob(blob, name);
+      toast.show(t('import.errorReportDone', { file: name }), 'success');
+    } catch (e) {
+      toast.show(describeError(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="import-errors__report">
+      <button type="button" className="button button--secondary button--sm" onClick={() => { void download(); }} disabled={busy}>
+        <Icon name="download" size={16} />{t('import.errorReport')}
+      </button>
+    </div>
+  );
+}
+
 export function ImportErrorTable({ errors }: { errors: readonly ImportErrorRow[] }) {
   return (
     <table className="table import-error-table" role="table" aria-label={t('import.errorsTable')}>
