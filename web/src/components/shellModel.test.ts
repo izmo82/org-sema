@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n/tr.ts';
 import {
-  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, liveSearch, popScenario, pushScenario, railScrollTarget,
+  EMPTY_SLOTS, adjustSlot, carriedSearch, foldTitleBlock, contextParts, contextText, currentScenario, liveSearch, popScenario, pushScenario, railScrollTarget,
 } from './shellModel.ts';
 
 describe('antet yuvaları', () => {
@@ -82,5 +82,26 @@ describe('senaryodan çıkış ve aynı ekrana ray bağlantısı (Task 12 düzel
     expect(liveSearch('?senaryo=s1&birim=u1&q=ay%C5%9Fe')).toBe('?birim=u1&q=ay%C5%9Fe');
     expect(liveSearch('?senaryo=s1')).toBe('');
     expect(liveSearch('')).toBe('');
+  });
+});
+
+describe('antet katlama (≥1025; tur 3, F2)', () => {
+  const base = { wide: true, hint: true, barRight: 1025 };
+  it('tek satır sığarsa katlanmaz', () => {
+    expect(foldTitleBlock({ ...base, contentRight: 1025 })).toBe(false);
+    expect(foldTitleBlock({ ...base, contentRight: 1000 })).toBe(false);
+  });
+  it('alt piksel yuvarlaması katlatmaz (0,5 px pay)', () => {
+    expect(foldTitleBlock({ ...base, contentRight: 1025.4 })).toBe(false);
+  });
+  it('oturum hücresi antedin dışına taşarsa ipucu ikinci satıra iner', () => {
+    expect(foldTitleBlock({ ...base, contentRight: 1098 })).toBe(true);
+    expect(foldTitleBlock({ ...base, contentRight: 1026 })).toBe(true);
+  });
+  it('ekranın kendi içeriği varsa (ipucu yok) katlanmaz: o hücre kendisi daralır', () => {
+    expect(foldTitleBlock({ ...base, hint: false, contentRight: 1098 })).toBe(false);
+  });
+  it('≤1024 CSS ile hep iki satır; ölçüm karışmaz', () => {
+    expect(foldTitleBlock({ ...base, wide: false, contentRight: 1098 })).toBe(false);
   });
 });

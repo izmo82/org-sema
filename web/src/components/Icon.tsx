@@ -130,6 +130,14 @@ const paths = {
       <circle cx="7.5" cy="15" r="0.9" /><circle cx="12.5" cy="15" r="0.9" />
     </>
   ),
+  // Değişiklikler (senaryo işlem geçmişi): geriye dönen ok + saat kolları; "Liste" girişinin satır simgesinden ayrı
+  history: (
+    <>
+      <path d="M4.1 7.3A6.5 6.5 0 1 1 3.5 10" />
+      <path d="M3.6 4.2l.5 3.1 3.1-.5" />
+      <path d="M10 6.5V10l2.5 1.5" />
+    </>
+  ),
   // Değişiklik listesi: geri al
   undo: <path d="M7.5 5L4 8.5 7.5 12M4.5 8.5h7a4 4 0 0 1 0 8H9" />,
   // Artış / azalış okları (renk yanında yön)
@@ -149,6 +157,9 @@ const paths = {
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;
+
+/** Senaryonun "Değişiklikler (n)" denetimi: her yerde bu simge (telefonda simge + sayı olarak tek başına görünür). */
+export const CHANGES_ICON = 'history' satisfies IconName;
 
 export function Icon({ name, size = 20, className }: { name: IconName; size?: number; className?: string }) {
   return (

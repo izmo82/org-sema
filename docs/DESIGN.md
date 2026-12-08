@@ -288,6 +288,12 @@ Sayılar her yerde `tabular-nums lining-nums` (`.num`, `.count-up`, tablo hücre
   satırda bağlam hücresi kalan yeri alır. İlk satırın hücreleri ve eylemleri en az `--bar-h` (56 px): ipucu satırı
   yükseklik ekler, ilk satırı ezmez (antet 56 + ~34 px). `--sticky-top` antetin ölçülen alt kenarıdır (`Shell.tsx`, ResizeObserver).
   Ray aynı kalır (88 px).
+- **Geniş ama sığmayan antet (≥1025, ör. 1025–1100 tablet yatayı):** `Shell` antedi tek satır ölçer
+  (`useTitleFold` → `foldTitleBlock`, birim testli); oturum hücresi antedin dışına taşıyorsa `data-fold` ile tabletteki
+  iki satırlı düzen uygulanır (ipucu ikinci satırda, gizlenmez). Ekranın kendi serbest içeriği varsa katlanmaz.
+  Karar hep tek satır durumunda verilir; salınım yok. Örnek (büyük tohum): Şema'da kullanıcı rolü yaklaşık 1210,
+  yönetici yaklaşık 1103 px'e kadar iki satır; Liste'de kullanıcı yaklaşık 1102'ye kadar; Senaryolar ve Karşılaştır tek
+  satır. Senaryolar tablosunun sıkı düzeni (iki satırlı tarih, dar eylem yuvaları) 721–1199'a genişledi.
 - **Kısa ekran (yükseklik ≤780, ör. 1366×768):** ray bağlantıları 44 px, aralık 3 px, ikon 20 px, grup aralığı dar;
   alt kısım (rozet + çıkış) dahil ray her zaman sığar (640 px yükseklikte de ölçüldü).
 - **Telefon (≤720, yalnız okuma):** ray üstte 56 px yatay şerit: kaydırma çubuğu gizli, sağ kenarda solma
@@ -363,7 +369,7 @@ Yuva API'si (`web/src/components/Shell.tsx`; sayaç ve bağlam yığını `shell
 - Antet her genişlikte yapışkandır (telefonda ray şeridinin altında, `--rail-h-phone`).
 - **Genişlik önceliği (dar antet):** önce senaryo ADI "…" ile kısalır; "· Sürüm n" ayrı, küçülmeyen parçadır
   (`contextParts`, birim testli); Oturum ve Kapsam hücreleri küçülmez (`flex-shrink: 0`); ipucu iki satıra sarar;
-  hâlâ yer yoksa (721–1024) ipucu ikinci satıra iner. Telefonda ad iki satıra kadar sarar, sürüm altında kendi satırında.
+  hâlâ yer yoksa (721–1024 hep; ≥1025'te ölçülerek) ipucu ikinci satıra iner. Telefonda ad iki satıra kadar sarar, sürüm altında kendi satırında.
 - Task 11: senaryo seçici (`ScenarioSwitcher`) serbest alana değil sayfa başlığına konur (antet hücresinde seçici ve
   artış alanı sığmıyordu). 721–1024 px'te kapsam hücresi içeriğinden dar olmaz; uzun senaryo adı bağlam hücresinde
   üç noktayla kısalır (hücreler üst üste binmez).
@@ -586,7 +592,9 @@ mantık `web/src/filter.ts`, `web/src/listModel.ts` (birim testli). Metin her za
   (kategori başına `fieldset`, eylemler "Filtreyi temizle" + birincil "n kişiyi göster"). Şemada senaryo açıkken
   başlık sıkışır: sonuç metni sayfa başlığının yanında, "Canlıya dön" Senaryo satırında (seçici kalan genişliği
   alır), "Filtre (n)" senaryo komutları satırının başında (`.scenario-row`). Düzenleyebilen yönetici için o satır
-  sığsın diye "Değişiklikler (n)" simge + sayı (erişilebilir ad tam), Filtre düğmesi simgesiz. Tuval kalan ekranı
+  sığsın diye "Değişiklikler (n)" kendi simgesi (`history`: geriye dönen ok + saat; `CHANGES_ICON`, Liste girişinin
+  simgesinden ayrı) + sayı (erişilebilir ad tam). Filtre huni simgesi ekran ≥384 iken kalır; 375'te 343 px'lik
+  satıra simgeyle 351 px gerekir, orada simgesiz. Tuval kalan ekranı
   doldurur (ekranın altına taşmaz; Görünüm ve yakınlaştırma görünür); kısa telefonda en az 16rem kalır ve sayfa
   biraz kayar.
 - **Şemada:** uymayan düğümler `.is-dimmed` ile soluklaşır; kamera eşleşenlere gider (`chooseFocus`: eşleşen kişiler

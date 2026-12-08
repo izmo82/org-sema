@@ -112,6 +112,9 @@ Tarayıcıyla doğrulanan (Playwright Chromium; yönetici ve kullanıcı; canlı
 - Kişi düzeyi filtre odağı (tur 2): küme ve üst birim kartı görünür tuvalin dikey ortasında (1366/1280 büyük tohum,
   1280 küçük tohum), 768'de 10 kartın 10'u ekranda; telefonda senaryo + filtre: tuval ekranın altına kadar, Görünüm
   ve yakınlaştırma görünür, ilk ekranda eşleşme.
+- Antet 1025–1366 (tur 3): Şema, Liste, Senaryolar, Karşılaştır; canlı ve senaryo; yönetici ve kullanıcı. Belge
+  genişliği = görünüm genişliği, kesilen hücre yok (1025, 1050, 1080, 1100, 1101, 1150, 1200, 1240, 1280, 1366; 160
+  ölçüm). Önceden 1025–1210 arası taşıyordu (Şema kullanıcı 1190 px'e, Senaryolar tablosu 1159 px'e). Yalnız Chromium.
 - Excel: canlıda ve senaryoda indirme (`personel-YYYY-MM-DD.xlsx`), senaryoda istek `scenarioId` taşır; arşiv
   senaryosunda düğme soluk, `aria-disabled`, görünür neden notu ve neden bildirimi; kullanıcı rolü de indirebilir (uç
   `requireUser`). Filtre ya da canlı "Artışlı görünüm" açıkken etiket "Excel'e aktar (tüm kadro)", görünür not ve

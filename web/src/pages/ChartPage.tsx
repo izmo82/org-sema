@@ -12,7 +12,7 @@ import { Link } from 'react-router';
 import { describeError } from '../api.ts';
 import { Empty, Skeleton } from '../components/Data.tsx';
 import { FilterBar, FilterStatus, useUrlFilter } from '../components/FilterBar.tsx';
-import { Icon } from '../components/Icon.tsx';
+import { CHANGES_ICON, Icon } from '../components/Icon.tsx';
 import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
@@ -224,7 +224,7 @@ function ChartScreen() {
         aria-expanded={changesOpen}
         onClick={() => setChangesOpen((v) => !v)}
       >
-        <Icon name="list" size={16} />
+        <Icon name={CHANGES_ICON} size={16} />
         <span className="scenario-cmds__label">{t('scenario.changesCount', { n: sc.ops.length })}</span>
         {/* telefonda yer açmak için yalnız sayı görünür; erişilebilir ad tam etiket olarak kalır */}
         <span className="scenario-cmds__count" aria-hidden="true">{fmt.count(sc.ops.length)}</span>

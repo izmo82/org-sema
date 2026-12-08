@@ -70,3 +70,12 @@ export function liveSearch(search: string): string {
   const s = p.toString();
   return s ? `?${s}` : '';
 }
+
+/**
+ * Geniş ekranda (≥1025) antet tek satır ölçülür; en sağdaki hücre (oturum) antedin dışına taşıyorsa ipucu, tablette
+ * olduğu gibi ikinci satıra iner (gizlenmez). Ekranın kendi içeriği (ipucu yok) kendi içinde daralır; katlanmaz.
+ * ≤1024 CSS ile hep iki satırdır. Alt piksel yuvarlaması için 0,5 px pay.
+ */
+export function foldTitleBlock(m: { wide: boolean; hint: boolean; barRight: number; contentRight: number }): boolean {
+  return m.wide && m.hint && m.contentRight > m.barRight + 0.5;
+}

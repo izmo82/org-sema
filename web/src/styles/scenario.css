@@ -256,8 +256,9 @@
 .action-slot { display: inline-flex; justify-content: flex-start; vertical-align: middle; }
 .action-slot--compare { width: var(--slot-compare); }
 .action-slot--archive { width: var(--slot-archive); }
-/* Tablet (721–1024): tarih iki satır (etiket / tarih), eylem sütunu ve hücre dolgusu daralır → 1024'te yatay kaydırma yok */
-@media (min-width: 721px) and (max-width: 1024px) {
+/* Tablet ve dar masaüstü (721–1199): tarih iki satır (etiket / tarih), eylem sütunu ve hücre dolgusu daralır → bu aralıkta
+   yatay kaydırma yok (1025–1158'de tam genişlikte tablo 1159 px'e uzanıyordu) */
+@media (min-width: 721px) and (max-width: 1199px) {
   .scenarios-table th, .scenarios-table td { padding-inline: var(--s-2); }
   .scenarios-table td.scenarios-table__date { line-height: 1.3; font-size: var(--fs-sm); }
   .scenarios-table td.scenarios-table__date > span { display: block; }
@@ -306,9 +307,9 @@
   .scenario-switch:has(.scenario-switch__live) .scenario-switch__pick .select { flex: 1 1 auto; min-width: 0; }
   .scenario-switch:has(.scenario-switch__live) .select--compact select { min-width: 0; width: 100%; }
   .scenario-switch__live { flex: none; }
-  /* Düzenleyebilen yönetici: dört komut + Filtre tek satıra sığsın diye "Değişiklikler (n)" simge + sayı, Filtre simgesiz
-     (erişilebilir ad değişmez) */
-  .scenario-row--compact .filter-menu__button > .icon { display: none; }
+  /* Düzenleyebilen yönetici: dört komut + Filtre tek satıra sığsın diye "Değişiklikler (n)" kendi simgesi (geçmiş) + sayı
+     (erişilebilir ad değişmez). Filtre huni simgesi satır ≥351 px iken (ekran ≥384) kalır; 375'te 343 px'lik satıra
+     sığmaz (8 px eksik), orada yalnız "Filtre (n)" yazısı. */
   .scenario-row--compact .scenario-cmds__label {
     position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
     overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0;
@@ -326,6 +327,9 @@
   .diff-strip__panel .table tr > :nth-child(3) { display: none; }
   .diff-strip__panel .table th:first-child { white-space: normal; }
   .diff-strip__values { white-space: normal; }
+}
+@media (max-width: 383px) {
+  .scenario-row--compact .filter-menu__button > .icon { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .change { animation: none; }

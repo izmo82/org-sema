@@ -16,7 +16,7 @@ import { useLogout, useSession } from '../session.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import {
-  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, popScenario, pushScenario, railScrollTarget,
+  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, foldTitleBlock, popScenario, pushScenario, railScrollTarget,
   type ScenarioRef, type SlotCounts, type SlotName,
 } from './shellModel.ts';
 
@@ -237,6 +237,47 @@ function useStickyTop(bar: HTMLElement | null) {
   }, [bar]);
 }
 
+/**
+ * ≥1025'te antet tek satıra sığmazsa (ör. 1025–1100 tablet yatayı, kullanıcı rolünün "Salt okunur" notu) ipucu ikinci
+ * satıra iner: `data-fold`. Karar hep tek satır durumunda ölçülerek verilir (katla → ölç → gerekirse katla, aynı karede),
+ * bu yüzden salınım olmaz. Yalnız genişlik ya da antet içeriği değişince yeniden ölçülür.
+ */
+function useTitleFold(bar: HTMLElement | null, hint: boolean) {
+  useLayoutEffect(() => {
+    if (!bar) return;
+    const wide = window.matchMedia('(min-width: 1025px)');
+    const evaluate = () => {
+      delete bar.dataset.fold;
+      if (!wide.matches || !hint) return;
+      // akıştaki hücrelerin en sağı (açılır menüler gibi konumlu öğeler sayılmaz; yuva display: contents)
+      let contentRight = 0;
+      for (const c of bar.querySelectorAll<HTMLElement>(':scope > *, :scope > .title-block__slot > *')) {
+        const cs = getComputedStyle(c);
+        if (cs.display === 'none' || cs.display === 'contents' || cs.position === 'absolute' || cs.position === 'fixed') continue;
+        contentRight = Math.max(contentRight, c.getBoundingClientRect().right);
+      }
+      if (foldTitleBlock({ wide: true, hint, barRight: bar.getBoundingClientRect().right, contentRight })) bar.dataset.fold = '1';
+    };
+    evaluate();
+    let lastW = bar.clientWidth;
+    const ro = new ResizeObserver(() => {
+      if (bar.clientWidth === lastW) return; // katlama yalnız yüksekliği değiştirir
+      lastW = bar.clientWidth;
+      evaluate();
+    });
+    ro.observe(bar);
+    const mo = new MutationObserver(evaluate);
+    mo.observe(bar, { childList: true, subtree: true, characterData: true });
+    wide.addEventListener('change', evaluate);
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+      wide.removeEventListener('change', evaluate);
+      delete bar.dataset.fold;
+    };
+  }, [bar, hint]);
+}
+
 export function Shell({ children }: { children?: ReactNode }) {
   const [scopeEl, setScopeEl] = useState<HTMLElement | null>(null);
   const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
@@ -257,6 +298,7 @@ export function Shell({ children }: { children?: ReactNode }) {
   }));
   useActiveRailItemInView(railEl);
   useStickyTop(barEl);
+  useTitleFold(barEl, counts.main === 0);
   const scenario = currentScenario(stack);
   const value = { ...api, slots: { scope: scopeEl, main: mainEl, actions: actionsEl } };
 

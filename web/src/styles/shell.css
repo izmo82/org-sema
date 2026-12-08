@@ -237,6 +237,23 @@
   }
   .title-block[data-main='hint'] .title-block__hint { padding: var(--s-2) var(--s-5); }
 }
+/* --- Geniş ekran (≥1025) ama tek satır sığmıyor (Shell ölçer, data-fold; ör. 1025–1100 tablet yatayı): tabletteki gibi
+   ipucu ikinci satıra iner. Öncelik aynı: önce senaryo adı kısalır, kapsam/sürüm/oturum hücreleri kısalmaz, ipucu gizlenmez. */
+@media (min-width: 1025px) {
+  .title-block[data-fold] { flex-wrap: wrap; align-content: flex-start; }
+  .title-block[data-fold] > .title-cell,
+  .title-block[data-fold] .title-block__slot > *,
+  .title-block[data-fold] .title-block__actions { min-height: var(--bar-h); }
+  .title-block[data-fold][data-main='hint'] .title-cell--context { flex: 1 1 0; }
+  .title-block[data-fold][data-main='hint'] .title-block__main {
+    order: 1;
+    flex: 1 1 100%;
+    min-width: 0;
+    border-left: 0;
+    border-top: 1px solid var(--line-strong);
+  }
+  .title-block[data-fold][data-main='hint'] .title-block__hint { padding: var(--s-2) var(--s-5); }
+}
 /* --- Telefon (≤720): ipucu Task 10'daki gibi gösterilmez (antet zaten üç satır; bağlam hücresi senaryoyu söyler) --- */
 @media (max-width: 720px) {
   .title-block[data-main='hint'] .title-block__main { display: none; }
