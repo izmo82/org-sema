@@ -9,6 +9,7 @@
   "scripts": {
     "db:migrate": "node server/src/migrate.ts",
     "db:seed": "node server/src/seed.ts",
+    "admin:add": "node server/src/cli/addAdmin.ts",
     "dev:api": "node --watch server/src/main.ts",
     "dev:web": "pnpm --filter ./web dev",
     "e2e": "playwright test",

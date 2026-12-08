@@ -294,8 +294,9 @@ Sayılar her yerde `tabular-nums lining-nums` (`.num`, `.count-up`, tablo hücre
   Karar hep tek satır durumunda verilir; salınım yok. Örnek (büyük tohum): Şema'da kullanıcı rolü yaklaşık 1210,
   yönetici yaklaşık 1103 px'e kadar iki satır; Liste'de kullanıcı yaklaşık 1102'ye kadar; Senaryolar ve Karşılaştır tek
   satır. Senaryolar tablosunun sıkı düzeni (iki satırlı tarih, dar eylem yuvaları) 721–1199'a genişledi.
-- **Kısa ekran (yükseklik ≤780, ör. 1366×768):** ray bağlantıları 44 px, aralık 3 px, ikon 20 px, grup aralığı dar;
-  alt kısım (rozet + çıkış) dahil ray her zaman sığar (640 px yükseklikte de ölçüldü).
+- **Kısa ekran (yükseklik ≤840, ör. 1366×768, 1280×800):** ray bağlantıları 44 px, aralık 3 px, ikon 20 px, grup
+  aralığı dar; ≤680'de bağlantı 40 px. Alt kısım (rozet + çıkış) dahil ray her zaman sığar: yöneticinin 10 girişiyle
+  (Task 15a Ayarlar) 640, 720, 768, 800, 841 ve 900 px yükseklikte ölçüldü (`task-15a-evidence/rail-fit.txt`).
 - **Telefon (≤720, yalnız okuma):** ray üstte 56 px yatay şerit: kaydırma çubuğu gizli, sağ kenarda solma
   (`mask-image`), `scroll-snap`; rota değişince etkin öğe görünür alana kaydırılır (`railScrollTarget`, birim testli).
   Dokuz girişin hepsi şeritte. Baş harf rozeti ve çıkış antetin "Oturum" hücresinde (bir dokunuş). Antet şeridin
@@ -337,8 +338,12 @@ Gönder düğmesi hep etkindir; denetim gönderince yapılır ve ilk hatalı ala
 ### Navigation (ray)
 
 Beyaz yüzey, sağda 1 px çizgi; ikon (22 px) üstte, etiket altta, ikincil mürekkep. Ana grup: Şema, Liste,
-Hastaneler, Dağıtım, Senaryolar. "Yönetim" grubu: Kullanıcılar, Parametreler, İçe aktar, Denetim — **iki role de
-görünür** (kullanıcı her şeyi salt okunur görür; yazma denetimleri ekranlarda gizlenir). Üstüne gelince zemin dolgusu;
+Hastaneler, Dağıtım, Senaryolar. "Yönetim" grubu: Kullanıcılar, Parametreler, İçe aktar, Denetim, Ayarlar. Görünürlük
+sunucunun yetki tablosunu izler (Task 15a): kullanıcı rolü okuyabildiği her şeyi salt okunur görür (ana grup +
+**Parametreler**); sunucunun yalnız yöneticiye açtığı Kullanıcılar, İçe aktar, Denetim ve Ayarlar kullanıcının rayında
+**yoktur** (ölü bağlantı olmaz; doğrudan adreste "Bu ekran yalnız yöneticilere açık" durumu). Yazma denetimleri
+ekranlarda gizlenir. `/yonetim` rolün ilk yönetim girişine gider (yönetici Kullanıcılar, kullanıcı Parametreler).
+Üstüne gelince zemin dolgusu;
 etkin öğe (`aria-current=page`) bordo açık dolgu + bordo yazı, yan şerit yok. Altta baş harf rozeti ve "Çıkış yap"
 (telefonda antetin "Oturum" hücresinde; rol adı orada da görünür). Odak halkası ray içinde içe çizilir (ray
 taşmayı kırpar). Zorunlu renk kipinde etkin öğe 2 px Highlight kenarla, odak bunun içinde ayrı 2 px CanvasText
@@ -783,6 +788,39 @@ senaryo + ücret artışı). Metin her zaman `t()`, tutar `fmt.money` (kuruş ta
 - **Yerleşim:** ≥1025 girdiler iki sütun, rakamlar 3 + 1. 721–1024 girdiler alt alta, rakamlar üç hücre + altında
   dağıtılamayan, matris kayar. ≤720 kartlar ikişer, Dağıt tam genişlik, rakamlar alt alta (etiket solda, tutar sağda),
   şeritler tam genişlik, matris kayar; antette yalnız "İşlemler" (Excel'e aktar + senaryo komutları).
+
+### Yönetim ekranları (Task 15a)
+
+Stiller `web/src/styles/admin.css`; yalnız mevcut tokenlar (yeni renk yok). Hepsi `.page` düzeninde: başlık, bir
+satırlık açıklama (`page-lead`), antette Kapsam ve eylem hücresi.
+
+- **Uyarı bandı (doğrulanmamış bordro parametresi):** `ParamsBand` — Şema, Liste, Hastaneler ve Dağıtım'ın en üstünde
+  tam genişlik. Ekranın maliyet için kullandığı yıl (canlıda seçilen yıl; senaryoda senaryonun yılı da) "doğrulandı"
+  değilse görünür; metin yılı söyler (`paramsBand.text`). Renk **uyarı tokenları**: zemin `--warning-tint`, ikon ve
+  1 px tam kenar `--warning` (kenar şeridi yok; dört yanda aynı çizgi), metin `--ink` (`#17181c` / `#fbf1e0` 15,85:1,
+  bağlantı `#8a5300` / `#fbf1e0` 5,65:1). Yöneticide "Parametreleri gözden geçir" bağlantısı (`/yonetim/parametreler?yil=`
+  — URL'de yalnız yıl). Telefonda metin ve bağlantı alt alta sarar, yatay taşma yok (375'te ölçüldü). `role="status"`.
+- **Durum rozeti** (`.user-status`): yuvarlak, 12 px; etkin `--success`/`--success-tint`, bekliyor ve doğrulanmadı
+  `--warning`/`--warning-tint`, pasif gömük zemin. Renk hep metinle (ve parametrede ikonla) birlikte.
+- **Kullanıcılar:** sıralanabilir tablo (ad, e-posta, rol, durum, son giriş, işlemler); satır işlemleri `MenuButton`
+  (simge, sabit konum): Yönetici yap / Kullanıcı yap, Pasifleştir / Etkinleştir. Yöneticilik kaldırma ve pasifleştirme
+  onay kutusu ister; kendi hesabında ayrıca uyarı. Sunucunun 409 `lastAdmin` yanıtı onay kutusunda "Son yönetici
+  korunuyor" başlıklı tehlike kutusuyla açıklanır ve onay düğmesi kapanır. Ekleme iletişim kutusu: e-posta (zorunlu,
+  `duplicateEmail` alanın altında), ad, rol (seçili rolün anlamı ipucunda). 721–1024'te tablo kaymadan sığar (e-posta
+  `@`'den sonra sarar); telefonda kayar.
+- **Bordro parametreleri:** yıl seçici + doğrulama rozeti + "Ekranlarda bugün kullanılan yıl". Yönetici formu iki
+  sütun kart (`fieldset`): asgari ücret ve tavan (türetilmiş SGK tavanı ipucu), işçi, işveren, SGDP, damga + istisna
+  anahtarı; dilim tablosu ve doğrulama tam genişlik. Oranlar `%`, tutarlar `₺` birimli sağa hizalı alanlar. Dilim
+  tablosu: alt sınır bir önceki üst sınırdan türetilir, son dilim "Sınırsız" ve silinmez, satır ekle/sil. Hatalar alanın
+  altında Türkçe (`role="alert"`, `aria-invalid`), ilk hatalı alana odak, alt şeritte özet. Kayıt satırı formun altında
+  yapışkan; "Kaydet" onay kutusu açar (maliyetlerin yeniden hesaplanacağı + doğrulama durumu). Kaydedilmemiş
+  değişiklikle yıl değiştirmek onay ister. "Yeni yıl" seçili yılı kopyalayan taslak açar (doğrulandı kapalı, not boş).
+  Kullanıcı rolü aynı bilgileri salt okunur tanım listesi ve tabloyla görür.
+- **Denetim kaydı:** süzgeç satırı (kişi, işlem, başlangıç, bitiş; ≤1024 iki sütun, telefonda "Süzgeç (n)" düğmesiyle
+  açılır) + tablo (zaman, kişi, işlem, kaynak) + "Daha eski kayıtları yükle". İşlem adları ve kaynak özeti
+  `admin/auditModel.ts`'ten; ham JSON ve ücret/tutar/maliyet değeri hiç gösterilmez.
+- **Ayarlar:** tek kart: başlık, bir satır açıklama, "ayrılış tarihi olmayanlar silinmez" notu, anahtar + gün alanı
+  (30–3650, ≈ay ipucu), mevcut durum satırı, Kaydet. Açmak ya da süreyi kısaltmak onay ister.
 
 ## Hareket
 

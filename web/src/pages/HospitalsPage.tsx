@@ -12,6 +12,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, us
 import { describeError } from '../api.ts';
 import { Empty, Select, Skeleton } from '../components/Data.tsx';
 import { CHANGES_ICON, Icon } from '../components/Icon.tsx';
+import { ParamsBand } from '../components/ParamsBand.tsx';
 import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
@@ -303,6 +304,7 @@ function HospitalsScreen() {
   return (
     <div className={phone ? 'page page--hospitals is-phone' : 'page page--hospitals'} ref={fillRef}>
       <div className="hosp-page__head">
+        <ParamsBand />
         <h1 className="hosp-page__title">{t('page.hastaneler')}</h1>
         {live && <ScenarioSwitcher />}
         {picked === null && paramsRows !== undefined && (

@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PayrollParams } from '@os/cost';
 import type { Db } from '../server/src/db.ts';
+import { addAdmin } from '../server/src/cli/addAdmin.ts';
 import { PLACEHOLDER_PARAMS_2026 } from '../server/src/seed.ts';
 import { TEST_TENANT, cleanupTestUsers, closeApp, makeApp, type Session, type TestApp } from './helpers/app.ts';
 import { testDb } from './helpers/env.ts';
@@ -146,5 +147,87 @@ describe('denetim kaydı', () => {
     expect(fa.items.every((x) => x.action === 'test.a')).toBe(true);
     expect((await get('/api/audit?cursor=abc')).statusCode).toBe(400);
     expect((await get('/api/audit', user)).statusCode).toBe(403);
+  });
+
+  it('kişi (kullanıcı ya da sistem) ve tarih aralığı filtresi (İstanbul günü, uçlar dahil); sayfalamayla birlikte', async () => {
+    // 2026-03-09 23:30 İstanbul = 20:30Z; 2026-03-10 00:30 İstanbul = 21:30Z (09.03 Z); 2026-03-11 23:59 İstanbul
+    const rows: [string | null, string, string][] = [
+      [admin.userId, 'test.a', '2026-03-09T20:30:00Z'],
+      [admin.userId, 'test.b', '2026-03-09T21:30:00Z'],
+      [user.userId, 'test.a', '2026-03-10T12:00:00Z'],
+      [null, 'test.sys', '2026-03-11T20:59:00Z'],
+      [admin.userId, 'test.a', '2026-03-11T21:00:00Z'],
+    ];
+    for (const [actor, action, at] of rows) {
+      await db.query(`insert into audit_log(actor_id, action, resource_type, at, detail) values ($1, $2, 'test', $3, '{}')`, [actor, action, at]);
+    }
+    type Page = { items: { action: string; actorId: string | null; at: string }[]; nextCursor: string | null };
+    const q = async (qs: string) => {
+      const r = await get(`/api/audit?${qs}`);
+      expect(r.statusCode).toBe(200);
+      return r.json() as Page;
+    };
+    expect((await q(`actorId=${admin.userId}`)).items.map((x) => x.at)).toEqual(
+      ['2026-03-11T21:00:00.000Z', '2026-03-09T21:30:00.000Z', '2026-03-09T20:30:00.000Z']);
+    expect((await q('actorId=system')).items.map((x) => x.action)).toEqual(['test.sys']);
+    const range = await q('from=2026-03-10&to=2026-03-11');
+    expect(range.items.map((x) => x.at)).toEqual(['2026-03-11T20:59:00.000Z', '2026-03-10T12:00:00.000Z', '2026-03-09T21:30:00.000Z']);
+    expect((await q('from=2026-03-12')).items.map((x) => x.at)).toEqual(['2026-03-11T21:00:00.000Z']);
+    expect((await q('to=2026-03-09')).items.map((x) => x.at)).toEqual(['2026-03-09T20:30:00.000Z']);
+    const both = await q(`actorId=${admin.userId}&action=test.a&from=2026-03-09&to=2026-03-12&limit=1`);
+    expect(both.items).toHaveLength(1);
+    const next = await q(`actorId=${admin.userId}&action=test.a&from=2026-03-09&to=2026-03-12&limit=1&cursor=${both.nextCursor}`);
+    expect(next.items.map((x) => x.at)).toEqual(['2026-03-09T20:30:00.000Z']);
+    expect(next.nextCursor).toBeNull();
+    for (const bad of ['actorId=abc', 'from=2026-13-01', 'to=10.03.2026', 'from=2026-02-30']) {
+      expect((await get(`/api/audit?${bad}`)).statusCode).toBe(400);
+    }
+  });
+});
+
+describe('admin:add komutu (ilk yönetici)', () => {
+  const email = 'Ilk.Yonetici@test.local';
+  const pendingRows = () => db.query<{ id: string; role: string; active: boolean; entra_oid: string | null; entra_tid: string; display_name: string }>(
+    'select id, role, active, entra_oid, entra_tid, display_name from users where lower(email) = lower($1)', [email]);
+
+  it('bekleyen yönetici kaydı açar (oid yok, kiracı yapılandırmadan); sistem aktörüyle denetlenir', async () => {
+    const r = await addAdmin(db, { email, displayName: 'İlk Yönetici', tid: TEST_TENANT });
+    expect(r.status).toBe('created');
+    const rows = (await pendingRows()).rows;
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ role: 'admin', active: true, entra_oid: null, entra_tid: TEST_TENANT, display_name: 'İlk Yönetici' });
+    const a = await auditRows(db, 'user.create');
+    expect(a).toHaveLength(1);
+    expect(a[0]).toMatchObject({ actor_id: null, resource_id: rows[0]!.id });
+    expect(a[0]!.detail).toMatchObject({ email, role: 'admin', source: 'cli' });
+    // POST /api/users ile aynı kayıt: listede bekleyen yönetici olarak görünür
+    const list = (await get('/api/users')).json() as { email: string; pending: boolean; role: string }[];
+    expect(list.find((u) => u.email === email)).toMatchObject({ pending: true, role: 'admin' });
+  });
+
+  it('ikinci çağrı yinelenmez (büyük/küçük harf duyarsız); denetim yazılmaz', async () => {
+    await addAdmin(db, { email, displayName: 'İlk Yönetici', tid: TEST_TENANT });
+    const again = await addAdmin(db, { email: email.toUpperCase(), displayName: 'Başka Ad', tid: TEST_TENANT });
+    expect(again.status).toBe('exists');
+    expect((await pendingRows()).rows).toHaveLength(1);
+    expect((await pendingRows()).rows[0]!.display_name).toBe('İlk Yönetici');
+    expect(await auditRows(db, 'user.create')).toHaveLength(1);
+    expect(await auditRows(db, 'user.update')).toHaveLength(0);
+  });
+
+  it('kayıtlı kullanıcı ya da pasif hesap yöneticiye çevrilir ve etkinleşir (tek denetim)', async () => {
+    const r = await addAdmin(db, { email: user.email, displayName: '', tid: TEST_TENANT });
+    expect(r.status).toBe('promoted');
+    const row = (await db.query('select role, active from users where id = $1', [user.userId])).rows[0];
+    expect(row).toEqual({ role: 'admin', active: true });
+    const a = await auditRows(db, 'user.update');
+    expect(a).toHaveLength(1);
+    expect(a[0]).toMatchObject({ actor_id: null, resource_id: user.userId });
+    expect(a[0]!.detail).toMatchObject({ source: 'cli', before: { role: 'user' }, after: { role: 'admin' } });
+  });
+
+  it('geçersiz e-posta reddedilir, hiçbir şey yazılmaz', async () => {
+    await expect(addAdmin(db, { email: 'gecersiz', displayName: '', tid: TEST_TENANT })).rejects.toThrow(/e-posta/i);
+    expect(await auditRows(db, 'user.create')).toHaveLength(0);
   });
 });

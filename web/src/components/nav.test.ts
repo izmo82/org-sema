@@ -1,0 +1,32 @@
+// Rol görünürlüğü (Task 15a, karar 1): kullanıcı rolü sunucunun GET ile verdiği her şeyi salt okunur görür; yalnız
+// yöneticiye açık ekranlar onun rayında yoktur ve doğrudan adreste App.tsx <AdminOnly> durumunu gösterir.
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { MAIN_NAV, MANAGE_NAV, manageNav } from './Shell.tsx';
+
+const app = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
+
+describe('ray: role göre yönetim girişleri', () => {
+  it('yönetici beş yönetim girişinin hepsini görür (Ayarlar dahil)', () => {
+    expect(manageNav(true).map((i) => i.to)).toEqual([
+      '/yonetim/kullanicilar', '/yonetim/parametreler', '/yonetim/ice-aktar', '/yonetim/denetim', '/yonetim/ayarlar',
+    ]);
+  });
+  it('kullanıcı yalnız Parametreler\'i görür; ana girişler iki rolde aynı', () => {
+    expect(manageNav(false).map((i) => i.to)).toEqual(['/yonetim/parametreler']);
+    expect(MAIN_NAV.map((i) => i.to)).toEqual(['/sema', '/liste', '/hastaneler', '/dagitim', '/senaryolar']);
+  });
+  it('her yönetim girişinin rotası var; yalnız-yönetici girişlerin rotası <AdminOnly> ile korunur, diğerleri korunmaz', () => {
+    for (const i of MANAGE_NAV) {
+      const seg = i.to.split('/').pop()!;
+      const m = new RegExp(`path="${seg}" element=\\{(<AdminOnly>)?`).exec(app);
+      expect(m, seg).not.toBeNull();
+      expect(Boolean(m![1]), seg).toBe(Boolean(i.adminOnly));
+    }
+  });
+  it('ray simgeleri birbirinden farklı', () => {
+    const icons = [...MAIN_NAV, ...MANAGE_NAV].map((i) => i.icon);
+    expect(new Set(icons).size).toBe(icons.length);
+  });
+});

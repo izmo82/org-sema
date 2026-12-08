@@ -12,6 +12,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { api, describeError } from '../api.ts';
 import { Empty, Skeleton } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { ParamsBand } from '../components/ParamsBand.tsx';
 import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
@@ -187,6 +188,7 @@ function AllocationScreen() {
 
   return (
     <div className="page page--allocation">
+      <ParamsBand />
       <header className="alloc-head">
         <h1 className="page-title">{t('page.dagitim')}</h1>
         {live && <ScenarioSwitcher />}

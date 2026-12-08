@@ -293,3 +293,45 @@
   .page-title { font-size: var(--fs-3xl); }
   .toasts { right: var(--s-3); bottom: var(--s-3); }
 }
+
+/* --- Uyarı bandı (doğrulanmamış bordro parametresi; Task 15a) ---
+   Maliyet ekranlarının en üstünde tam genişlik. Uyarı kutusuyla aynı tokenlar (--warning-tint zemin, --warning ikon),
+   dört yanda 1 px çizgi (kenar şeridi yok). Telefonda metin ve bağlantı alt alta sarar; yatay taşma olmaz. */
+.params-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-1) var(--s-3);
+  min-width: 0;
+  padding: var(--s-2) var(--s-4);
+  background: var(--warning-tint);
+  color: var(--warning);
+  border: 1px solid currentColor;
+  border-radius: var(--r-surface);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+.params-band__icon { flex: none; }
+.params-band__text { flex: 1 1 16rem; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.params-band__link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-1);
+  min-height: 2.25rem;
+  color: var(--warning);
+  font-weight: var(--fw-label);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.params-band__link:hover { color: var(--ink); }
+@media (max-width: 720px) {
+  .params-band { padding: var(--s-2) var(--s-3); }
+  .params-band__text { flex-basis: calc(100% - 2rem); }
+  .params-band__link { margin-left: calc(20px + var(--s-3)); }
+}
+/* Bandın ekranlardaki yeri: başlık satırının üstünde tam genişlik */
+.chart-page__head > .params-band, .hosp-page__head > .params-band { flex-basis: 100%; }
+.page--list > .params-band { margin-bottom: var(--s-3); }
+/* Bandın ekranlardaki yeri: başlık satırının üstünde tam genişlik */
+.chart-page__head > .params-band, .hosp-page__head > .params-band { flex-basis: 100%; }
+.page--list > .params-band { margin-bottom: var(--s-3); }

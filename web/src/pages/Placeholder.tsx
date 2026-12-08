@@ -1,5 +1,6 @@
 // Sonraki görevlerin (Task 10–15) dolduracağı ekranlar için yer tutucu: kabuk içinde başlık ve kısa not.
 import type { ReactNode } from 'react';
+import { useSession } from '../session.tsx';
 import { Link } from 'react-router';
 import { Icon } from '../components/Icon.tsx';
 import { t, type TrKey } from '../i18n/tr.ts';
@@ -27,6 +28,22 @@ export function NotFound() {
     <div className="page">
       <PageHeader title={t('page.notFound')} />
       <p className="page-lead">{t('page.notFoundBody')}</p>
+      <Link to="/sema" className="button button--secondary">
+        <Icon name="arrowLeft" size={18} />
+        {t('page.backToChart')}
+      </Link>
+    </div>
+  );
+}
+
+/** Yalnız yöneticiye açık ekran: kullanıcı rolü doğrudan adreste bu durumu görür (sunucu da 403 döner). */
+export function AdminOnly({ children }: { children: ReactNode }) {
+  const { isAdmin } = useSession();
+  if (isAdmin) return children;
+  return (
+    <div className="page">
+      <PageHeader title={t('page.adminOnly')} />
+      <p className="page-lead">{t('page.adminOnlyBody')}</p>
       <Link to="/sema" className="button button--secondary">
         <Icon name="arrowLeft" size={18} />
         {t('page.backToChart')}

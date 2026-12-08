@@ -1,4 +1,7 @@
 // Rotalar. /giris oturumsuz; diğerleri kabuk içinde ve oturum ister. Henüz yapılmamış ekranlar şimdilik yer tutucu.
+// Sunucunun yalnız yöneticiye açtığı ekranlar (kullanıcılar, içe aktarma, denetim, ayarlar) <AdminOnly> içinde:
+// kullanıcı rolü doğrudan adreste "yalnız yöneticilere açık" durumunu görür (rayda bu girişler yoktur).
+// Parametreler her iki role açık (kullanıcı salt okunur görür).
 import { Navigate, Route, Routes } from 'react-router';
 import { Shell } from './components/Shell.tsx';
 import { t } from './i18n/tr.ts';
@@ -8,9 +11,13 @@ import { ComparePage } from './pages/ComparePage.tsx';
 import { HospitalsPage } from './pages/HospitalsPage.tsx';
 import { ListPage } from './pages/ListPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
-import { NotFound, Placeholder } from './pages/Placeholder.tsx';
+import { AuditPage } from './pages/admin/AuditPage.tsx';
+import { ParamsPage } from './pages/admin/ParamsPage.tsx';
+import { SettingsPage } from './pages/admin/SettingsPage.tsx';
+import { UsersPage } from './pages/admin/UsersPage.tsx';
+import { AdminOnly, NotFound, Placeholder } from './pages/Placeholder.tsx';
 import { ScenariosPage } from './pages/ScenariosPage.tsx';
-import { RequireSession } from './session.tsx';
+import { RequireSession, useSession } from './session.tsx';
 
 function Boot() {
   return (
@@ -28,6 +35,12 @@ function BootFailed({ retry }: { retry: () => void }) {
       <button type="button" className="button button--secondary" onClick={retry}>{t('action.retry')}</button>
     </div>
   );
+}
+
+/** /yonetim: rolün raydaki ilk yönetim girişi (yönetici Kullanıcılar, kullanıcı Parametreler). */
+function ManageIndex() {
+  const { isAdmin } = useSession();
+  return <Navigate to={isAdmin ? '/yonetim/kullanicilar' : '/yonetim/parametreler'} replace />;
 }
 
 export function App() {
@@ -49,11 +62,12 @@ export function App() {
         <Route path="senaryolar" element={<ScenariosPage />} />
         <Route path="senaryolar/karsilastir" element={<ComparePage />} />
         <Route path="yonetim">
-          <Route index element={<Navigate to="/yonetim/kullanicilar" replace />} />
-          <Route path="kullanicilar" element={<Placeholder title="page.kullanicilar" />} />
-          <Route path="parametreler" element={<Placeholder title="page.parametreler" />} />
-          <Route path="ice-aktar" element={<Placeholder title="page.iceAktar" />} />
-          <Route path="denetim" element={<Placeholder title="page.denetim" />} />
+          <Route index element={<ManageIndex />} />
+          <Route path="kullanicilar" element={<AdminOnly><UsersPage /></AdminOnly>} />
+          <Route path="parametreler" element={<ParamsPage />} />
+          <Route path="ice-aktar" element={<AdminOnly><Placeholder title="page.iceAktar" /></AdminOnly>} />
+          <Route path="denetim" element={<AdminOnly><AuditPage /></AdminOnly>} />
+          <Route path="ayarlar" element={<AdminOnly><SettingsPage /></AdminOnly>} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

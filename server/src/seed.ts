@@ -10,28 +10,47 @@ import { assertOrgDb, createDb, withTx, type Db } from './db.ts';
 const SEED = 20261207;
 
 /**
- * 2026 satırı için YER TUTUCU: 2025 resmî değerleri. 2026 değerleri GİB/SGK duyurularından doğrulanmalı.
- * Kuruş cinsinden; verified=false olduğu sürece arayüz uyarı gösterir.
+ * 2026 bordro parametreleri, resmî kaynaklardan (erişim 2026-12-08; tablo: docs/IMPLEMENTATION_STATUS.md "Bordro
+ * parametreleri 2026"). Kuruş cinsinden. `verified` false: yönetici Parametreler ekranında kaynaklarla karşılaştırıp
+ * onaylar; o zamana dek maliyet ekranları uyarı bandı gösterir.
+ * - Asgari ücret 33.030,00 ₺ (GİB "Asgari ücretin hesabı" 2026; ÇSGB; RG 26.12.2025/33119).
+ * - SGK işçi %14 + işsizlik %1; işveren MYÖ %12 + GSS %7,5 + kısa vade %2,25 = %21,75 + işsizlik %2 (SGK İşveren Prim
+ *   Oranları). 5510 m.81/ı indirimi imalat dışı 2 puan (SGK Sigorta Primi Teşvikleri 2026). SGDP işçi %7,5, işveren
+ *   %22,5 + %2,25 = %24,75. Prime esas kazanç üst sınırı 297.270,00 ₺ = 9 × asgari ücret.
+ * - Gelir vergisi ücret tarifesi 190.000 / 400.000 / 1.500.000 / 5.300.000 ₺ (GİB Gelir Vergisi Tarifesi 2026);
+ *   damga vergisi binde 7,59 (488 s. DVK (1) s. tablo IV/1-b); asgari ücret GV ve DV istisnası (GVK 23/18, DVK).
  */
-export const PLACEHOLDER_PARAMS_2026: PayrollParams = {
+export const SEED_PARAMS_2026: PayrollParams = {
   year: 2026,
-  minWageGross: 2_600_550, // 2025 brüt asgari ücret: 26.005,50 ₺
-  sgkCeilingMultiplier: 7.5,
+  minWageGross: 3_303_000,
+  sgkCeilingMultiplier: 9,
   employee: { sgk: 0.14, unemployment: 0.01 },
-  employer: { sgk: 0.2075, incentivePoints: 0.05, unemployment: 0.02 },
-  sgdp: { employee: 0.075, employer: 0.2425 },
+  employer: { sgk: 0.2175, incentivePoints: 0.02, unemployment: 0.02 },
+  sgdp: { employee: 0.075, employer: 0.2475 },
   stampTaxRate: 0.00759,
   incomeTaxBrackets: [
-    { upTo: 15_800_000, rate: 0.15 },
-    { upTo: 33_000_000, rate: 0.2 },
-    { upTo: 80_000_000, rate: 0.27 },
-    { upTo: 430_000_000, rate: 0.35 },
+    { upTo: 19_000_000, rate: 0.15 },
+    { upTo: 40_000_000, rate: 0.2 },
+    { upTo: 150_000_000, rate: 0.27 },
+    { upTo: 530_000_000, rate: 0.35 },
     { upTo: null, rate: 0.4 },
   ],
   minWageExemption: true,
   verified: false,
-  sourceNote: '2025 resmî değerleri yer tutucu olarak girildi; 2026 değerleri GİB/SGK duyurularından doğrulanmalı',
+  sourceNote: [
+    'Resmî kaynaklardan derlendi (erişim 2026-12-08); doğrulanınca "Doğrulandı" açılır.',
+    'Asgari ücret 33.030,00 ₺, net 28.075,50 ₺: https://cdn.gib.gov.tr/api/gibportal-file/file/getFileResources?objectKey=arsiv%2Fyardim-kaynaklar%2Fyararli-bilgiler%2FAsgariUcrettenYapilanKesintiler.pdf · https://www.csgb.gov.tr/poco-pages/asgari-ucret/',
+    'SGK işçi %14 + işsizlik %1; işveren %21,75 (MYÖ 12 + GSS 7,5 + kısa vade 2,25) + işsizlik %2; SGDP işçi %7,5, işveren %24,75: https://www.sgk.gov.tr/Content/Post/c7812ea8-5087-413f-aeb5-d3c1d153e11a/Isveren-Prim-Oranlari-2026-01-13-04-52-38',
+    'Teşvik 2 puan (5510 m.81/ı, imalat dışı; SGDP\'liye uygulanmaz): https://www.sgk.gov.tr/Download/DownloadFile?d=de85036d-ef64-49f1-834c-916a79f1a923&f=c94c643d-2190-4d85-9b14-a8c7c5d241e8.pdf',
+    'PEK üst sınırı 297.270,00 ₺ = 9 × asgari ücret: https://www.sgk.gov.tr/Content/Post/2e0c9e1a-2cfe-4456-af10-49d3de0c58ba/Prime-Esas-Kazanc-Miktarlari-2026-01-14-10-35-39',
+    'Gelir vergisi ücret tarifesi 190.000 / 400.000 / 1.500.000 / 5.300.000 ₺ (%15–40): https://cdn.gib.gov.tr/api/gibportal-file/file/getFileResources?objectKey=arsiv%2Fyardim-kaynaklar%2Fyararli-bilgiler%2Fgelir-vergisi-tarifeleri%2Fgelir-vergisi-tarifesi-2026.pdf',
+    'Damga vergisi binde 7,59 (DVK 1 s. tablo IV/1-b): https://cdn.gib.gov.tr/api/gibportal-file/file/getFile?objectKey=MEVZUAT_TEBLIGLER%2FUNIVERSAL%2F2025%2F488_Tablo1_01102025.pdf',
+    'Asgari ücret GV ve DV istisnası (GVK 23/18): https://intvrg.gib.gov.tr/hazirbeyan/assets/pdf/DUYURU_UNIVERSAL_2026_2026_Ucret_Geliri.pdf',
+  ].join('\n'),
 };
+
+/** Eski ad (Task 5 yer tutucusu); testler ve çağıranlar için aynı değer. */
+export const PLACEHOLDER_PARAMS_2026: PayrollParams = SEED_PARAMS_2026;
 
 // ---- Deterministik üreteç (mulberry32) ----
 type Rand = () => number;
@@ -353,7 +372,7 @@ export async function seed(db: Db, o: { size: 'large' | 'small'; payKey?: Buffer
   }
   const key = o.payKey ?? loadConfig().payEncKey;
   const { state, leftAt } = generate(o.size); // doğrulanmadan hiçbir şey yazılmaz
-  const params = payrollParamsSchema.parse(PLACEHOLDER_PARAMS_2026);
+  const params = payrollParamsSchema.parse(SEED_PARAMS_2026);
 
   await withTx(db, async (c) => {
     // Örgüt verisi (ve ona bağlı senaryo/önizlemeler) silinir; users/sessions/audit_log'a dokunulmaz.
@@ -386,8 +405,12 @@ export async function seed(db: Db, o: { size: 'large' | 'small'; payKey?: Buffer
       `insert into org_meta(id, version, root_name) values (1, $1, $2)
        on conflict (id) do update set version = excluded.version, root_name = excluded.root_name`,
       [state.version, state.rootName]);
-    // Yönetici tarafından düzenlenmiş bir satır varsa ezilmez.
-    await c.query('insert into payroll_params(year, params) values ($1, $2) on conflict (year) do nothing', [params.year, JSON.stringify(params)]);
+    // Yönetici tarafından düzenlenmiş (updated_by dolu) satır ezilmez; yalnız tohumun yazdığı satır güncellenir
+    // (ör. Task 5 yer tutucusu → Task 15a resmî değerleri).
+    await c.query(
+      `insert into payroll_params(year, params) values ($1, $2)
+       on conflict (year) do update set params = excluded.params, updated_at = now() where payroll_params.updated_by is null`,
+      [params.year, JSON.stringify(params)]);
   });
 }
 

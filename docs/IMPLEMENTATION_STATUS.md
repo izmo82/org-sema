@@ -202,3 +202,92 @@ Doğrulanmayan / sınırlar:
 - Sunucu dışa aktarmada bu yılın parametresi yoksa en son yılı, ekran bu yıldan önceki en son yılı kullanır; ikisi
   yalnız gelecek yıl parametresi girilmiş ve bu yılınki yokken ayrışır.
 - Gerçek dokunmatik cihaz, Safari ve Firefox denenmedi; dokunma CDP ile benzetildi.
+
+## Yönetim ekranları (Task 15a, 2026-12-08)
+
+`/yonetim/kullanicilar`, `/yonetim/parametreler`, `/yonetim/denetim`, `/yonetim/ayarlar` ve maliyet ekranlarındaki
+"doğrulanmamış parametre" uyarı bandı. Tasarım: docs/DESIGN.md "Yönetim ekranları (Task 15a)". 15b'ye kalan: Excel içe
+aktarma ekranı, kişi düzenleme ve birim/departman pencereleri, şemadaki "Düzenle" girişi (`/yonetim/ice-aktar` şimdilik
+yer tutucu, yalnız yöneticiye açık).
+
+### Rol görünürlüğü (sunucu yetki tablosuyla aynı)
+
+| Ekran | admin | user |
+|---|---|---|
+| Kullanıcılar | liste, ekle, rol değiştir, pasifleştir/etkinleştir | rayda yok; doğrudan adres "Bu ekran yalnız yöneticilere açık" |
+| Parametreler | yıl seç, düzenle, yeni yıl taslağı, doğrulandı anahtarı, kaynak notu | rayda var; salt okunur görünüm (0 giriş alanı) |
+| İçe aktar | (15b) | rayda yok; doğrudan adres yalnız-yönetici durumu |
+| Denetim | süzgeçli liste | rayda yok; doğrudan adres yalnız-yönetici durumu |
+| Ayarlar | saklama süresi | rayda yok; doğrudan adres yalnız-yönetici durumu |
+
+`/yonetim` dizini yöneticiyi Kullanıcılar'a, kullanıcıyı Parametreler'e götürür. Uyarı bandı her iki rolde görünür;
+"Parametreleri gözden geçir" bağlantısı yalnız yöneticide.
+
+### İlk yönetici: `pnpm admin:add` (T16 çalıştırma kılavuzuna)
+
+```sh
+DATABASE_URL=postgres://… pnpm admin:add <e-posta> [ad soyad]
+```
+
+- E-posta yoksa bekleyen (`pending`) bir `admin` kullanıcı açar: "Yönetici eklendi: … İlk Entra girişinde etkinleşir."
+- Zaten yöneticiyse hiçbir şey yazmaz: "Zaten yönetici: …" (idempotent, çıkış 0).
+- `user` rolündeyse yöneticiye yükseltir (pasifse etkinleştirir): "Yöneticiye yükseltildi: …".
+- Geçersiz e-posta: çıkış 1; argüman yok: kullanım metni, çıkış 2.
+- Her yazma tek transaction ve denetim kaydı: `actor_id = null`, ayrıntıda `source: "cli"` (Denetim ekranında "Sistem").
+- `DATABASE_URL` verilmezse yerel `org_sema`; üretimde açıkça verilmeli. Smoke çıktısı:
+  `.superpowers/sdd/2026-12-07-organizasyon-semasi/task-15a-evidence/admin-add-smoke.txt`.
+
+### 2026 bordro parametreleri (tohum, `SEED_PARAMS_2026`)
+
+Hepsi resmî kaynaktan, erişim **2026-12-08**; `verified: false` (yönetici kontrol edip Parametreler ekranında
+"Doğrulandı"yı açar). Kaynak adresleri `sourceNote` alanında da durur. **Eksik: yok.**
+
+| Değer | 2026 | Kaynak |
+|---|---|---|
+| Brüt asgari ücret | 33.030,00 ₺ (net 28.075,50 ₺) | GİB "Asgari ücretten yapılan kesintiler" PDF; ÇSGB asgari ücret sayfası; RG 26.12.2025/33119 |
+| SGK işçi + işsizlik | %14 + %1 | SGK İşveren Prim Oranları (https://www.sgk.gov.tr/Content/Post/c7812ea8-5087-413f-aeb5-d3c1d153e11a/Isveren-Prim-Oranlari-2026-01-13-04-52-38) |
+| SGK işveren + işsizlik | %21,75 + %2 | aynı SGK sayfası; ÇSGB hesap tablosu (%21,75) |
+| İşveren teşvik indirimi | 2 puan (imalat dışı) | SGK "Sigorta Primi Teşvikleri 2026" PDF |
+| PEK üst sınırı | 297.270,00 ₺ = 9 × asgari ücret | SGK "Prime Esas Kazanç Miktarları" 2026 |
+| SGDP işçi / işveren | %7,5 / %24,75 | SGK İşveren Prim Oranları |
+| Gelir vergisi ücret tarifesi | 190.000 / 400.000 / 1.500.000 / 5.300.000 ₺; %15/20/27/35/40 | GİB "Gelir vergisi tarifesi 2026" PDF |
+| Damga vergisi | binde 7,59 | GİB 488 s. DVK (1) sayılı tablo (01.10.2025) |
+| Asgari ücret GV/DV istisnası | var | GİB "2026 Ücret Geliri" rehberi (GVK 23/18) |
+
+Tam tablo ve tam adresler: `.superpowers/sdd/2026-12-07-organizasyon-semasi/task-15a-evidence/sources.md`.
+
+Tohum yalnız `updated_by is null` satırını (önceki tohum ya da hiç dokunulmamış yıl) günceller; yöneticinin ekrandan
+kaydettiği yıl `--force` ile de ezilmez. **Üretimde tohum çalışmaz**: 2026 değerleri üretime yalnız Parametreler
+ekranından (ya da T16 kılavuzundaki ilk kurulum adımıyla) girer.
+
+Geliştirme demo toplamı (büyük tohum, 200 aktif kişi, canlı, 12 ay) değişti:
+eski yer tutucu (2025 değerleri) **₺285.750.630,88** → 2026 resmî **₺281.747.753,01** (−%1,40). İkincisi tarayıcıda
+şema kökünde görülen değerle aynı. Maliyet paketinin testleri sentetik parametre kullanır; değişmedi.
+`tests/db.test.ts` tohum karşılaştırması `PLACEHOLDER_PARAMS_2026` takma adı üzerinden yeni değeri bekler (gerekçe
+dosyada yorumda).
+
+Tarayıcıda doğrulanan yeniden hesap: yönetici 2026 SGK işveren payını %21,75 → %22,75 yapıp onaylayınca şema kökü
+281,7 Mn ₺ → 283,8 Mn ₺ (tam ₺281.747.753,01 → ₺283.752.254,26); değer yürüyüş sonunda tohumla geri alındı.
+
+### Denetim süzgeçleri
+
+`GET /api/audit` artık `actorId` (kullanıcı kimliği ya da `system` = `actor_id is null`), `from`, `to` (İstanbul günü,
+`YYYY-MM-DD`, ikisi dahil) ve mevcut `action`, `cursor` alır. Ekran: kişi, işlem, tarih aralığı, temizle; 50'şer kayıt
+"Daha eski kayıtları yükle". Süzgeç yalnız bellekte; URL'ye ve depolamaya yazılmaz. Her işlem kodunun Türkçe adı var
+(`auditModel.test.ts` sunucudaki `audit(` çağrılarını tarar). Ayrıntı yükleri ücret/maliyet taşımaz; ekran yalnız beyaz
+listedeki alanları ("Kaynak" sütunu) gösterir, ham JSON göstermez.
+
+### Saklama ayarı
+
+`/yonetim/ayarlar`: "Süre dolunca sil" varsayılan kapalı; açıkken gün (30–3650). Açmak ya da süreyi kısaltmak onay
+ister. Ayrılış tarihi (`left_at`) olmayan pasif kişiler silinmez (ekranda yazılı). Yürüyüşte onay iptal edildi; değer
+`null` kaldı.
+
+Doğrulanmayan / sınırlar:
+- ÇSGB asgari ücret sayfasının dipnotu işveren SGK'yı %20,75 yazıyor (2025 oranı); SGK tablosu ve ÇSGB'nin kendi hesap
+  tablosu %21,75 — o alındı. Yönetici doğrularken bakmalı.
+- Asgari Ücret Desteği (günlük sabit destek), imalat 5 puanı ve diğer teşvikler modelde yok (`payroll_params` alanı
+  değil).
+- Telefonda (≤720 px) dilim tablosunda türetilen "Alt sınır" sütunu gizli (her dilim bir öncekinin üst sınırından
+  başlar; açıklama metni söyler).
+- Gerçek dokunmatik cihaz, Safari ve Firefox denenmedi; dokunma CDP ile benzetildi.

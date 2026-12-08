@@ -13,6 +13,7 @@ import { describeError } from '../api.ts';
 import { Empty, Skeleton } from '../components/Data.tsx';
 import { FilterBar, FilterStatus, useUrlFilter } from '../components/FilterBar.tsx';
 import { CHANGES_ICON, Icon } from '../components/Icon.tsx';
+import { ParamsBand } from '../components/ParamsBand.tsx';
 import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
@@ -244,6 +245,7 @@ function ChartScreen() {
   return (
     <div className="page page--canvas page--chart" ref={fillRef}>
       <div className="chart-page__head">
+        <ParamsBand />
         {phoneScenario ? (
           <div className="chart-page__titlerow">
             <h1 className="chart-page__title">{t('page.sema')}</h1>

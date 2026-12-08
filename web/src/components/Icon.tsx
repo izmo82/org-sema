@@ -167,6 +167,23 @@ const paths = {
   ),
   // Dışa aktar (indir): aşağı ok + taban
   download: <path d="M10 3.5v9M6 8.5l4 4 4-4M4 16.5h12" />,
+  // Ayarlar: iki anahtar (biri açık, biri kapalı)
+  settings: (
+    <>
+      <rect x="2.5" y="3.5" width="15" height="5" rx="2.5" />
+      <rect x="2.5" y="11.5" width="15" height="5" rx="2.5" />
+      <circle cx="13.5" cy="6" r="1.2" />
+      <circle cx="6.5" cy="14" r="1.2" />
+    </>
+  ),
+  // Sil: çöp kutusu
+  trash: (
+    <>
+      <path d="M3.5 5.5h13M8 5.5V3.5h4v2" />
+      <path d="M5 5.5l.8 11h8.4l.8-11" />
+      <path d="M8.5 8.5v5M11.5 8.5v5" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

@@ -1,0 +1,161 @@
+// /yonetim/denetim (yalnız yönetici; App.tsx korur): denetim kaydı. Sütunlar: zaman, kişi, işlem, kaynak. Süzgeç:
+// kişi (kullanıcılar + Sistem), işlem, tarih aralığı (İstanbul günü); sayfalama imleçle ("Daha eski kayıtları yükle").
+// İşlem adları ve "Kaynak" özeti admin/auditModel.ts'ten (testli): ayrıntıdan yalnız beyaz listedeki alanlar okunur,
+// ücret/tutar/maliyet anahtarları atılır, ham JSON gösterilmez. Süzgeç yalnız bellekte (URL'ye değer yazılmaz).
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useId, useState } from 'react';
+import {
+  EMPTY_AUDIT_FILTER, actionLabel, actionOptions, actorLabel, auditSearch, auditSource, auditTime,
+  type AuditFilter, type AuditItem,
+} from '../../admin/auditModel.ts';
+import { api, describeError } from '../../api.ts';
+import { DayInput, EmailText, Empty, Select, Skeleton, TableWrap } from '../../components/Data.tsx';
+import { Icon } from '../../components/Icon.tsx';
+import { BarScope } from '../../components/Shell.tsx';
+import { fmt } from '../../format.ts';
+import { t } from '../../i18n/tr.ts';
+import { USERS_KEY, type UserRow } from './UsersPage.tsx';
+
+interface AuditPage { items: AuditItem[]; nextCursor: string | null }
+
+const collator = new Intl.Collator('tr');
+
+export function AuditPage() {
+  const id = useId();
+  const [filter, setFilter] = useState<AuditFilter>(EMPTY_AUDIT_FILTER);
+  // tarih alanları: yazılan (geçersiz olabilir) ve uygulanan ayrı; geçersiz/ters aralık sorguya gitmez
+  const [days, setDays] = useState({ from: '', to: '', fromBad: false, toBad: false });
+  const [open, setOpen] = useState(false);
+  const users = useQuery({ queryKey: USERS_KEY, queryFn: () => api.get<UserRow[]>('/api/users') });
+
+  const orderBad = days.from !== '' && days.to !== '' && days.to < days.from;
+  const applied: AuditFilter = { ...filter, from: days.fromBad || orderBad ? '' : days.from, to: days.toBad || orderBad ? '' : days.to };
+
+  const log = useInfiniteQuery({
+    queryKey: ['audit', applied],
+    queryFn: ({ pageParam }) => api.get<AuditPage>(`/api/audit${auditSearch(applied, pageParam)}`),
+    initialPageParam: null as string | null,
+    getNextPageParam: (last) => last.nextCursor,
+  });
+  const items = log.data?.pages.flatMap((p) => p.items) ?? [];
+  const active = [applied.actorId, applied.action, applied.from, applied.to].filter(Boolean).length;
+  const people = [...(users.data ?? [])].sort((a, b) => collator.compare(a.email, b.email));
+
+  const clear = () => {
+    setFilter(EMPTY_AUDIT_FILTER);
+    setDays({ from: '', to: '', fromBad: false, toBad: false });
+  };
+
+  return (
+    <div className="page page--admin page--audit">
+      <header className="page-head admin-head">
+        <h1 className="page-title">{t('page.denetim')}</h1>
+      </header>
+      <p className="page-lead admin-lead">{t('audit.lead')}</p>
+      {log.data && <BarScope>{t('audit.shown', { n: fmt.count(items.length) })}</BarScope>}
+
+      <button
+        type="button"
+        className="button button--secondary button--sm audit-filter-toggle"
+        aria-expanded={open}
+        aria-controls={`${id}-filter`}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <Icon name="filter" size={16} />
+        {active ? t('audit.filter.toggleCount', { n: active }) : t('audit.filter.toggle')}
+      </button>
+      <div id={`${id}-filter`} className="audit-filter" data-open={open ? '' : undefined} role="group" aria-label={t('audit.filter.label')}>
+        <div className="field">
+          <label htmlFor={`${id}-actor`} className="field__label">{t('audit.filter.actor')}</label>
+          <Select id={`${id}-actor`} value={filter.actorId} onChange={(e) => setFilter((f) => ({ ...f, actorId: e.target.value }))}>
+            <option value="">{t('audit.filter.all')}</option>
+            <option value="system">{t('audit.system')}</option>
+            {people.map((u) => <option key={u.id} value={u.id}>{u.email}</option>)}
+          </Select>
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-action`} className="field__label">{t('audit.filter.action')}</label>
+          <Select id={`${id}-action`} value={filter.action} onChange={(e) => setFilter((f) => ({ ...f, action: e.target.value }))}>
+            <option value="">{t('audit.filter.all')}</option>
+            {actionOptions().map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </Select>
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-from`} className="field__label">{t('audit.filter.from')}</label>
+          <DayInput
+            id={`${id}-from`}
+            value={days.from}
+            aria-invalid={days.fromBad || undefined}
+            aria-describedby={days.fromBad ? `${id}-from-err` : undefined}
+            onChange={(iso) => setDays((d) => ({ ...d, from: iso, fromBad: false }))}
+            onBlur={(e) => { const typed = e.currentTarget.value.trim() !== ''; setDays((d) => ({ ...d, fromBad: typed && d.from === '' })); }}
+          />
+          {days.fromBad && <p id={`${id}-from-err`} className="field-error" role="alert">{t('audit.filter.dateInvalid')}</p>}
+        </div>
+        <div className="field">
+          <label htmlFor={`${id}-to`} className="field__label">{t('audit.filter.to')}</label>
+          <DayInput
+            id={`${id}-to`}
+            value={days.to}
+            aria-invalid={days.toBad || orderBad || undefined}
+            aria-describedby={days.toBad || orderBad ? `${id}-to-err` : undefined}
+            onChange={(iso) => setDays((d) => ({ ...d, to: iso, toBad: false }))}
+            onBlur={(e) => { const typed = e.currentTarget.value.trim() !== ''; setDays((d) => ({ ...d, toBad: typed && d.to === '' })); }}
+          />
+          {(days.toBad || orderBad) && (
+            <p id={`${id}-to-err`} className="field-error" role="alert">{t(days.toBad ? 'audit.filter.dateInvalid' : 'audit.filter.dateOrder')}</p>
+          )}
+        </div>
+        <div className="audit-filter__clear">
+          <button type="button" className="button button--ghost button--sm" onClick={clear} disabled={active === 0 && !days.fromBad && !days.toBad}>
+            {t('audit.filter.clear')}
+          </button>
+        </div>
+      </div>
+
+      {log.error && !log.data ? (
+        <div className="admin-state">
+          <div className="notice notice--danger" role="alert"><Icon name="alert" className="notice__icon" /><p>{describeError(log.error)}</p></div>
+          <button type="button" className="button button--secondary" onClick={() => { void log.refetch(); }}>{t('action.retry')}</button>
+        </div>
+      ) : log.isPending ? (
+        <Skeleton rows={6} />
+      ) : items.length === 0 ? (
+        <Empty title={t('audit.emptyTitle')}><p>{t('audit.emptyBody')}</p></Empty>
+      ) : (
+        <>
+          <TableWrap label={t('audit.tableLabel')}>
+            <table className="table audit-table" aria-label={t('audit.tableLabel')}>
+              <thead>
+                <tr>
+                  <th scope="col">{t('audit.col.at')}</th>
+                  <th scope="col">{t('audit.col.actor')}</th>
+                  <th scope="col">{t('audit.col.action')}</th>
+                  <th scope="col">{t('audit.col.source')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((i) => (
+                  <tr key={i.id}>
+                    <td className="audit-table__at"><time dateTime={i.at}>{auditTime(i.at)}</time></td>
+                    <td className={i.actorEmail ? 'audit-table__actor' : 'audit-table__actor muted'}>{i.actorEmail ? <EmailText email={i.actorEmail} /> : actorLabel(i)}</td>
+                    <td className="audit-table__action">{actionLabel(i.action)}</td>
+                    <td className="audit-table__source">{auditSource(i)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableWrap>
+          <div className="audit-more">
+            {log.hasNextPage ? (
+              <button type="button" className="button button--secondary" onClick={() => { void log.fetchNextPage(); }} disabled={log.isFetchingNextPage}>
+                {log.isFetchingNextPage ? t('audit.loadingMore') : t('audit.more')}
+              </button>
+            ) : <p className="muted">{t('audit.end')}</p>}
+            {log.error && <p className="field-error" role="alert">{describeError(log.error)}</p>}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

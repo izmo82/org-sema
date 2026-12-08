@@ -5,7 +5,7 @@ import { loadConfig } from '../server/src/config.ts';
 import { decryptPay } from '../server/src/crypto.ts';
 import { assertOrgDb, withTx, type Db } from '../server/src/db.ts';
 import { migrate } from '../server/src/migrate.ts';
-import { assertSeedAllowedEnv, buildSeedState, seed } from '../server/src/seed.ts';
+import { SEED_PARAMS_2026, assertSeedAllowedEnv, buildSeedState, seed } from '../server/src/seed.ts';
 import { TEST_URL, testDb } from './helpers/env.ts';
 
 const key = loadConfig({ NODE_ENV: 'test' }).payEncKey;
@@ -171,12 +171,32 @@ describe('seed', () => {
     await db.query(`delete from users where entra_oid = 'seed-test'`);
   });
 
-  it('2026 bordro parametresi yer tutucu olarak var ve şemaya uyar', async () => {
+  // Task 15a: yer tutucu (Task 5) resmî 2026 değerleriyle değişti; eski /yer tutucu/ beklentisi bu yüzden güncellendi.
+  it('2026 bordro parametresi resmî kaynaklı, doğrulanmamış ve şemaya uyar', async () => {
     const row = (await db.query<{ params: unknown }>('select params from payroll_params where year = 2026')).rows[0]!;
     const p = payrollParamsSchema.parse(row.params);
     expect(p.year).toBe(2026);
     expect(p.verified).toBe(false);
-    expect(p.sourceNote).toMatch(/yer tutucu/);
+    expect(p.sourceNote).toMatch(/Resmî kaynaklardan derlendi/);
+    expect(p).toEqual(SEED_PARAMS_2026);
+  });
+
+  it('tohum yalnız kendi yazdığı satırı yeniler; yöneticinin düzenlediği satır ezilmez', async () => {
+    const u = (await db.query<{ id: string }>(
+      `insert into users(entra_tid, entra_oid, email, display_name, role) values ('t','seed-params','p@y.z','P','admin') returning id`)).rows[0]!.id;
+    try {
+      const stale = { ...SEED_PARAMS_2026, sourceNote: 'eski tohum' };
+      await db.query('update payroll_params set params = $1, updated_by = null where year = 2026', [JSON.stringify(stale)]);
+      await seed(db, { size: 'small', payKey: key });
+      expect((await db.query('select params from payroll_params where year = 2026')).rows[0].params).toEqual(SEED_PARAMS_2026);
+      const edited = { ...SEED_PARAMS_2026, verified: true, sourceNote: 'yönetici' };
+      await db.query('update payroll_params set params = $1, updated_by = $2 where year = 2026', [JSON.stringify(edited), u]);
+      await seed(db, { size: 'small', payKey: key });
+      expect((await db.query('select params from payroll_params where year = 2026')).rows[0].params).toEqual(edited);
+    } finally {
+      await db.query('update payroll_params set params = $1, updated_by = null where year = 2026', [JSON.stringify(SEED_PARAMS_2026)]);
+      await db.query(`delete from users where entra_oid = 'seed-params'`);
+    }
   });
 
   it('withTx hata olursa geri alır', async () => {

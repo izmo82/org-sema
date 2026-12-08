@@ -228,3 +228,10 @@ export function Panel({ title, onClose, actions, children, className }: {
     </aside>
   );
 }
+
+/** E-posta metni: dar sütunda "@" işaretinden sonra satır kırılabilir (adres ortasından bölünmez). */
+export function EmailText({ email }: { email: string }) {
+  const at = email.indexOf('@');
+  if (at < 0) return <>{email}</>;
+  return <>{email.slice(0, at)}<wbr />{email.slice(at)}</>;
+}

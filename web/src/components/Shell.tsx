@@ -1,6 +1,8 @@
 // Uygulama kabuğu: solda açık dar ray (ikon + etiket), üstte pafta antedi gibi başlık bloğu (senaryo çubuğu),
 // altında içerik. Telefonda ray üstte yatay kaydırılan şerit olur; oturum ve çıkış antetin "Oturum" hücresine geçer.
-// Tüm girişler her iki role de görünür (kullanıcı her şeyi salt okunur görür); yazma denetimleri ekranlarda gizlenir.
+// Kullanıcı rolü okuyabildiği her şeyi salt okunur görür (yazma denetimleri ekranlarda gizlenir). Sunucunun yalnız
+// yöneticiye açtığı ekranlar (Kullanıcılar, İçe aktar, Denetim, Ayarlar; `adminOnly`) kullanıcı rolünün rayında yoktur:
+// ölü bağlantı olmaz; doğrudan adreste App.tsx "yalnız yöneticilere açık" durumunu gösterir.
 //
 // Antet yuva API'si (ekranlar kullanır; ayrıntı docs/DESIGN.md "Başlık bloğu"):
 //   <ScenarioMode name revision />  bağlıyken kabuk senaryo bağlamındadır (Task 11 sağlar; kabuk senaryo uydurmaz)
@@ -20,7 +22,7 @@ import {
   type ScenarioRef, type SlotCounts, type SlotName,
 } from './shellModel.ts';
 
-interface NavItem { to: string; label: TrKey; icon: IconName }
+interface NavItem { to: string; label: TrKey; icon: IconName; adminOnly?: boolean }
 
 export const MAIN_NAV: readonly NavItem[] = [
   { to: '/sema', label: 'nav.sema', icon: 'chart' },
@@ -31,11 +33,17 @@ export const MAIN_NAV: readonly NavItem[] = [
 ];
 
 export const MANAGE_NAV: readonly NavItem[] = [
-  { to: '/yonetim/kullanicilar', label: 'nav.kullanicilar', icon: 'users' },
+  { to: '/yonetim/kullanicilar', label: 'nav.kullanicilar', icon: 'users', adminOnly: true },
   { to: '/yonetim/parametreler', label: 'nav.parametreler', icon: 'sliders' },
-  { to: '/yonetim/ice-aktar', label: 'nav.iceAktar', icon: 'import' },
-  { to: '/yonetim/denetim', label: 'nav.denetim', icon: 'audit' },
+  { to: '/yonetim/ice-aktar', label: 'nav.iceAktar', icon: 'import', adminOnly: true },
+  { to: '/yonetim/denetim', label: 'nav.denetim', icon: 'audit', adminOnly: true },
+  { to: '/yonetim/ayarlar', label: 'nav.ayarlar', icon: 'settings', adminOnly: true },
 ];
+
+/** Rolün rayda gördüğü yönetim girişleri. */
+export function manageNav(isAdmin: boolean): readonly NavItem[] {
+  return isAdmin ? MANAGE_NAV : MANAGE_NAV.filter((i) => !i.adminOnly);
+}
 
 // --- Antet yuvaları ve çalışma bağlamı ---
 
@@ -300,6 +308,7 @@ export function Shell({ children }: { children?: ReactNode }) {
   useStickyTop(barEl);
   useTitleFold(barEl, counts.main === 0);
   const scenario = currentScenario(stack);
+  const { isAdmin } = useSession();
   const value = { ...api, slots: { scope: scopeEl, main: mainEl, actions: actionsEl } };
 
   return (
@@ -320,7 +329,7 @@ export function Shell({ children }: { children?: ReactNode }) {
           </ul>
           <p className="rail__group">{t('nav.yonetim')}</p>
           <ul className="rail__list rail__list--manage" aria-label={t('nav.yonetim')}>
-            {MANAGE_NAV.map((i) => <RailLink key={i.to} item={i} />)}
+            {manageNav(isAdmin).map((i) => <RailLink key={i.to} item={i} />)}
           </ul>
           <RailFoot />
         </nav>

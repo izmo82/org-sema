@@ -9,6 +9,7 @@ import './styles/scenario.css';
 import './styles/list.css';
 import './styles/hospitals.css';
 import './styles/allocation.css';
+import './styles/admin.css';
 import './styles/shell.css';
 import './styles/login.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

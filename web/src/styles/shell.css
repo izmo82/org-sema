@@ -84,14 +84,20 @@
 }
 .rail__logout { border-radius: var(--r-surface); }
 
-/* Kısa dizüstü ekranı (ör. 1366×768): ray, alt kısmı dahil her zaman sığar */
-@media (min-width: 721px) and (max-height: 780px) {
+/* Kısa dizüstü ekranı (ör. 1366×768, 1280×800): ray, alt kısmı dahil her zaman sığar. Sınır 840: yöneticinin 10
+   girişi (Task 15a Ayarlar ile) normal boyda ≈827 px ister. */
+@media (min-width: 721px) and (max-height: 840px) {
   .rail__list { gap: 3px; padding-block: var(--s-1); }
   .rail__link { min-height: 2.75rem; gap: 3px; padding-block: 3px; }
   .rail__link svg { width: 20px; height: 20px; }
   .rail__group { margin-top: 2px; padding-top: var(--s-2); }
   .rail__foot { gap: 2px; padding-block: var(--s-2); }
   .rail__who .avatar { width: 1.75rem; height: 1.75rem; font-size: 0.6875rem; }
+}
+/* Çok kısa (≤680, ör. 1280×640): 10 girişte bile ray sığar; bağlantı 40 px (dokunma hedefi ≥24) */
+@media (min-width: 721px) and (max-height: 680px) {
+  .rail__link { min-height: 2.5rem; padding-block: 2px; }
+  .rail__list { gap: 2px; }
 }
 
 /* --- Başlık bloğu (senaryo çubuğu): pafta antedi gibi hücreler, 1 px çizgiler --- */

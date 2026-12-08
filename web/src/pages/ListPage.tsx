@@ -11,6 +11,7 @@ import { Empty, Skeleton, SortHeader, TableWrap, Tag } from '../components/Data.
 import { Avatar } from '../components/Avatar.tsx';
 import { FilterBar, useUrlFilter } from '../components/FilterBar.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { ParamsBand } from '../components/ParamsBand.tsx';
 import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
@@ -142,6 +143,7 @@ function ListScreen() {
 
   return (
     <div className="page page--list">
+      <ParamsBand />
       <header className="list-head">
         <h1 className="page-title">{t('page.liste')}</h1>
         {live && <ScenarioSwitcher />}
