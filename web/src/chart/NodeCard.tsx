@@ -139,8 +139,9 @@ export function NodeCard({ data, toggleHint, branch, actions }: {
   actions?: readonly CardAction[] | null;
 }) {
   const tone = data.tone ? ` tone-${data.tone}` : '';
-  const foot = (
-    <>
+  return (
+    <div className={`ncard ncard--${data.kind}${tone}`}>
+      {data.kind === 'person' ? <PersonContent c={data} /> : <GroupContent c={data} />}
       {actions && actions.length > 0 && (
         <div className="ncard__actions">
           {actions.map((a) => (
@@ -166,13 +167,6 @@ export function NodeCard({ data, toggleHint, branch, actions }: {
           </button>
         </div>
       ) : toggleHint && <p className="ncard__hint">{t('chart.toggleHint')}</p>}
-    </>
-  );
-  return (
-    <div className={`ncard ncard--${data.kind}${tone}`}>
-      {data.kind === 'person' ? <PersonContent c={data} /> : <GroupContent c={data} />}
-      {/* eylemler varsa eylem satırı ile dal/ipucu satırı tek altlıkta: kısılmış (içi kayan) kartta alt kenarda görünür kalır */}
-      {actions && actions.length > 0 ? <div className="ncard__foot">{foot}</div> : foot}
     </div>
   );
 }
