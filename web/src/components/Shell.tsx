@@ -18,7 +18,7 @@ import { useLogout, useSession } from '../session.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import {
-  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, foldTitleBlock, nameMinCh, popScenario, pushScenario, railScrollTarget, barHint,
+  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, documentTitle, foldTitleBlock, nameMinCh, popScenario, pushScenario, railScrollTarget, barHint,
   type ScenarioRef, type SlotCounts, type SlotName,
 } from './shellModel.ts';
 
@@ -369,6 +369,8 @@ export function Shell({ children }: { children?: ReactNode }) {
   const { isAdmin } = useSession();
   const { pathname } = useLocation();
   const hint = barHint(pathname, scenario, isAdmin);
+  const title = documentTitle(pathname, scenario);
+  useEffect(() => { document.title = title; }, [title]);
   useActiveRailItemInView(railEl);
   useStickyTop(barEl);
   useTitleFold(barEl, counts.main === 0 && hint !== '');

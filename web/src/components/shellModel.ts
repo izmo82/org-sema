@@ -1,5 +1,5 @@
 // Kabuğun saf mantığı (React'siz, birim testli): antet yuvası sayaçları, çalışma bağlamı yığını, telefon rayı kaydırma.
-import { t } from '../i18n/tr.ts';
+import { t, type TrKey } from '../i18n/tr.ts';
 
 /** Antetteki ekran yuvaları: kapsam hücresi, serbest alan (varsayılan ipucu), ekran eylemleri. */
 export type SlotName = 'scope' | 'main' | 'actions';
@@ -51,6 +51,33 @@ export function barHint(pathname: string, s: ScenarioRef | null, isAdmin: boolea
     case 'ayarlar': return isAdmin ? t('manageHint.settings') : '';
     default: return '';
   }
+}
+
+/** Rota → belge başlığındaki ekran adı (raydaki adla aynı; karşılaştırma ve bulunamayan adres kendi adıyla). */
+const TITLE_KEYS: readonly (readonly [RegExp, TrKey])[] = [
+  [/^\/sema\/?$/, 'nav.sema'],
+  [/^\/liste\/?$/, 'nav.liste'],
+  [/^\/hastaneler\/?$/, 'nav.hastaneler'],
+  [/^\/dagitim\/?$/, 'nav.dagitim'],
+  [/^\/senaryolar\/?$/, 'nav.senaryolar'],
+  [/^\/senaryolar\/karsilastir\/?$/, 'page.karsilastir'],
+  [/^\/yonetim\/kullanicilar\/?$/, 'nav.kullanicilar'],
+  [/^\/yonetim\/parametreler\/?$/, 'nav.parametreler'],
+  [/^\/yonetim\/ice-aktar\/?$/, 'nav.iceAktar'],
+  [/^\/yonetim\/denetim\/?$/, 'nav.denetim'],
+  [/^\/yonetim\/ayarlar\/?$/, 'nav.ayarlar'],
+];
+
+/**
+ * Belge başlığı (WCAG 2.4.2, F-B3): "<Ekran> · Organizasyon şeması"; senaryo açıkken "<Ekran> · Senaryo: <ad> ·
+ * Organizasyon şeması". Yönlendirme rotaları ("/", "/yonetim") hedef ekran açılınca kendi başlığını alır.
+ */
+export function documentTitle(pathname: string, s: ScenarioRef | null): string {
+  const key = TITLE_KEYS.find(([re]) => re.test(pathname))?.[1] ?? 'page.notFound';
+  const parts = [t(key)];
+  if (s) parts.push(t('title.scenario', { name: s.name }));
+  parts.push(t('app.name'));
+  return parts.join(' · ');
 }
 
 /** Bağlam hücresinin değeri: "Canlı yapı" ya da "Senaryo: <ad> · Sürüm n". */

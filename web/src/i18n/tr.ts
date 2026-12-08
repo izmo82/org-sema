@@ -2,6 +2,8 @@
 // Anahtar biçimi: `alan.ad`. Değişkenler `{ad}` biçiminde yazılır.
 export const tr = {
   'app.name': 'Organizasyon şeması',
+  'title.scenario': 'Senaryo: {name}',
+  'title.login': 'Giriş',
   'app.longName': 'Organizasyon şeması ve kadro maliyeti',
   'app.loading': 'Yükleniyor…',
   'app.skipToContent': 'İçeriğe geç',

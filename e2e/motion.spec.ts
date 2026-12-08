@@ -45,10 +45,13 @@ async function startProbe(page: Page): Promise<void> {
 interface Motion { longestMs: number; changedFrames: number; worst: string }
 
 /**
- * En uzun hareket süresi (ms). Sayaç ve sürükleme kopyası: art arda değişen karelerin koşusu. Konum (dönüşüm): öğe
- * başına koşu; koşu içinde hız yeniden artarsa (yavaşlayan geçiş bitmeden yeni hedefe yeni geçiş başladıysa) yeni
- * parça sayılır. Böylece "bırak → iyimser düzen → sunucu onayıyla gelen düzen" gibi ardışık iki ayrı geçiş tek uzun
- * hareket sayılmaz; tek bir yay (denetim) ise yavaşlama evresinde yüzlerce ms tek parçadır.
+ * En uzun hareket süresi (ms): her izlenen öğe (konum, sayaç, sürükleme kopyası) için art arda değişen karelerin
+ * oluşturduğu koşu; ilk değişen kareden son değişen kareye. Göz kesintisiz bir hareketi tek hareket olarak görür.
+ *
+ * Final fix wave F-B2 (değişiklik nedeni): önceki sürüm konum koşusunda hız yeniden artınca (yavaşlayan geçiş bitmeden
+ * yeni geçiş başlayınca) yeni parça sayıyordu. Bu, "bırak → iyimser düzen → sunucu onayıyla gelen düzen" zincirinde iki
+ * ≤120 ms geçişin art arda gelip 167–200 ms süren tek kesintisiz hareket olmasını gizliyordu (kuralın ihlali, CLAUDE.md:
+ * azaltılmış harekette ≤120 ms ya da anlık). Bölme kaldırıldı; 120 ms sınırı aynı.
  */
 async function stopProbe(page: Page): Promise<Motion> {
   const frames = await page.evaluate(() => {
@@ -57,27 +60,19 @@ async function stopProbe(page: Page): Promise<Motion> {
     return w.__mo.frames;
   });
   const keys = new Set(frames.flatMap((f) => Object.keys(f.v)));
-  const nums = (s: string) => (s.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
   let longest = 0;
   let worst = '';
   let changedFrames = 0;
   for (let i = 1; i < frames.length; i++) if (Object.keys(frames[i]!.v).some((k) => frames[i]!.v[k] !== frames[i - 1]!.v[k])) changedFrames++;
   for (const k of keys) {
     let segStart: number | null = null;
-    let lastSpeed = Infinity;
     for (let i = 1; i < frames.length; i++) {
       const a = frames[i - 1]!.v[k];
       const b = frames[i]!.v[k];
       const t = frames[i]!.t;
-      if (a === b || a === undefined || b === undefined) { segStart = null; lastSpeed = Infinity; continue; }
-      let speed = 0;
-      if (k.startsWith('pos:')) {
-        const [x, y] = [nums(a), nums(b)];
-        speed = Math.hypot(...x.map((v, j) => v - (y[j] ?? v)));
-        if (segStart !== null && speed > lastSpeed * 1.5 + 0.01) segStart = null; // yeni geçiş
-      }
+      if (a === b || a === undefined || b === undefined) { segStart = null; continue; }
+      // kesintisiz değişim tek harekettir (hız yeniden artsa da); süre ilk değişen kareden son değişen kareye (önceki gibi)
       if (segStart === null) segStart = t;
-      lastSpeed = speed;
       const len = t - segStart;
       if (len > longest) { longest = len; worst = k.replace(/[0-9a-f-]{36}/g, '…'); }
     }

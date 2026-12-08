@@ -3,7 +3,7 @@
 // ?hata=yetkisiz|giris|entra_yok (bkz. loginError.ts).
 // Görsel: insan görseli yok; yalnız çizgiyle çizilmiş örnek bir yapı paftası.
 import { useQueryClient } from '@tanstack/react-query';
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate, useNavigate, useSearchParams } from 'react-router';
 import { ApiError, api, describeError, setCsrf } from '../api.ts';
 import { TitleCell } from '../components/Shell.tsx';
@@ -142,6 +142,7 @@ export function LoginPage() {
   const code = params.get('hata');
   const errKey = loginErrorKey(code);
   const msPrimary = microsoftAvailable(code);
+  useEffect(() => { document.title = `${t('title.login')} · ${t('app.name')}`; }, []);
 
   if (me.data) return <Navigate to={HOME} replace />;
 

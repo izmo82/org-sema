@@ -201,8 +201,9 @@
   width: min(32rem, calc(100vw - 2rem));
   /* Görüntü alanından uzun içerikte başlık, kapat ve eylemler ekranda kalır; yalnız gövde kayar. Bildirim görünürken
      kutu alttaki bildirim şeridine (--toast-reserve, Toast.tsx) taşmaz: ortalı kutu iki yandan eşit kısalır, kısa kutu
-     yerinden oynamaz (fix round 3 N1). */
-  max-height: calc(100dvh - 2 * max(1rem, var(--toast-reserve, 0px)));
+     yerinden oynamaz (fix round 3 N1). Pay en çok 25dvh: kısa yatay ekranda üç bildirim varken de başlık ve eylemler
+     kutuda kalır (F-T1). */
+  max-height: calc(100dvh - 2 * max(1rem, min(var(--toast-reserve, 0px), 25dvh)));
   overflow: hidden;
 }
 .dialog--sm { width: min(26rem, calc(100vw - 2rem)); }

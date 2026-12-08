@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n/tr.ts';
 import {
-  EMPTY_SLOTS, adjustSlot, barHint, carriedSearch, foldTitleBlock, contextParts, contextText, currentScenario, liveSearch, nameMinCh, popScenario, pushScenario, railScrollTarget,
+  EMPTY_SLOTS, adjustSlot, barHint, carriedSearch, documentTitle, foldTitleBlock, contextParts, contextText, currentScenario, liveSearch, nameMinCh, popScenario, pushScenario, railScrollTarget,
 } from './shellModel.ts';
 
 describe('antet yuvaları', () => {
@@ -152,5 +152,17 @@ describe('nameMinCh', () => {
   it('kısa ad kendi uzunluğunda', () => {
     const name = t('scenarioBar.scenarioName', { name: 'Kısa' });
     expect(nameMinCh(name)).toBe(name.length);
+  });
+});
+
+// Final fix wave F-B3: her ekranın belge başlığı kendi adını taşır; metinler tr.ts'ten.
+describe('documentTitle', () => {
+  it('ekran adı · uygulama adı; senaryo açıkken senaryo adı; bilinmeyen adres "Sayfa bulunamadı"', () => {
+    expect(documentTitle('/sema', null)).toBe('Şema · Organizasyon şeması');
+    expect(documentTitle('/liste/', null)).toBe('Liste · Organizasyon şeması');
+    expect(documentTitle('/senaryolar/karsilastir', null)).toBe('Senaryo karşılaştırma · Organizasyon şeması');
+    expect(documentTitle('/yonetim/ice-aktar', null)).toBe('İçe aktar · Organizasyon şeması');
+    expect(documentTitle('/yok', null)).toBe('Sayfa bulunamadı · Organizasyon şeması');
+    expect(documentTitle('/hastaneler', { name: 'Plan A', revision: 3 })).toBe('Hastaneler · Senaryo: Plan A · Organizasyon şeması');
   });
 });

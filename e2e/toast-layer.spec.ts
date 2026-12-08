@@ -167,3 +167,71 @@ test.describe('yeni bildirim odağı korur (Z12)', () => {
     await expect(x, 'odak ilk bildirimin × düğmesinde kalır').toBeFocused();
   });
 });
+
+// Final fix wave F-T1 (Task 17 toast M1 + M2): kutunun bildirim şeridi payı (--toast-reserve) (1) yığın boşalınca ya da
+// yığın başka kutuya taşınınca kalmaz; (2) üstten sınırlıdır (en çok 25dvh): kısa yatay ekranda üç bildirim varken de
+// açılan kutunun başlığı ve eylemleri kutunun içinde, ekranda ve bütün görünür (yalnız gövde kayar).
+test.describe('bildirim şeridi payı (F-T1)', () => {
+  seedEach('large');
+
+  const reserve = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--toast-reserve').trim());
+
+  async function exportToast(page: Page): Promise<void> {
+    const exp = page.getByRole('button', { name: /^Excel'e aktar/ }).first();
+    await expect(exp).toBeVisible();
+    await Promise.all([page.waitForEvent('download'), exp.click()]);
+  }
+
+  test('son bildirim kapanırken kutu açılırsa pay kalmaz; sonraki kutular tam boyda', async ({ page }, info) => {
+    test.skip(isTouch(info), 'masaüstü 1280: zamanlama aynı motor kuralı');
+    await page.goto('/liste');
+    await exportToast(page);
+    const toast = page.locator('.toast').first();
+    await expect(toast).toBeVisible();
+    await page.waitForTimeout(400); // giriş yayı biter, pay ölçülür
+    expect(await reserve(page), 'bildirim varken pay ayarlı').not.toBe('');
+    // aynı işlemede: bildirimi kapat (çıkış yayı ~160 ms) ve hemen işe giriş kutusunu aç (yığın kutuya taşınır)
+    await page.evaluate(() => {
+      document.querySelector<HTMLButtonElement>('.toast button[aria-label="Bildirimi kapat"]')!.click();
+      [...document.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Yeni kişi (işe giriş)')!.click();
+    });
+    const dlg = page.locator('dialog[open]');
+    await expect(dlg.getByRole('heading', { name: 'Yeni kişi (işe giriş)' })).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(page.locator('.toast')).toHaveCount(0);
+    expect(await reserve(page), 'bildirim kalmadı: pay kaldırılır').toBe('');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    expect(await reserve(page), 'kutu kapandıktan sonra da pay yok').toBe('');
+  });
+
+  test('kısa yatay ekranda üç bildirim: açılan kutunun başlığı ve eylemleri kutuda ve ekranda', async ({ page }, info) => {
+    test.skip(isTouch(info), 'masaüstü projelerde 812×375 görünüm alanıyla');
+    await page.setViewportSize({ width: 812, height: 375 });
+    await page.goto('/liste');
+    for (let i = 0; i < 3; i++) await exportToast(page);
+    await expect(page.locator('.toast')).toHaveCount(3);
+    await barAction(page, info, 'Yeni kişi (işe giriş)');
+    const dlg = page.locator('dialog[open]');
+    await page.waitForTimeout(500); // kutu yayı biter
+    await expect(page.locator('.toast')).toHaveCount(3);
+    const box = (await dlg.boundingBox())!;
+    const parts = [
+      ['başlık', dlg.getByRole('heading', { name: 'Yeni kişi (işe giriş)' })],
+      ['Vazgeç', dlg.getByRole('button', { name: 'Vazgeç' })],
+      ['İşe girişi kaydet', dlg.getByRole('button', { name: 'İşe girişi kaydet' })],
+    ] as const;
+    for (const [name, l] of parts) {
+      const b = await l.boundingBox();
+      expect(b, `${name} çizildi`).not.toBeNull();
+      const inside = b!.y >= box.y - 0.5 && b!.y + b!.height <= box.y + box.height + 0.5 && b!.y >= -0.5 && b!.y + b!.height <= 375.5;
+      expect(inside, `${name} kutunun içinde ve ekranda (kesilmez)`).toBe(true);
+    }
+    const fit = await dlg.evaluate((d) => {
+      const head = d.querySelector('.dialog__head')!.getBoundingClientRect().height;
+      const act = d.querySelector('.dialog__actions')!.getBoundingClientRect().height;
+      return d.getBoundingClientRect().height + 0.5 >= head + act;
+    });
+    expect(fit, 'kutu başlık + eylemler kadar yüksek').toBe(true);
+  });
+});

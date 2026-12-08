@@ -138,6 +138,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     window.addEventListener('resize', set);
     return () => { ro.disconnect(); window.removeEventListener('resize', set); };
   }, [shown, host]);
+  // Yığın başka kutuya taşınınca (portal yeniden kurulur) çıkış yayı yarıda kalır ve onExitComplete gelmez: yığın boşsa
+  // pay burada kaldırılır, katman kapanır (F-T1). Aksi hâlde sonraki kutular gereksiz kısa kalırdı.
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  useLayoutEffect(() => {
+    if (shownRef.current) return;
+    lower(layer.current);
+    document.documentElement.style.removeProperty(RESERVE_VAR);
+  }, [host]);
   useEffect(() => () => { document.documentElement.style.removeProperty(RESERVE_VAR); }, []);
   const remove = useCallback((id: number) => setItems((xs) => xs.filter((x) => x.id !== id)), []);
   const api = useMemo<ToastApi>(() => ({

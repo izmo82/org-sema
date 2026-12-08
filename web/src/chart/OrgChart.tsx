@@ -548,7 +548,10 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
       const still = Math.abs(m.x.get() - to.x) < EPS && Math.abs(m.y.get() - to.y) < EPS
         && Math.abs(m.k.get() - to.k) < 1e-4 && Math.abs(m.o.get() - to.o) < 1e-3;
       if (still && !m.x.isAnimating() && !m.o.isAnimating()) return null;
-      if (instant || !onScreen) {
+      // Azaltılmış harekette düğüm zaten yaydaysa (ör. bırakma sonrası iyimser + sunucu düzeni art arda) ikinci yay
+      // başlatılmaz: hedefe atlanır, toplam hareket ≤ 120 ms kalır (F-B2).
+      const busy = m.x.isAnimating() || m.y.isAnimating() || m.k.isAnimating() || m.o.isAnimating();
+      if (instant || !onScreen || (reduce && busy)) {
         m.x.jump(to.x); m.y.jump(to.y); m.k.jump(to.k); m.o.jump(to.o);
         return null;
       }
