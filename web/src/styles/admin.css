@@ -326,6 +326,12 @@
 }
 .live-note .icon, .photo-edit__consent .icon, .entity-impact .icon, .import-privacy .icon, .import-line .icon { flex: none; margin-top: 1px; color: var(--ink-3); }
 .dialog__body > .live-note { margin-bottom: var(--s-4); }
+.dialog__body > .hire-gap { margin-bottom: var(--s-4); }
+/* Yapı eksikken işe giriş (fix round 2 Z4): neden + tek dokunuşluk yollar */
+.hire-gap--info { background: var(--ground); color: var(--ink-3); border: 1px dashed var(--line-strong); }
+.hire-gap--info p { color: var(--ink-2); }
+.hire-gap__body { display: grid; gap: var(--s-2); }
+.hire-gap__routes { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .live-edit__nothing { margin-top: calc(-1 * var(--s-2)); }
 .live-scenario {
   display: flex;
@@ -455,7 +461,9 @@
 .import-figure--add .import-figure__label::before { background: var(--success); }
 .import-figure--missing .import-figure__label::before { background: var(--warning); }
 .import-subtitle { font-size: var(--fs-md); font-weight: var(--fw-heading); margin-bottom: var(--s-1); }
-.import-structure ul, .import-codes { display: grid; gap: 2px; margin: 0; padding-left: var(--s-5); }
+/* Yapı değişiklikleri: ayrılış sonuçları listesi gibi sola yaslı işaretli liste (fix round 2) */
+.import-codes { display: grid; gap: 2px; margin: 0; padding-left: var(--s-5); }
+.import-structure__list { gap: var(--s-1); }
 .import-codes { grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); padding: var(--s-2) 0 0; list-style: none; font-size: var(--fs-sm); }
 .import-details summary { cursor: pointer; font-weight: var(--fw-label); padding-block: var(--s-1); }
 .import-errors { display: grid; gap: var(--s-3); }
@@ -475,8 +483,9 @@
   .import-panel { padding: var(--s-4); }
   .dropzone { padding: var(--s-5) var(--s-3); }
   .import-figures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .import-panel > .import-actions { justify-content: stretch; }
-  .import-panel > .import-actions .button { flex: 1 1 auto; }
+  /* telefonda eylemler tam genişlikte alt alta (eskimiş önizlemede dört düğme; birincil en altta, başparmak erimi) */
+  .import-panel > .import-actions { flex-direction: column; align-items: stretch; }
+  .import-panel > .import-actions .button { flex: none; width: 100%; }
   .import-actions__reason { text-align: left; }
   /* hata tablosu yığılmış satır: "Personel · Satır 2 · Ad" üstte, sorun altında tam genişlik; yatay kaydırma yok */
   .import-error-table { min-width: 0; }
@@ -503,6 +512,11 @@
 .entity-search__input { padding-right: 2.25rem; }
 .entity-search__input::-webkit-search-cancel-button { display: none; }
 .entity-search__clear { position: absolute; right: 4px; color: var(--ink-3); }
+/* dokunmatikte temizle düğmesi 44 px (fix round 2); girdi metni düğmenin altına girmez */
+@media (pointer: coarse) {
+  .entity-search__input { min-height: 44px; padding-right: 3rem; }
+  .entity-search__clear { right: 0; width: 44px; height: 44px; }
+}
 @media (forced-colors: active) {
   .leave-confirm__list > li::before, .import-figure__label::before { forced-color-adjust: none; background: CanvasText; }
 }

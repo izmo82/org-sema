@@ -22,8 +22,24 @@ const opposite: Record<Placement, Placement> = { top: 'bottom', bottom: 'top', l
 interface Box { width: number; height: number }
 interface Rect { top: number; left: number; right: number; bottom: number; width: number; height: number }
 
-/** Kartın konumu: tercih edilen taraf sığmazsa (ve karşısı sığıyorsa) çevrilir; sonra ekrana sıkıştırılır. */
-export function computePosition(anchor: Rect, card: Box, viewport: Box, preferred: Placement): { top: number; left: number; placement: Placement; maxHeight?: number } {
+/**
+ * Telefonda şema kartı için bir tarafta gereken en az yükseklik: başlık, ilk etiket/değer çifti ve eylem satırı bütün
+ * görünür (fix round 2 N1).
+ */
+export const PHONE_CARD_MIN = 240;
+
+/** Telefonda kart açılmadan önce: düğümün altında ya da üstünde en az PHONE_CARD_MIN varsa açılır, yoksa tuval kaydırılır. */
+export function phoneCardPlan(space: { above: number; below: number }, min = PHONE_CARD_MIN): 'open' | 'pan' {
+  return space.above >= min || space.below >= min ? 'open' : 'pan';
+}
+
+/**
+ * Kartın konumu: tercih edilen taraf sığmazsa (ve karşısı sığıyorsa) çevrilir; sonra ekrana sıkıştırılır.
+ * `minSpace` (telefonda şema kartı): kart yalnız bağlı öğenin altında ya da üstünde; tam sığdığı taraf, yoksa en az
+ * `minSpace` olan taraf (önce alt) kısılarak, o da yoksa geniş taraf. Kart bağlı öğenin üstüne binmez.
+ */
+export function computePosition(anchor: Rect, card: Box, viewport: Box, preferred: Placement, opts?: { minSpace?: number }): { top: number; left: number; placement: Placement; maxHeight?: number } {
+  if (opts?.minSpace !== undefined) return verticalPosition(anchor, card, viewport, opts.minSpace);
   const fits = (p: Placement): boolean => {
     switch (p) {
       case 'top': return anchor.top - GAP - card.height >= MARGIN;
@@ -65,11 +81,28 @@ export function computePosition(anchor: Rect, card: Box, viewport: Box, preferre
   return { top: clamp(top, card.height, viewport.height), left: clamp(left, card.width, viewport.width), placement };
 }
 
+function verticalPosition(anchor: Rect, card: Box, viewport: Box, minSpace: number): { top: number; left: number; placement: Placement; maxHeight?: number } {
+  const below = viewport.height - MARGIN - (anchor.bottom + GAP);
+  const above = anchor.top - GAP - MARGIN;
+  let placement: Placement;
+  let maxHeight: number | undefined;
+  if (card.height <= below) placement = 'bottom';
+  else if (card.height <= above) placement = 'top';
+  else {
+    placement = below >= minSpace ? 'bottom' : above >= minSpace ? 'top' : below >= above ? 'bottom' : 'top';
+    maxHeight = Math.max(0, placement === 'bottom' ? below : above);
+  }
+  const h = maxHeight ?? card.height;
+  const top = placement === 'bottom' ? anchor.bottom + GAP : anchor.top - GAP - h;
+  const left = Math.min(Math.max(anchor.left + anchor.width / 2 - card.width / 2, MARGIN), Math.max(MARGIN, viewport.width - card.width - MARGIN));
+  return maxHeight === undefined ? { top, left, placement } : { top, left, placement, maxHeight };
+}
+
 const enterOffset: Record<Placement, { x: number; y: number }> = {
   top: { x: 0, y: 6 }, bottom: { x: 0, y: -6 }, left: { x: 6, y: 0 }, right: { x: -6, y: 0 },
 };
 
-export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 'bottom', children, className, boundary, dismissOnTap = false }: {
+export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 'bottom', children, className, boundary, dismissOnTap = false, minSpace }: {
   /** Kartın bağlı olduğu öğe. Olaylar (üzerine gelme, odak, Esc) bu öğeden dinlenir. */
   anchor: RefObject<HTMLElement | null>;
   /** Verilirse açık/kapalı dışarıdan yönetilir (ör. klavyeyle seçili kişi). */
@@ -82,6 +115,8 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
   boundary?: RefObject<HTMLElement | null>;
   /** Karta dokununca/tıklayınca kapanır (dokunmatikte kartın altındaki öğeye ulaşmak için). */
   dismissOnTap?: boolean;
+  /** Verilirse kart yalnız bağlı öğenin altında/üstünde; kısılırsa en az bu yükseklikte bir tarafta (computePosition). */
+  minSpace?: number;
 }) {
   const id = useId();
   const reduce = useReducedMotion();
@@ -158,7 +193,7 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
       // kısılmış (içi kayan) kartta yeniden ölçüm kaydırmayı sıfırlamasın
       const scrolled = c.scrollTop;
       c.style.maxHeight = '';
-      const pos = computePosition(rel, { width: c.offsetWidth, height: c.offsetHeight }, { width: vw, height: vh }, placement);
+      const pos = computePosition(rel, { width: c.offsetWidth, height: c.offsetHeight }, { width: vw, height: vh }, placement, minSpace === undefined ? undefined : { minSpace });
       c.style.top = `${pos.top + oy}px`;
       c.style.left = `${pos.left + ox}px`;
       c.style.maxHeight = pos.maxHeight ? `${pos.maxHeight}px` : '';
@@ -176,7 +211,7 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', place);
     };
-  }, [open, anchor, placement, boundary]);
+  }, [open, anchor, placement, boundary, minSpace]);
 
   const off = enterOffset[side];
   return createPortal(

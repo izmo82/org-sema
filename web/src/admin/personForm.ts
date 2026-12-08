@@ -136,3 +136,23 @@ export function photoProblem(file: { type: string; size: number }): TrKey | null
   if (file.size > PHOTO_MAX_BYTES) return 'photo.err.size';
   return null;
 }
+
+/** Yapı eksikken işe giriş: girişi gizlemek yerine formda görünür neden + tek dokunuşluk yol (fix round 2 Z4). */
+export type HireRoute = 'scenario' | 'import' | 'addHospital';
+export interface HireGap {
+  reason: TrKey;
+  /** true: zorunlu alan (departman / kadro hastanesi) seçilemez, gönderim kapalı. */
+  blocking: boolean;
+  routes: HireRoute[];
+}
+export function hireGap(s: Pick<OrgState, 'departments' | 'units' | 'hospitals'>): HireGap | null {
+  const noHospital = s.hospitals.length === 0;
+  // departman ve birim senaryo (ya da içe aktarma) ile eklenir; hastane canlı yönetimden
+  if (s.departments.length === 0) {
+    return { reason: 'hire.gap.noUnits', blocking: true, routes: noHospital ? ['scenario', 'import', 'addHospital'] : ['scenario', 'import'] };
+  }
+  if (noHospital) return { reason: 'hire.gap.noHospital', blocking: true, routes: ['addHospital', 'import'] };
+  // birim isteğe bağlı (sunucu unitId null kabul eder): kişi birimsiz eklenebilir, yine de yol gösterilir
+  if (s.units.length === 0) return { reason: 'hire.gap.unitOptional', blocking: false, routes: ['scenario', 'import'] };
+  return null;
+}

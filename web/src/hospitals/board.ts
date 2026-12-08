@@ -6,6 +6,7 @@
  */
 import type { CostMap, Hospital, Id, OpResult, OrgState, Person, ScenarioOp, Summary } from '@os/domain';
 import { EMPTY_FILTER } from '../filter.ts';
+import type { TrKey } from '../i18n/tr.ts';
 import { buildList, type ListGroup } from '../listModel.ts';
 
 export interface BoardDepartment { departmentId: Id; name: string; count: number; groups: ListGroup[] }
@@ -77,4 +78,17 @@ export function effortKeptPeople(view: OrgState, ops: readonly ScenarioOp[], res
 export function hospitalBarCommands(activePeople: number, canAdd: boolean): { bar: boolean; toggle: boolean; addHospital: boolean } {
   const some = activePeople > 0;
   return { bar: some || canAdd, toggle: some, addHospital: canAdd };
+}
+
+/**
+ * Hastane kadroları boş durumu (fix round 2 N2): hastane yoksa "Henüz hastane yok"; yöneticide yerinde Hastane ekle ve
+ * Excel içe aktarma, kullanıcıda salt okunur açıklama. Hastane varsa (kişi olmasa da) sütunlar çizilir: null.
+ */
+export function hospitalsEmptyState(o: { hospitals: number; isAdmin: boolean; canAdd: boolean }):
+  { title: TrKey; body: TrKey; actions: ('addHospital' | 'import')[] } | null {
+  if (o.hospitals > 0) return null;
+  const actions: ('addHospital' | 'import')[] = [];
+  if (o.canAdd) actions.push('addHospital');
+  if (o.isAdmin) actions.push('import');
+  return { title: 'hospitals.noHospitalsTitle', body: o.isAdmin ? 'hospitals.noHospitalsBodyAdmin' : 'hospitals.noHospitalsBodyUser', actions };
 }

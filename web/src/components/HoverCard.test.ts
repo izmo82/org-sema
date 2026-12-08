@@ -53,3 +53,41 @@ describe('HoverCard konumu', () => {
     expect(computePosition(a, { width: 359, height: 200 }, phone, 'right').maxHeight).toBeUndefined();
   });
 });
+
+describe('telefonda şema kartı yerleşimi (fix round 2 N1): kart düğümün altında ya da üstünde, ilk etiket/değer çifti görünür', async () => {
+  const { computePosition: place, phoneCardPlan, PHONE_CARD_MIN } = await import('./HoverCard.tsx');
+  const phone = { width: 375, height: 812 };
+  const tall = { width: 359, height: 480 };
+  it('karar: altta ya da üstte en az ~240 px varsa açılır; ikisinde de yoksa önce tuval kaydırılır', () => {
+    expect(PHONE_CARD_MIN).toBe(240);
+    expect(phoneCardPlan({ above: 100, below: 300 })).toBe('open');
+    expect(phoneCardPlan({ above: 500, below: 140 })).toBe('open');
+    expect(phoneCardPlan({ above: 239, below: 239 })).toBe('pan');
+    expect(phoneCardPlan({ above: 240, below: 0 })).toBe('open');
+  });
+  it('alt yeterliyse altta; altta ~240 px yoksa üstte (kart tam sığıyorsa tamamı)', () => {
+    const below = place(rect(80, 120, 216, 80), tall, phone, 'bottom', { minSpace: PHONE_CARD_MIN });
+    expect(below.placement).toBe('bottom');
+    expect(below.maxHeight).toBeUndefined();
+    // düğüm tuvalin altında (alt boşluk ~140): kart üstte, bütünüyle
+    const above = place(rect(80, 590, 216, 80), tall, phone, 'bottom', { minSpace: PHONE_CARD_MIN });
+    expect(above.placement).toBe('top');
+    expect(above.maxHeight).toBeUndefined();
+    expect(above.top + tall.height).toBeLessThanOrEqual(590 - 8);
+  });
+  it('tam sığmıyorsa en az ~240 px olan tarafa kısılır (önce alt); kısılmış alan asla 240 px altına düşmez', () => {
+    const huge = { width: 359, height: 900 };
+    const b = place(rect(80, 300, 216, 80), huge, phone, 'bottom', { minSpace: PHONE_CARD_MIN });
+    expect(b.placement).toBe('bottom');
+    expect(b.maxHeight).toBe(812 - 8 - (380 + 8));
+    const t = place(rect(80, 560, 216, 80), huge, phone, 'bottom', { minSpace: PHONE_CARD_MIN });
+    expect(t.placement).toBe('top');
+    expect(t.maxHeight).toBe(560 - 8 - 8);
+    expect(t.maxHeight!).toBeGreaterThanOrEqual(PHONE_CARD_MIN);
+    // iki taraf da dar (kaydırmadan sonra bile): geniş taraf, kart bağlı öğeyi örtmez
+    const short = { width: 375, height: 400 };
+    const s = place(rect(80, 150, 216, 80), huge, short, 'bottom', { minSpace: PHONE_CARD_MIN });
+    expect(s.placement).toBe('bottom');
+    expect(s.top).toBe(238);
+  });
+});

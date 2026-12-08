@@ -21,7 +21,7 @@ import { animate, motion, motionValue, useReducedMotion, type Transition } from 
 import { useCallback, useEffect, useId, useSyncExternalStore, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type Ref, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
 import type { DeptTone } from '../components/Avatar.tsx';
-import { HoverCard, OPEN_DELAY_MS } from '../components/HoverCard.tsx';
+import { HoverCard, OPEN_DELAY_MS, PHONE_CARD_MIN, phoneCardPlan } from '../components/HoverCard.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
@@ -44,6 +44,9 @@ import {
   cardFocusView, chartPad, chooseFit, chooseFocus, contentFits, fitScale, intersects, MAX_SCALE, OVERLAY, rebasePoint, rebaseView, resolveDetail, revealView, visibleWorld, zoomAt,
   type Pad, type Point, type Rect, type Size, type View,
 } from './viewport.ts';
+
+/** Telefonda kart ile düğüm/ekran kenarı arası (HoverCard GAP + MARGIN). */
+const CARD_EDGE = 16;
 
 export interface OrgChartHandle {
   /** Anlamsal "ekrana sığdır". */
@@ -640,19 +643,24 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
   }, []);
 
   /**
-   * Bilgi kartını aç. Telefonda kart ekranın neredeyse tamamı kadar: düğüm önce tuvalin üst payına kayar, kart altına
-   * açılır (düğüm ve odak halkası kartın altında kalmaz).
+   * Bilgi kartını aç. Telefonda (fix round 2 N1) kart düğümün altına ya da üstüne açılır ve sayfa alanını kullanır (tuval
+   * telefonda kısa): düğüm önce tuvalde görünür olur (en az kaydırma). Altında da üstünde de PHONE_CARD_MIN yoksa düğüm
+   * tuvalin üst payına kaydırılır (üst kart yakınsa onunla birlikte), sonra kart açılır. Kart düğümü örtmez.
    */
   const openCard = useCallback((id: string) => {
     let p: Promise<void> = Promise.resolve();
     const r = rectOf(id);
     if (overlayRef.current.isPhone && r) {
-      const v = vp.get();
-      const n = layoutRef.current.nodes.find((x) => x.id === id);
-      const parent = n?.parentId ? rectOf(n.parentId) : null;
-      const stub = GAP_LEVEL * DETAIL_K[detailRef.current] * v.s;
-      const to = cardFocusView(v, r, parent, sizeRef.current, padFor(sizeRef.current), stub);
-      if (Math.abs(to.y - v.y) > 8 || Math.abs(to.x - v.x) > 8) p = vp.animateTo(to);
+      p = vp.focus(r).then(() => {
+        const b = els.current.get(id)?.getBoundingClientRect();
+        if (!b || phoneCardPlan({ above: b.top - CARD_EDGE, below: window.innerHeight - b.bottom - CARD_EDGE }) === 'open') return;
+        const v = vp.get();
+        const n = layoutRef.current.nodes.find((x) => x.id === id);
+        const parent = n?.parentId ? rectOf(n.parentId) : null;
+        const stub = GAP_LEVEL * DETAIL_K[detailRef.current] * v.s;
+        const to = cardFocusView(v, r, parent, sizeRef.current, padFor(sizeRef.current), stub);
+        if (Math.abs(to.y - v.y) > 8 || Math.abs(to.x - v.x) > 8) return vp.animateTo(to);
+      });
     }
     void p.then(() => setCard({ id, open: true }));
   }, [rectOf, vp, padFor]);
@@ -1185,7 +1193,17 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
       )}
 
       {card && cardData && (
-        <HoverCard key={card.id} anchor={anchor} open={card.open} onOpenChange={onCardOpenChange} placement="right" className="hovercard--node" boundary={chartEl} dismissOnTap>
+        <HoverCard
+          key={card.id}
+          anchor={anchor}
+          open={card.open}
+          onOpenChange={onCardOpenChange}
+          placement={isPhone ? 'bottom' : 'right'}
+          className="hovercard--node"
+          boundary={isPhone ? undefined : chartEl}
+          minSpace={isPhone ? PHONE_CARD_MIN : undefined}
+          dismissOnTap
+        >
           <NodeCard data={cardData} toggleHint={(byId.get(card.id)?.hiddenChildCount ?? 0) > 0 || info.get(card.id)?.expanded === true} branch={branch} actions={cardActions} />
         </HoverCard>
       )}

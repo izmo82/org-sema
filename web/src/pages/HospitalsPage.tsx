@@ -9,6 +9,7 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { applyOps, type EffortShare, type Hospital, type Id, type OpBody, type ScenarioOp } from '@os/domain';
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { describeError } from '../api.ts';
 import { Empty, Select, Skeleton } from '../components/Data.tsx';
 import { CHANGES_ICON, Icon } from '../components/Icon.tsx';
@@ -33,7 +34,7 @@ import { describeOps } from '../scenario/model.ts';
 import { ScenarioSwitcher, useScenarioPhoneCommands } from '../scenario/ScenarioBar.tsx';
 import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
 import { ApproveDialog, ArchiveDialog } from '../scenario/ScenarioDialogs.tsx';
-import { buildBoard, effortKeptPeople, groupsOpenByDefault, hospitalBarCommands } from '../hospitals/board.ts';
+import { buildBoard, effortKeptPeople, groupsOpenByDefault, hospitalBarCommands, hospitalsEmptyState } from '../hospitals/board.ts';
 import { EffortEditor } from '../hospitals/EffortEditor.tsx';
 import { HospitalColumn } from '../hospitals/HospitalColumn.tsx';
 import { dragPersonIds, type HospitalDrag } from '../hospitals/hospitalDnd.ts';
@@ -301,6 +302,25 @@ function HospitalsScreen() {
   const showChanges = Boolean(scenario && changesOpen && live);
   const editPerson = effortOf && view ? view.people.find((p) => p.id === effortOf) ?? null : null;
   const bar = hospitalBarCommands(activePeople, liveEdits.hospitals);
+  // hastane yok (fix round 2 N2): yerinde Hastane ekle ve Excel içe aktarma; kullanıcıya salt okunur açıklama
+  const hospEmpty = state ? hospitalsEmptyState({ hospitals: state.hospitals.length, isAdmin, canAdd: liveEdits.hospitals }) : null;
+  const hospitalsEmpty = hospEmpty && (
+    <Empty
+      title={t(hospEmpty.title)}
+      action={hospEmpty.actions.length > 0 ? (
+        <>
+          {hospEmpty.actions.includes('addHospital') && (
+            <button type="button" className="button button--secondary" onClick={() => liveEdits.open({ kind: 'hospital', id: null })}>
+              <Icon name="plus" size={16} />{t('entity.hospitalAdd')}
+            </button>
+          )}
+          {hospEmpty.actions.includes('import') && <Link className="button button--secondary" to="/yonetim/ice-aktar">{t('chart.emptyAction')}</Link>}
+        </>
+      ) : undefined}
+    >
+      <p>{t(hospEmpty.body)}</p>
+    </Empty>
+  );
   const phoneItems: MenuItem[] = bar.toggle ? [{ key: 'toggle', label: anyOpen ? t('list.collapseAll') : t('list.expandAll'), onSelect: toggleAll }] : [];
   if (bar.addHospital) phoneItems.push({ key: 'addHospital', label: t('entity.hospitalAdd'), icon: 'plus', onSelect: () => liveEdits.open({ kind: 'hospital', id: null }) });
   // Telefonda senaryo yazma komutları şemadaki gibi tek "Düzenle" menüsünde (Yeni senaryo, Ücret artışı, Arşivle)
@@ -393,7 +413,8 @@ function HospitalsScreen() {
       ) : loading || !state || !board ? (
         <Skeleton rows={6} />
       ) : board.length === 0 ? (
-        <Empty title={t('list.noPeopleTitle')}><p>{t('list.noPeopleBody')}</p></Empty>
+        // hastane var, kişi yok: önceki kişi-yok durumu korunur
+        hospitalsEmpty ?? <Empty title={t('list.noPeopleTitle')}><p>{t('list.noPeopleBody')}</p></Empty>
       ) : (
         <div className={showChanges ? 'hosp-body with-panel' : 'hosp-body'}>
           <div className="hosp-main">

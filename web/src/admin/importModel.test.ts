@@ -110,3 +110,22 @@ describe('sayfa düzeyindeki dosya girdisi (fix round 1 C1): her adımda çizili
     expect(acceptsFile({ step: 'committing', fileName: 'a.xlsx', preview: preview() })).toBe(false);
   });
 });
+
+describe('seçilen dosyanın planı (fix round 2 Z5): açık önizleme geçersiz dosyada da önce iptal edilir', async () => {
+  const { openBatchOf, uploadPlan } = await import('./importModel.ts');
+  const open: ImportState = { step: 'preview', fileName: 'a.xlsx', preview: preview() };
+  it('önizleme açıkken geçersiz dosya (Başka dosya seç): eski önizleme iptal edilir, sonra dosya hatası', () => {
+    expect(uploadPlan(open, { name: 'resim.png', size: 10 })).toEqual({ discard: 'b1', problem: 'import.err.type' });
+    expect(uploadPlan(open, { name: 'b.xlsx', size: IMPORT_MAX_BYTES + 1 })).toEqual({ discard: 'b1', problem: 'import.err.size' });
+    // sıfırlama + hata sonrası önizleme artık sahiplenilmez: iptal sıfırlamadan önce yapılmalı, yoksa sunucuda açık kalır
+    const after = importReducer(importReducer(open, { type: 'reset' }), { type: 'failed', code: 'import.err.type' });
+    expect(openBatchOf(after)).toBeNull();
+  });
+  it('önizleme açıkken geçerli dosya: eski önizleme iptal edilir, yükleme sürer', () => {
+    expect(uploadPlan(open, { name: 'b.xlsx', size: 10 })).toEqual({ discard: 'b1', problem: null });
+  });
+  it('açık önizleme yokken iptal edilecek bir şey yok', () => {
+    expect(uploadPlan(initialImport, { name: 'resim.png', size: 10 })).toEqual({ discard: null, problem: 'import.err.type' });
+    expect(uploadPlan({ step: 'result', fileName: 'a.xlsx', applied: { add: 1, update: 0, unchanged: 0 } }, { name: 'b.xlsx', size: 10 })).toEqual({ discard: null, problem: null });
+  });
+});

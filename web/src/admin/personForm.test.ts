@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { smallOrg } from '../chart/testFixtures.ts';
 import { blankPerson, type PersonForm } from '../scenario/forms.ts';
 import {
-  editFormOf, exportFileName, hireBody, istanbulDay, leaveEffects, leaveProblem, personPatch, photoProblem, PHOTO_MAX_BYTES, retentionLine,
+  editFormOf, exportFileName, hireBody, hireGap, istanbulDay, leaveEffects, leaveProblem, personPatch, photoProblem, PHOTO_MAX_BYTES, retentionLine,
 } from './personForm.ts';
 
 describe('personPatch: canlı kişi düzeltmesi (ad, soyad, unvan, işe başlama, özel durum)', () => {
@@ -93,5 +93,27 @@ describe('KVKK m.11 dosya adı ve fotoğraf denetimi', () => {
     expect(photoProblem({ type: 'image/gif', size: 1000 })).toBe('photo.err.type');
     expect(photoProblem({ type: 'image/png', size: PHOTO_MAX_BYTES + 1 })).toBe('photo.err.size');
     expect(photoProblem({ type: 'image/png', size: 0 })).toBe('photo.err.empty');
+  });
+});
+
+describe('hireGap: yapı eksikken işe giriş formu (fix round 2 Z4)', () => {
+  it('yapı tamsa engel yok', () => {
+    expect(hireGap(smallOrg())).toBeNull();
+  });
+  it('birim yoksa (departman ve birim yok): görünür neden, senaryo ve içe aktarma yolu, gönderim kapalı', () => {
+    const s = { ...smallOrg(), departments: [], units: [] };
+    expect(hireGap(s)).toEqual({ reason: 'hire.gap.noUnits', blocking: true, routes: ['scenario', 'import'] });
+  });
+  it('boş kuruluş: hastane de yoksa hastane ekleme yolu da sunulur', () => {
+    const s = { ...smallOrg(), departments: [], units: [], hospitals: [] };
+    expect(hireGap(s)).toEqual({ reason: 'hire.gap.noUnits', blocking: true, routes: ['scenario', 'import', 'addHospital'] });
+  });
+  it('departman var, birim yok: neden ve yollar görünür ama kişi birimsiz eklenebilir (sunucu unitId null kabul eder)', () => {
+    const s = { ...smallOrg(), units: [] };
+    expect(hireGap(s)).toEqual({ reason: 'hire.gap.unitOptional', blocking: false, routes: ['scenario', 'import'] });
+  });
+  it('departman var, hastane yok: kadro hastanesi gerekir', () => {
+    const s = { ...smallOrg(), hospitals: [] };
+    expect(hireGap(s)).toEqual({ reason: 'hire.gap.noHospital', blocking: true, routes: ['addHospital', 'import'] });
   });
 });

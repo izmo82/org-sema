@@ -202,9 +202,13 @@ th[aria-sort='ascending'], th[aria-sort='descending'] { color: var(--ink); }
   background: var(--surface);
   border: 1px dashed var(--line-strong);
   border-radius: var(--r-surface);
+  /* flex/grid kabında uzatılınca (ör. hastane kadroları) içerik üstte toplanır, kutu içeriği kadar kalır */
+  align-content: start;
+  align-self: start;
 }
 .empty__title { font-size: var(--fs-xl); font-weight: var(--fw-heading); letter-spacing: var(--track-heading); }
 .empty__body { color: var(--ink-2); }
+.empty__action { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .empty--compact {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;

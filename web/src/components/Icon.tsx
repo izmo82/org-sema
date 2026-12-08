@@ -140,6 +140,13 @@ const paths = {
   ),
   // Değişiklik listesi: geri al
   undo: <path d="M7.5 5L4 8.5 7.5 12M4.5 8.5h7a4 4 0 0 1 0 8H9" />,
+  // Yenile: neredeyse tam daire, ucunda ok
+  refresh: (
+    <>
+      <path d="M15.5 10a5.5 5.5 0 1 1-1.6-3.9" />
+      <path d="M14.2 2.8v3.5h-3.5" />
+    </>
+  ),
   // Artış / azalış okları (renk yanında yön)
   arrowUp: <path d="M10 15.5v-11M5.5 9L10 4.5 14.5 9" />,
   external: <path d="M11.5 4h4.5v4.5M16 4l-7 7M14 11.5V15a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3.5" />,

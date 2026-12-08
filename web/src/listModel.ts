@@ -5,6 +5,7 @@ import type { CostMap, Id, OrgState, Person } from '@os/domain';
 import type { SortState } from './components/sort.ts';
 import { matchPerson, type OrgFilter } from './filter.ts';
 import { exportDisclosure, type DisclosureNote, type ExportSide } from './exportDisclosure.ts';
+import type { TrKey } from './i18n/tr.ts';
 
 export interface ServedShare { hospitalId: Id; code: string; name: string; bp: number }
 
@@ -172,4 +173,20 @@ export function exportScope(o: { filtered: boolean; liveRaise: boolean; scenario
 export function listBarCommands(activeTotal: number, canHire: boolean): { bar: boolean; toggle: boolean; exportFile: boolean; hire: boolean } {
   const some = activeTotal > 0;
   return { bar: some || canHire, toggle: some, exportFile: some, hire: canHire };
+}
+
+export type ListEmptyAction = 'hire' | 'import' | 'clearFilter';
+/**
+ * Liste boş durumu (fix round 2 Z6). Çalışan yoksa ya da filtre yokken gösterilecek satır yoksa "Henüz kişi yok":
+ * yöneticide (canlı işe giriş açıksa) Yeni kişi ve Excel içe aktarma, kullanıcıda salt okunur açıklama. Filtre varken
+ * satır yoksa filtre iletisi ve temizle. Satır varsa null.
+ */
+export function listEmptyState(o: { activeTotal: number; shown: number; filtered: boolean; isAdmin: boolean; canHire: boolean }):
+  { kind: 'noPeople' | 'noMatch'; title: TrKey; body: TrKey; actions: ListEmptyAction[] } | null {
+  if (o.activeTotal > 0 && o.shown > 0) return null;
+  if (o.activeTotal > 0 && o.filtered) return { kind: 'noMatch', title: 'list.emptyTitle', body: 'list.emptyBody', actions: ['clearFilter'] };
+  const actions: ListEmptyAction[] = [];
+  if (o.canHire) actions.push('hire');
+  if (o.isAdmin) actions.push('import');
+  return { kind: 'noPeople', title: 'list.noPeopleTitle', body: o.isAdmin ? 'list.noPeopleBodyAdmin' : 'list.noPeopleBodyUser', actions };
 }

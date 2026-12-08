@@ -79,6 +79,14 @@ export function acceptsFile(s: ImportState): boolean {
   return s.step !== 'uploading' && s.step !== 'committing';
 }
 
+/**
+ * Seçilen dosyanın planı (fix round 2 Z5): açık önizleme dosya geçerli olsun olmasın önce iptal edilir (Başka dosya seç
+ * ile seçilen geçersiz dosya eski önizlemeyi sunucuda açık bırakmaz); sorun varsa sihirbaz sonra hata ile dosya adımına döner.
+ */
+export function uploadPlan(s: ImportState, f: { name: string; size: number }): { discard: string | null; problem: TrKey | null } {
+  return { discard: openBatchOf(s), problem: fileProblem(f) };
+}
+
 export function canCommit(s: ImportState): boolean {
   return s.step === 'preview' && s.preview.summary.errorCount === 0 && !s.stale;
 }

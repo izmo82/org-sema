@@ -101,3 +101,16 @@ describe('hospitalBarCommands (fix round 1 Z1): boş kuruluşta hastane eklenebi
     expect(hospitalBarCommands(3, true)).toEqual({ bar: true, toggle: true, addHospital: true });
   });
 });
+
+describe('hastane kadroları boş durumu (fix round 2 N2): hastane yoksa "Henüz hastane yok"', async () => {
+  const { hospitalsEmptyState } = await import('./board.ts');
+  it('hastane yok: yöneticide Hastane ekle + Excel içe aktarma; kullanıcıda salt okunur açıklama', () => {
+    expect(hospitalsEmptyState({ hospitals: 0, isAdmin: true, canAdd: true }))
+      .toEqual({ title: 'hospitals.noHospitalsTitle', body: 'hospitals.noHospitalsBodyAdmin', actions: ['addHospital', 'import'] });
+    expect(hospitalsEmptyState({ hospitals: 0, isAdmin: false, canAdd: false }))
+      .toEqual({ title: 'hospitals.noHospitalsTitle', body: 'hospitals.noHospitalsBodyUser', actions: [] });
+  });
+  it('hastane varsa boş durum yok: kişi olmasa da sütunlar (ve sütun ⋮ Hastaneyi düzenle) çizilir', () => {
+    expect(hospitalsEmptyState({ hospitals: 2, isAdmin: true, canAdd: true })).toBeNull();
+  });
+});

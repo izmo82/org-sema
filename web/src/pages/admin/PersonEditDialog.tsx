@@ -405,13 +405,16 @@ function LeaveDialog({ open, person, live, onCancel, onDone }: {
 // ---------------------------------------------------------------- Yeni işe giriş (oluşturma kipi)
 
 /** Canlıda yeni kişi: senaryodaki kişi ekleme formu (alanlar ve doğrulama aynı), gönderim POST /api/people. */
-export function HireDialog({ open, nodeId, live, params, onClose }: {
+export function HireDialog({ open, nodeId, live, params, onClose, onOpenScenario, onAddHospital }: {
   open: boolean;
   /** Ön doldurma: şemada üzerine gelinen birim/departman/kişi düğümü (nodeIds biçimi) ya da null. */
   nodeId: string | null;
   live: OrgState;
   params: PayrollParams | null;
   onClose: () => void;
+  /** Yapı eksikken yollar (fix round 2 Z4). */
+  onOpenScenario?: () => void;
+  onAddHospital?: () => void;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -440,7 +443,7 @@ export function HireDialog({ open, nodeId, live, params, onClose }: {
       raisePct={0}
       selectedId={nodeId}
       onAdd={() => undefined}
-      hire={{ onHire }}
+      hire={{ onHire, onOpenScenario, onAddHospital }}
     />
   );
 }

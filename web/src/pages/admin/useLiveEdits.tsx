@@ -53,7 +53,15 @@ export function useLiveEdits(): LiveEdits {
             onClose={close}
             onOpenScenario={() => { setTarget(null); setCreating(true); }}
           />
-          <HireDialog open={target?.kind === 'hire'} nodeId={target?.kind === 'hire' ? target.nodeId : null} live={live} params={params} onClose={close} />
+          <HireDialog
+            open={target?.kind === 'hire'}
+            nodeId={target?.kind === 'hire' ? target.nodeId : null}
+            live={live}
+            params={params}
+            onClose={close}
+            onOpenScenario={() => { setTarget(null); setCreating(true); }}
+            onAddHospital={() => setTarget({ kind: 'hospital', id: null })}
+          />
           <CreateScenarioDialog open={creating} onClose={() => setCreating(false)} paramsRows={paramsRows} create={create} />
         </>
       )}

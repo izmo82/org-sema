@@ -116,3 +116,21 @@ describe('listBarCommands (fix round 1 Z1): boş kuruluş çıkmaz sokak değild
     expect(listBarCommands(5, true)).toEqual({ bar: true, toggle: true, exportFile: true, hire: true });
   });
 });
+
+describe('liste boş durumu (fix round 2 Z6): filtre yokken kişi yoksa "Henüz kişi yok", filtre varsa "Filtreye uyan kişi yok"', async () => {
+  const { listEmptyState } = await import('./listModel.ts');
+  it('kişi yok: yöneticide Yeni kişi + Excel içe aktarma, kullanıcıda salt okunur metin', () => {
+    expect(listEmptyState({ activeTotal: 0, shown: 0, filtered: false, isAdmin: true, canHire: true }))
+      .toEqual({ kind: 'noPeople', title: 'list.noPeopleTitle', body: 'list.noPeopleBodyAdmin', actions: ['hire', 'import'] });
+    expect(listEmptyState({ activeTotal: 0, shown: 0, filtered: false, isAdmin: false, canHire: false }))
+      .toEqual({ kind: 'noPeople', title: 'list.noPeopleTitle', body: 'list.noPeopleBodyUser', actions: [] });
+    // yönetici senaryo açıkken (canlı işe giriş kapalı): yalnız içe aktarma
+    expect(listEmptyState({ activeTotal: 0, shown: 0, filtered: false, isAdmin: true, canHire: false })?.actions).toEqual(['import']);
+  });
+  it('filtre yokken satır yoksa filtre iletisi değil kişi-yok durumu; filtre varken filtre iletisi ve temizle', () => {
+    expect(listEmptyState({ activeTotal: 3, shown: 0, filtered: false, isAdmin: true, canHire: true })?.kind).toBe('noPeople');
+    expect(listEmptyState({ activeTotal: 3, shown: 0, filtered: true, isAdmin: false, canHire: false }))
+      .toEqual({ kind: 'noMatch', title: 'list.emptyTitle', body: 'list.emptyBody', actions: ['clearFilter'] });
+    expect(listEmptyState({ activeTotal: 3, shown: 2, filtered: true, isAdmin: true, canHire: true })).toBeNull();
+  });
+});

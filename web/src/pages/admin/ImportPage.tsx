@@ -11,7 +11,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, use
 import { Link } from 'react-router';
 import { api, ApiError, describeError } from '../../api.ts';
 import {
-  acceptsFile, adoptsPreview, canCommit, errorText, fileProblem, importReducer, initialImport, openBatchOf, previewCards, problemText,
+  acceptsFile, adoptsPreview, canCommit, errorText, importReducer, initialImport, openBatchOf, previewCards, problemText, uploadPlan,
   stepOf, structureCounts, type Counts, type ImportErrorRow, type ImportPreview, type ImportState, type WizardStep,
 } from '../../admin/importModel.ts';
 import { TableWrap } from '../../components/Data.tsx';
@@ -79,14 +79,15 @@ export function ImportPage() {
   useLeaveGuard(s.step === 'preview', (go) => setLeave({ go }));
 
   const upload = useCallback(async (file: File) => {
-    const problem = fileProblem(file);
-    if (problem) {
+    const plan = uploadPlan(state.current, file);
+    // önceki önizleme sessizce iptal edilir (Başka dosya seç, Önizlemeyi yenile); dosya geçersiz olsa da (Z5)
+    if (plan.discard) await discard();
+    if (plan.problem) {
+      fileRef.current = null;
       dispatch({ type: 'reset' });
-      dispatch({ type: 'failed', code: problem });
+      dispatch({ type: 'failed', code: plan.problem });
       return;
     }
-    // önceki önizleme sessizce iptal edilir (Başka dosya seç, Önizlemeyi yenile)
-    await discard();
     fileRef.current = file;
     dispatch({ type: 'upload', fileName: file.name });
     state.current = { step: 'uploading', fileName: file.name };
@@ -353,7 +354,7 @@ function PreviewPanel({ uid, headRef, fileName, preview, committing, stale, prob
       {structure.length > 0 && (
         <div className="import-structure">
           <h3 className="import-subtitle">{t('import.structure')}</h3>
-          <ul>
+          <ul className="leave-confirm__list import-structure__list">
             {structure.map((x) => (
               <li key={x.key}>{t('import.structureLine', { kind: t(`import.structure.${x.key}` as TrKey), add: fmt.count(x.add), update: fmt.count(x.update) })}</li>
             ))}
@@ -418,7 +419,7 @@ function PreviewPanel({ uid, headRef, fileName, preview, committing, stale, prob
         </button>
         {/* canlı değişti: birincil eylem önizlemeyi yenilemek; İçe al ikincil ve kapalı */}
         {stale && (
-          <button type="button" className="button button--primary" onClick={onRefresh}>{t('import.refresh')}</button>
+          <button type="button" className="button button--primary" onClick={onRefresh}><Icon name="refresh" size={16} />{t('import.refresh')}</button>
         )}
       </div>
       {!committable && !committing && (hasErrors || stale) && (

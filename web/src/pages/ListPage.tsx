@@ -22,7 +22,7 @@ import { EMPTY_FILTER, isEmptyFilter, matchPerson } from '../filter.ts';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { exportNoteVisible } from '../exportDisclosure.ts';
-import { buildList, exportScope, listBarCommands, type ListRow } from '../listModel.ts';
+import { buildList, exportScope, listBarCommands, listEmptyState, type ListRow } from '../listModel.ts';
 import { pickPayrollParams } from '../chart/payrollYear.ts';
 import { departmentTones } from '../chart/tones.ts';
 import { useSession } from '../session.tsx';
@@ -140,6 +140,28 @@ function ListScreen() {
 
   // Telefonda (≤720) görünür eylem en çok iki: "Filtre" (sayfada) ve bu menü; genişte düğmeler ayrı
   const bar = listBarCommands(activeTotal, liveEdits.enabled);
+  // boş durum (fix round 2 Z6): kişi yoksa ya da filtre yokken satır yoksa "Henüz kişi yok" + yerinde girişler
+  const empty = list ? listEmptyState({ activeTotal, shown: list.total.count, filtered, isAdmin, canHire: liveEdits.enabled }) : null;
+  const emptyView = empty && (
+    <Empty
+      title={t(empty.title)}
+      action={empty.actions.length > 0 ? (
+        <>
+          {empty.actions.includes('hire') && (
+            <button type="button" className="button button--secondary" onClick={() => liveEdits.open({ kind: 'hire', nodeId: null })}>
+              <Icon name="plus" size={16} />{t('hire.action')}
+            </button>
+          )}
+          {empty.actions.includes('import') && <Link className="button button--secondary" to="/yonetim/ice-aktar">{t('chart.emptyAction')}</Link>}
+          {empty.actions.includes('clearFilter') && (
+            <button type="button" className="button button--secondary" onClick={() => setFilter(EMPTY_FILTER)}>{t('filter.clear')}</button>
+          )}
+        </>
+      ) : undefined}
+    >
+      <p>{t(empty.body)}</p>
+    </Empty>
+  );
   const menuItems: MenuItem[] = [
     ...(bar.exportFile ? [{ key: 'export', label: exportLabel, note: exportNotes || undefined, disabled: scope.disabled, icon: 'download' as const, onSelect: () => { if (!exporting) void runExport(); } }] : []),
     ...(bar.toggle ? [{ key: 'toggle', label: allCollapsed ? t('list.expandAll') : t('list.collapseAll'), onSelect: toggleAll }] : []),
@@ -237,12 +259,7 @@ function ListScreen() {
       ) : loading || !state || !list ? (
         <Skeleton rows={6} />
       ) : activeTotal === 0 ? (
-        <Empty
-          title={t('list.noPeopleTitle')}
-          action={isAdmin ? <Link className="button button--secondary" to="/yonetim/ice-aktar">{t('chart.emptyAction')}</Link> : undefined}
-        >
-          <p>{t('list.noPeopleBody')}</p>
-        </Empty>
+        emptyView
       ) : (
         <>
           <FilterBar state={state} filter={filter} onChange={setFilter} resultCount={matching} />
@@ -253,12 +270,7 @@ function ListScreen() {
             </p>
           )}
           {list.total.count === 0 ? (
-            <Empty
-              title={t('list.emptyTitle')}
-              action={<button type="button" className="button button--secondary" onClick={() => setFilter(EMPTY_FILTER)}>{t('filter.clear')}</button>}
-            >
-              <p>{t('list.emptyBody')}</p>
-            </Empty>
+            emptyView
           ) : (
             <TableWrap label={t('list.tableLabel')}>
               <table className={liveEdits.enabled ? 'table list-table list-table--edit' : 'table list-table'} aria-label={t('list.tableLabel')}>

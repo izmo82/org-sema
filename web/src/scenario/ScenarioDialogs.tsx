@@ -15,7 +15,8 @@ import type { PayrollParams } from '@os/cost';
 import { DeltaValue } from './DiffStrip.tsx';
 import { blankPerson, blankUnit, defaultsFor, validatePerson, validateUnit, type FormErrors, type PersonForm, type UnitForm } from './forms.ts';
 import { shortName } from './model.ts';
-import { hireBody, istanbulDay, type HireBody } from '../admin/personForm.ts';
+import { Link } from 'react-router';
+import { hireBody, hireGap, istanbulDay, type HireBody } from '../admin/personForm.ts';
 
 const PAY_TYPES: readonly PayType[] = ['net', 'sgdp', 'gross', 'direct'];
 const collator = new Intl.Collator('tr');
@@ -46,6 +47,9 @@ export const inputProps = (id: string, error?: TrKey, hint?: boolean) => ({
 /** Canlıda işe giriş: doğrulama canlıya karşı (hireBody); sunucu alan hatası dönerse form gösterir. */
 export interface HireMode {
   onHire: (body: HireBody, name: string) => Promise<FormErrors<PersonForm> | null>;
+  /** Yapı eksikken tek dokunuşluk yollar (fix round 2 Z4): senaryo aç, hastane ekle. İçe aktarma bağlantıdır. */
+  onOpenScenario?: () => void;
+  onAddHospital?: () => void;
 }
 
 export function AddPersonDialog({ open, onClose, view, live, params, raisePct, selectedId, onAdd, hire }: {
@@ -127,6 +131,8 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
   };
 
   const fid = (k: keyof PersonForm) => `${uid}-${k}`;
+  // canlı işe giriş: yapı eksikse görünür neden ve yollar; zorunlu alan seçilemiyorsa gönderim kapalı
+  const gap = hire ? hireGap(live) : null;
   return (
     <Dialog
       open={open}
@@ -136,7 +142,7 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
       actions={(
         <>
           <button type="button" className="button button--ghost" onClick={onClose} disabled={busy}>{t('action.cancel')}</button>
-          <button type="submit" form={`${uid}-form`} className="button button--primary" disabled={busy} aria-busy={busy || undefined}>
+          <button type="submit" form={`${uid}-form`} className="button button--primary" disabled={busy || Boolean(gap?.blocking)} aria-busy={busy || undefined}>
             {hire ? t(busy ? 'live.saving' : 'hire.submit') : t('person.add')}
           </button>
         </>
@@ -144,6 +150,32 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
     >
       {hire && (
         <p className="live-note"><Icon name="info" size={16} /><span>{t('hire.note')}</span></p>
+      )}
+      {hire && gap && (
+        <div className={gap.blocking ? 'notice notice--warning hire-gap' : 'notice hire-gap hire-gap--info'} role="status">
+          <Icon name={gap.blocking ? 'alert' : 'info'} className="notice__icon" />
+          <div className="hire-gap__body">
+            <p>{t(gap.reason)}</p>
+            <div className="hire-gap__routes">
+              {gap.routes.map((r) => {
+                if (r === 'import') {
+                  return (
+                    <Link key={r} className="button button--secondary button--sm" to="/yonetim/ice-aktar" onClick={onClose}>
+                      <Icon name="import" size={16} />{t('hire.gap.import')}
+                    </Link>
+                  );
+                }
+                const run = r === 'scenario' ? hire.onOpenScenario : hire.onAddHospital;
+                if (!run) return null;
+                return (
+                  <button key={r} type="button" className="button button--secondary button--sm" onClick={run}>
+                    <Icon name={r === 'scenario' ? 'scenarios' : 'hospital'} size={16} />{t(r === 'scenario' ? 'hire.gap.scenario' : 'hire.gap.addHospital')}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
       )}
       <form id={`${uid}-form`} className="form form--grid" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <Field id={fid('firstName')} label={t('person.firstName')} error={errors.firstName}>
