@@ -1,6 +1,6 @@
 import type { CostMap } from './costs.ts';
 import { effortSplit, hospitalOrder } from './rollup.ts';
-import type { Id, OrgState } from './types.ts';
+import type { Id, OrgState, Person } from './types.ts';
 
 export interface AllocationRow { departmentId: Id; unitId: Id | null; targetHospitalId: Id; annual: number }
 export interface Allocation {
@@ -9,6 +9,20 @@ export interface Allocation {
   retained: number;
   undistributable: number;
   rows: AllocationRow[];
+}
+
+export interface AllocationFilter { departmentId?: Id; unitId?: Id }
+
+/** Dağıtımın kapsamı: kaynak hastane kadrosunda, maliyeti olan (etkin) ve filtreye uyan kişi. */
+export function inAllocationScope(p: Person, costs: CostMap, sourceHospitalId: Id, filter?: AllocationFilter): boolean {
+  if (!costs.has(p.id) || p.payrollHospitalId !== sourceHospitalId) return false;
+  if (filter?.departmentId !== undefined && p.departmentId !== filter.departmentId) return false;
+  return filter?.unitId === undefined || p.unitId === filter.unitId;
+}
+
+/** Dağıtılamayan: eforu girilmemiş ya da tamamı (%100) kaynakta; maliyetinin hepsi `undistributable`'a gider. */
+export function isUndistributable(p: Person, sourceHospitalId: Id): boolean {
+  return p.effort.length === 0 || (p.effort.length === 1 && p.effort[0]!.hospitalId === sourceHospitalId && p.effort[0]!.bp === 10000);
 }
 
 /**
@@ -20,7 +34,7 @@ export function allocate(
   s: OrgState,
   costs: CostMap,
   sourceHospitalId: Id,
-  filter?: { departmentId?: Id; unitId?: Id },
+  filter?: AllocationFilter,
 ): Allocation {
   const hOrd = hospitalOrder(s);
   const dOrd = new Map(s.departments.map((d, i) => [d.id, i]));
@@ -32,12 +46,9 @@ export function allocate(
 
   for (const p of s.people) {
     const c = costs.get(p.id);
-    if (!c || p.payrollHospitalId !== sourceHospitalId) continue;
-    if (filter?.departmentId !== undefined && p.departmentId !== filter.departmentId) continue;
-    if (filter?.unitId !== undefined && p.unitId !== filter.unitId) continue;
+    if (!c || !inAllocationScope(p, costs, sourceHospitalId, filter)) continue;
     total += c.annual;
-    const onlySource = p.effort.length === 0 || (p.effort.length === 1 && p.effort[0]!.hospitalId === sourceHospitalId && p.effort[0]!.bp === 10000);
-    if (onlySource) {
+    if (isUndistributable(p, sourceHospitalId)) {
       undistributable += c.annual;
       continue;
     }

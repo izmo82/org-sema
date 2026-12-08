@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AnnualCost } from '@os/cost';
-import { allocate } from './allocation.ts';
+import { allocate, inAllocationScope, isUndistributable } from './allocation.ts';
 import type { CostMap } from './costs.ts';
 import { makePerson } from './fixtures.ts';
 import type { OrgState, Person } from './types.ts';
@@ -104,5 +104,30 @@ describe('allocate', () => {
       { departmentId: 'bt', unitId: null, targetHospitalId: 'C', annual: 34 },
     ]);
     expect(r.retained).toBe(33 + 100);
+  });
+});
+
+describe('dağıtım kapsamı ve dağıtılamayan kuralı (ekranın kişi sayıları bunlardan; Task 14 fix 1)', () => {
+  it('isUndistributable: efor yok ya da tamamı kaynakta; kaynakta kısmi pay ya da başka hastane dağıtılır', () => {
+    const [none, all, part, other] = [split('a', []), split('b', [['A', 10000]]), split('c', [['A', 5000], ['B', 5000]]), split('d', [['B', 10000]])];
+    expect([none, all, part, other].map((p) => isUndistributable(p, 'A'))).toEqual([true, true, false, false]);
+    // kaynak değişince aynı kişi dağıtılabilir olur
+    expect(isUndistributable(all, 'B')).toBe(false);
+  });
+  it('inAllocationScope: kaynak kadrosu + maliyet + filtre; allocate toplamı kapsamdakilerin toplamı', () => {
+    const s = org([
+      split('a', [['A', 5000], ['B', 5000]]),
+      split('b', [['A', 10000]], { departmentId: 'ik' }),
+      split('c', [['B', 10000]], { unitId: 'u1' }),
+      split('d', [['A', 10000]], { payrollHospitalId: 'B' }),
+      split('e', []),
+    ]);
+    const costs = costsOf({ a: 100, b: 200, c: 400, d: 800 });
+    const ids = (f?: { departmentId?: string; unitId?: string }) => s.people.filter((p) => inAllocationScope(p, costs, 'A', f)).map((p) => p.id);
+    expect(ids()).toEqual(['a', 'b', 'c']);
+    expect(ids({ departmentId: 'bt' })).toEqual(['a', 'c']);
+    expect(ids({ unitId: 'u1' })).toEqual(['c']);
+    expect(allocate(s, costs, 'A').total).toBe(100 + 200 + 400);
+    expect(allocate(s, costs, 'A').undistributable).toBe(200);
   });
 });

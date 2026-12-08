@@ -192,7 +192,9 @@ kaynak toplam ₺21.843.009,30; dağıtılan ₺4.307.290,67 (Merkez ₺1.035.06
 
 Doğrulanmayan / sınırlar:
 - Canlı artışlı görünümde dosya artışsızdır (sunucu canlı artışı hesaplamaz); ekran bunu etiket, not ve bildirimle
-  söyler. Onaylanmış senaryoda ekran canlı + işlemleri gösterir, dosya canlıyı (Task 12'den gelen davranış).
+  söyler. Onaylanmış senaryonun görünümü canlıdır (işlemleri zaten canlıya işlendi, yeniden uygulanmaz; değişiklik
+  listesi geçmiş olarak okunur); ekran, dosya ve bildirim bunu söyler (Task 14 düzeltme turu 1; önceden ekran canlı +
+  işlemleri yeniden uyguluyordu). Arşivlenmiş senaryo değişmedi (güncel canlı üzerinde ne olurdu).
 - Sunucu dışa aktarmada bu yılın parametresi yoksa en son yılı, ekran bu yıldan önceki en son yılı kullanır; ikisi
   yalnız gelecek yıl parametresi girilmiş ve bu yılınki yokken ayrışır.
 - Gerçek dokunmatik cihaz, Safari ve Firefox denenmedi; dokunma CDP ile benzetildi.

@@ -67,6 +67,7 @@
   outline-offset: 2px;
 }
 .hosp-col__head {
+  position: relative;
   container-type: inline-size;
   display: grid;
   align-content: start;
@@ -75,10 +76,14 @@
   border-bottom: 1px solid var(--line);
 }
 /* Başlık satırı: ad hücresi (ad + Dağıtıcı) esner, kişi sayısı sağda tek satır */
-.hosp-col__title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s-1) var(--s-2); }
-/* Yöneticide üçüncü hücre: hastane işlemleri menüsü (dağıtıcı işareti); başlığın ilk satırına hizalı */
-.hosp-col__title:has(> .hosp-col__menu) { grid-template-columns: minmax(0, 1fr) auto auto; }
-.hosp-col__menu { align-self: center; margin: calc(-1 * var(--s-1)) calc(-1 * var(--s-2)) calc(-1 * var(--s-1)) 0; }
+.hosp-col__title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s-1) var(--s-2); min-height: 1.5rem; }
+/* Yöneticide hastane işlemleri menüsü (dağıtıcı işareti): başlık düzenine girmez (kullanıcı görünümüyle aynı geometri);
+   başlığın sağ iç boşluğunda dikey "⋮", başlık satırıyla aynı yükseklikte. Dokunma alanı (::before) üst boşluğa ve
+   sayının ucuna uzar, kartın içinde kalır. */
+.hosp-col__menu { position: absolute; top: calc(var(--s-3) - 2px); right: 0; z-index: 1; }
+.hosp-col__menu .menu__trigger--icon { position: relative; width: var(--s-4); height: 1.75rem; border-radius: var(--r-control) 0 0 var(--r-control); }
+.hosp-col__menu .menu__trigger--icon::before { content: ''; position: absolute; inset: calc(-1 * var(--s-2)) 0 calc(-1 * var(--s-1)) calc(-1 * var(--s-2)); }
+.hosp-col__menu .menu__trigger--icon .icon { rotate: 90deg; }
 .hosp-col__name-cell { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); min-width: 0; }
 .hosp-col__name { font-size: var(--fs-lg); font-weight: var(--fw-heading); line-height: var(--lh-snug); overflow-wrap: anywhere; }
 .hosp-col__dist { align-self: center; display: inline-flex; }
@@ -293,6 +298,7 @@
   .roster-group__head:has(> .roster-group__grip) { grid-template-columns: auto minmax(0, 1fr) auto; }
   .hosp-switch.segmented { width: 100%; }
   .hosp-col__head { padding: var(--s-3); }
+  .hosp-col__menu .menu__trigger--icon { width: var(--s-3); }
   .roster-group { margin: 0 var(--s-1); }
   .hosp-dept__head { padding-inline: var(--s-3); }
 }

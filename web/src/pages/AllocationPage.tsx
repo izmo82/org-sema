@@ -29,6 +29,7 @@ import { AllocationMatrix } from '../allocation/AllocationMatrix.tsx';
 import { AllocationSetup } from '../allocation/AllocationSetup.tsx';
 import { useDistributorToggle } from '../allocation/DistributorToggle.tsx';
 import { allocationExport, allocationExportQuery } from '../allocation/exportScope.ts';
+import { exportNoteVisible } from '../exportDisclosure.ts';
 import { ALL_SCOPE, buildAllocationView, sanitizeScope, sourceOptions, type AllocationScope, type AllocationView } from '../allocation/model.ts';
 
 export function AllocationPage() {
@@ -39,11 +40,16 @@ export function AllocationPage() {
   );
 }
 
-/** Sonuç: "Dağıt" başına bir kez açılır (anahtar = çalıştırma sayacı); sonraki değişikliklerde hareket yeniden oynamaz. */
+/**
+ * Sonuç: "Dağıt" başına bir kez açılır (anahtar = çalıştırma sayacı). Açılış yalnız bu çalıştırmanın ilk verisiyle:
+ * rakamlar hemen sayar, şeritler ve matris satırları görünür alana girince (whileInView, bir kez) büyür/belirir.
+ * Sonra kaynak/kapsam/senaryo değişince açılış biter: yeni değerlere sakin geçilir, hiçbir şey yeniden oynamaz
+ * (henüz görünmemiş şerit/satır o an yerine oturur). Azaltılmış harekette hiç açılış yok.
+ */
 function AllocationResult({ view, tones, reduce }: { view: AllocationView; tones: ReadonlyMap<string, number>; reduce: boolean }) {
-  const first = useRef(true);
-  useEffect(() => { first.current = false; }, []);
-  const reveal = !reduce && first.current;
+  const [reveal, setReveal] = useState(!reduce);
+  const firstView = useRef(view);
+  if (reveal && view !== firstView.current) setReveal(false);
   return (
     <div className="alloc-result">
       <h2 className="sr-only">{t('allocation.resultTitle')}</h2>
@@ -94,7 +100,15 @@ function AllocationScreen() {
   const picked = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows) : null), [paramsRows]);
   const scenarioParams = scenario ? paramsForYear(paramsRows, scenario.paramsYear) : null;
   const tones = useMemo(() => (state ? departmentTones(state.departments) : new Map<string, number>()), [state]);
-  const options = useMemo(() => (state ? sourceOptions(state) : []), [state]);
+  // Kaynak sırası oturum boyunca sabit (ilk yüklemedeki dağıtıcılar önce): işaret değişince seçili kart yer değiştirmez
+  const order = useRef<Id[] | null>(null);
+  const options = useMemo(() => {
+    if (!state) return [];
+    const list = sourceOptions(state);
+    if (order.current === null && list.length > 0) order.current = list.map((o) => o.hospital.id);
+    const at = new Map((order.current ?? []).map((id, i) => [id, i]));
+    return [...list].sort((a, b) => (at.get(a.hospital.id) ?? Infinity) - (at.get(b.hospital.id) ?? Infinity));
+  }, [state]);
   // Varsayılan kaynak ilk yüklemede sabitlenir (ilk dağıtıcı); sonra işaret değişse de seçim kendiliğinden kaymaz
   if (rawSource === null && options[0]) setSource(options[0].hospital.id);
   const sourceId = rawSource !== null && state?.hospitals.some((h) => h.id === rawSource) ? rawSource : options[0]?.hospital.id ?? null;
@@ -134,8 +148,8 @@ function AllocationScreen() {
 
   const exp = allocationExport({ liveRaise: !scenario && liveRaise.on && liveRaise.pct !== 0, scenario: scenario?.status ?? 'none' });
   const exportNotes = exp.notes.map((k) => t(k)).join(' ');
-  // Ekran dosyadan farklıysa (canlı artışlı görünüm) ya da dosya alınamıyorsa not görünür; değilse yalnız açıklama
-  const showNote = exp.differs || exp.disabled;
+  // Not görünür: ekran dosyadan farklıysa (canlı artışlı görünüm), dosya alınamıyorsa ya da senaryo onaylanmışsa (ortak kural)
+  const showNote = exportNoteVisible({ differs: exp.differs, disabled: exp.disabled, scenario: scenario?.status ?? 'none' });
   const exportLabel = exporting ? t('list.exporting') : t(exp.label);
   const runExport = useCallback(async () => {
     if (!sourceId) return;
@@ -188,7 +202,7 @@ function AllocationScreen() {
       {scenario && scenario.status !== 'draft' && (
         <div className="notice alloc-notice" role="status"><Icon name="info" className="notice__icon" /><p>{t(`scenario.closed.${scenario.status}`)}</p></div>
       )}
-      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} />}
+      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} approved={scenario.status === 'approved'} />}
 
       {state && source && (
         <>
@@ -230,6 +244,8 @@ function AllocationScreen() {
       ) : (
         <>
           <AllocationSetup
+            compact={ran}
+            options={options}
             state={state}
             sourceId={source.id}
             scope={scope}

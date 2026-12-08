@@ -4,6 +4,7 @@
 import type { CostMap, Id, OrgState, Person } from '@os/domain';
 import type { SortState } from './components/sort.ts';
 import { matchPerson, type OrgFilter } from './filter.ts';
+import { exportDisclosure, type DisclosureNote, type ExportSide } from './exportDisclosure.ts';
 
 export interface ServedShare { hospitalId: Id; code: string; name: string; bp: number }
 
@@ -143,7 +144,7 @@ export function buildList(
 /** Dışa aktarma kapsamı (dosya her zaman tüm kadro; senaryo açıksa senaryonun). Metinler tr.ts anahtarı. */
 export interface ExportScope {
   label: 'list.export' | 'list.exportAllStaff';
-  notes: ('list.exportAll' | 'list.exportNoRaise' | 'list.exportScenario' | 'list.exportArchived')[];
+  notes: (DisclosureNote | 'list.exportAll')[];
   /** Başarı bildirimine "Dosya tüm personeli içerir." eklenir (ekran dosyadan farklıyken). */
   allStaffToast: boolean;
   disabled: boolean;
@@ -151,15 +152,15 @@ export interface ExportScope {
 
 /**
  * Ekranda görünenle dosya ayrışıyorsa (filtre etkin ya da canlıda artışlı görünüm açık) bu görünür olur: etiket
- * "Excel'e aktar (tüm kadro)", görünür not, bildirim eki. Arşivlenmiş senaryo dışa aktarılamaz (sunucu 409 döner).
+ * "Excel'e aktar (tüm kadro)", görünür not, bildirim eki. Senaryo notları dağıtım ekranıyla ortak (exportDisclosure).
+ * Arşivlenmiş senaryo dışa aktarılamaz (sunucu 409 döner).
  */
-export function exportScope(o: { filtered: boolean; liveRaise: boolean; scenario: 'none' | 'draft' | 'approved' | 'archived' }): ExportScope {
-  if (o.scenario === 'archived') return { label: 'list.export', notes: ['list.exportArchived'], allStaffToast: false, disabled: true };
-  const raise = o.scenario === 'none' && o.liveRaise;
-  const notes: ExportScope['notes'] = [];
-  if (o.scenario !== 'none') notes.push('list.exportScenario');
+export function exportScope(o: { filtered: boolean; liveRaise: boolean; scenario: ExportSide }): ExportScope {
+  const d = exportDisclosure(o);
+  if (d.disabled) return { label: 'list.export', notes: d.notes, allStaffToast: false, disabled: true };
+  const notes: ExportScope['notes'] = d.notes.filter((k) => k !== 'list.exportNoRaise');
   if (o.filtered) notes.push('list.exportAll');
-  if (raise) notes.push('list.exportNoRaise');
-  const differs = o.filtered || raise;
+  if (d.raiseDiffers) notes.push('list.exportNoRaise');
+  const differs = o.filtered || d.raiseDiffers;
   return { label: differs ? 'list.exportAllStaff' : 'list.export', notes, allStaffToast: differs, disabled: false };
 }

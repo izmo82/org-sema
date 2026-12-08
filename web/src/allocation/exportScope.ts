@@ -1,6 +1,7 @@
 // Dağıtım dosyası (/api/excel/allocation) ekranla aynı kapsamı ister: kaynak, departman, birim, senaryo (yalnız kimlikler;
-// tutar asla). Dosyanın hesaplayamadığı tek fark canlıdaki "Artışlı görünüm"dür (sunucu canlıyı onaylanmış maliyetle
-// yazar): o zaman Task 12 deseni — etiket "(artışsız)", görünür not, bildirim eki. Arşivlenmiş senaryo dışa aktarılamaz.
+// tutar asla). Notlar personel listesiyle ortak (exportDisclosure): canlıda artışlı görünüm — etiket "(artışsız)",
+// görünür not, bildirim eki; onaylanmış senaryo — ekran da dosya da güncel canlı, görünür not; arşivlenmiş — kapalı.
+import { exportDisclosure, type ExportSide } from '../exportDisclosure.ts';
 import type { TrKey } from '../i18n/tr.ts';
 import type { AllocationScope } from './model.ts';
 
@@ -20,9 +21,7 @@ export interface AllocationExport {
   disabled: boolean;
 }
 
-export function allocationExport(o: { liveRaise: boolean; scenario: 'none' | 'draft' | 'approved' | 'archived' }): AllocationExport {
-  if (o.scenario === 'archived') return { label: 'allocation.export', notes: ['list.exportArchived'], differs: false, disabled: true };
-  if (o.scenario !== 'none') return { label: 'allocation.export', notes: ['list.exportScenario'], differs: false, disabled: false };
-  if (o.liveRaise) return { label: 'allocation.exportNoRaiseLabel', notes: ['list.exportNoRaise'], differs: true, disabled: false };
-  return { label: 'allocation.export', notes: [], differs: false, disabled: false };
+export function allocationExport(o: { liveRaise: boolean; scenario: ExportSide }): AllocationExport {
+  const d = exportDisclosure(o);
+  return { label: d.raiseDiffers ? 'allocation.exportNoRaiseLabel' : 'allocation.export', notes: d.notes, differs: d.raiseDiffers, disabled: d.disabled };
 }

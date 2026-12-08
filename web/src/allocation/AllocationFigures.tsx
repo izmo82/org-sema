@@ -1,5 +1,5 @@
-// Üst rakamlar: kaynak toplam, dağıtılan, kaynakta kalan (antet dilinde hücreler) ve ayrı, açıklamalı "Dağıtılamayan
-// (efor girilmemiş)". Her rakamın yanında akış çubuğundaki dilimiyle aynı işaret (renk tek başına anlam taşımaz; ad
+// Üst rakamlar: kaynak toplam, dağıtılan, kaynakta kalan (antet dilinde hücreler) ve ayrı, açıklamalı "Dağıtılamayan":
+// tek satır neden (kişi sayısı + kısa neden), altında soluk ikinci satır nasıl dağıtılır. Her rakamın yanında akış çubuğundaki dilimiyle aynı işaret (renk tek başına anlam taşımaz; ad
 // her zaman yazılı). "Dağıt"ta 0'dan sayarak açılır (CountUp), sonra değişen değerden yeni değere sayar.
 import { useId } from 'react';
 import { CountUp } from '../components/CountUp.tsx';
@@ -36,6 +36,7 @@ export function AllocationFigures({ view, reveal }: { view: AllocationView; reve
           <dt><span className="alloc-swatch alloc-swatch--undistributable" aria-hidden="true" />{t('allocation.undistributable')}</dt>
           <dd className="num" aria-describedby={undistId}><CountUp value={view.undistributable} format={money} from={from} /></dd>
           <dd id={undistId} className="alloc-fig__hint">{t('allocation.undistributableHint', { n: fmt.count(view.people.undistributable) })}</dd>
+          <dd className="alloc-fig__how">{t('allocation.undistributableHow')}</dd>
         </div>
       </dl>
     </section>

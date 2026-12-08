@@ -85,6 +85,10 @@ describe('exportScope (dışa aktarılan dosyanın kapsamı görünür)', () => 
     expect(exportScope({ filtered: false, liveRaise: true, scenario: 'draft' })).toEqual({ label: 'list.export', notes: ['list.exportScenario'], allStaffToast: false, disabled: false });
     expect(exportScope({ filtered: true, liveRaise: false, scenario: 'draft' }).label).toBe('list.exportAllStaff');
   });
+  it('onaylanmış senaryo: dosya ve ekran güncel canlı veri; onay notu (fix 1, D3)', () => {
+    expect(exportScope({ filtered: false, liveRaise: false, scenario: 'approved' })).toEqual({ label: 'list.export', notes: ['list.exportApproved'], allStaffToast: false, disabled: false });
+    expect(exportScope({ filtered: true, liveRaise: false, scenario: 'approved' }).notes).toEqual(['list.exportApproved', 'list.exportAll']);
+  });
   it('arşivlenmiş senaryoda dışa aktarma kapalı, neden görünür', () => {
     expect(exportScope({ filtered: true, liveRaise: false, scenario: 'archived' })).toEqual({ label: 'list.export', notes: ['list.exportArchived'], allStaffToast: false, disabled: true });
   });

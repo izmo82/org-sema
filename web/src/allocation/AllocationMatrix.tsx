@@ -2,8 +2,9 @@
 // hastaneler (kaynak dışındakilerin hepsi, hastane sırasıyla; Excel dosyasının sütunlarıyla aynı), son sütun toplam,
 // altta toplamlar satırı (= Dağıtılan). Hedeflere dağıtımı olmayan gruplar gösterilmez; kaç tane olduğu tablonun
 // altında yazılır. Ortak TableWrap: ≤1024 yatay kayar, ilk sütun yapışık. Tutarlar fmt.money (kuruş tamsayı).
-// "Dağıt"ta satırlar sırayla belirir; sonradan değişince yeniden oynamaz (yeni satır anında gelir).
-import { motion } from 'motion/react';
+// "Dağıt"ın açılışında her departman grubu görünür alana girince (bir kez) satırları sırayla belirir (uzun tabloda
+// aşağıdaki gruplar kaydırınca gelir); açılış bitince yeniden oynamaz (yeni satır anında gelir). Azaltılmış harekette anlık.
+import { motion, type Variants } from 'motion/react';
 import { useId } from 'react';
 import { TableWrap, Tag } from '../components/Data.tsx';
 import { fmt } from '../format.ts';
@@ -21,22 +22,22 @@ function Money({ v }: { v: number }) {
   );
 }
 
-/** Satır girişinin gecikmesi: ilk 14 satır sırayla, sonrası birlikte (uzun tabloda bekletmez). */
-const delayOf = (i: number) => 0.24 + Math.min(i, 14) * 0.025;
+/** Satır girişi: grubun ilk 14 satırı sırayla, sonrası birlikte (uzun grupta bekletmez). custom = grup içi sıra. */
+const rowVariants: Variants = {
+  hidden: { opacity: 0, y: 6 },
+  shown: (i: number) => ({ opacity: 1, y: 0, transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1], delay: 0.08 + Math.min(i, 14) * 0.025 } }),
+};
+const groupReveal = { initial: 'hidden', whileInView: 'shown', viewport: { once: true, amount: 0.3 } } as const;
+const rowSettled = { initial: false as const, animate: { opacity: 1, y: 0 } };
 
 export function AllocationMatrix({ view, reveal, tones }: {
   view: AllocationView;
+  /** "Dağıt"ın açılışı sürüyor (azaltılmış harekette false). */
   reveal: boolean;
   tones: ReadonlyMap<string, number>;
 }) {
   const titleId = useId();
-  let row = 0;
-  const enter = () => {
-    const i = row++;
-    return reveal
-      ? { initial: { opacity: 0, y: 6 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.24, ease: [0.16, 1, 0.3, 1] as const, delay: delayOf(i) } }
-      : { initial: false as const };
-  };
+  const row = (i: number) => (reveal ? { variants: rowVariants, custom: i } : rowSettled);
   return (
     <section className="alloc-panel alloc-matrix-panel" aria-labelledby={titleId}>
       <header className="alloc-panel__head">
@@ -58,23 +59,23 @@ export function AllocationMatrix({ view, reveal, tones }: {
               </tr>
             </thead>
             {view.departments.map((d) => (
-              <tbody key={d.departmentId} className="alloc-matrix__group">
-                <motion.tr className="alloc-matrix__dept" {...enter()}>
+              <motion.tbody key={d.departmentId} className="alloc-matrix__group" {...(reveal ? groupReveal : {})}>
+                <motion.tr className="alloc-matrix__dept" {...row(0)}>
                   <th scope="row">
-                    <Tag tone={tones.get(d.departmentId)}>{d.name}</Tag>
+                    <span aria-hidden="true"><Tag tone={tones.get(d.departmentId)}>{d.name}</Tag></span>
                     <span className="sr-only">{t('allocation.matrixDept', { name: d.name })}</span>
                   </th>
                   {d.byTarget.map((v, i) => <td key={view.targets[i]!.id} className="num"><Money v={v} /></td>)}
                   <td className="num alloc-matrix__sum">{fmt.money(d.total)}</td>
                 </motion.tr>
-                {d.lines.map((l) => (
-                  <motion.tr key={l.key} className="alloc-matrix__line" {...enter()}>
+                {d.lines.map((l, i) => (
+                  <motion.tr key={l.key} className="alloc-matrix__line" {...row(i + 1)}>
                     <th scope="row" className={l.unitId === null ? 'alloc-matrix__unit is-direct' : 'alloc-matrix__unit'}>{l.name ?? t('list.noUnit')}</th>
                     {l.byTarget.map((v, i) => <td key={view.targets[i]!.id} className="num"><Money v={v} /></td>)}
                     <td className="num alloc-matrix__sum">{fmt.money(l.total)}</td>
                   </motion.tr>
                 ))}
-              </tbody>
+              </motion.tbody>
             ))}
             <tfoot>
               <tr className="alloc-matrix__total">

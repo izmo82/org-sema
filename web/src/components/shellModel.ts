@@ -11,7 +11,12 @@ export function adjustSlot(c: SlotCounts, name: SlotName, delta: 1 | -1): SlotCo
 }
 
 /** Senaryo bağlamı (Task 11 sağlar). null = canlı yapı. */
-export interface ScenarioRef { name: string; revision: number }
+export interface ScenarioRef {
+  name: string;
+  revision: number;
+  /** Onaylanmış senaryo: değişiklikleri canlıya işlendi; antet ipucu bunu söyler (görünüm canlıdır). */
+  approved?: boolean;
+}
 type Entry = readonly [id: number, ref: ScenarioRef];
 
 export function pushScenario(stack: readonly Entry[], id: number, ref: ScenarioRef): Entry[] {

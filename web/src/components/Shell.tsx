@@ -78,10 +78,10 @@ export function BarActions({ children }: { children: ReactNode }) {
  * Bağlıyken kabuk senaryo bağlamındadır: antet bordo çizgi + "Senaryo: <ad> · Sürüm n", tuval ızgarası bordoya çalar.
  * Yalnız gerçek bir senaryo açıkken (Task 11) kullanılır.
  */
-export function ScenarioMode({ name, revision }: ScenarioRef) {
+export function ScenarioMode({ name, revision, approved = false }: ScenarioRef) {
   const { enterScenario } = useContext(ShellContext);
   const [id] = useState(() => ++scenarioSeq);
-  useEffect(() => enterScenario(id, { name, revision }), [enterScenario, id, name, revision]);
+  useEffect(() => enterScenario(id, { name, revision, approved }), [enterScenario, id, name, revision, approved]);
   return null;
 }
 let scenarioSeq = 0;
@@ -334,7 +334,7 @@ export function Shell({ children }: { children?: ReactNode }) {
           <ContextCell scenario={scenario} />
           <div className="title-block__slot" ref={setScopeEl} />
           {counts.main === 0 && (
-            <div className="title-block__main"><p className="title-block__hint">{t(scenario ? 'scenarioBar.scenarioHint' : 'scenarioBar.liveHint')}</p></div>
+            <div className="title-block__main"><p className="title-block__hint">{t(!scenario ? 'scenarioBar.liveHint' : scenario.approved ? 'scenarioBar.approvedHint' : 'scenarioBar.scenarioHint')}</p></div>
           )}
           <div className="title-block__main" ref={setMainEl} hidden={counts.main === 0} />
           <div

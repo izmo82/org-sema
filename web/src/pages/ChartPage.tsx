@@ -310,7 +310,7 @@ function ChartScreen() {
         )}
       </div>
 
-      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} />}
+      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} approved={scenario.status === 'approved'} />}
 
       {s && (
         <>

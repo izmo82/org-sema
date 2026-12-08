@@ -75,7 +75,18 @@ export function liveSide(live: OrgState, rows: readonly ParamsRow[] | undefined,
   return withCosts(live, [], picked?.params ?? null, picked?.year ?? null, raisePct);
 }
 
-export function scenarioSide(live: OrgState, rows: readonly ParamsRow[] | undefined, meta: Pick<ScenarioMeta, 'paramsYear' | 'raisePct'>, ops: ScenarioOp[]): Side {
+/**
+ * Senaryonun görünümü: canlı + işlemler. Onaylanmış senaryonun işlemleri canlıya zaten işlenmiştir: görünümü güncel
+ * canlıdır (işlemler yeniden uygulanmaz; çift uygulama ve sahte hata olmaz; dışa aktarma da canlıyı yazar). Değişiklik
+ * listesi geçmiş olarak okunur. Taslak ve arşivlenmiş: işlemler güncel canlıya uygulanır.
+ */
+export function scenarioSide(
+  live: OrgState,
+  rows: readonly ParamsRow[] | undefined,
+  meta: Pick<ScenarioMeta, 'paramsYear' | 'raisePct'> & { status?: ScenarioStatus },
+  ops: ScenarioOp[],
+): Side {
+  if (meta.status === 'approved') return liveSide(live, rows);
   const { state, results } = applyOps(live, ops);
   return withCosts(state, results, paramsForYear(rows, meta.paramsYear), meta.paramsYear, meta.raisePct);
 }

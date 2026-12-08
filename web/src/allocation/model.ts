@@ -1,13 +1,13 @@
 // Maliyet dağıtımı ekranının görünüm modeli (saf; birim testli). Hesap alan modelinin `allocate`'idir: ekran, Excel
 // dosyası (/api/excel/allocation) ile aynı girdilerden aynı sayıları üretir. Burada yalnız gösterim için gruplanır:
 //   - üst rakamlar: kaynak toplam = kaynakta kalan + dağıtılamayan + dağıtılan (Σ satır);
-//   - akış şeritleri: payı olan hedefler, tutara göre azalan; pay kaynak toplamına göre baz puan (en büyük kalan,
+//   - akış şeritleri: payı olan hedefler, hastane sırasıyla (matris sütunları, Excel ve kartlarla aynı); pay kaynak toplamına göre baz puan (en büyük kalan,
 //     kaynakta kalan ve dağıtılamayanla birlikte tam 10000);
 //   - matris: departman → birim (birimsizler önce) × hedef hastaneler (kaynak dışındakilerin hepsi, hastane sırasıyla;
 //     Excel'in sütunlarıyla aynı), son sütun toplam, altta toplamlar satırı. Dağıtımı olmayan gruplar gösterilmez,
 //     sayısı `hiddenGroups`'ta.
 // Para kuruş tamsayı; hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
-import { allocate, splitByBp, type CostMap, type Hospital, type Id, type OrgState, type Person, type Unit } from '@os/domain';
+import { allocate, inAllocationScope, isUndistributable, splitByBp, type CostMap, type Hospital, type Id, type OrgState, type Unit } from '@os/domain';
 
 export interface AllocationScope { departmentId: Id | null; unitId: Id | null }
 
@@ -41,23 +41,16 @@ export interface AllocationView {
 
 const groupKey = (departmentId: Id, unitId: Id | null) => `${departmentId}\u0000${unitId ?? ''}`;
 
-/** `allocate` ile aynı kapsam: kaynak kadrosunda, maliyeti olan (etkin) ve filtreye uyan kişi. */
-function inScope(p: Person, costs: CostMap, sourceId: Id, scope: AllocationScope): boolean {
-  if (!costs.has(p.id) || p.payrollHospitalId !== sourceId) return false;
-  if (scope.departmentId !== null && p.departmentId !== scope.departmentId) return false;
-  return scope.unitId === null || p.unitId === scope.unitId;
+/** Ekran kapsamı → `allocate` filtresi (boş kapsam = filtre yok). */
+function toFilter(scope: AllocationScope): { departmentId?: Id; unitId?: Id } | undefined {
+  if (scope.departmentId === null && scope.unitId === null) return undefined;
+  return { ...(scope.departmentId !== null ? { departmentId: scope.departmentId } : {}), ...(scope.unitId !== null ? { unitId: scope.unitId } : {}) };
 }
-
-/** `allocate`'in dağıtılamayan kuralı: efor yok ya da tamamı kaynakta. */
-const onlySource = (p: Person, sourceId: Id) =>
-  p.effort.length === 0 || (p.effort.length === 1 && p.effort[0]!.hospitalId === sourceId && p.effort[0]!.bp === 10000);
 
 export function buildAllocationView(s: OrgState, costs: CostMap, sourceId: Id, scope: AllocationScope): AllocationView | null {
   const source = s.hospitals.find((h) => h.id === sourceId);
   if (!source) return null;
-  const filter = scope.departmentId === null && scope.unitId === null
-    ? undefined
-    : { ...(scope.departmentId !== null ? { departmentId: scope.departmentId } : {}), ...(scope.unitId !== null ? { unitId: scope.unitId } : {}) };
+  const filter = toFilter(scope);
   const a = allocate(s, costs, sourceId, filter);
   const targets = s.hospitals.filter((h) => h.id !== sourceId);
   const col = new Map(targets.map((h, i) => [h.id, i]));
@@ -93,9 +86,9 @@ export function buildAllocationView(s: OrgState, costs: CostMap, sourceId: Id, s
     distributed += r.annual;
   }
 
-  // Akışlar: payı olan hedefler, azalan tutar (eşitse hastane sırası); paylar kalan ve dağıtılamayanla birlikte
-  const ordered = targets.map((h, i) => ({ hospital: h, annual: columnTotals[i]!, i })).filter((f) => f.annual > 0)
-    .sort((x, y) => y.annual - x.annual || x.i - y.i);
+  // Akışlar: payı olan hedefler, hastane sırasıyla (ekranın her yerinde ve Excel'de aynı sıra); paylar kalan ve
+  // dağıtılamayanla birlikte
+  const ordered = targets.map((h, i) => ({ hospital: h, annual: columnTotals[i]! })).filter((f) => f.annual > 0);
   const bp = a.total > 0 ? splitByBp(10000, [...ordered.map((f) => f.annual), a.retained, a.undistributable]) : [];
   let offset = 0;
   const flows: Flow[] = ordered.map((f, k) => {
@@ -111,9 +104,9 @@ export function buildAllocationView(s: OrgState, costs: CostMap, sourceId: Id, s
   let undistCount = 0;
   const groups = new Set<string>();
   for (const p of s.people) {
-    if (!inScope(p, costs, sourceId, scope)) continue;
+    if (!inAllocationScope(p, costs, sourceId, filter)) continue;
     inScopeCount += 1;
-    if (onlySource(p, sourceId)) undistCount += 1;
+    if (isUndistributable(p, sourceId)) undistCount += 1;
     groups.add(groupKey(p.departmentId, p.unitId));
   }
   let hiddenGroups = 0;

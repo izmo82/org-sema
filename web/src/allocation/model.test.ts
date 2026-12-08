@@ -1,5 +1,5 @@
 import type { AnnualCost } from '@os/cost';
-import { allocate, type CostMap, type OrgState, type Person } from '@os/domain';
+import { allocate, inAllocationScope, isUndistributable, type CostMap, type OrgState, type Person } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import { buildAllocationView, sanitizeScope, sourceOptions, unitOptions } from './model.ts';
 
@@ -107,7 +107,9 @@ describe('buildAllocationView: gruplama ve sıralama', () => {
     expect(v.hiddenGroups).toBe(2);
   });
 
-  it('akış şeritleri: yalnız payı olan hedefler, tutara göre azalan (eşitse hastane sırası); paylar kaynak toplamına göre', () => {
+  // Fix 1 (D6): başlık "tutara göre azalan" idi; sıra artık hastane sırası. Bu kurgu iki sırada aynı olduğu için iddialar
+  // değişmedi; sıranın tutardan bağımsız olduğunu aşağıdaki yeni test sınar.
+  it('akış şeritleri: yalnız payı olan hedefler, hastane sırasıyla; paylar kaynak toplamına göre', () => {
     expect(v.flows.map((f) => [f.hospital.id, f.annual])).toEqual([['B', 700], ['C', 500], ['E', 200]]);
     const all = [...v.flows.map((f) => f.shareBp), v.shares.retained, v.shares.undistributable];
     expect(all.reduce((a, b) => a + b, 0)).toBe(10000);
@@ -124,6 +126,22 @@ describe('buildAllocationView: gruplama ve sıralama', () => {
     const people = [...t.s.people.filter((x) => x.id === 'w')];
     const vv = buildAllocationView({ ...t.s, people }, t.costs, 'A', ALL)!;
     expect(vv.flows.map((f) => f.hospital.id)).toEqual(['C', 'E']);
+  });
+
+  it('akış sırası tutardan bağımsız: hastane sırası (matris sütunları ve Excel ile aynı)', () => {
+    const t = org();
+    const y = t.s.people.find((x) => x.id === 'y')!;
+    // y'nin payı E'ye: E (200 + 400) en büyük olur, sıra yine B, C, E
+    t.s.people[t.s.people.indexOf(y)] = { ...y, effort: [{ hospitalId: 'E', bp: 10000 }] };
+    const vv = buildAllocationView(t.s, t.costs, 'A', ALL)!;
+    expect(vv.flows.map((f) => [f.hospital.id, f.annual])).toEqual([['B', 300], ['C', 500], ['E', 600]]);
+    expect(vv.flows.map((f) => f.offsetBp)).toEqual([0, vv.flows[0]!.shareBp, vv.flows[0]!.shareBp + vv.flows[1]!.shareBp]);
+  });
+
+  it('kişi sayıları alan modelinin kuralından (isUndistributable, inAllocationScope)', () => {
+    const n = s.people.filter((p) => inAllocationScope(p, costs, 'A')).length;
+    const u = s.people.filter((p) => inAllocationScope(p, costs, 'A') && isUndistributable(p, 'A')).length;
+    expect(v.people).toEqual({ inScope: n, undistributable: u });
   });
 
   it('kişi sayıları: kapsamdaki maliyetli kişiler ve dağıtılamayanlar', () => {

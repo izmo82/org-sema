@@ -351,7 +351,7 @@ function HospitalsScreen() {
         )}
       </div>
 
-      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} />}
+      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} approved={scenario.status === 'approved'} />}
       {state && (
         <>
           <BarScope>{t('scenarioBar.scopeCount', { hospitals: fmt.count(state.hospitals.length), people: fmt.count(activePeople) })}</BarScope>

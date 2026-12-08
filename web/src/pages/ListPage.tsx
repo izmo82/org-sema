@@ -18,6 +18,7 @@ import type { SortState } from '../components/sort.ts';
 import { EMPTY_FILTER, isEmptyFilter, matchPerson } from '../filter.ts';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
+import { exportNoteVisible } from '../exportDisclosure.ts';
 import { buildList, exportScope, type ListRow } from '../listModel.ts';
 import { pickPayrollParams } from '../chart/payrollYear.ts';
 import { departmentTones } from '../chart/tones.ts';
@@ -100,7 +101,7 @@ function ListScreen() {
   // Dosya her zaman tüm kadro (senaryo açıksa senaryonun); ekran farklıysa etiket, görünür not ve bildirim söyler
   const scope = exportScope({ filtered, liveRaise: liveRaise.on && liveRaise.pct !== 0, scenario: scenario?.status ?? 'none' });
   const exportNotes = scope.notes.map((k) => t(k)).join(' ');
-  const showExportNote = scope.allStaffToast || scope.disabled;
+  const showExportNote = exportNoteVisible({ differs: scope.allStaffToast, disabled: scope.disabled, scenario: scenario?.status ?? 'none' });
   const exportLabel = exporting ? t('list.exporting') : t(scope.label);
   const runExport = useCallback(async () => {
     if (scope.disabled) {
@@ -169,7 +170,7 @@ function ListScreen() {
           <p>{t(`scenario.closed.${scenario.status}`)}</p>
         </div>
       )}
-      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} />}
+      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} approved={scenario.status === 'approved'} />}
 
       {state && (
         <>

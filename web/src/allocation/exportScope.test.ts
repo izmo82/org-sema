@@ -20,6 +20,9 @@ describe('allocationExport: ekran dosyadan farklıysa görünür söylenir (Task
   it('senaryo: dosya senaryonun görünümü (artış senaryonun kendi alanı, dosyada da var)', () => {
     expect(allocationExport({ liveRaise: true, scenario: 'draft' })).toEqual({ label: 'allocation.export', notes: ['list.exportScenario'], differs: false, disabled: false });
   });
+  it('onaylanmış senaryo: ekran canlı, dosya canlı; onay notu (liste ile aynı ortak not, fix 1 D3)', () => {
+    expect(allocationExport({ liveRaise: true, scenario: 'approved' })).toEqual({ label: 'allocation.export', notes: ['list.exportApproved'], differs: false, disabled: false });
+  });
   it('arşivlenmiş senaryo dışa aktarılamaz', () => {
     expect(allocationExport({ liveRaise: false, scenario: 'archived' })).toEqual({ label: 'allocation.export', notes: ['list.exportArchived'], differs: false, disabled: true });
   });
