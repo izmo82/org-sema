@@ -42,6 +42,7 @@ import { esc } from '../hospitals/dragDom.ts';
 import { enterTransition } from '../hospitals/entry.ts';
 import { useHospitalDrag } from '../hospitals/useHospitalDrag.ts';
 import { useDistributorToggle } from '../allocation/DistributorToggle.tsx';
+import { closedNotice } from '../scenario/closedNotice.ts';
 
 /** Sayfa antetin altından ekranın sonuna kadar: üst kenar ölçülür (antet telefonda iki satıra sarar). */
 function useFillHeight() {
@@ -314,7 +315,7 @@ function HospitalsScreen() {
           <div className="notice notice--warning" role="status"><Icon name="info" className="notice__icon" /><p>{t('scenario.notFound')}</p></div>
         )}
         {scenario && scenario.status !== 'draft' && (
-          <div className="notice" role="status"><Icon name="info" className="notice__icon" /><p>{t(`scenario.closed.${scenario.status}`)}</p></div>
+          <div className="notice" role="status"><Icon name="info" className="notice__icon" /><p>{closedNotice(scenario, sc.paramsRows, 'history')}</p></div>
         )}
         {!scenario && live && !loading && (
           <div className="notice notice--neutral hosp-page__hint" role="note"><Icon name="info" className="notice__icon" /><p>{isAdmin ? t('hospitals.liveHintAdmin') : t('hospitals.liveHintUser')}</p></div>
@@ -351,7 +352,7 @@ function HospitalsScreen() {
         )}
       </div>
 
-      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} approved={scenario.status === 'approved'} />}
+      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} status={scenario.status} />}
       {state && (
         <>
           <BarScope>{t('scenarioBar.scopeCount', { hospitals: fmt.count(state.hospitals.length), people: fmt.count(activePeople) })}</BarScope>

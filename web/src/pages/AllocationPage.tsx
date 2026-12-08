@@ -31,6 +31,7 @@ import { useDistributorToggle } from '../allocation/DistributorToggle.tsx';
 import { allocationExport, allocationExportQuery } from '../allocation/exportScope.ts';
 import { exportNoteVisible } from '../exportDisclosure.ts';
 import { ALL_SCOPE, buildAllocationView, sanitizeScope, sourceOptions, type AllocationScope, type AllocationView } from '../allocation/model.ts';
+import { closedNotice } from '../scenario/closedNotice.ts';
 
 export function AllocationPage() {
   return (
@@ -148,8 +149,8 @@ function AllocationScreen() {
 
   const exp = allocationExport({ liveRaise: !scenario && liveRaise.on && liveRaise.pct !== 0, scenario: scenario?.status ?? 'none' });
   const exportNotes = exp.notes.map((k) => t(k)).join(' ');
-  // Not görünür: ekran dosyadan farklıysa (canlı artışlı görünüm), dosya alınamıyorsa ya da senaryo onaylanmışsa (ortak kural)
-  const showNote = exportNoteVisible({ differs: exp.differs, disabled: exp.disabled, scenario: scenario?.status ?? 'none' });
+  // Not görünür: ekran dosyadan farklıysa (canlı artışlı görünüm) ya da dosya alınamıyorsa (ortak kural)
+  const showNote = exportNoteVisible({ differs: exp.differs, disabled: exp.disabled });
   const exportLabel = exporting ? t('list.exporting') : t(exp.label);
   const runExport = useCallback(async () => {
     if (!sourceId) return;
@@ -200,9 +201,9 @@ function AllocationScreen() {
         <div className="notice notice--warning alloc-notice" role="status"><Icon name="info" className="notice__icon" /><p>{t('scenario.notFound')}</p></div>
       )}
       {scenario && scenario.status !== 'draft' && (
-        <div className="notice alloc-notice" role="status"><Icon name="info" className="notice__icon" /><p>{t(`scenario.closed.${scenario.status}`)}</p></div>
+        <div className="notice alloc-notice" role="status"><Icon name="info" className="notice__icon" /><p>{closedNotice(scenario, sc.paramsRows, 'readOnly')}</p></div>
       )}
-      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} approved={scenario.status === 'approved'} />}
+      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} status={scenario.status} />}
 
       {state && source && (
         <>

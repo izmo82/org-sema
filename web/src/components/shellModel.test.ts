@@ -105,3 +105,15 @@ describe('antet katlama (≥1025; tur 3, F2)', () => {
     expect(foldTitleBlock({ ...base, wide: false, contentRight: 1098 })).toBe(false);
   });
 });
+
+describe('scenarioHintKey: antet ipucu senaryo durumuna göre (Task 14 fix 2 D)', () => {
+  it('canlı, taslak, onaylı, arşivlenmiş', async () => {
+    const { scenarioHintKey } = await import('./shellModel.ts');
+    expect(scenarioHintKey(null)).toBe('scenarioBar.liveHint');
+    expect(scenarioHintKey({ name: 'a', revision: 1 })).toBe('scenarioBar.scenarioHint');
+    expect(scenarioHintKey({ name: 'a', revision: 1, status: 'draft' })).toBe('scenarioBar.scenarioHint');
+    expect(scenarioHintKey({ name: 'a', revision: 1, status: 'approved' })).toBe('scenarioBar.approvedHint');
+    expect(scenarioHintKey({ name: 'a', revision: 1, status: 'archived' })).toBe('scenarioBar.archivedHint');
+    expect(t('scenarioBar.archivedHint')).not.toMatch(/onaylanınca/);
+  });
+});

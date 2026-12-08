@@ -1,6 +1,7 @@
 // Dağıtım dosyası (/api/excel/allocation) ekranla aynı kapsamı ister: kaynak, departman, birim, senaryo (yalnız kimlikler;
 // tutar asla). Notlar personel listesiyle ortak (exportDisclosure): canlıda artışlı görünüm — etiket "(artışsız)",
-// görünür not, bildirim eki; onaylanmış senaryo — ekran da dosya da güncel canlı, görünür not; arşivlenmiş — kapalı.
+// görünür not, bildirim eki; onaylanmış senaryo — ekran = dosya (canlı durum, senaryonun yılı ve artışı), not yalnız
+// açıklamada (anlamı sayfa bildirimi taşır); arşivlenmiş — kapalı.
 import { exportDisclosure, type ExportSide } from '../exportDisclosure.ts';
 import type { TrKey } from '../i18n/tr.ts';
 import type { AllocationScope } from './model.ts';

@@ -26,6 +26,7 @@ import { useSession } from '../session.tsx';
 import { paramsForYear } from '../scenario/data.ts';
 import { ScenarioSwitcher, useScenarioPhoneCommands } from '../scenario/ScenarioBar.tsx';
 import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
+import { closedNotice } from '../scenario/closedNotice.ts';
 
 /** Az kayıtlı kadro (5–10 kişi): tablonun altında tek satır yönlendirme. */
 const FEW = 10;
@@ -101,7 +102,7 @@ function ListScreen() {
   // Dosya her zaman tüm kadro (senaryo açıksa senaryonun); ekran farklıysa etiket, görünür not ve bildirim söyler
   const scope = exportScope({ filtered, liveRaise: liveRaise.on && liveRaise.pct !== 0, scenario: scenario?.status ?? 'none' });
   const exportNotes = scope.notes.map((k) => t(k)).join(' ');
-  const showExportNote = exportNoteVisible({ differs: scope.allStaffToast, disabled: scope.disabled, scenario: scenario?.status ?? 'none' });
+  const showExportNote = exportNoteVisible({ differs: scope.allStaffToast, disabled: scope.disabled });
   const exportLabel = exporting ? t('list.exporting') : t(scope.label);
   const runExport = useCallback(async () => {
     if (scope.disabled) {
@@ -167,10 +168,10 @@ function ListScreen() {
       {scenario && scenario.status !== 'draft' && (
         <div className="notice list-notice" role="status">
           <Icon name="info" className="notice__icon" />
-          <p>{t(`scenario.closed.${scenario.status}`)}</p>
+          <p>{closedNotice(scenario, sc.paramsRows, 'readOnly')}</p>
         </div>
       )}
-      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} approved={scenario.status === 'approved'} />}
+      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} status={scenario.status} />}
 
       {state && (
         <>

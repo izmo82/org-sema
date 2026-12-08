@@ -721,18 +721,22 @@ senaryo + ücret artışı). Metin her zaman `t()`, tutar `fmt.money` (kuruş ta
   açıklama. Bordro parametresi yoksa "Dağıt" `aria-disabled` ve neden yazılı.
 - **Özet şeridi (`.alloc-strip`, ilk Dağıt'tan sonra):** sonuç ekrana sığsın diye girdiler tek satıra toplanır
   (1280'de 68 px; dar ekranda sarar): kaynak bölümlü seçimi (`.segmented`, ≤6 hastane, yine tek dokunuş; fazlasında
-  gruplu seçim kutusu), yöneticide kaynağın yanında "…" menüsü (dağıtıcı işareti, aynı onay penceresi), "Tüm
+  gruplu seçim kutusu), yöneticide kaynağın yanında tek dokunuşluk dağıtıcı düğmesi (`.alloc-strip__dist`,
+  `aria-pressed` = kaynağın işareti, basılıyken mürekkep dolgu; etiket "<ad> dağıtıcı hastane", ipucu işaretle/kaldır;
+  aynı onay penceresi, "Canlı ana veri…" notu açıklamada ve pencerede), "Tüm
   departmanlar" ve "Tüm birimler" seçim kutuları, "Dağıt". Görünür etiket yok (değerler kendini anlatır; etiketler ve
-  `aria-label="Dağıtım girdileri"` ekran okuyucuya). Kaynak/kapsam değiştirmek genişteki kadar dokunuş; dağıtıcı
-  işareti anahtarda 1 dokunuş + onay iken şeritte 2 dokunuş + onay (ilk açılıştaki geniş yüzeyde anahtar aynen var).
+  `aria-label="Dağıtım girdileri"` ekran okuyucuya). Kaynak/kapsam değiştirmek ve dağıtıcı işareti genişteki kadar
+  dokunuş (işaret: 1 dokunuş + onay, anahtardaki gibi).
   ≤720 bölümlü seçim 2×2 (uzun ad ve rozet alt alta), iki seçim kutusu yan yana, Dağıt tam genişlik.
 - **Dağıt'tan önce (`.alloc-ready`):** kesik çerçeveli davet: "Dağıtıma hazır", seçili kaynak + kapsam + kişi sayısı,
   "Hesaplamak için Dağıt'a basın"; yanında sonucun soluk taslağı (kaynak çubuğu ve üç kademeli şerit).
 - **Açılış hareketi (yalnız ilk Dağıt):** rakamlar 0'dan sayar (`CountUp from=0`); akış paneli görünür alana
   girince (Motion `whileInView`, `once`, `amount: 0.3`) kaynak çubuğu soldan açılır (`springs.snappy`, `scaleX`),
   şeritler kendi dilimlerinden sırayla büyür (70 ms arayla) ve tutarları 0'dan sayar; matriste her departman grubu
-  görünür alana girince satırları sırayla belirir (grup içinde ilk 14 satır 25 ms arayla, sonrası birlikte). Ekranın
-  altında kalan kısım kaydırınca oynar (görünmeden bitmez). Sonra kaynak/kapsam/senaryo değişince yeniden oynamaz:
+  görünür alana girer girmez (`amount: 'some'`: yatay kayan geniş tabloda ya da ekrandan uzun grupta oran eşiği hiç
+  dolmayabilir) satırlarını sırayla gösterir (grup içinde ilk 14 satır 25 ms arayla, sonrası birlikte). Güvenlik ağı:
+  matris paneli görünür alana girdikten 1,5 s sonra bütün satırlar görünür hâle geçer (daha aşağıdaki gruplar o zaman
+  hareketsiz gelir; satır hiçbir durumda opaklık 0'da kalmaz). Ekranın altında kalan kısım kaydırınca oynar. Sonra kaynak/kapsam/senaryo değişince yeniden oynamaz:
   rakamlar eski değerden yeniye sayar, şerit ve dilimler yeni konumlarına CSS geçişiyle kayar (`--dur-base`), yeni
   matris satırları anında gelir; düzen zıplamaz. Dağıt'a yeniden basmak açılışı bilerek tekrarlar. Azaltılmış harekette
   hepsi anlık. Sonuç ekranın altında kalıyorsa görünür alana kaydırılır; canlı bölge dört rakamı okur.
@@ -754,14 +758,21 @@ senaryo + ücret artışı). Metin her zaman `t()`, tutar `fmt.money` (kuruş ta
   aynı), son sütun "Toplam" (ince sol çizgi), altta muhasebe cetveli toplam satırı (= Dağıtılan). Sıfır hücre soluk
   "—" (ekran okuyucuya ₺0,00). Hedeflere dağıtımı olmayan gruplar gösterilmez; kaç tane olduğu tablonun altında yazılır
   (tutarları kalan/dağıtılamayan rakamlarındadır). ≤1024 yatay kayar, ilk sütun yapışık, tutar dolgusu daha dar;
-  721–1024'te "Toplam" sütunu da sağa yapışık (kaydırılacak içerik varken sol kenarında gölge). Departman etiketi
+  721–1024'te "Toplam" sütunu da sağa yapışık (kaydırılacak içerik varken sol kenarında gölge); ad sütunu da
+  kaydırılmışken aynı kenarı taşır (ince sağ çizgi + gölge). Departman etiketi
   ekran okuyucudan gizli; satır başlığı "<ad> toplamı" okunur.
 - **Excel'e aktar:** antetin eylem hücresinde (telefonda "İşlemler" menüsünde), yalnız sonuç varken. Aynı kapsamı ister
   (`/api/excel/allocation?hospitalId&departmentId&unitId&scenarioId`). Canlı artışlı görünümde dosya artışsızdır:
   etiket "Excel'e aktar (artışsız)", görünür not ve bildirim söyler (Task 12 deseni); arşivlenmiş senaryoda düğme
-  `aria-disabled` + not; onaylanmış senaryoda ekran ve dosya canlıdır, not bunu her zaman söyler. Not ve etiket kuralı
-  `web/src/exportDisclosure.ts`'te Liste ile ortak.
-- **Dağıtıcı işareti (yalnız yönetici):** burada anahtar (ilk açılış) ve şeridin "…" menüsü, `/hastaneler`'de sütun
+  `aria-disabled` + not; onaylanmış senaryoda ekran = dosya (canlı durum, senaryonun parametre yılı ve artışı), not
+  yalnız açıklamada — anlamı sayfa bildirimi taşır. Not ve etiket kuralı `web/src/exportDisclosure.ts`'te Liste ile ortak.
+- **Kapalı senaryo bildirimi (`scenario/closedNotice.ts`, şema/liste/hastaneler/dağıtım):** tek bildirim, tek terim
+  ("canlı veri"). Onaylı: değişiklik listesi olan sayfalar (şema, hastaneler) "değişiklik listesi geçmiş olarak
+  okunur", olmayanlar (liste, dağıtım) "salt okunur. Ekran ve Excel aynı tutarları gösterir"; senaryo artışlı ya da
+  başka parametre yılıyla ise "Maliyetler senaryonun ücret artışı (%x) ve YYYY bordro parametreleriyle" eklenir.
+  Arşivlenmiş: "Senaryo arşivlendi; salt okunur." Antet ipucu: onaylı "Onaylandı; değişiklikler canlı veride.",
+  arşivlenmiş "Arşivlendi; salt okunur." (`shellModel.scenarioHintKey`).
+- **Dağıtıcı işareti (yalnız yönetici):** burada anahtar (ilk açılış) ve şeridin dağıtıcı düğmesi, `/hastaneler`'de sütun
   başlığının sağ iç boşluğunda dikey "⋮" menüsü (mutlak konumlu; başlık düzeni kullanıcı görünümüyle bire bir aynı:
   ad + rozet bir satırda, başlık yüksekliği ve rakam satırı bütün sütunlarda eşit; dokunma alanı üst boşluğa uzar)
   ("Hastane işlemleri": "Dağıtıcı olarak işaretle…" / "Dağıtıcı işaretini kaldır…"). İkisi aynı onay penceresini açar

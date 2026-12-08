@@ -16,7 +16,7 @@ import { useLogout, useSession } from '../session.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import {
-  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, foldTitleBlock, popScenario, pushScenario, railScrollTarget,
+  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, foldTitleBlock, popScenario, pushScenario, railScrollTarget, scenarioHintKey,
   type ScenarioRef, type SlotCounts, type SlotName,
 } from './shellModel.ts';
 
@@ -78,10 +78,10 @@ export function BarActions({ children }: { children: ReactNode }) {
  * Bağlıyken kabuk senaryo bağlamındadır: antet bordo çizgi + "Senaryo: <ad> · Sürüm n", tuval ızgarası bordoya çalar.
  * Yalnız gerçek bir senaryo açıkken (Task 11) kullanılır.
  */
-export function ScenarioMode({ name, revision, approved = false }: ScenarioRef) {
+export function ScenarioMode({ name, revision, status = 'draft' }: ScenarioRef) {
   const { enterScenario } = useContext(ShellContext);
   const [id] = useState(() => ++scenarioSeq);
-  useEffect(() => enterScenario(id, { name, revision, approved }), [enterScenario, id, name, revision, approved]);
+  useEffect(() => enterScenario(id, { name, revision, status }), [enterScenario, id, name, revision, status]);
   return null;
 }
 let scenarioSeq = 0;
@@ -334,7 +334,7 @@ export function Shell({ children }: { children?: ReactNode }) {
           <ContextCell scenario={scenario} />
           <div className="title-block__slot" ref={setScopeEl} />
           {counts.main === 0 && (
-            <div className="title-block__main"><p className="title-block__hint">{t(!scenario ? 'scenarioBar.liveHint' : scenario.approved ? 'scenarioBar.approvedHint' : 'scenarioBar.scenarioHint')}</p></div>
+            <div className="title-block__main"><p className="title-block__hint">{t(scenarioHintKey(scenario))}</p></div>
           )}
           <div className="title-block__main" ref={setMainEl} hidden={counts.main === 0} />
           <div

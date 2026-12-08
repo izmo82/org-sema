@@ -76,8 +76,9 @@ export function liveSide(live: OrgState, rows: readonly ParamsRow[] | undefined,
 }
 
 /**
- * Senaryonun görünümü: canlı + işlemler. Onaylanmış senaryonun işlemleri canlıya zaten işlenmiştir: görünümü güncel
- * canlıdır (işlemler yeniden uygulanmaz; çift uygulama ve sahte hata olmaz; dışa aktarma da canlıyı yazar). Değişiklik
+ * Senaryonun görünümü: canlı + işlemler. Onaylanmış senaryonun işlemleri canlıya zaten işlenmiştir: durumu güncel
+ * canlıdır (işlemler yeniden uygulanmaz; çift uygulama ve sahte hata olmaz), maliyeti senaryonun kendi parametre yılı ve
+ * ücret artışıyla — sunucunun dışa aktarması (excel.ts costSource) da tam olarak bunu yazar, ekran = dosya. Değişiklik
  * listesi geçmiş olarak okunur. Taslak ve arşivlenmiş: işlemler güncel canlıya uygulanır.
  */
 export function scenarioSide(
@@ -86,9 +87,14 @@ export function scenarioSide(
   meta: Pick<ScenarioMeta, 'paramsYear' | 'raisePct'> & { status?: ScenarioStatus },
   ops: ScenarioOp[],
 ): Side {
-  if (meta.status === 'approved') return liveSide(live, rows);
-  const { state, results } = applyOps(live, ops);
+  const { state, results } = meta.status === 'approved' ? { state: live, results: [] } : applyOps(live, ops);
   return withCosts(state, results, paramsForYear(rows, meta.paramsYear), meta.paramsYear, meta.raisePct);
+}
+
+/** Onaylanmış senaryo canlı yapının maliyetini canlı görünümden farklı hesaplıyor mu (artış ya da başka parametre yılı)? */
+export function approvedCostDiffers(rows: readonly ParamsRow[] | undefined, meta: Pick<ScenarioMeta, 'paramsYear' | 'raisePct'>): boolean {
+  const picked = rows ? pickPayrollParams(rows) : null;
+  return meta.raisePct !== 0 || (picked !== null && picked.year !== meta.paramsYear);
 }
 
 export function withCosts(state: OrgState, results: OpResult[], params: PayrollParams | null, paramsYear: number | null, raisePct: number): Side {

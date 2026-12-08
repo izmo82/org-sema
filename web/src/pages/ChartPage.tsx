@@ -32,6 +32,7 @@ import { GHOST_SUFFIX } from '../scenario/model.ts';
 import { CreateScenarioDialog, RaiseDialog, ScenarioSwitcher } from '../scenario/ScenarioBar.tsx';
 import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
 import { AddPersonDialog, AddUnitDialog, ApproveDialog, ArchiveDialog } from '../scenario/ScenarioDialogs.tsx';
+import { closedNotice } from '../scenario/closedNotice.ts';
 
 /** Tuval, antetin altından ekranın sonuna kadar: üst kenar ölçülür (antet telefonda iki satıra sarar). */
 function useFillHeight() {
@@ -286,7 +287,7 @@ function ChartScreen() {
         {scenario && scenario.status !== 'draft' && (
           <div className="notice" role="status">
             <Icon name="info" className="notice__icon" />
-            <p>{t(`scenario.closed.${scenario.status}`)}</p>
+            <p>{closedNotice(scenario, sc.paramsRows, 'history')}</p>
           </div>
         )}
         {(diff || scenario) && live && (
@@ -310,7 +311,7 @@ function ChartScreen() {
         )}
       </div>
 
-      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} approved={scenario.status === 'approved'} />}
+      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} status={scenario.status} />}
 
       {s && (
         <>

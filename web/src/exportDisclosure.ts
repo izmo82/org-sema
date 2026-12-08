@@ -1,8 +1,8 @@
 // Dışa aktarma kapsamının ortak notu (personel listesi ve maliyet dağıtımı aynı şeyi söyler; Task 12 deseni).
 // Dosyayı sunucu yazar: canlıda onaylanmış maliyetlerle (artış yok), taslak senaryoda canlı + işlemlerle, onaylanmış
-// senaryoda güncel canlıyla (işlemleri canlıya işlenmiştir; ekran da canlıyı gösterir), arşivlenmişte hiç (409).
-// Ekran dosyadan farklıysa (canlıda artışlı görünüm) ya da dışa aktarma kapalıysa ya da senaryo onaylanmışsa not
-// görünür; taslakta yalnız açıklama (düğmenin açıklaması, title).
+// senaryoda güncel canlı durumla, senaryonun parametre yılı ve artışıyla (ekran da aynısını gösterir), arşivlenmişte hiç (409).
+// Ekran dosyadan farklıysa (canlıda artışlı görünüm) ya da dışa aktarma kapalıysa not görünür; taslakta ve onaylıda
+// yalnız açıklama (düğmenin açıklaması, title; onaylıda sayfa bildirimi anlamı taşır).
 export type ExportSide = 'none' | 'draft' | 'approved' | 'archived';
 export type DisclosureNote = 'list.exportScenario' | 'list.exportApproved' | 'list.exportNoRaise' | 'list.exportArchived';
 
@@ -26,7 +26,11 @@ export function exportDisclosure(o: { liveRaise: boolean; scenario: ExportSide }
   }
 }
 
-/** Not ekranda görünür mü (değilse yalnız düğmenin ekran okuyucu açıklaması). */
-export function exportNoteVisible(o: { differs: boolean; disabled: boolean; scenario: ExportSide }): boolean {
-  return o.differs || o.disabled || o.scenario === 'approved';
+/**
+ * Not ekranda görünür mü (değilse yalnız düğmenin ekran okuyucu açıklaması). Yalnız dosya ekrandan farklıysa ya da
+ * dışa aktarma kapalıysa. Onaylanmış senaryoda dosya ekranla aynıdır; anlamı sayfa bildirimi taşır (fix 2: önceden
+ * onaylıda not zorla görünüyordu, bildirim + antet ipucu + not aynı şeyi üç kez söylüyordu).
+ */
+export function exportNoteVisible(o: { differs: boolean; disabled: boolean }): boolean {
+  return o.differs || o.disabled;
 }

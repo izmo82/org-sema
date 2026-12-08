@@ -2,13 +2,13 @@
 // gruplu seçim kutusu), kapsam (departman, birim; birim seçilince departmanı da gelir) ve tek "Dağıt" düğmesi.
 // İki biçim: ilk açılışta geniş yüzey (kaynak kartları tek satır, açıklamalar, yöneticide dağıtıcı anahtarı); ilk
 // "Dağıt"tan sonra sonuç ekrana sığsın diye aynı denetimler tek satırlık şeritte (`compact`): kaynak bölümlü seçimi
-// (yine tek dokunuş), Departman ve Birim seçim kutuları, Dağıt; yöneticide kaynağın "…" menüsünde dağıtıcı işareti
-// (onaylı akış DistributorToggle). Kullanıcı rozetleri görür, anahtarı/menüyü görmez.
+// (yine tek dokunuş), Departman ve Birim seçim kutuları, Dağıt; yöneticide kaynağın yanında tek dokunuşluk dağıtıcı
+// düğmesi (aria-pressed; geniş biçimdeki anahtarla aynı onaylı akış DistributorToggle). Kullanıcı rozetleri görür,
+// anahtarı/düğmeyi görmez.
 import type { Hospital, Id, OrgState } from '@os/domain';
 import { useId } from 'react';
 import { Select, Switch, Tag } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { MenuButton } from '../components/Menu.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { unitOptions, type AllocationScope } from './model.ts';
@@ -177,7 +177,7 @@ function SetupFull({ state, options, sourceId, scope, onSource, onScope, onRun, 
 }
 
 /**
- * Şerit: kaynak (tek dokunuş) · [yöneticide "…"] · Departman · Birim · Dağıt; 1280'de tek satır (~64 px). Görünür
+ * Şerit: kaynak (tek dokunuş) · [yöneticide dağıtıcı düğmesi] · Departman · Birim · Dağıt; 1280'de tek satır. Görünür
  * etiket yok (değerler kendini anlatır, şeridin adı "Dağıtım girdileri"); etiketler ekran okuyucuya açık.
  */
 function SetupStrip({ state, options, sourceId, scope, onSource, onScope, onRun, runDisabled, runNote, distributor }: SetupProps) {
@@ -209,21 +209,21 @@ function SetupStrip({ state, options, sourceId, scope, onSource, onScope, onRun,
           </span>
         )}
         {distributor && source && (
-          <MenuButton
-            className="alloc-strip__menu"
-            variant="icon"
-            float
-            icon="more"
-            label={t('distributor.columnActions', { name: source.name })}
-            items={[{
-              key: 'distributor',
-              icon: 'distribute',
-              label: t(source.isDistributor ? 'distributor.unmark' : 'distributor.mark'),
-              note: t('allocation.distributorSwitchHint'),
-              disabled: distributor.pending,
-              onSelect: () => { if (!distributor.pending) distributor.request(source); },
-            }]}
-          />
+          <>
+            <button
+              type="button"
+              className="icon-button alloc-strip__dist"
+              aria-pressed={source.isDistributor}
+              aria-label={t('allocation.distributorSwitch', { name: source.name })}
+              aria-describedby={`${id}-dist`}
+              aria-disabled={distributor.pending || undefined}
+              title={t(source.isDistributor ? 'distributor.unmarkNamed' : 'distributor.markNamed', { name: source.name })}
+              onClick={() => { if (!distributor.pending) distributor.request(source); }}
+            >
+              <Icon name="distribute" size={18} />
+            </button>
+            <span id={`${id}-dist`} className="sr-only">{t('allocation.distributorSwitchHint')}</span>
+          </>
         )}
       </div>
       <fieldset className="alloc-strip__scope">

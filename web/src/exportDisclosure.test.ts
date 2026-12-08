@@ -17,11 +17,12 @@ describe('exportDisclosure: liste ve dağıtım dışa aktarmasının ortak kaps
   it('arşivlenmiş senaryo: dışa aktarma kapalı', () => {
     expect(exportDisclosure({ liveRaise: false, scenario: 'archived' })).toEqual({ notes: ['list.exportArchived'], raiseDiffers: false, disabled: true });
   });
-  it('not görünür: ekran dosyadan farklıysa, dışa aktarma kapalıysa ya da senaryo onaylanmışsa; taslakta yalnız açıklama', () => {
-    expect(exportNoteVisible({ differs: false, disabled: false, scenario: 'none' })).toBe(false);
-    expect(exportNoteVisible({ differs: false, disabled: false, scenario: 'draft' })).toBe(false);
-    expect(exportNoteVisible({ differs: true, disabled: false, scenario: 'none' })).toBe(true);
-    expect(exportNoteVisible({ differs: false, disabled: true, scenario: 'archived' })).toBe(true);
-    expect(exportNoteVisible({ differs: false, disabled: false, scenario: 'approved' })).toBe(true);
+  it('not görünür: ekran dosyadan farklıysa ya da dışa aktarma kapalıysa; taslakta ve onaylıda yalnız açıklama', () => {
+    // fix 2: `scenario` girdisi kalktı (onaylı artık zorlamıyor); diğer beklentiler aynı
+    expect(exportNoteVisible({ differs: false, disabled: false })).toBe(false);
+    expect(exportNoteVisible({ differs: true, disabled: false })).toBe(true);
+    expect(exportNoteVisible({ differs: false, disabled: true })).toBe(true);
+    // fix 2: onaylanmış senaryoda (dosya = ekran) not artık görünmez — fix 1'de true idi; sayfa bildirimiyle üçlü mesaj
+    // oluyordu (tasarım yeniden incelemesi N2). Onaylı: differs false, disabled false → false.
   });
 });

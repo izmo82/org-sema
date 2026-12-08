@@ -192,9 +192,13 @@ kaynak toplam ₺21.843.009,30; dağıtılan ₺4.307.290,67 (Merkez ₺1.035.06
 
 Doğrulanmayan / sınırlar:
 - Canlı artışlı görünümde dosya artışsızdır (sunucu canlı artışı hesaplamaz); ekran bunu etiket, not ve bildirimle
-  söyler. Onaylanmış senaryonun görünümü canlıdır (işlemleri zaten canlıya işlendi, yeniden uygulanmaz; değişiklik
-  listesi geçmiş olarak okunur); ekran, dosya ve bildirim bunu söyler (Task 14 düzeltme turu 1; önceden ekran canlı +
-  işlemleri yeniden uyguluyordu). Arşivlenmiş senaryo değişmedi (güncel canlı üzerinde ne olurdu).
+  söyler. Onaylanmış senaryonun görünümü güncel canlı durumdur (işlemleri zaten canlıya işlendi, yeniden uygulanmaz;
+  değişiklik listesi geçmiş olarak okunur), maliyeti senaryonun kendi parametre yılı ve ücret artışıyla — sunucunun
+  dışa aktarmasıyla aynı girdiler (ekran = Excel; artış ya da başka yıl varsa bildirim söyler). Task 14 düzeltme turu
+  1–2; önceden ekran canlı + işlemleri yeniden uyguluyordu. Arşivlenmiş senaryo değişmedi (güncel canlı üzerinde ne
+  olurdu); antet ipucu artık "Arşivlendi; salt okunur."
+- Onaylanmış senaryonun değişiklik listesi işlemleri güncel canlıya göre anlatır; taşıma/ad değişikliğinin "önceki"
+  tarafı onay sonrası değeri gösterebilir (ertelendi).
 - Sunucu dışa aktarmada bu yılın parametresi yoksa en son yılı, ekran bu yıldan önceki en son yılı kullanır; ikisi
   yalnız gelecek yıl parametresi girilmiş ve bu yılınki yokken ayrışır.
 - Gerçek dokunmatik cihaz, Safari ve Firefox denenmedi; dokunma CDP ile benzetildi.

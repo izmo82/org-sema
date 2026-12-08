@@ -102,7 +102,12 @@
 .alloc-strip__seg .segmented__item { gap: var(--s-2); padding-inline: var(--s-3); }
 .alloc-strip__name { white-space: nowrap; }
 .alloc-strip__seg .segmented__item.is-on .tag { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
-.alloc-strip__menu .menu__trigger--icon { width: 2.5rem; height: 2.5rem; }
+/* Dağıtıcı düğmesi (yönetici): basılıyken mürekkep dolgu (bölümlü seçimin seçili hâli gibi), değilken ince çerçeve */
+.alloc-strip__dist { flex: none; width: 2.5rem; height: 2.5rem; border: 1px solid var(--line-strong); color: var(--ink-2); }
+.alloc-strip__dist[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
+.alloc-strip__dist[aria-pressed='true']:hover { background: var(--ink); color: var(--surface); }
+.alloc-strip__dist[aria-disabled='true'] { opacity: 0.55; cursor: progress; }
+.alloc-strip__dist:focus-visible { box-shadow: var(--focus-ring); }
 .alloc-strip__run { display: flex; align-items: center; gap: var(--s-3); margin-left: auto; }
 .alloc-strip__run .alloc-run__button { min-height: 2.5rem; }
 .alloc-strip__note { margin-top: 0; max-width: 18rem; }
@@ -280,7 +285,9 @@
   .alloc-matrix-panel .table thead th { top: var(--sticky-top); }
 }
 
-/* Tablet: Toplam sütunu sağa yapışır (ilk sütun da yapışık kalır); kaydırılacak içerik varken sol kenarında gölge */
+/* Tablet: Toplam sütunu sağa yapışır (ilk sütun da yapışık kalır); kaydırılacak içerik varken sol kenarında gölge.
+   data.css'teki .table-scroll--sticky-end kurallarının kopyası: o sınıf ≤720'de ad sütununu da serbest bırakır, burada
+   telefonda ad sütunu yapışık kalmalı. */
 @media (min-width: 721px) and (max-width: 1024px) {
   .alloc-matrix-panel .table-scroll .table tr > :last-child {
     position: sticky;
@@ -290,10 +297,14 @@
     transition: box-shadow var(--dur-fast) var(--ease-out);
   }
   .alloc-matrix-panel .table-scroll .table thead tr > :last-child { z-index: 2; }
-  .alloc-matrix-panel .table-scroll .table tbody tr > :last-child { top: auto; }
   .alloc-matrix-panel .table-scroll .table tbody tr:hover > :last-child { background: var(--ground); }
   .alloc-matrix-panel .table-scroll[data-more-end] .table tr > :last-child { box-shadow: -6px 0 6px -4px var(--shadow-edge); }
   .alloc-matrix-panel .table-scroll::after { display: none; }
+  /* Yapışık ad sütunu da aynı kenarı taşır: altından kayan tutarların kesik ucu başıboş görünmez (Toplam'ın ince sol
+     çizgisi + gölgesinin aynası) */
+  .alloc-matrix-panel .table-scroll[data-more-start] .table tr > :first-child:not([colspan]) {
+    box-shadow: inset -1px 0 0 var(--line), 6px 0 6px -4px var(--shadow-edge);
+  }
 }
 @media (max-width: 1024px) {
   .alloc-matrix .num { padding-inline: var(--s-2); }

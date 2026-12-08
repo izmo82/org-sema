@@ -14,8 +14,8 @@ export function adjustSlot(c: SlotCounts, name: SlotName, delta: 1 | -1): SlotCo
 export interface ScenarioRef {
   name: string;
   revision: number;
-  /** Onaylanmış senaryo: değişiklikleri canlıya işlendi; antet ipucu bunu söyler (görünüm canlıdır). */
-  approved?: boolean;
+  /** Senaryo durumu: antet ipucu onaylıda "değişiklikler canlı veride", arşivlenmişte "salt okunur" der. */
+  status?: 'draft' | 'approved' | 'archived';
 }
 type Entry = readonly [id: number, ref: ScenarioRef];
 
@@ -27,6 +27,14 @@ export function popScenario(stack: readonly Entry[], id: number): Entry[] {
 }
 export function currentScenario(stack: readonly Entry[]): ScenarioRef | null {
   return stack.length ? stack[stack.length - 1]![1] : null;
+}
+
+/** Antet ipucu: canlı, taslak senaryo, onaylanmış ya da arşivlenmiş senaryo. */
+export function scenarioHintKey(s: ScenarioRef | null) {
+  if (!s) return 'scenarioBar.liveHint' as const;
+  if (s.status === 'approved') return 'scenarioBar.approvedHint' as const;
+  if (s.status === 'archived') return 'scenarioBar.archivedHint' as const;
+  return 'scenarioBar.scenarioHint' as const;
 }
 
 /** Bağlam hücresinin değeri: "Canlı yapı" ya da "Senaryo: <ad> · Sürüm n". */
