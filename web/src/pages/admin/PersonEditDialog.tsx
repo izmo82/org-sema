@@ -405,10 +405,12 @@ function LeaveDialog({ open, person, live, onCancel, onDone }: {
 // ---------------------------------------------------------------- Yeni işe giriş (oluşturma kipi)
 
 /** Canlıda yeni kişi: senaryodaki kişi ekleme formu (alanlar ve doğrulama aynı), gönderim POST /api/people. */
-export function HireDialog({ open, nodeId, live, params, onClose, onOpenScenario, onAddHospital }: {
+export function HireDialog({ open, nodeId, resume = null, live, params, onClose, onOpenScenario, onAddHospital }: {
   open: boolean;
   /** Ön doldurma: şemada üzerine gelinen birim/departman/kişi düğümü (nodeIds biçimi) ya da null. */
   nodeId: string | null;
+  /** "Hastane ekle" kutusundan dönüş: form sıfırlanmaz; eklenen hastane (varsa) kadro hastanesi olur (Z-C1). */
+  resume?: { hospitalId: string | null } | null;
   live: OrgState;
   params: PayrollParams | null;
   onClose: () => void;
@@ -444,6 +446,7 @@ export function HireDialog({ open, nodeId, live, params, onClose, onOpenScenario
       selectedId={nodeId}
       onAdd={() => undefined}
       hire={{ onHire, onOpenScenario, onAddHospital }}
+      resume={resume}
     />
   );
 }

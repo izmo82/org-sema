@@ -446,6 +446,8 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
     await expect(dlg).toContainText('Önce bir hastane gerekir');
     await expect(dlg.getByRole('button', { name: 'İşe girişi kaydet' })).toBeDisabled();
     await shot(page, info, 'ise-giris-hastane-yok', 'İşe giriş: hastane yok', '"Önce bir hastane gerekir"; kaydet kapalı; Hastane ekle + Excel içe aktarma yolları');
+    // Final fix wave Z-C1: geri dönüşte yazılanların korunduğu da sınansın diye önce ad yazılır.
+    await dlg.getByLabel('Ad', { exact: true }).fill('Envanter');
     await press(page, info, dlg.getByRole('button', { name: 'Hastane ekle' }));
     dlg = page.locator('dialog[open]');
     await expect(dlg.getByRole('heading', { name: 'Hastane ekle' })).toBeVisible();
@@ -454,13 +456,17 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
     await dlg.getByLabel('Kısa ad', { exact: true }).fill('ENV');
     await press(page, info, dlg.getByRole('button', { name: 'Hastaneyi ekle' }));
     await expect(page.locator('.toast').filter({ hasText: 'Envanter Hastanesi eklendi.' })).toBeVisible();
-    await expect(page.locator('dialog[open]')).toHaveCount(0);
-    await expect(page).toHaveURL(/\/liste/);
-    await barAction(page, info, 'Yeni kişi (işe giriş)');
+    // Final fix wave Z-C1 (eski test değişti, gerekçe): eskiden hastane eklenince kutu kapanıyor, test işe girişi elle yeniden
+    // açıyordu; bu, istenen geri dönüşü değil elle yeniden açmayı kanıtlıyordu. Artık işe giriş kutusu kendiliğinden geri
+    // gelir; test geri dönüşü, yazılan adın korunduğunu ve yeni hastanenin seçili olduğunu sınar (ek dokunuş yok).
     dlg = page.locator('dialog[open]');
+    await expect(dlg.getByRole('heading', { name: 'Yeni kişi (işe giriş)' })).toBeVisible();
+    await expect(page.locator('dialog[open]')).toHaveCount(1);
+    await expect(page).toHaveURL(/\/liste/);
     await expect(dlg).not.toContainText('Önce bir hastane gerekir');
-    await expect(dlg.getByLabel('Kadro hastanesi', { exact: true })).toContainText('Envanter Hastanesi');
-    await shot(page, info, 'ise-giris-hastane-eklendi-geri-donus', 'Hastane eklendikten sonra işe giriş', 'aynı ekrana dönüldü; engel kalktı; kadro hastanesi seçilebilir');
+    await expect(dlg.getByLabel('Ad', { exact: true })).toHaveValue('Envanter');
+    await expect(dlg.getByLabel('Kadro hastanesi', { exact: true }).locator('option:checked')).toHaveText('Envanter Hastanesi');
+    await shot(page, info, 'ise-giris-hastane-eklendi-geri-donus', 'Hastane eklendikten sonra işe giriş', 'işe giriş kutusuna kendiliğinden dönüldü; yazılan ad korundu; yeni hastane seçili; engel kalktı');
     await page.keyboard.press('Escape');
 
     // Departman ve hastane yok

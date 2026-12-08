@@ -39,7 +39,8 @@ export function OrgEntityDialog({ target, live, onClose }: {
   /** null iken kapalı. Hastanede id null: yeni hastane. */
   target: EntityTarget | null;
   live: OrgState;
-  onClose: () => void;
+  /** `createdId`: yeni hastane eklendiyse kimliği (çağıran, ör. işe giriş kutusu, onu seçebilir). */
+  onClose: (createdId?: Id) => void;
 }) {
   const uid = useId();
   const qc = useQueryClient();
@@ -137,10 +138,10 @@ export function OrgEntityDialog({ target, live, onClose }: {
     }
     setBusy(true);
     try {
-      await api.send(method, path, body);
+      const res = await api.send<{ id?: Id } | undefined>(method, path, body);
       await qc.invalidateQueries({ queryKey: keys.org });
       toast.show(t(method === 'POST' ? 'entity.added' : 'entity.saved', { name }), 'success');
-      onClose();
+      onClose(method === 'POST' ? res?.id : undefined);
     } catch (e) {
       void qc.invalidateQueries({ queryKey: keys.org });
       const fe = serverFieldError(e, target.kind);
@@ -162,7 +163,7 @@ export function OrgEntityDialog({ target, live, onClose }: {
       size="md"
       actions={(
         <>
-          <button type="button" className="button button--ghost" onClick={onClose} disabled={busy}>{t('action.cancel')}</button>
+          <button type="button" className="button button--ghost" onClick={() => onClose()} disabled={busy}>{t('action.cancel')}</button>
           <button type="submit" form={`${uid}-form`} className="button button--primary" disabled={busy} aria-busy={busy || undefined}>
             {busy ? t('live.saving') : t(isNewHospital ? 'entity.add' : 'entity.save')}
           </button>

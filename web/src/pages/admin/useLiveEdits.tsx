@@ -14,8 +14,11 @@ import { HireDialog, PersonEditDialog } from './PersonEditDialog.tsx';
 export type LiveTarget =
   | EntityTarget
   | { kind: 'person'; id: Id }
-  /** Yeni işe giriş; nodeId (nodeIds biçimi) formu o birim/departmana göre doldurur. */
-  | { kind: 'hire'; nodeId: string | null };
+  /**
+   * Yeni işe giriş; nodeId (nodeIds biçimi) formu o birim/departmana göre doldurur. `resume`: işe giriş kutusundan
+   * açılan "Hastane ekle" kutusundan dönüş (yazılanlar korunur; eklenen hastane kadro hastanesi olarak seçilir).
+   */
+  | { kind: 'hire'; nodeId: string | null; resume?: { hospitalId: Id | null } };
 
 export interface LiveEdits {
   /** Kişi, işe giriş, departman ve birim girişleri (yönetici + canlı görünüm). */
@@ -31,6 +34,8 @@ export function useLiveEdits(): LiveEdits {
   const { live, scenario, requestedId, paramsRows, create } = useScenario();
   const [target, setTarget] = useState<LiveTarget | null>(null);
   const [creating, setCreating] = useState(false);
+  // İşe giriş kutusundan "Hastane ekle" ile çıkıldı: hastane kutusu kapanınca bu işe girişe dönülür (Z-C1).
+  const [hireReturn, setHireReturn] = useState<{ nodeId: string | null } | null>(null);
   const enabled = isAdmin && Boolean(live) && !scenario && !requestedId;
   const hospitals = isAdmin && Boolean(live);
   const params = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows)?.params ?? null : null), [paramsRows]);
@@ -39,7 +44,13 @@ export function useLiveEdits(): LiveEdits {
     if (!isAdmin) return;
     setTarget(x);
   }, [isAdmin]);
-  const close = useCallback(() => setTarget(null), []);
+  const close = useCallback(() => { setTarget(null); setHireReturn(null); }, []);
+  const closeEntity = useCallback((createdId?: Id) => {
+    if (hireReturn) {
+      setTarget({ kind: 'hire', nodeId: hireReturn.nodeId, resume: { hospitalId: createdId ?? null } });
+      setHireReturn(null);
+    } else setTarget(null);
+  }, [hireReturn]);
 
   const person = target?.kind === 'person' && live ? live.people.find((p) => p.id === target.id && p.active) ?? null : null;
   const entity = target && (target.kind === 'department' || target.kind === 'unit' || target.kind === 'hospital') ? target : null;
@@ -56,16 +67,20 @@ export function useLiveEdits(): LiveEdits {
           <HireDialog
             open={target?.kind === 'hire'}
             nodeId={target?.kind === 'hire' ? target.nodeId : null}
+            resume={target?.kind === 'hire' ? target.resume ?? null : null}
             live={live}
             params={params}
             onClose={close}
             onOpenScenario={() => { setTarget(null); setCreating(true); }}
-            onAddHospital={() => setTarget({ kind: 'hospital', id: null })}
+            onAddHospital={() => {
+              setHireReturn({ nodeId: target?.kind === 'hire' ? target.nodeId : null });
+              setTarget({ kind: 'hospital', id: null });
+            }}
           />
           <CreateScenarioDialog open={creating} onClose={() => setCreating(false)} paramsRows={paramsRows} create={create} />
         </>
       )}
-      {hospitals && <OrgEntityDialog target={entity && (enabled || entity.kind === 'hospital') ? entity : null} live={live} onClose={close} />}
+      {hospitals && <OrgEntityDialog target={entity && (enabled || entity.kind === 'hospital') ? entity : null} live={live} onClose={closeEntity} />}
     </>
   ) : null;
   return { enabled, hospitals, open, dialogs };

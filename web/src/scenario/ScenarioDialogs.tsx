@@ -55,7 +55,7 @@ export interface HireMode {
   onAddHospital?: () => void;
 }
 
-export function AddPersonDialog({ open, onClose, view, live, params, raisePct, selectedId, onAdd, hire }: {
+export function AddPersonDialog({ open, onClose, view, live, params, raisePct, selectedId, onAdd, hire, resume = null }: {
   open: boolean;
   onClose: () => void;
   view: OrgState;
@@ -66,6 +66,8 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
   selectedId: string | null;
   onAdd: (body: OpBody, name: string) => void;
   hire?: HireMode;
+  /** Ara kutudan (ör. "Hastane ekle") dönüş: yazılanlar korunur; verilen hastane kadro hastanesi olarak seçilir. */
+  resume?: { hospitalId: string | null } | null;
 }) {
   const uid = useId();
   const [busy, setBusy] = useState(false);
@@ -76,6 +78,12 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
   const [personId, setPersonId] = useState(() => crypto.randomUUID());
   useEffect(() => {
     if (!open) return;
+    if (resume) {
+      const h = resume.hospitalId;
+      if (h) setF((o) => ({ ...o, payrollHospitalId: h }));
+      if (h) setErrors((e) => ({ ...e, payrollHospitalId: undefined }));
+      return;
+    }
     setF({ ...blankPerson(startDay()), ...defaultsFor(view, selectedId) });
     setErrors({});
     setPersonId(crypto.randomUUID());

@@ -72,9 +72,10 @@ async function hireWithToast(page: Page, info: TestInfo): Promise<{ dlg: Locator
   await press(page, info, dlg.getByRole('button', { name: 'Hastaneyi ekle' }));
   const toast = page.locator('.toast').filter({ hasText: 'Katman Hastanesi eklendi.' });
   await expect(toast).toBeVisible();
-  await expect(page.locator('dialog[open]')).toHaveCount(0);
-  await barAction(page, info, 'Yeni kişi (işe giriş)');
+  // Final fix wave Z-C1 (eski adım değişti, gerekçe): hastane eklenince işe giriş kutusu artık kendiliğinden geri gelir;
+  // eskiden kutu kapanır, işe giriş elle yeniden açılırdı. Sınanan durum aynı: bildirim açıkken açık işe giriş kutusu.
   dlg = page.locator('dialog[open]');
+  await expect(dlg.getByRole('heading', { name: 'Yeni kişi (işe giriş)' })).toBeVisible();
   await expect(dlg.getByLabel('Kadro hastanesi', { exact: true })).toContainText('Katman Hastanesi');
   await page.waitForTimeout(500); // kutu yayı biter
   await expect(toast).toBeVisible();
