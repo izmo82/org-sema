@@ -1,0 +1,138 @@
+// Personel listesi (saf): filtrelenmiş etkin kişiler birim gruplarına ayrılır, grup içinde sıralanır; grup ve genel
+// toplamlar kişi maliyetlerinin toplamıdır (CostMap, kuruş tamsayı). Grup sırası sabit: departman sırası, departmanın
+// birimsiz kişileri önce, sonra birimler ada göre. Sıralama yalnız grup içindeki satırları değiştirir.
+import type { CostMap, Id, OrgState, Person } from '@os/domain';
+import type { SortState } from './components/sort.ts';
+import { matchPerson, type OrgFilter } from './filter.ts';
+
+export interface ServedShare { hospitalId: Id; code: string; name: string; bp: number }
+
+export interface ListRow {
+  person: Person;
+  unitName: string | null;
+  payrollHospital: string;
+  /** Eforu > 0 olan hastaneler, hastane sırasıyla. */
+  served: ServedShare[];
+  /** Bordro parametresi yoksa null. */
+  monthlyAvg: number | null;
+  annual: number | null;
+}
+
+export interface ListGroup {
+  /** Kararlı anahtar: birim kimliği ya da `dep:<departman>` (birimsiz kişiler). */
+  key: string;
+  unitId: Id | null;
+  departmentId: Id;
+  departmentName: string;
+  /** Birim adı; birimsiz grupta null (ekran "Birimsiz" yazar). */
+  unitName: string | null;
+  rows: ListRow[];
+  monthlyAvg: number | null;
+  annual: number | null;
+}
+
+export interface ListTotal { count: number; monthlyAvg: number | null; annual: number | null }
+
+export const LIST_SORT_KEYS = ['name', 'title', 'unit', 'payroll', 'served', 'payType', 'monthly', 'annual'] as const;
+export type ListSortKey = typeof LIST_SORT_KEYS[number];
+
+const collator = new Intl.Collator('tr', { sensitivity: 'base', numeric: true });
+
+const sumOf = (rows: readonly ListRow[], pick: (r: ListRow) => number | null): number | null => {
+  let n = 0;
+  for (const r of rows) {
+    const v = pick(r);
+    if (v === null) return null;
+    n += v;
+  }
+  return n;
+};
+
+function compareRows(key: string, payTypeLabel: (p: Person) => string): (a: ListRow, b: ListRow) => number {
+  const byName = (a: ListRow, b: ListRow) => collator.compare(a.person.lastName, b.person.lastName)
+    || collator.compare(a.person.firstName, b.person.firstName)
+    || collator.compare(a.person.employeeNo, b.person.employeeNo);
+  const num = (pick: (r: ListRow) => number | null) => (a: ListRow, b: ListRow) =>
+    (pick(a) ?? Number.NEGATIVE_INFINITY) - (pick(b) ?? Number.NEGATIVE_INFINITY);
+  const text = (pick: (r: ListRow) => string) => (a: ListRow, b: ListRow) => collator.compare(pick(a), pick(b));
+  switch (key) {
+    case 'title': return text((r) => r.person.title);
+    case 'unit': return text((r) => r.unitName ?? '');
+    case 'payroll': return text((r) => r.payrollHospital);
+    case 'served': return text((r) => r.served.map((s) => s.code).join(' '));
+    case 'payType': return text((r) => payTypeLabel(r.person));
+    case 'monthly': return num((r) => r.monthlyAvg);
+    case 'annual': return num((r) => r.annual);
+    default: return byName;
+  }
+}
+
+export function buildList(
+  s: OrgState,
+  costs: CostMap | null,
+  filter: OrgFilter,
+  sort: SortState | null,
+  payTypeLabel: (p: Person) => string = (p) => p.payType,
+): { groups: ListGroup[]; total: ListTotal } {
+  const hospitals = new Map(s.hospitals.map((h, i) => [h.id, { h, i }]));
+  const units = new Map(s.units.map((u) => [u.id, u]));
+  const departments = new Map(s.departments.map((d) => [d.id, d]));
+  const byGroup = new Map<string, ListRow[]>();
+
+  for (const p of s.people) {
+    if (!p.active || !matchPerson(filter, p)) continue;
+    const c = costs?.get(p.id);
+    const unit = p.unitId ? units.get(p.unitId) : undefined;
+    const served = p.effort
+      .filter((e) => e.bp > 0)
+      .map((e) => {
+        const h = hospitals.get(e.hospitalId);
+        return { hospitalId: e.hospitalId, code: h?.h.code ?? '', name: h?.h.name ?? '', bp: e.bp, i: h?.i ?? Infinity };
+      })
+      .sort((a, b) => a.i - b.i)
+      .map(({ i: _i, ...rest }) => rest);
+    const row: ListRow = {
+      person: p,
+      unitName: unit?.name ?? null,
+      payrollHospital: hospitals.get(p.payrollHospitalId)?.h.name ?? '',
+      served,
+      monthlyAvg: c ? c.monthlyAvg : null,
+      annual: c ? c.annual : null,
+    };
+    const key = unit ? unit.id : `dep:${p.departmentId}`;
+    const list = byGroup.get(key);
+    if (list) list.push(row);
+    else byGroup.set(key, [row]);
+  }
+
+  const cmp = compareRows(sort?.key ?? 'name', payTypeLabel);
+  const tie = compareRows('name', payTypeLabel);
+  const dir = sort?.dir === 'desc' ? -1 : 1;
+  const ordered = (rows: ListRow[]) => rows.sort((a, b) => (cmp(a, b) * dir) || tie(a, b));
+
+  const groups: ListGroup[] = [];
+  const push = (key: string, departmentId: Id, unitId: Id | null, unitName: string | null) => {
+    const rows = byGroup.get(key);
+    if (!rows?.length) return;
+    groups.push({
+      key, unitId, departmentId, unitName,
+      departmentName: departments.get(departmentId)?.name ?? '',
+      rows: ordered(rows),
+      monthlyAvg: sumOf(rows, (r) => r.monthlyAvg),
+      annual: sumOf(rows, (r) => r.annual),
+    });
+  };
+  for (const d of s.departments) {
+    push(`dep:${d.id}`, d.id, null, null);
+    s.units
+      .filter((u) => u.departmentId === d.id)
+      .sort((a, b) => collator.compare(a.name, b.name))
+      .forEach((u) => push(u.id, d.id, u.id, u.name));
+  }
+
+  const all = groups.flatMap((g) => g.rows);
+  return {
+    groups,
+    total: { count: all.length, monthlyAvg: sumOf(all, (r) => r.monthlyAvg), annual: sumOf(all, (r) => r.annual) },
+  };
+}

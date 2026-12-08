@@ -65,3 +65,41 @@ Tarayıcıyla doğrulanan (Playwright Chromium, yönetici ve kullanıcı, 1280×
 Doğrulanmayan / sınırlar:
 - Gerçek dokunmatik cihaz (iPad, telefon) denenmedi. Dokunma CDP `Input.dispatchTouchEvent` ile benzetildi. İki parmakla yakınlaştırma sürükleme sırasında denenmedi; sürükleme iki parmak algılanınca başlamaz.
 - Sürükleme kare hızı yalnız fareyle ölçüldü (dokunmatik sürükleme ölçülmedi). Safari/Firefox ölçülmedi.
+
+## Filtre ve personel listesi (Task 12, 2026-12-08)
+
+Yapılan: birim/hastane filtresi (şema ve liste ortak `FilterBar`; mantık `web/src/filter.ts`), birime göre gruplu
+personel listesi (`/liste`, `web/src/pages/ListPage.tsx`, model `web/src/listModel.ts`), Excel'e aktarma
+(`/api/excel/staff`, senaryo açıksa `scenarioId`). Filtre URL'de yalnız kimlik ve arama metniyle durur.
+
+Kare hızı, filtre uygulanmış şema (`tests/perf/chart-fps.ts` 6. ölçüm): `/sema?departman=<Hasta Hizmetleri>` açılır;
+uymayan düğümler soluklaşır, kamera eşleşenlere gider. Ardından aynı kaydırma (2 × 1,5 sn) ve tekerlek yakınlaştırması
+(30 + 30 adım) yapılır. Kamera odağı hareketi de örneğe dahildir. Ortam: Apple M5 Max, Vite geliştirme sunucusu,
+1280×800, başsız Chromium, büyük tohum (200 etkin kişi).
+
+| Senaryo | ort. fps | p95 kare | >33 ms kare | ort. fps (CPU ×4) | p95 (CPU ×4) | >33 ms kare (CPU ×4) | en çok düğüm / çizgi |
+|---|---|---|---|---|---|---|---|
+| Filtreli şema: kamera odağı, kaydırma, tekerlek | 59,6 | 16,8 ms | 1 | 58,7 | 16,8 ms | 4 | 72 / 78 |
+
+Aynı çalıştırmada önceki ölçümler de yinelendi. CPU ×1 sonuçları: 60 / 59,5 / 60 / 60 fps, sürükleme 60 fps. CPU ×4
+sonuçları: 60 / 57,3 / 60 / 59,5 fps, sürükleme 59,9 fps. Hepsi hedefin (≥55 fps) üstünde; filtreden sonra gerileme yok.
+
+Tarayıcıyla doğrulanan (Playwright Chromium; yönetici ve kullanıcı; canlı ve senaryo; büyük ve küçük tohum;
+1280×800, 1366×768, 768×1024 dokunmatik, 375×812 dokunmatik):
+- Liste: 31 grup, 200 satır; grup ve tümünü daraltma; grup ve genel toplam; sıralama (`aria-sort`); satır seçimi.
+  ≤1024'te yatay kayma, yapışkan kişi sütunu ve kenar gölgesi; sayfa genişliği görüntü alanını aşmaz.
+- Her filtre kategorisi, kesişim (Finans + bir birimi → 4 kişi), aksansız arama ("selcuk" → Selçuk), boş sonuç.
+- Geri/ileri ve yeniden yükleme filtreyi geri getirir; `?senaryo=` ile birlikte durur; ray Şema ↔ Liste geçişinde taşır.
+- Şemada filtre: uymayanlar soluk, eşleşenler ekranda (1280/1366'da kişi, 768/375'te birim ayrıntısı); filtre
+  temizlenince kamera dönüşümü filtreden öncekiyle aynı.
+- Excel: canlıda ve senaryoda indirme (`personel-YYYY-MM-DD.xlsx`), senaryoda istek `scenarioId` taşır; arşiv
+  senaryosunda düğme `aria-disabled` ve neden bildirimi; kullanıcı rolü de indirebilir (uç `requireUser`).
+- Telefonda tek "Filtre (n)" düğmesi ve tam ekran sayfa, Esc sonrası odak düğmeye döner; liste eylemleri "İşlemler"
+  menüsünde.
+- Şema ve kabuk işlev envanteri önce/sonra karşılaştırıldı (yönetici/kullanıcı, canlı/senaryo, 1280 ve 375): eksik yok;
+  yalnız filtre denetimleri eklendi.
+
+Doğrulanmayan / sınırlar:
+- Excel'e aktarma filtreyi uygulamaz (sunucu ucu yalnız `scenarioId` alır); düğmenin açıklaması bunu söyler. Canlı
+  "Artışlı görünüm" açıkken dosyada artış yoktur; açıklama bunu da söyler.
+- Gerçek dokunmatik cihaz, Safari ve Firefox denenmedi. Kare hızı yalnız fareyle ve geliştirme derlemesinde ölçüldü.

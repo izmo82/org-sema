@@ -51,7 +51,7 @@ export function setUnauthorizedHandler(fn: () => void): void {
   onUnauthorized = fn;
 }
 
-async function request<T>(method: 'GET' | Method, path: string, body?: unknown, opts: { quiet401?: boolean } = {}): Promise<T> {
+async function fetchOk(method: 'GET' | Method, path: string, body?: unknown, opts: { quiet401?: boolean } = {}): Promise<Response> {
   const headers: Record<string, string> = { accept: 'application/json' };
   let payload: BodyInit | undefined;
   if (method !== 'GET') {
@@ -82,6 +82,11 @@ async function request<T>(method: 'GET' | Method, path: string, body?: unknown, 
     } catch { /* gövdesiz hata */ }
     throw new ApiError(res.status, code, extra);
   }
+  return res;
+}
+
+async function request<T>(method: 'GET' | Method, path: string, body?: unknown, opts: { quiet401?: boolean } = {}): Promise<T> {
+  const res = await fetchOk(method, path, body, opts);
   if (res.status === 204) return undefined as T;
   const type = res.headers.get('content-type') ?? '';
   return (type.includes('application/json') ? await res.json() : await res.blob()) as T;
@@ -97,6 +102,15 @@ export const api = {
   /** Oturum yoklaması: 401 yönlendirme tetiklemez (giriş sayfası da kullanır). */
   probe<T>(path: string): Promise<T> {
     return request<T>('GET', path, undefined, { quiet401: true });
+  },
+  /**
+   * Dosya indirme (ör. Excel): gövde Blob olarak bellekte kalır, dosya adı Content-Disposition'dan (sunucu yalnız
+   * ASCII ad verir). Gövde günlüğe ya da depoya yazılmaz.
+   */
+  async download(path: string): Promise<{ blob: Blob; filename: string | null }> {
+    const res = await fetchOk('GET', path);
+    const m = /filename="?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '');
+    return { blob: await res.blob(), filename: m ? m[1]! : null };
   },
   /** Giriş/çıkış gibi yönlendirmesiz POST. */
   sendQuiet<T>(method: Method, path: string, body?: unknown): Promise<T> {

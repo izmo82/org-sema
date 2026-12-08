@@ -9,6 +9,7 @@ const moneyFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: '
 // Karşılaştırma/kırılım/onay tablolarında tam lira (tasarım kararı D1); yine zorunlu Intl tr-TR TRY biçimlendirici.
 const wholeFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', minimumFractionDigits: 0, maximumFractionDigits: 0 });
 const compactFmt = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 });
+const countFmt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
 const pctFmt = new Intl.NumberFormat('tr-TR', { style: 'percent', maximumFractionDigits: 2 });
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
@@ -27,6 +28,11 @@ function parseDay(iso: string): { y: number; m: number; d: number } | null {
 }
 
 export const fmt = {
+  /** Kişi/kayıt sayısı: 1234 → "1.234" (tr-TR basamak ayırıcı). */
+  count(n: number): string {
+    if (!Number.isSafeInteger(n)) return EMPTY;
+    return countFmt.format(n);
+  },
   /** 1_227_500 → "₺12.275,00" */
   money(kurus: number): string {
     if (!Number.isSafeInteger(kurus)) return EMPTY;

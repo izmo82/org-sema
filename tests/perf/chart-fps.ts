@@ -5,7 +5,8 @@
 //
 //   node tests/perf/chart-fps.ts [http://localhost:5380]
 //
-// 5. ölçüm (Task 11) senaryoda kart sürüklemedir: ölçüm için geçici bir senaryo açılır, kişi kartı şemanın üzerinde geniş
+// 6. ölçüm (Task 12) filtre uygulanmış şemadır: ?departman= ile açılır, kamera eşleşenlere gider, ardından kaydırma ve
+// tekerlek. 5. ölçüm (Task 11) senaryoda kart sürüklemedir: ölçüm için geçici bir senaryo açılır, kişi kartı şemanın üzerinde geniş
 // bir yol boyunca (kenara yaklaşıp otomatik kaydırmayı da tetikleyerek) sürüklenir, Esc ile iptal edilir (işlem
 // yazılmaz) ve senaryo sonunda arşivlenir.
 //
@@ -134,6 +135,26 @@ async function main() {
   await wheel(page, mid, 30, 25, 1200);
   await page.waitForTimeout(300);
   results.push(await stopSampling(page, 'tekerlek yakınlaştırma (kişi ayrıntısından)'));
+
+  // 6. Filtre uygulanmış şema (Task 12): bir departman seçilir (URL ?departman=), uymayan kartlar soluklaşır, kamera
+  // eşleşenlere gider; sonra aynı kaydırma ve tekerlek yakınlaştırması. Sınıf değişimi ve kamera hareketi de örneklenir.
+  const depId = await page.evaluate(async () => {
+    const org = (await (await fetch('/api/org')).json()) as { departments: { id: string; name: string }[] };
+    return (org.departments.find((d) => d.name === 'Hasta Hizmetleri') ?? org.departments[0]!).id;
+  });
+  await page.goto(`${BASE}/sema?departman=${encodeURIComponent(depId)}`);
+  await page.waitForSelector('.node');
+  if (CPU > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: CPU });
+  await startSampling(page);
+  await page.waitForTimeout(1200);
+  await drag(page, mid, { x: -500, y: -150 }, 90, 1500);
+  await drag(page, { x: mid.x - 500, y: mid.y - 150 }, { x: 500, y: 150 }, 90, 1500);
+  await wheel(page, mid, -60, 30, 1500);
+  await wheel(page, mid, 60, 30, 1500);
+  await page.waitForTimeout(400);
+  const dimmed = await page.evaluate(() => document.querySelectorAll('.node__body.is-dimmed').length);
+  const filtered = await stopSampling(page, 'filtreli şema: kamera odağı, kaydırma, tekerlek');
+  results.push({ ...filtered, scenario: `${filtered.scenario} (soluk düğüm ${dimmed})` });
 
   // 5. Senaryoda kart sürükleme (200 kişi): hedef geçerliliği sürükleme başında bir kez hesaplanır; karede yalnız kart
   // konumu, hedef sınıfı ve (kenarda) kamera değişir

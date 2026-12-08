@@ -1,0 +1,71 @@
+import type { CostMap } from '@os/domain';
+import { describe, expect, it } from 'vitest';
+import { largeOrg, smallOrg } from './chart/testFixtures.ts';
+import { EMPTY_FILTER } from './filter.ts';
+import { buildList } from './listModel.ts';
+
+/** Sentetik maliyet: kişi sırası × 1000 kuruş aylık, ×12 yıllık (gerçek bordro hesabı değil). */
+function fakeCosts(ids: string[]): CostMap {
+  return new Map(ids.map((id, i) => [id, { months: null, monthlyAvg: (i + 1) * 1000, annual: (i + 1) * 12000 }]));
+}
+
+describe('buildList', () => {
+  const s = smallOrg();
+  const costs = fakeCosts(s.people.map((p) => p.id));
+
+  it('gruplar: departman sırası, birimsizler önce, sonra birimler ada göre; ayrılan kişi ve boş grup yok', () => {
+    const { groups } = buildList(s, costs, EMPTY_FILTER, null);
+    expect(groups.map((g) => [g.departmentName, g.unitName])).toEqual([
+      ['Finans', null], ['Finans', 'Bütçe'], ['Finans', 'Muhasebe'], ['Operasyon', null], ['Operasyon', 'Lojistik'],
+    ]);
+    expect(groups.flatMap((g) => g.rows.map((r) => r.person.id))).not.toContain('p10');
+  });
+
+  it('grup ve genel toplam kişi maliyetlerinin toplamıdır (kuruş tamsayı)', () => {
+    const { groups, total } = buildList(s, costs, EMPTY_FILTER, null);
+    const muhasebe = groups.find((g) => g.unitName === 'Muhasebe')!;
+    const ids = muhasebe.rows.map((r) => r.person.id).sort();
+    expect(ids).toEqual(['p2', 'p3']);
+    expect(muhasebe.annual).toBe(costs.get('p2')!.annual + costs.get('p3')!.annual);
+    expect(total.count).toBe(9);
+    const all = s.people.filter((p) => p.active).reduce((n, p) => n + costs.get(p.id)!.annual, 0);
+    expect(total.annual).toBe(all);
+    expect(Number.isSafeInteger(total.monthlyAvg)).toBe(true);
+  });
+
+  it('bordro parametresi yoksa tutarlar null (ekranda "—")', () => {
+    const { groups, total } = buildList(s, null, EMPTY_FILTER, null);
+    expect(groups[0]!.rows[0]!.annual).toBeNull();
+    expect(groups[0]!.annual).toBeNull();
+    expect(total).toEqual({ count: 9, monthlyAvg: null, annual: null });
+  });
+
+  it('filtre uygulanır; toplamlar yalnız eşleşenlerden', () => {
+    const { groups, total } = buildList(s, costs, { ...EMPTY_FILTER, servesHospitalIds: ['h1'], departmentIds: ['d2'] }, null);
+    expect(groups.flatMap((g) => g.rows.map((r) => r.person.id)).sort()).toEqual(['p7', 'p8']);
+    expect(total.annual).toBe(costs.get('p7')!.annual + costs.get('p8')!.annual);
+  });
+
+  it('sıralama grup içinde: yıllık azalan, eşitlikte ada göre; grup sırası değişmez', () => {
+    const big = largeOrg();
+    const c = fakeCosts(big.people.map((p) => p.id));
+    const asc = buildList(big, c, EMPTY_FILTER, null);
+    const desc = buildList(big, c, EMPTY_FILTER, { key: 'annual', dir: 'desc' });
+    expect(desc.groups.map((g) => g.key)).toEqual(asc.groups.map((g) => g.key));
+    for (const g of desc.groups) {
+      const v = g.rows.map((r) => r.annual!);
+      expect(v).toEqual([...v].sort((a, b) => b - a));
+    }
+    expect(desc.total.count).toBe(big.people.filter((p) => p.active).length);
+  });
+
+  it('hizmet verilen hastaneler: efor > 0, hastane sırasıyla, kod ve pay', () => {
+    const { groups } = buildList(s, costs, EMPTY_FILTER, null);
+    const p8 = groups.flatMap((g) => g.rows).find((r) => r.person.id === 'p8')!;
+    expect(p8.served).toEqual([
+      { hospitalId: 'h1', code: 'MRK', name: 'Merkez Hastanesi', bp: 6000 },
+      { hospitalId: 'h2', code: 'KZY', name: 'Kuzey Tıp Merkezi', bp: 4000 },
+    ]);
+    expect(p8.payrollHospital).toBe('Kuzey Tıp Merkezi');
+  });
+});

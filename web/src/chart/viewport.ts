@@ -61,6 +61,30 @@ export function chooseFit(
 }
 
 /**
+ * Filtre odağı (Task 12): eşleşenlerin her ayrıntı düzeyindeki dünya dikdörtgeninden kamera. Kişi düzeyinde okunur
+ * ölçekte (kişi bandı; kilitliyse her ölçek) sığıyorsa kişi, değilse birim bandında sığıyorsa birim, yoksa departman.
+ * Ölçek en çok 1 (tek eşleşme kartı büyütülmez); dikdörtgen dolgu içinde ortalanır. Eşleşme yoksa null.
+ */
+export function chooseFocus(rects: Record<Detail, Rect | null>, size: Size, pad: Pad, locked: boolean): FitChoice | null {
+  const people = rects.people;
+  if (!people) return null;
+  const at = (r: Rect, s: number): View => {
+    const aw = size.w - pad.left - pad.right;
+    const ah = size.h - pad.top - pad.bottom;
+    return { s, x: pad.left + (aw - r.w * s) / 2 - r.x * s, y: pad.top + Math.max(0, (ah - r.h * s) / 2) - r.y * s };
+  };
+  const sp = fitScale(people, size, pad, 1);
+  if (locked || sp >= DETAIL_THRESHOLDS.people) return { detail: 'people', view: at(people, sp), locked };
+  const units = rects.units;
+  if (units) {
+    const su = fitScale(units, size, pad, 1);
+    if (su >= DETAIL_THRESHOLDS.units) return { detail: 'units', view: at(units, Math.min(su, DETAIL_THRESHOLDS.people - EPS)), locked };
+  }
+  const deps = rects.departments ?? units ?? people;
+  return { detail: 'departments', view: at(deps, Math.min(fitScale(deps, size, pad, 1), DETAIL_THRESHOLDS.units - EPS)), locked };
+}
+
+/**
  * Yakınlaşırken bir alt düzeye geçiş eşiği (histerezis): uzaklaşırken düzey DETAIL_THRESHOLDS'ın altında kabalaşır,
  * yakınlaşırken ancak bu değerlerin üstünde incelir. Birim bandı, telefon genel bakış tabanını (departman, ölçek
  * 1/2,4 ≈ 0,42) içine alır; tabandan küçük bir yakınlaşma adımı birime atlamaz. Kişi eşiği de yukarı alınır ki

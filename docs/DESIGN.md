@@ -178,8 +178,8 @@ Departman aksanları yalnız departmanı tanıtmak için (şerit, rozet halkası
 
 - **Bordo** `#7b1e34` — birincil düğme, senaryo bağlamı (antet çizgisi, değer, revizyon üçgeni), odak halkası,
   ray etkin öğesinin yazısı. **Bordo üstü** `#6a1a2d`.
-- **Bordo açık** `#f7ecef` — senaryo bağlam hücresi, ray etkin öğesi, seçili tablo satırı, geçerli bırakma hedefi,
-  senaryoda eklenen öğe. **Senaryo ızgarası** `#ead5db` (yalnız tuval çizgisi, metin değil).
+- **Bordo açık** `#f7ecef` — senaryo bağlam hücresi, ray etkin öğesi, geçerli bırakma hedefi, senaryoda eklenen öğe.
+  Seçili tablo satırı bordo değil, mürekkep diliyle işaretlenir (Task 12; bkz. Yoğun veri ilkelleri). **Senaryo ızgarası** `#ead5db` (yalnız tuval çizgisi, metin değil).
 - Saklı (kullanılmıyor, koyu ray geri dönüşü için): bordo derin `#5a1427`, ray etkin `#7a2840`, ray ikincil `#e8c6d0`.
 
 ### Neutral
@@ -216,13 +216,12 @@ Metin ≥ 4,5:1, büyük metin ≥ 3:1, UI bileşen kenarı ≥ 3:1.
 |---|---|---|---|
 | mürekkep `#17181c` | yüzey `#ffffff` | 17,74 | gövde metni |
 | mürekkep | zemin `#f3f4f6` | 16,12 | gövde metni |
-| mürekkep | gömük `#eceef1` | 15,26 | rozet harfleri |
+| mürekkep | gömük `#eceef1` | 15,26 | rozet harfleri, seçili tablo satırı metni |
 | ikincil `#474b54` | yüzey / zemin | 8,74 / 7,94 | ikincil metin |
-| üçüncül `#646973` | yüzey / zemin / gömük | 5,51 / 5,01 / 4,74 | ipucu, alan adı, yer tutucu |
+| üçüncül `#646973` | yüzey / zemin / gömük | 5,51 / 5,01 / 4,74 | ipucu, alan adı, yer tutucu; seçili satırın üst/alt çizgisi (UI ≥3) |
 | güçlü çizgi `#80858f` | yüzey / zemin / gömük | 3,70 / 3,37 / 3,19 | giriş kenarı (UI ≥3) |
 | bordo `#7b1e34` | yüzey / zemin | 10,11 / 9,19 | bağlantı, ray etkin öğe yazısı |
-| bordo | bordo açık `#f7ecef` | 8,76 | seçili satır |
-| mürekkep | bordo açık | 15,37 | seçili satır metni |
+| mürekkep | bordo açık `#f7ecef` | 15,37 | senaryoda eklenen öğe metni |
 | beyaz | bordo | 10,11 | birincil düğme |
 | beyaz | bordo üstü `#6a1a2d` | 11,68 | birincil düğme (üstünde) |
 | ikincil `#474b54` | yüzey / zemin | 8,74 / 7,94 | ray ikon ve etiketleri (üstüne gelince zemin) |
@@ -420,11 +419,16 @@ ya da panelini icat etmez. Metin her zaman `t()` ile.
 
 - **Tablo (`.table`)**: başlık `position: sticky; top: var(--sticky-top)` (masaüstünde antet yüksekliği, telefonda
   ray + antet), altında 1 px mürekkep çizgi. Satır yüksekliği tek token `--row-h`: 48 px; `.density-compact` 40 px.
-  Sayı sütunu `.num` (sağa yaslı, tablo rakamı). Üstüne gelince zemin; seçili satır `aria-selected=true` → bordo açık.
+  Sayı sütunu `.num` (sağa yaslı, tablo rakamı). Üstüne gelince zemin; seçili satır `aria-selected=true` → gömük zemin + üstte ve altta 1 px
+  üçüncül mürekkep çizgi (Task 12: seçim mürekkep diliyle, bordo yalnız eylem/senaryo içindir; yapışkan ilk hücre de
+  aynı zemini ve çizgiyi alır; zorunlu renk kipinde `Highlight` 2 px kenar).
   Sıralama: `<SortHeader>` → `<th aria-sort>` + düğme (`nextSort`/`ariaSort`, birim testli; sayısal sütun azalan
   başlayabilir). Taşıyıcı `<TableWrap label>` (`.table-scroll > .table-wrap`): ≤1024 px'te yatay kayar, ilk (ad)
   sütunu sola yapışır, kaydırılacak içerik varken kenarda gölge (`--shadow-edge`; `data-more-start/end`); taşma varken
   bölge klavyeyle odaklanır (`role=region`). Bu genişlikte başlık taşıyıcıya göre durur (`top: 0`; dikeyde kaymaz).
+  `.table-wrap` bu genişlikte `position: relative`: tablo içindeki mutlak konumlu ekran okuyucu metni (`.sr-only`)
+  kayan taşıyıcıdan dışarı taşıp sayfayı genişletmez. Birden çok sütunu kapsayan satır (`colspan`, ör. grup başlığı)
+  yapışmaz.
   Daha genişte taşmaz, başlık sayfaya yapışır. `<TableWrap stickyEnd>`: tablette (721–1024) son (eylem) sütunu da sağa
   yapışır; kenar gölgesi bu sütunun sol kenarına düşer, düğmeyi kesmez. Telefonda (≤720) bu tablolarda ne ad ne eylem
   sütunu yapışır (dar ekranda ad sütunu eylemleri örterdi): sona kaydırınca satırın bütün eylemleri birlikte görünür.
@@ -460,6 +464,7 @@ Task 10 (şema) ve Task 11 (senaryo) uygular.
 | Bırakınca oturma | `.is-settling` | konum/eğim `springs.gentle` ile yerine; gölge `--shadow-lift` → `--shadow-1`, `--dur-base` |
 | Geçerli hedef | `.is-drop-valid` | sessiz: görsel işaret yok (yalnız geçersizler soluklaşır; güçlü çerçeveyi yalnız üzerinde durulan hedef alır) |
 | Geçersiz hedef | `.is-drop-invalid` | opaklık 0,45 + doygunluk 0,2 |
+| Aramaya/filtreye uymuyor | `.node__body.is-dimmed` (+ `.edge.is-dimmed`, `.minimap__node.is-dimmed`) | opaklık 0,32 (çizgi 0,3); "Kişi ara" ve birim/hastane filtresi ortak; eşleşen altında olan grup kartı soluklaşmaz. Geçersiz hedefin 0,45 sınıfı kullanılmaz |
 | Seçili | `.is-selected` | 2 px mürekkep çerçeve, 3 px ofset (odakla birlikte 6 px; bordo halka arada kalır) |
 | Senaryoda eklendi | `.diff-added` | bordo açık dolgu |
 | Senaryoda kaldırıldı | `.diff-removed` | üstü çizili, üçüncül mürekkep, görseller soluk (silinmez, iptal edilir) |
@@ -543,6 +548,39 @@ Stiller `web/src/styles/scenario.css`; metin her zaman `t()`.
   düğme dikey. Seçicilerde canlı + taslaklar; URL kapalı bir senaryoyu adlandırırsa rakam yerine açıklama.
 - **Tarih alanı (`<DayInput>`):** tarayıcının tarih kutusu işletim sistemi diline göre ABD sırası gösterebildiği için
   gg.aa.yyyy metin alanı (`parseDayTR`/`dayInputTR`, birim testli); geçersizde alan hatası.
+
+### Filtre ve personel listesi (Task 12)
+
+Stiller `web/src/styles/list.css`, bileşenler `web/src/components/FilterBar.tsx`, `web/src/pages/ListPage.tsx`;
+mantık `web/src/filter.ts`, `web/src/listModel.ts` (birim testli). Metin her zaman `t()`.
+
+- **Filtre çubuğu (`<FilterBar>`, `role=search`):** şema ve liste ortak. Kategoriler: Departman, Birim (departmana göre
+  gruplu; departman seçiliyse yalnız onun birimleri), Kadro hastanesi, Hizmet verdiği hastane (efor > 0), Ücret tipi.
+  Her kategori bir açılır seçim listesidir (`.filter-menu`, açıklama düğmesi deseni: `aria-expanded`, Esc kapatıp odağı
+  düğmeye döndürür, dışarı basmak ya da odak çıkınca kapanır; açılır kutu `tabIndex=-1`, etikete tıklayınca odak
+  içinde kalır). Seçenek yanında etkin kişi sayısı. Seçim varken düğme mürekkep çerçeve + sayı rozeti (bordo değil).
+  Altında kaldırılabilir seçim etiketleri (`.filter-chip`, "Kategori: ad") ve "Filtreyi temizle"; yanında
+  `role=status` sonuç metni ("n kişi eşleşiyor" / "Filtreye uyan kişi yok"). Arama kutusu (ad, soyad, görev, sicil;
+  Türkçe büyük/küçük harf ve aksan duyarsız) yalnız listede; şemada "Kişi ara" zaten var, URL'den gelen arama metni
+  orada etiket olarak görünür.
+- **URL:** yalnız kimlikler ve arama metni (`departman`, `birim`, `kadro`, `hizmet`, `ucret`, `q`; virgülle). Maaş
+  ya da maliyet asla. `?senaryo=` ile birlikte durur. Seçim değişikliği geçmişe yazılır (geri/ileri filtreyi geri
+  getirir), arama metni yazılırken geçerli kayıt güncellenir. Ray, Şema ↔ Liste geçişinde senaryo ve filtreyi taşır.
+- **Telefon (≤720):** filtre çubuğu tek "Filtre (n)" düğmesine iner; ortak `<Panel>` tam ekran sayfa olarak açılır
+  (kategori başına `fieldset`, eylemler "Filtreyi temizle" + birincil "n kişiyi göster").
+- **Şemada:** uymayan düğümler `.is-dimmed` ile soluklaşır; kamera eşleşenlere gider (`chooseFocus`: eşleşen kişiler
+  kişi ayrıntısında sığıyorsa orada, değilse birim ya da departman ayrıntısında); kapalı dallar açılır. Filtre
+  temizlenince filtreden önceki görünüm (ayrıntı, kamera, açık dallar) geri gelir.
+- **Personel listesi (`.list-table`):** birime göre gruplu (departmanın birimsiz kişileri "Doğrudan departmana bağlı"
+  grubunda), her grup kendi `<tbody>`'si: başlık satırı (açılır/kapanır düğme `aria-expanded`, chevron döner, birim
+  adı + departman `<Tag>` + kişi sayısı), kişi satırları, grup toplamı satırı; tabloda tfoot genel toplam (üstte 1 px
+  mürekkep, altta 3 px çift çizgi). Sütunlar: kişi (baş harf rozeti + ad), görev, birim, kadro hastanesi, hizmet
+  verdiği hastaneler (kısa kod + %; tam ad `title`'da ve ekran okuyucuda), ücret tipi, aylık ortalama, yıllık maliyet
+  (12 ay). Bütün tutarlar `fmt.money`, kişi sayıları `fmt.count` (tr-TR). Hiçbir genişlikte sütun kaldırılmaz:
+  ≤1024 px'te yatay kayar, kişi sütunu yapışır (telefonda en çok 40vw). Bir satıra basmak onu seçer (mürekkep).
+  Görünür eylemler en çok iki: "Tümünü daralt/aç" ve "Excel'e aktar"; telefonda ikisi tek "İşlemler" menüsünde.
+  Excel'e aktarma `/api/excel/staff` (senaryo açıksa `scenarioId` ile) tüm kadroyu indirir (filtre uygulanmaz;
+  düğmenin açıklaması bunu söyler); arşivlenmiş senaryoda `aria-disabled` + neden.
 
 ## Hareket
 

@@ -4,6 +4,7 @@ import { Shell } from './components/Shell.tsx';
 import { t } from './i18n/tr.ts';
 import { ChartPage } from './pages/ChartPage.tsx';
 import { ComparePage } from './pages/ComparePage.tsx';
+import { ListPage } from './pages/ListPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { NotFound, Placeholder } from './pages/Placeholder.tsx';
 import { ScenariosPage } from './pages/ScenariosPage.tsx';
@@ -40,7 +41,7 @@ export function App() {
       >
         <Route index element={<Navigate to="/sema" replace />} />
         <Route path="sema" element={<ChartPage />} />
-        <Route path="liste" element={<Placeholder title="page.liste" />} />
+        <Route path="liste" element={<ListPage />} />
         <Route path="hastaneler" element={<Placeholder title="page.hastaneler" />} />
         <Route path="dagitim" element={<Placeholder title="page.dagitim" />} />
         <Route path="senaryolar" element={<ScenariosPage />} />

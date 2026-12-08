@@ -142,6 +142,10 @@ const paths = {
       <rect x="9.5" y="9.5" width="5.5" height="4" />
     </>
   ),
+  // Filtre: daralan üç çizgi (huni değil; ince çizim dili)
+  filter: <path d="M3.5 5.5h13M6 10h8M8.5 14.5h3" />,
+  // Dışa aktar (indir): aşağı ok + taban
+  download: <path d="M10 3.5v9M6 8.5l4 4 4-4M4 16.5h12" />,
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

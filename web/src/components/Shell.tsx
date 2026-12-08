@@ -16,7 +16,7 @@ import { useLogout, useSession } from '../session.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import {
-  EMPTY_SLOTS, adjustSlot, contextParts, contextText, currentScenario, popScenario, pushScenario, railScrollTarget,
+  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, popScenario, pushScenario, railScrollTarget,
   type ScenarioRef, type SlotCounts, type SlotName,
 } from './shellModel.ts';
 
@@ -162,9 +162,10 @@ function SessionCell() {
 }
 
 function RailLink({ item }: { item: NavItem }) {
+  const { pathname, search } = useLocation();
   return (
     <li>
-      <NavLink to={item.to} className="rail__link">
+      <NavLink to={{ pathname: item.to, search: carriedSearch(item.to, pathname, search) }} className="rail__link">
         <Icon name={item.icon} size={22} />
         <span className="rail__label">{t(item.label)}</span>
       </NavLink>

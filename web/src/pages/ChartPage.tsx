@@ -4,15 +4,19 @@
 // harita düğmeleri tuvalin sağ altındaki gruba geçer). Görünüm seçici ve ücret artışı başlığın yanında.
 // Senaryo açıkken: fark şeridi, komutlar (kişi/birim ekle, değişiklikler, arşivle, onayla) ve değişiklik listesi paneli;
 // yönetici taslakta kartları sürükleyip bırakır. Kısayollar: 0 sığdır, / ara, + / − yakınlaştır.
-import type { CostMap, Id, OpBody } from '@os/domain';
+// Filtre (Task 12, URL'de; listeyle ortak): eşleşmeyenler soluklaşır, kamera eşleşenlere gider; filtre kalkınca önceki
+// görünüme döner. Arama metni (q) burada "Kişi ara"nın yerini almaz; listeden gelirse kaldırılabilir etiket olur.
+import type { CostMap, Id, OpBody, Person } from '@os/domain';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { describeError } from '../api.ts';
 import { Empty, Skeleton } from '../components/Data.tsx';
+import { FilterBar, useUrlFilter } from '../components/FilterBar.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
+import { filterMatcher, filterToSearch, matchPerson } from '../filter.ts';
 import { formatPercentTR } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { ChartSearch } from '../chart/ChartSearch.tsx';
@@ -76,6 +80,8 @@ function ChartScreen() {
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
+  const [filter, setFilter] = useUrlFilter();
+  const filterKey = filterToSearch(filter);
   const [showMinimap, setShowMinimap] = useState(true);
   const fillRef = useFillHeight();
   const [selected, setSelected] = useState<string | null>(null);
@@ -105,10 +111,17 @@ function ChartScreen() {
     }
     return out;
   }, [shown, display, liveBase]);
-  const match = useMemo(() => personMatcher(deferredQuery), [deferredQuery]);
+  // Soluklaştırma: filtre (URL) ve "Kişi ara" birlikte; ikisi de varsa kişi ikisine de uymalı
+  const match = useMemo(() => {
+    const byFilter = filterMatcher(filter);
+    const byQuery = personMatcher(deferredQuery);
+    if (!byFilter || !byQuery) return byFilter ?? byQuery;
+    return (p: Person) => byFilter(p) && byQuery(p);
+  }, [filter, deferredQuery]);
   const view = sc.view;
   const scopeState = view ?? shown?.state ?? live;
   const activePeople = useMemo(() => scopeState?.people.filter((p) => p.active).length ?? 0, [scopeState]);
+  const filterHits = useMemo(() => scopeState?.people.filter((p) => p.active && matchPerson(filter, p)).length ?? 0, [scopeState, filter]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -188,6 +201,9 @@ function ChartScreen() {
       <div className="chart-page__head">
         <h1 className="chart-page__title">{t('page.sema')}</h1>
         {live && <ScenarioSwitcher />}
+        {scopeState && scopeState.departments.length > 0 && (
+          <FilterBar state={scopeState} filter={filter} onChange={setFilter} resultCount={filterHits} showQuery={false} />
+        )}
         {picked === null && paramsRows !== undefined && (
           <div className="notice notice--warning" role="status">
             <Icon name="alert" className="notice__icon" />
@@ -334,6 +350,7 @@ function ChartScreen() {
             costs={costs}
             summary={shown?.summary ?? null}
             match={match}
+            focusKey={filterKey}
             showMinimap={showMinimap}
             onToggleMinimap={toggleMinimap}
             onSelectedChange={setSelected}

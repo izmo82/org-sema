@@ -54,3 +54,11 @@ export function railScrollTarget(
   const centered = item.left + item.width / 2 - view.clientWidth / 2;
   return Math.min(max, Math.max(0, centered));
 }
+
+/** Şema ve liste aynı bağlamı paylaşır: aralarında geçerken açık senaryo ve filtre (URL'deki kimlikler) taşınır. */
+const SHARED_CONTEXT = ['/sema', '/liste'];
+
+/** Ray bağlantısının arama dizesi: şema ↔ liste geçişinde geçerli dize ('?…'), diğer her yerde ''. */
+export function carriedSearch(to: string, pathname: string, search: string): string {
+  return SHARED_CONTEXT.includes(to) && SHARED_CONTEXT.includes(pathname) ? search : '';
+}

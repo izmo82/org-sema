@@ -5,6 +5,15 @@ import { t, tr } from './i18n/tr.ts';
 // Node ICU (tr-TR) çıktıları: sayı ile birim arasında bölünmez boşluk (U+00A0).
 const NB = ' ';
 
+describe('fmt.count', () => {
+  it('tr-TR basamak ayırıcı; geçersizde tire', () => {
+    expect(fmt.count(0)).toBe('0');
+    expect(fmt.count(206)).toBe('206');
+    expect(fmt.count(1234)).toBe('1.234');
+    expect(fmt.count(1.5)).toBe('—');
+  });
+});
+
 describe('fmt.money', () => {
   it('kuruşu tr-TR TL para birimiyle yazar', () => {
     expect(fmt.money(1_227_500)).toBe('₺12.275,00');

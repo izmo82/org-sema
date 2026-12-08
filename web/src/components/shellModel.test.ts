@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n/tr.ts';
 import {
-  EMPTY_SLOTS, adjustSlot, contextParts, contextText, currentScenario, popScenario, pushScenario, railScrollTarget,
+  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, popScenario, pushScenario, railScrollTarget,
 } from './shellModel.ts';
 
 describe('antet yuvaları', () => {
@@ -59,5 +59,16 @@ describe('telefon rayı: etkin öğeyi görünür kaydırma', () => {
   });
   it('taşma yoksa (masaüstü dikey ray) hiçbir şey yapmaz', () => {
     expect(railScrollTarget({ scrollLeft: 0, clientWidth: 88, scrollWidth: 88 }, { left: 0, width: 88 })).toBeNull();
+  });
+});
+
+describe('ray: şema ↔ liste bağlam taşıma', () => {
+  it('şema ile liste arasında senaryo ve filtre taşınır', () => {
+    expect(carriedSearch('/liste', '/sema', '?senaryo=s1&birim=u1')).toBe('?senaryo=s1&birim=u1');
+    expect(carriedSearch('/sema', '/liste', '?departman=d1')).toBe('?departman=d1');
+  });
+  it('diğer ekranlara ya da diğer ekranlardan taşınmaz', () => {
+    expect(carriedSearch('/senaryolar', '/sema', '?senaryo=s1')).toBe('');
+    expect(carriedSearch('/liste', '/senaryolar/karsilastir', '?a=canli&b=s1')).toBe('');
   });
 });

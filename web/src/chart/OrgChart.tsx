@@ -40,7 +40,7 @@ import { NodeCard } from './NodeCard.tsx';
 import { departmentTones } from './tones.ts';
 import { useViewport } from './useViewport.ts';
 import {
-  cardFocusView, chartPad, chooseFit, contentFits, fitScale, intersects, MAX_SCALE, rebasePoint, rebaseView, resolveDetail, revealView, visibleWorld, zoomAt,
+  cardFocusView, chartPad, chooseFit, chooseFocus, contentFits, fitScale, intersects, MAX_SCALE, rebasePoint, rebaseView, resolveDetail, revealView, visibleWorld, zoomAt,
   type Pad, type Point, type Rect, type Size, type View,
 } from './viewport.ts';
 
@@ -60,8 +60,13 @@ export interface OrgChartProps {
   /** Bordro parametresi yoksa null: tutarlar "—". */
   costs: CostMap | null;
   summary: Summary | null;
-  /** Arama: eşleşmeyen dallar soluklaşır. */
+  /** Arama ve filtre: eşleşmeyen dallar soluklaşır. */
   match?: (p: Person) => boolean;
+  /**
+   * Filtre odağı (Task 12): değişince kamera `match` eşleşmelerine gider (gereken dallar açılır, ayrıntı düzeyi
+   * seçilir); boşalınca filtreden önceki görünüme (kamera, düzey, daraltmalar) döner. Verilmezse kamera kıpırdamaz.
+   */
+  focusKey?: string;
   showMinimap: boolean;
   /** Tablet ve telefonda tuvaldeki düğme grubundan mini haritayı aç/kapat (antette yer yok). */
   onToggleMinimap?: () => void;
@@ -135,7 +140,7 @@ function subtreeRect(L: ChartLayout, id: string): Rect | null {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
-function sameSet(a: Set<string>, b: Set<string>): boolean {
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   if (a.size !== b.size) return false;
   for (const x of a) if (!b.has(x)) return false;
   return true;
@@ -148,7 +153,7 @@ function srLabel(card: CardData | null): string {
   return t(`chart.sr.${card.kind}`, { name: card.name, count: card.headcount, cost });
 }
 
-export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMinimap, handleRef, selectedId: selectedProp, onSelectedChange, onDetailChange, diff, edit }: OrgChartProps) {
+export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, onToggleMinimap, handleRef, selectedId: selectedProp, onSelectedChange, onDetailChange, diff, edit }: OrgChartProps) {
   const reduce = useReducedMotion() ?? false;
   const helpId = useId();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
@@ -743,6 +748,57 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
     if (d !== 'people') setDetail('people');
   }, [structure, collapsed, closeCard, select, vp, openCard]);
   const goTo = useCallback((personId: Id) => showNode(nodeIds.person(personId)), [showNode]);
+
+  // ---- Filtre odağı: eşleşenlere git; filtre kalkınca önceki görünüme dön ----
+  const beforeFilter = useRef<{ view: View; detail: Detail; collapsed: ReadonlySet<string> } | null>(null);
+  /** Ayrıntı/daraltma değişecekse yeni yerleşim işlenince, değişmeyecekse hemen kameraya gider. */
+  const moveTo = useCallback((to: { detail: Detail; collapsed: ReadonlySet<string>; view: View }) => {
+    closeCard();
+    const cur = detailRef.current;
+    const changeCollapsed = !sameSet(to.collapsed, collapsed);
+    if (to.detail === cur && !changeCollapsed) {
+      void vp.animateTo(to.view);
+      return;
+    }
+    const v = vp.get();
+    pending.current = { from: v, s: (v.s * DETAIL_K[cur]) / DETAIL_K[to.detail], anchor: { id: nodeIds.root }, after: () => { void vp.animateTo(to.view); } };
+    if (changeCollapsed) setCollapsed(to.collapsed);
+    if (to.detail !== cur) setDetail(to.detail);
+  }, [closeCard, collapsed, vp]);
+  useEffect(() => {
+    if (!ready || focusKey === undefined) return;
+    if (!focusKey || !match) {
+      const saved = beforeFilter.current;
+      beforeFilter.current = null;
+      if (saved) moveTo(saved);
+      return;
+    }
+    const hits = state.people.filter((p) => p.active && match(p));
+    if (hits.length === 0) return; // hepsi soluk; kamera yerinde (ekran "eşleşen yok" der)
+    const people = new Set(hits.map((p) => nodeIds.person(p.id)));
+    const units = new Set(hits.map((p) => (p.unitId ? nodeIds.unit(p.unitId) : nodeIds.department(p.departmentId))));
+    const deps = new Set(hits.map((p) => nodeIds.department(p.departmentId)));
+    // eşleşenlerin ataları açılır (kullanıcının daralttığı dal eşleşme içeriyorsa)
+    const open = new Set<string>();
+    for (const id of people) for (let a = structure.parentOf.get(id) ?? null; a; a = structure.parentOf.get(a) ?? null) open.add(a);
+    const nextCollapsed = [...collapsed].some((id) => open.has(id)) ? new Set([...collapsed].filter((id) => !open.has(id))) : collapsed;
+    const rectOf = (d: Detail, ids: Set<string>): Rect | null => {
+      const L = layoutChart(state, { collapsed: nextCollapsed, detail: d, match, departmentColumns: deptCols, leafRows, stackDepartments });
+      let r: Rect | null = null;
+      for (const n of L.nodes) {
+        if (!ids.has(n.id)) continue;
+        r = r ? { x: Math.min(r.x, n.x), y: Math.min(r.y, n.y), w: Math.max(r.x + r.w, n.x + n.w) - Math.min(r.x, n.x), h: Math.max(r.y + r.h, n.y + n.h) - Math.min(r.y, n.y) } : { x: n.x, y: n.y, w: n.w, h: n.h };
+      }
+      return r;
+    };
+    const size = sizeRef.current;
+    const c = chooseFocus({ people: rectOf('people', people), units: rectOf('units', units), departments: rectOf('departments', deps) }, size, padFor(size), lockedRef.current);
+    if (!c) return;
+    if (!beforeFilter.current) beforeFilter.current = { view: vp.get(), detail: detailRef.current, collapsed };
+    moveTo({ detail: c.detail, collapsed: nextCollapsed, view: c.view });
+    // yalnız odak anahtarı değişince (filtre); arama yazmak ya da senaryo düzenlemesi kamerayı oynatmaz
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, focusKey]);
 
   useImperativeHandle(handleRef, () => ({
     fit: () => fit(false),

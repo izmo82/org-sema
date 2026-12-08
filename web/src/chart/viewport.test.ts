@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DETAIL_K, type Detail } from './layout.ts';
 import {
-  cardFocusView, chartPad, chooseFit, contentFits, DETAIL_ENTER, ensureVisible, revealView, fitView, rebasePoint, rebaseView, resolveDetail, screenRect, visibleWorld, zoomAt,
+  cardFocusView, chartPad, chooseFit, chooseFocus, contentFits, DETAIL_ENTER, ensureVisible, revealView, fitView, rebasePoint, rebaseView, resolveDetail, screenRect, visibleWorld, zoomAt,
   type View,
 } from './viewport.ts';
 
@@ -299,5 +299,34 @@ describe('contentFits (mini harita yalnız şema görünüme sığmıyorken)', (
     expect(contentFits({ x: 40, y: 40, s: 0.5 }, { w: 1000, h: 800 }, size)).toBe(true);
     expect(contentFits({ x: 40, y: 40, s: 1 }, { w: 1000, h: 800 }, size)).toBe(false);
     expect(contentFits({ x: -10, y: 40, s: 0.5 }, { w: 1000, h: 800 }, size)).toBe(false);
+  });
+});
+
+describe('chooseFocus (filtre eşleşmelerine kamera)', () => {
+  const r = (x: number, y: number, w: number, h: number) => ({ x, y, w, h });
+  it('eşleşme yoksa null', () => {
+    expect(chooseFocus({ people: null, units: null, departments: null }, size, pad, false)).toBeNull();
+  });
+  it('kişi düzeyinde okunur ölçekte sığıyorsa kişi; tek kart büyütülmez (ölçek ≤ 1) ve ortalanır', () => {
+    const one = chooseFocus({ people: r(500, 300, 180, 60), units: r(100, 100, 200, 60), departments: r(0, 0, 200, 60) }, size, pad, false)!;
+    expect(one.detail).toBe('people');
+    expect(one.view.s).toBe(1);
+    // dikdörtgenin ortası ekranın dolgu içi ortasında
+    expect(one.view.x + one.view.s * (500 + 90)).toBeCloseTo(40 + (1000 - 80) / 2);
+    expect(one.view.y + one.view.s * (300 + 30)).toBeCloseTo(40 + (600 - 80) / 2);
+  });
+  it('kişi düzeyinde çok küçük kalırsa birim, o da sığmazsa departman (bant içinde)', () => {
+    const wide = chooseFocus({ people: r(0, 0, 4000, 900), units: r(0, 0, 1800, 300), departments: r(0, 0, 900, 120) }, size, pad, false)!;
+    expect(wide.detail).toBe('units');
+    expect(wide.view.s).toBeGreaterThanOrEqual(0.35);
+    expect(wide.view.s).toBeLessThan(0.7);
+    const huge = chooseFocus({ people: r(0, 0, 9000, 900), units: r(0, 0, 6000, 300), departments: r(0, 0, 2000, 120) }, size, pad, false)!;
+    expect(huge.detail).toBe('departments');
+    expect(huge.view.s).toBeLessThan(0.35);
+  });
+  it('kişilere kilitli şemada (küçük örgüt) her zaman kişi düzeyi', () => {
+    const c = chooseFocus({ people: r(0, 0, 4000, 900), units: r(0, 0, 1800, 300), departments: r(0, 0, 900, 120) }, size, pad, true)!;
+    expect(c.detail).toBe('people');
+    expect(c.locked).toBe(true);
   });
 });
