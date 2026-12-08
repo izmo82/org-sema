@@ -131,7 +131,6 @@
   top: var(--menu-y, 0px);
   left: var(--menu-x, 0px);
   margin: 0;
-  overflow: visible;
   color: var(--ink);
   z-index: var(--z-pop);
   display: grid;
@@ -144,6 +143,9 @@
   /* genişlik içeriğe göre (dar tetik düğmesine sıkışmaz), görüntü alanını aşmaz */
   width: max-content;
   max-width: min(20rem, calc(100vw - 1rem));
+  /* kısa ekranda (yatay telefon) uzun menü kayar, görüntü alanından taşmaz */
+  max-height: calc(100vh - 16px);
+  overflow-y: auto;
   transform-origin: top left;
   animation: menu-in var(--spring-snappy-dur) var(--spring-snappy);
 }

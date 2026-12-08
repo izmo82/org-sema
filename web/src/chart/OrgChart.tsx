@@ -35,9 +35,9 @@ import { pressCue as sharedPressCue } from './dragShared.ts';
 import { DRAG_PLUGINS, DRAG_SENSORS, useChartDrag } from './useChartDrag.ts';
 import { describeOps, GHOST_SUFFIX, type DiffMark } from '../scenario/model.ts';
 import { Edges, type EdgeEnd } from './Edges.tsx';
-import { BASE, buildStructure, departmentColumnsFor, DETAIL_K, DETAIL_THRESHOLDS, GAP_LEVEL, layoutChart, nodeIds, peopleArrangementFor, shownEdges, type ChartLayout, type Detail, type LaidOutNode } from './layout.ts';
+import { BASE, buildStructure, departmentColumnsFor, DETAIL_K, DETAIL_THRESHOLDS, GAP_LEVEL, layoutChart, nodeIds, peopleArrangementFor, shownEdges, type ChartLayout, type Detail, type LaidOutNode, type ChartNodeKind } from './layout.ts';
 import { Minimap, minimapBox } from './Minimap.tsx';
-import { NodeCard } from './NodeCard.tsx';
+import { NodeCard, type CardAction } from './NodeCard.tsx';
 import { departmentTones } from './tones.ts';
 import { useViewport } from './useViewport.ts';
 import {
@@ -83,6 +83,11 @@ export interface OrgChartProps {
    * durumu (çizilen durum hayaletleri de içerir), `onDrop` işlemi iyimser ekler.
    */
   edit?: { view: OrgState; onDrop: (body: OpBody) => void } | null;
+  /**
+   * Canlı düzeltme (Task 15b; yönetici, senaryo kapalı): düğümün kart eylemleri ("Düzenle", "Kişi ekle"). Kartta düğme
+   * olarak çizilir; klavyede E tuşu odaktaki düğümün ilk eylemini çalıştırır (yardım metninde duyurulur).
+   */
+  nodeActions?: ((node: { id: string; kind: ChartNodeKind; refId: Id | null }) => CardAction[] | null) | null;
 }
 
 /** Ayrıntı geçişi ya da daraltma sonrası bekleyen kamera/düğüm taşıma işi (yerleşim işlenince uygulanır). */
@@ -154,7 +159,7 @@ function srLabel(card: CardData | null): string {
   return t(`chart.sr.${card.kind}`, { name: card.name, count: card.headcount, cost });
 }
 
-export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, onToggleMinimap, handleRef, selectedId: selectedProp, onSelectedChange, onDetailChange, diff, edit }: OrgChartProps) {
+export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, onToggleMinimap, handleRef, selectedId: selectedProp, onSelectedChange, onDetailChange, diff, edit, nodeActions }: OrgChartProps) {
   const reduce = useReducedMotion() ?? false;
   const helpId = useId();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
@@ -980,6 +985,14 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       toggle(id);
+    } else if ((e.key === 'e' || e.key === 'E') && !e.shiftKey && nodeActions) {
+      const n = byId.get(id);
+      const first = n ? nodeActions({ id, kind: n.kind, refId: n.refId })?.[0] : undefined;
+      if (first) {
+        e.preventDefault();
+        closeCard();
+        first.onActivate();
+      }
     }
   };
 
@@ -1030,6 +1043,13 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
     return label ? { label, onActivate: () => toggle(id) } : null;
   }, [coarse, card, byId, info, detail, toggle]);
   const onCardOpenChange = useCallback((open: boolean) => { if (!open) closeCard(); }, [closeCard]);
+  // kart eylemi kartı kapatır (açılan iletişim kutusu kartın altında kalmasın)
+  const cardActions = useMemo(() => {
+    if (!nodeActions || !card) return null;
+    const n = byId.get(card.id);
+    const list = n ? nodeActions({ id: n.id, kind: n.kind, refId: n.refId }) : null;
+    return list ? list.map((a) => ({ ...a, onActivate: () => { closeCard(); a.onActivate(); } })) : null;
+  }, [nodeActions, card, byId, closeCard]);
 
   // gösterge kesikli çizgiyi yalnız ekranda kesikli bir bağ varken açıklar (seçili/üzerine gelinen kişide)
   const hasDashed = edges.some((e) => e.style === 'dashed');
@@ -1092,7 +1112,7 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
           {drag.overlay && <DragCard overlay={drag.overlay} mv={drag.mv} cardRef={drag.cardRef} />}
         </motion.div>
       </div>
-      <p id={helpId} className="sr-only">{t('chart.keyboardHelp')}{edit ? ` ${t('dnd.keyboardHelp')}` : ''}</p>
+      <p id={helpId} className="sr-only">{t('chart.keyboardHelp')}{edit ? ` ${t('dnd.keyboardHelp')}` : ''}{nodeActions ? ` ${t('live.keyHelp')}` : ''}</p>
       <p className="sr-only" aria-live="polite" aria-atomic="true" ref={liveRef} />
 
       <div className="chart__legend">
@@ -1165,7 +1185,7 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
 
       {card && cardData && (
         <HoverCard key={card.id} anchor={anchor} open={card.open} onOpenChange={onCardOpenChange} placement="right" className="hovercard--node" boundary={chartEl} dismissOnTap>
-          <NodeCard data={cardData} toggleHint={(byId.get(card.id)?.hiddenChildCount ?? 0) > 0 || info.get(card.id)?.expanded === true} branch={branch} />
+          <NodeCard data={cardData} toggleHint={(byId.get(card.id)?.hiddenChildCount ?? 0) > 0 || info.get(card.id)?.expanded === true} branch={branch} actions={cardActions} />
         </HoverCard>
       )}
     </div>

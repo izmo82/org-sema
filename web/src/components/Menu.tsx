@@ -6,7 +6,7 @@
 // yoksa yukarı açar). DOM'da düğmenin yanında kalır: olay kabarcıklanması ve odak sırası değişmez.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Icon, type IconName } from './Icon.tsx';
-import { clampShift, floatPlacement, menuKey } from './menuModel.ts';
+import { clampShift, floatPlacement, menuKey, scrollMovesTrigger } from './menuModel.ts';
 
 export interface MenuItem {
   key: string;
@@ -42,8 +42,9 @@ export function useViewportClamp(ref: RefObject<HTMLElement | null>, open: boole
 
 /**
  * Açık listeyi üst katmana alır ve düğmeye göre sabit konumlar (`floatPlacement`; konum CSSOM özel özellikleriyle).
- * `closeOnScroll` (kayan kutu içindeki satır menüleri): sayfa ya da kutu kayarsa menü kapanır (düğmeden kopmaz);
- * değilse kaydırmada ve pencere boyu değişince düğmeyi izler.
+ * `closeOnScroll` (kayan kutu içindeki satır menüleri): sayfa ya da düğmeyi içeren kutu kayarsa menü kapanır (düğmeden
+ * kopmaz); değilse kaydırmada ve pencere boyu değişince düğmeyi izler. Düğmeyi içermeyen kutunun kayması yok sayılır.
+ * Pencere boyu değişince düğme artık çizilmiyorsa (telefona özgü menü) menü kapanır.
  */
 function useTopLayerPlacement(button: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, open: boolean, closeOnScroll: boolean, align: 'start' | 'end', close: () => void) {
   const closeRef = useRef(close);
@@ -62,11 +63,12 @@ function useTopLayerPlacement(button: RefObject<HTMLElement | null>, list: RefOb
     };
     place();
     const onScroll = (e: Event) => {
-      if (el.contains(e.target as Node)) return;
+      if (el.contains(e.target as Node) || !scrollMovesTrigger(e.target, b)) return;
       if (closeOnScroll) closeRef.current();
       else place();
     };
-    const onResize = () => { if (closeOnScroll) closeRef.current(); else place(); };
+    // Düğme gizlenince (ör. telefona özgü menü, pencere 720 px'i aşınca) menü açık kalmaz
+    const onResize = () => { if (closeOnScroll || b.getClientRects().length === 0) closeRef.current(); else place(); };
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onResize);
     return () => {

@@ -34,6 +34,9 @@ import { CreateScenarioDialog, RaiseDialog, ScenarioSwitcher } from '../scenario
 import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
 import { AddPersonDialog, AddUnitDialog, ApproveDialog, ArchiveDialog } from '../scenario/ScenarioDialogs.tsx';
 import { closedNotice } from '../scenario/closedNotice.ts';
+import type { CardAction } from '../chart/NodeCard.tsx';
+import type { ChartNodeKind } from '../chart/layout.ts';
+import { useLiveEdits } from './admin/useLiveEdits.tsx';
 
 /** Tuval, antetin altından ekranın sonuna kadar: üst kenar ölçülür (antet telefonda iki satıra sarar). */
 function useFillHeight() {
@@ -150,6 +153,21 @@ function ChartScreen() {
   const toggleMinimap = useCallback(() => setShowMinimap((v) => !v), []);
   const onDrop = useCallback((body: OpBody) => { void sc.addOp(body); }, [sc.addOp]);
   const edit = useMemo(() => (canEdit && view ? { view, onDrop } : null), [canEdit, view, onDrop]);
+  // Canlı düzeltme (yönetici, senaryo kapalı): bilgi kartında "Düzenle" ve birim/departmanda "Kişi ekle" (işe giriş)
+  const liveEdits = useLiveEdits();
+  const openLive = liveEdits.open;
+  const nodeActions = useMemo(() => {
+    if (!liveEdits.enabled) return null;
+    return (n: { id: string; kind: ChartNodeKind; refId: Id | null }): CardAction[] | null => {
+      if (!n.refId || n.kind === 'root') return null;
+      const id = n.refId;
+      if (n.kind === 'person') return [{ key: 'edit', label: t('live.edit'), icon: 'edit', onActivate: () => openLive({ kind: 'person', id }) }];
+      return [
+        { key: 'edit', label: t('live.edit'), icon: 'edit', onActivate: () => openLive({ kind: n.kind === 'unit' ? 'unit' : 'department', id }) },
+        { key: 'hire', label: t('live.addPerson'), icon: 'plus', onActivate: () => openLive({ kind: 'hire', nodeId: n.id }) },
+      ];
+    };
+  }, [liveEdits.enabled, openLive]);
 
   /** Yeni eklenen düğüme git (iyimser ekleme bir sonraki çizimde yerleşir). */
   const showSoon = useCallback((nodeId: string) => {
@@ -382,6 +400,7 @@ function ChartScreen() {
             onSelectedChange={setSelected}
             diff={display?.diff ?? null}
             edit={edit}
+            nodeActions={nodeActions}
           />
           {showChanges && live && scenario && (
             <ChangeList
@@ -429,6 +448,7 @@ function ChartScreen() {
       {isAdmin && scenario && (
         <CreateScenarioDialog open={dialog === 'create'} onClose={() => setDialog(null)} paramsRows={paramsRows} create={sc.create} />
       )}
+      {liveEdits.dialogs}
     </div>
   );
 }

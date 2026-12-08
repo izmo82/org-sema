@@ -430,3 +430,5 @@
   .chart__switch[aria-checked='true'] .chart__switch-thumb { background: Canvas; }
   .share-bar__seg, .share-dot { background: CanvasText; forced-color-adjust: none; }
 }
+/* Canlı düzeltme (Task 15b; yönetici): kart eylemleri */
+.ncard__actions { display: flex; flex-wrap: wrap; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }

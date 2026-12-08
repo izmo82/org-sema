@@ -4,7 +4,7 @@ import type { Id } from '@os/domain';
 import type { DeptTone } from '../components/Avatar.tsx';
 
 /** tokens.css ile aynı değerler (docs/DESIGN.md "Departman aksanları"). */
-const TONE_HEX: readonly string[] = ['#0e6e6b', '#1f5fa8', '#4b45a6', '#8a2f7a', '#a3441c', '#7e5a06', '#2f6e2a', '#4d5f73'];
+export const TONE_HEX: readonly string[] = ['#0e6e6b', '#1f5fa8', '#4b45a6', '#8a2f7a', '#a3441c', '#7e5a06', '#2f6e2a', '#4d5f73'];
 
 function rgb(hex: string): [number, number, number] | null {
   const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());

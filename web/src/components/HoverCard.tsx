@@ -5,6 +5,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { springs } from '../motion.ts';
+import { scrollMovesTrigger } from './menuModel.ts';
 
 export type Placement = 'top' | 'bottom' | 'left' | 'right';
 
@@ -151,19 +152,25 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
       const vh = b ? Math.min(window.innerHeight, b.bottom) - oy : window.innerHeight;
       const r = a.getBoundingClientRect();
       const rel = { top: r.top - oy, left: r.left - ox, right: r.right - ox, bottom: r.bottom - oy, width: r.width, height: r.height };
+      // kısılmış (içi kayan) kartta yeniden ölçüm kaydırmayı sıfırlamasın
+      const scrolled = c.scrollTop;
       c.style.maxHeight = '';
       const pos = computePosition(rel, { width: c.offsetWidth, height: c.offsetHeight }, { width: vw, height: vh }, placement);
       c.style.top = `${pos.top + oy}px`;
       c.style.left = `${pos.left + ox}px`;
       c.style.maxHeight = pos.maxHeight ? `${pos.maxHeight}px` : '';
       c.style.overflowY = pos.maxHeight ? 'auto' : '';
+      if (pos.maxHeight) c.scrollTop = scrolled;
       setSide(pos.placement);
     };
     place();
-    window.addEventListener('scroll', place, true);
+    // Yalnız bağlı öğeyi yerinden oynatan kaydırma (belge ya da onu içeren kutu) yeniden konumlar. Kartın kendi içinin
+    // kayması sayılmaz: sayılsaydı telefonda kısılan kartın altı (Düzenle, Dalı kapat) kaydırılınca başa sıçrardı.
+    const onScroll = (e: Event) => { if (scrollMovesTrigger(e.target, anchor.current)) place(); };
+    window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', place);
     return () => {
-      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', place);
     };
   }, [open, anchor, placement, boundary]);

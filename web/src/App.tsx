@@ -15,7 +15,8 @@ import { AuditPage } from './pages/admin/AuditPage.tsx';
 import { ParamsPage } from './pages/admin/ParamsPage.tsx';
 import { SettingsPage } from './pages/admin/SettingsPage.tsx';
 import { UsersPage } from './pages/admin/UsersPage.tsx';
-import { AdminOnly, NotFound, Placeholder } from './pages/Placeholder.tsx';
+import { ImportPage } from './pages/admin/ImportPage.tsx';
+import { AdminOnly, NotFound } from './pages/Placeholder.tsx';
 import { ScenariosPage } from './pages/ScenariosPage.tsx';
 import { RequireSession, useSession } from './session.tsx';
 
@@ -65,7 +66,7 @@ export function App() {
           <Route index element={<ManageIndex />} />
           <Route path="kullanicilar" element={<AdminOnly><UsersPage /></AdminOnly>} />
           <Route path="parametreler" element={<ParamsPage />} />
-          <Route path="ice-aktar" element={<AdminOnly><Placeholder title="page.iceAktar" /></AdminOnly>} />
+          <Route path="ice-aktar" element={<AdminOnly><ImportPage /></AdminOnly>} />
           <Route path="denetim" element={<AdminOnly><AuditPage /></AdminOnly>} />
           <Route path="ayarlar" element={<AdminOnly><SettingsPage /></AdminOnly>} />
         </Route>

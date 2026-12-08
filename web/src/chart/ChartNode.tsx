@@ -15,6 +15,7 @@ import { t } from '../i18n/tr.ts';
 import type { CardData } from './cardData.ts';
 import { hiddenBadge, hiddenText, type TreeItemInfo } from './chartNav.ts';
 import type { LaidOutNode } from './layout.ts';
+import { photoUrl, usePhotoRev } from './photoRev.ts';
 
 export interface NodeMV {
   x: MotionValue<number>;
@@ -28,17 +29,19 @@ export interface NodeMV {
 export function PersonAvatar({ personId, firstName, lastName, hasPhoto, tone, size = 'md' }: {
   personId: string; firstName: string; lastName: string; hasPhoto: boolean; tone: DeptTone | null; size?: 'md' | 'lg';
 }) {
-  const [failed, setFailed] = useState(false);
-  if (hasPhoto && !failed) {
+  const rev = usePhotoRev(personId);
+  // yeni fotoğraf (rev) önceki yükleme hatasını sıfırlar
+  const [failed, setFailed] = useState<number | null>(null);
+  if (hasPhoto && failed !== rev) {
     return (
       <img
         className={`avatar avatar--${size} avatar--photo`}
-        src={`/api/people/${encodeURIComponent(personId)}/photo`}
+        src={photoUrl(personId, rev)}
         alt=""
         loading="lazy"
         decoding="async"
         draggable={false}
-        onError={() => setFailed(true)}
+        onError={() => setFailed(rev)}
       />
     );
   }

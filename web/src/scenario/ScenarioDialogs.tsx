@@ -1,4 +1,6 @@
 // Senaryo iletişim kutuları: kişi ekle (canlı maliyet önizlemesi), birim/departman ekle, onayla, arşivle.
+// Kişi ekle formu `hire` verilince canlıda yeni işe giriş (Task 15b, POST /api/people) için de kullanılır; verilmezse
+// senaryodaki davranış birebir aynıdır.
 // Tutar girişi parseMoneyTR ile kuruşa çevrilir; değer yalnız bellekte (form durumu), günlüğe/URL'ye yazılmaz.
 import { annualCost, type PayType } from '@os/cost';
 import type { OpBody, OrgState, Person, SummaryDiff } from '@os/domain';
@@ -13,13 +15,14 @@ import type { PayrollParams } from '@os/cost';
 import { DeltaValue } from './DiffStrip.tsx';
 import { blankPerson, blankUnit, defaultsFor, validatePerson, validateUnit, type FormErrors, type PersonForm, type UnitForm } from './forms.ts';
 import { shortName } from './model.ts';
+import { hireBody, type HireBody } from '../admin/personForm.ts';
 
 const PAY_TYPES: readonly PayType[] = ['net', 'sgdp', 'gross', 'direct'];
 const collator = new Intl.Collator('tr');
 const byName = (a: Person, b: Person) => collator.compare(`${a.firstName} ${a.lastName}`, `${b.firstName} ${b.lastName}`);
 const today = () => new Date().toISOString().slice(0, 10);
 
-function Field({ id, label, error, hint, children, wide }: {
+export function Field({ id, label, error, hint, children, wide }: {
   id: string; label: string; error?: TrKey; hint?: string; children: ReactNode; wide?: boolean;
 }) {
   return (
@@ -32,7 +35,7 @@ function Field({ id, label, error, hint, children, wide }: {
   );
 }
 
-const inputProps = (id: string, error?: TrKey, hint?: boolean) => ({
+export const inputProps = (id: string, error?: TrKey, hint?: boolean) => ({
   id,
   'aria-invalid': error ? true : undefined,
   'aria-describedby': error ? `${id}-err` : hint ? `${id}-hint` : undefined,
@@ -40,7 +43,12 @@ const inputProps = (id: string, error?: TrKey, hint?: boolean) => ({
 
 // ---------------------------------------------------------------- Kişi ekle
 
-export function AddPersonDialog({ open, onClose, view, live, params, raisePct, selectedId, onAdd }: {
+/** Canlıda işe giriş: doğrulama canlıya karşı (hireBody); sunucu alan hatası dönerse form gösterir. */
+export interface HireMode {
+  onHire: (body: HireBody, name: string) => Promise<FormErrors<PersonForm> | null>;
+}
+
+export function AddPersonDialog({ open, onClose, view, live, params, raisePct, selectedId, onAdd, hire }: {
   open: boolean;
   onClose: () => void;
   view: OrgState;
@@ -50,8 +58,10 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
   /** Ön doldurma: şemada seçili düğüm. */
   selectedId: string | null;
   onAdd: (body: OpBody, name: string) => void;
+  hire?: HireMode;
 }) {
   const uid = useId();
+  const [busy, setBusy] = useState(false);
   const [f, setF] = useState<PersonForm>(() => blankPerson(today()));
   const [errors, setErrors] = useState<FormErrors<PersonForm>>({});
   const [personId, setPersonId] = useState(() => crypto.randomUUID());
@@ -88,6 +98,22 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
   }, [amount, params, f.payType, f.sgk, raisePct]);
 
   const submit = () => {
+    if (hire) {
+      if (busy) return;
+      const h = hireBody(f, live, personId);
+      setErrors(h.errors);
+      if (!h.body) {
+        const first = Object.keys(h.errors)[0];
+        if (first) document.getElementById(`${uid}-${first}`)?.focus();
+        return;
+      }
+      setBusy(true);
+      void hire.onHire(h.body, shortName({ firstName: f.firstName, lastName: f.lastName })).then((errs) => {
+        setBusy(false);
+        if (errs) setErrors(errs);
+      });
+      return;
+    }
     const r = validatePerson(f, view, live, personId);
     setErrors(r.errors);
     if (!r.body) {
@@ -103,15 +129,20 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
     <Dialog
       open={open}
       onClose={onClose}
-      title={t('person.addTitle')}
+      title={t(hire ? 'hire.title' : 'person.addTitle')}
       size="lg"
       actions={(
         <>
-          <button type="button" className="button button--ghost" onClick={onClose}>{t('action.cancel')}</button>
-          <button type="submit" form={`${uid}-form`} className="button button--primary">{t('person.add')}</button>
+          <button type="button" className="button button--ghost" onClick={onClose} disabled={busy}>{t('action.cancel')}</button>
+          <button type="submit" form={`${uid}-form`} className="button button--primary" disabled={busy} aria-busy={busy || undefined}>
+            {hire ? t(busy ? 'live.saving' : 'hire.submit') : t('person.add')}
+          </button>
         </>
       )}
     >
+      {hire && (
+        <p className="live-note"><Icon name="info" size={16} /><span>{t('hire.note')}</span></p>
+      )}
       <form id={`${uid}-form`} className="form form--grid" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <Field id={fid('firstName')} label={t('person.firstName')} error={errors.firstName}>
           <input className="input" autoComplete="off" value={f.firstName} onChange={(e) => set('firstName', e.target.value)} {...inputProps(fid('firstName'), errors.firstName)} />

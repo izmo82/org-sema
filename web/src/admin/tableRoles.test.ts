@@ -67,3 +67,20 @@ describe('Denetim tablosu: açık ARIA rolleri', () => {
     expect(html).toContain('audit-table__email');
   });
 });
+
+describe('İçe aktarma hata tablosu: açık ARIA rolleri (Task 15b, telefonda yığılmış satır)', async () => {
+  const { ImportErrorTable } = await import('../pages/admin/ImportPage.tsx');
+  const html = renderToStaticMarkup(createElement(ImportErrorTable, {
+    errors: [
+      { sheet: 'Personel', row: 2, column: 'Ad', code: 'required', message: '"Ad" boş olamaz' },
+      { sheet: 'Efor', row: 3, column: '', code: 'x', message: 'Toplam %90' },
+    ],
+  }));
+  it('table/rowgroup/row/columnheader/cell; dört sütun başlığı', () => {
+    expect(expectRoles(html, 0)).toBe(4);
+  });
+  it('satır numarası telefonda da etiketli ("Satır 2"), sorun hücresi ayrı', () => {
+    expect(html).toContain('<span class="import-error-table__label">Satır </span>2');
+    expect(html).toContain('import-error-table__msg');
+  });
+});

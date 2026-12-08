@@ -112,6 +112,15 @@ export const api = {
     const m = /filename="?([^";]+)"?/i.exec(res.headers.get('content-disposition') ?? '');
     return { blob: await res.blob(), filename: m ? m[1]! : null };
   },
+  /**
+   * Sayfa kapanırken (pagehide) gönderilen gövdesiz POST (ör. içe aktarma önizlemesini iptal): keepalive, yanıt
+   * beklenmez, hata yutulur (önizleme sunucuda 24 saatte zaten kapanır).
+   */
+  sendKeepalive(path: string): void {
+    try {
+      void fetch(path, { method: 'POST', headers: { accept: 'application/json', 'x-csrf-token': csrfToken }, credentials: 'same-origin', cache: 'no-store', keepalive: true }).catch(() => undefined);
+    } catch { /* tarayıcı keepalive'ı reddetti */ }
+  },
   /** Giriş/çıkış gibi yönlendirmesiz POST. */
   sendQuiet<T>(method: Method, path: string, body?: unknown): Promise<T> {
     return request<T>(method, path, body, { quiet401: true });

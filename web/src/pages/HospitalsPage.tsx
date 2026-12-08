@@ -6,7 +6,7 @@
 // Yerleşim: ≥1025 sütunlar yan yana; 721–1024 yatay kayar (yakın tutunma); ≤720 tek sütun + hastane seçici.
 // Tutarlar kuruş tamsayıdan fmt ile; hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
 import { DragDropProvider } from '@dnd-kit/react';
-import { applyOps, type EffortShare, type Id, type OpBody, type ScenarioOp } from '@os/domain';
+import { applyOps, type EffortShare, type Hospital, type Id, type OpBody, type ScenarioOp } from '@os/domain';
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { describeError } from '../api.ts';
@@ -44,6 +44,7 @@ import { enterTransition } from '../hospitals/entry.ts';
 import { useHospitalDrag } from '../hospitals/useHospitalDrag.ts';
 import { useDistributorToggle } from '../allocation/DistributorToggle.tsx';
 import { closedNotice } from '../scenario/closedNotice.ts';
+import { useLiveEdits } from './admin/useLiveEdits.tsx';
 
 /** Sayfa antetin altından ekranın sonuna kadar: üst kenar ölçülür (antet telefonda iki satıra sarar). */
 function useFillHeight() {
@@ -99,6 +100,9 @@ function HospitalsScreen() {
   const ready = useRef(false);
   const phoneCmds = useScenarioPhoneCommands();
   const distributor = useDistributorToggle();
+  // Hastane düzelt / ekle (yönetici; canlı ana veri, senaryoda da: dağıtıcı işareti gibi)
+  const liveEdits = useLiveEdits();
+  const editHospital = useCallback((h: Hospital) => liveEdits.open({ kind: 'hospital', id: h.id }), [liveEdits.open]);
   const { live, paramsRows, scenario, shown, view, canEdit, diff } = sc;
   const state = shown?.state ?? live;
   const picked = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows) : null), [paramsRows]);
@@ -297,6 +301,7 @@ function HospitalsScreen() {
   const showChanges = Boolean(scenario && changesOpen && live);
   const editPerson = effortOf && view ? view.people.find((p) => p.id === effortOf) ?? null : null;
   const phoneItems: MenuItem[] = [{ key: 'toggle', label: anyOpen ? t('list.collapseAll') : t('list.expandAll'), onSelect: toggleAll }];
+  if (liveEdits.hospitals) phoneItems.push({ key: 'addHospital', label: t('entity.hospitalAdd'), icon: 'plus', onSelect: () => liveEdits.open({ kind: 'hospital', id: null }) });
   // Telefonda senaryo yazma komutları şemadaki gibi tek "Düzenle" menüsünde (Yeni senaryo, Ücret artışı, Arşivle)
   const editItems: MenuItem[] = [...phoneCmds.items];
   if (canEdit) editItems.push({ key: 'archive', label: t('scenario.archive'), onSelect: () => setDialog('archive') });
@@ -364,6 +369,12 @@ function HospitalsScreen() {
                 <button type="button" className="button button--ghost button--sm phone-fold" aria-pressed={!anyOpen} onClick={toggleAll}>
                   {anyOpen ? t('list.collapseAll') : t('list.expandAll')}
                 </button>
+                {liveEdits.hospitals && (
+                  <button type="button" className="button button--secondary button--sm phone-fold" onClick={() => liveEdits.open({ kind: 'hospital', id: null })}>
+                    <Icon name="plus" size={16} />
+                    {t('entity.hospitalAdd')}
+                  </button>
+                )}
                 <MenuButton className="phone-only" align="start" label={t('list.actions')} items={phoneItems} />
               </span>
             </BarActions>
@@ -422,6 +433,7 @@ function HospitalsScreen() {
                       current={phone && i === current}
                       onDistributor={isAdmin ? distributor.request : undefined}
                       distributorPending={distributor.pendingId === c.hospital.id}
+                      onEdit={liveEdits.hospitals ? editHospital : undefined}
                     />
                   ))}
                 </motion.div>
@@ -456,6 +468,7 @@ function HospitalsScreen() {
       )}
       {phoneCmds.dialogs}
       {distributor.dialog}
+      {liveEdits.dialogs}
       {canEdit && scenario && (
         <>
           <ApproveDialog

@@ -18,7 +18,7 @@ import { RosterGroup, type RosterCtx } from './RosterGroup.tsx';
 
 const money = (n: number) => fmt.money(n);
 
-export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onToggle, ctx, dragKey, current, onDistributor, distributorPending = false }: {
+export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onToggle, ctx, dragKey, current, onDistributor, distributorPending = false, onEdit }: {
   column: BoardColumn;
   isOpen: (hospitalId: Id, groupKey: string) => boolean;
   onToggle: (hospitalId: Id, groupKey: string) => void;
@@ -30,6 +30,8 @@ export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onT
   onDistributor?: (h: Hospital) => void;
   /** Bu hastanenin işareti kaydediliyor (menü öğesi kapalı). */
   distributorPending?: boolean;
+  /** Yöneticide: hastaneyi düzelt (ad, kısa ad; Task 15b). Menüde dağıtıcı öğesinin önünde. */
+  onEdit?: (h: Hospital) => void;
 }) {
   const h = column.hospital;
   const headId = `hosp-${h.id}`;
@@ -48,20 +50,23 @@ export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onT
             )}
           </span>
           <span className="hosp-col__count num">{t('hospitals.people', { n: fmt.count(column.headcount) })}</span>
-          {onDistributor && (
+          {(onDistributor || onEdit) && (
             <MenuButton
               className="hosp-col__menu"
               variant="icon"
               float
               icon="more"
               label={t('distributor.columnActions', { name: h.name })}
-              items={[{
-                key: 'distributor',
-                icon: 'distribute',
-                label: t(h.isDistributor ? 'distributor.unmark' : 'distributor.mark'),
-                disabled: distributorPending,
-                onSelect: () => { if (!distributorPending) onDistributor(h); },
-              }]}
+              items={[
+                ...(onEdit ? [{ key: 'edit', icon: 'edit' as const, label: t('entity.editHospital'), onSelect: () => onEdit(h) }] : []),
+                ...(onDistributor ? [{
+                  key: 'distributor',
+                  icon: 'distribute' as const,
+                  label: t(h.isDistributor ? 'distributor.unmark' : 'distributor.mark'),
+                  disabled: distributorPending,
+                  onSelect: () => { if (!distributorPending) onDistributor(h); },
+                }] : []),
+              ]}
             />
           )}
         </div>

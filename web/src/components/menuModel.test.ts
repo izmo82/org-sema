@@ -58,3 +58,19 @@ describe('floatPlacement (Task 13: kayan sütun içindeki menü, sabit konum)', 
     expect(floatPlacement({ left: 1250, top: 100, right: 1278, bottom: 128 }, { w: 200, h: 100 }, vp, 'start').x).toBe(1072);
   });
 });
+
+describe('scrollMovesTrigger (Task 15b: ilgisiz kutunun kayması menüyü kapatmaz)', () => {
+  const button = { id: 'düğme' };
+  const ancestor = { contains: (n: unknown) => n === button };
+  const sibling = { contains: () => false };
+  it('belge ya da düğmeyi içeren kutu kayarsa düğme yer değiştirir', async () => {
+    const { scrollMovesTrigger } = await import('./menuModel.ts');
+    expect(scrollMovesTrigger({ nodeType: 9 }, button)).toBe(true);
+    expect(scrollMovesTrigger(null, button)).toBe(true);
+    expect(scrollMovesTrigger(ancestor, button)).toBe(true);
+  });
+  it('düğmeyi içermeyen kutu (ör. telefonda rayın kendiliğinden kayması) menüyü etkilemez', async () => {
+    const { scrollMovesTrigger } = await import('./menuModel.ts');
+    expect(scrollMovesTrigger(sibling, button)).toBe(false);
+  });
+});

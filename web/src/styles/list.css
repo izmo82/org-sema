@@ -300,3 +300,17 @@
   .filter-menu__button.is-active { outline: 2px solid Highlight; }
   .filter-count { border: 1px solid CanvasText; }
 }
+
+/* Canlı düzeltme (Task 15b; yönetici, senaryo kapalı): satırda kişiyi, grup başlığında birimi/departmanı düzelt */
+.list-person__cell { display: flex; align-items: center; min-width: 0; padding-right: var(--s-1); }
+.list-person__cell .list-person__button { flex: 1 1 auto; min-width: 0; }
+.list-person__edit { flex: none; color: var(--ink-3); }
+.list-person__edit:focus-visible, .list-group__edit:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.list-group__bar { position: sticky; left: var(--s-3); display: inline-flex; align-items: center; gap: var(--s-1); }
+.list-group__bar .list-group__toggle { position: static; }
+.list-group__edit { color: var(--ink-3); }
+@media (max-width: 720px) {
+  .list-person__cell .list-person__button { max-width: calc(40vw - 2rem); }
+  .list-group__bar { max-width: calc(100vw - 3.5rem); }
+  .list-group__bar .list-group__toggle { max-width: none; }
+}

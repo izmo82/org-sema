@@ -1,6 +1,7 @@
 // Bilgi kartı içeriği (HoverCard içinde). Veri nodeCardData'dan (summarize/costPeople ile birebir); para fmt ile.
 import type { ReactNode } from 'react';
 import { CountUp } from '../components/CountUp.tsx';
+import { Icon, type IconName } from '../components/Icon.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import type { CardData, GroupCard, PersonCard } from './cardData.ts';
@@ -123,19 +124,38 @@ function PersonContent({ c }: { c: PersonCard }) {
   );
 }
 
+/** Kartın eylem düğmesi (yönetici, canlı: "Düzenle", "Kişi ekle"). */
+export interface CardAction { key: string; label: string; icon: IconName; onActivate: () => void }
+
 /**
- * `branch` verilirse (dokunmatik, pointer: coarse) fare/klavye ipucu yerine sessiz bir "Dalı aç / kapat" düğmesi
+ * `actions` verilirse (yönetici, canlı görünüm) kartın altında eylem düğmeleri çizilir; tıklama kartın "dokununca
+ * kapan" davranışına gitmez. `branch` verilirse (dokunmatik, pointer: coarse) fare/klavye ipucu yerine sessiz bir "Dalı aç / kapat" düğmesi
  * çizilir; yoksa `toggleHint` ile ipucu metni.
  */
-export function NodeCard({ data, toggleHint, branch }: {
+export function NodeCard({ data, toggleHint, branch, actions }: {
   data: CardData;
   toggleHint: boolean;
   branch?: { label: string; onActivate: () => void } | null;
+  actions?: readonly CardAction[] | null;
 }) {
   const tone = data.tone ? ` tone-${data.tone}` : '';
   return (
     <div className={`ncard ncard--${data.kind}${tone}`}>
       {data.kind === 'person' ? <PersonContent c={data} /> : <GroupContent c={data} />}
+      {actions && actions.length > 0 && (
+        <div className="ncard__actions">
+          {actions.map((a) => (
+            <button
+              key={a.key}
+              type="button"
+              className="button button--secondary button--sm"
+              onClick={(e) => { e.stopPropagation(); a.onActivate(); }}
+            >
+              <Icon name={a.icon} size={16} />{a.label}
+            </button>
+          ))}
+        </div>
+      )}
       {branch ? (
         <div className="ncard__branch">
           <button

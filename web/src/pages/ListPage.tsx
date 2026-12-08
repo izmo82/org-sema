@@ -1,7 +1,9 @@
 // /liste: personel listesi. Birim gruplu tablo (gruplar daraltılır; grup ve genel toplam satırları), sıralama grup
 // içinde, filtre URL'de (şemayla aynı, ?senaryo ile bir arada). Senaryo açıkken senaryo görünümü (canlı + işlemler),
 // canlıda artışlı görünüm açıksa artışlı tutarlar gösterilir. "Excel'e aktar" sunucunun personel dosyasını indirir
-// (senaryo açıksa senaryonun). Her iki rol filtreler, sıralar ve dışa aktarır; yazma yok.
+// (senaryo açıksa senaryonun). Her iki rol filtreler, sıralar ve dışa aktarır. Yönetici canlı görünümde (senaryo kapalı)
+// satırdan kişiyi, grup başlığından birimi/departmanı düzeltir ve "Yeni kişi (işe giriş)" ekler (Task 15b); kullanıcıda
+// bu girişler çizilmez.
 // Tutarlar kuruş tamsayıdan fmt.money ile (Intl tr-TR TRY); hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
 import type { Person } from '@os/domain';
 import { Fragment, useCallback, useDeferredValue, useId, useMemo, useState } from 'react';
@@ -28,6 +30,7 @@ import { paramsForYear } from '../scenario/data.ts';
 import { ScenarioSwitcher, useScenarioPhoneCommands } from '../scenario/ScenarioBar.tsx';
 import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
 import { closedNotice } from '../scenario/closedNotice.ts';
+import { useLiveEdits } from './admin/useLiveEdits.tsx';
 
 /** Az kayıtlı kadro (5–10 kişi): tablonun altında tek satır yönlendirme. */
 const FEW = 10;
@@ -71,6 +74,7 @@ function ListScreen() {
   const sc = useScenario();
   // Telefonda senaryodayken katlanan "Yeni senaryo" ve ücret artışı İşlemler menüsünde (şemanın Düzenle sırasıyla)
   const phoneCmds = useScenarioPhoneCommands();
+  const liveEdits = useLiveEdits();
   const [filter, setFilter] = useUrlFilter();
   const shownFilter = useDeferredValue(filter);
   const [sort, setSort] = useState<SortState | null>({ key: 'name', dir: 'asc' });
@@ -136,6 +140,7 @@ function ListScreen() {
   const menuItems: MenuItem[] = [
     { key: 'export', label: exportLabel, note: exportNotes || undefined, disabled: scope.disabled, icon: 'download', onSelect: () => { if (!exporting) void runExport(); } },
     { key: 'toggle', label: allCollapsed ? t('list.expandAll') : t('list.collapseAll'), onSelect: toggleAll },
+    ...(liveEdits.enabled ? [{ key: 'hire', label: t('hire.action'), icon: 'plus' as const, onSelect: () => liveEdits.open({ kind: 'hire', nodeId: null }) }] : []),
     ...phoneCmds.items,
   ];
 
@@ -201,6 +206,12 @@ function ListScreen() {
                   {exportLabel}
                 </button>
                 {!showExportNote && <span id={exportNoteId} className="sr-only">{exportNotes}</span>}
+                {liveEdits.enabled && (
+                  <button type="button" className="button button--secondary button--sm phone-fold" onClick={() => liveEdits.open({ kind: 'hire', nodeId: null })}>
+                    <Icon name="plus" size={16} />
+                    {t('hire.action')}
+                  </button>
+                )}
                 <MenuButton className="phone-only" align="start" label={t('list.actions')} items={menuItems} />
               </span>
             </BarActions>
@@ -274,12 +285,34 @@ function ListScreen() {
                     <tbody key={g.key} className={open ? 'list-group' : 'list-group is-collapsed'}>
                       <tr className="list-group__head">
                         <th scope="colgroup" colSpan={COLS}>
-                          <button type="button" className="list-group__toggle" aria-expanded={open} onClick={() => toggleGroup(g.key)}>
-                            <Icon name="chevronDown" size={16} className={open ? 'chevron' : 'chevron is-collapsed'} />
-                            <span className="list-group__name">{name}</span>
-                            <Tag tone={tones.get(g.departmentId)}>{g.departmentName}</Tag>
-                            <span className="list-group__count">{t('list.groupCount', { n: fmt.count(g.rows.length) })}</span>
-                          </button>
+                          {(() => {
+                            const toggle = (
+                              <button type="button" className="list-group__toggle" aria-expanded={open} onClick={() => toggleGroup(g.key)}>
+                                <Icon name="chevronDown" size={16} className={open ? 'chevron' : 'chevron is-collapsed'} />
+                                <span className="list-group__name">{name}</span>
+                                <Tag tone={tones.get(g.departmentId)}>{g.departmentName}</Tag>
+                                <span className="list-group__count">{t('list.groupCount', { n: fmt.count(g.rows.length) })}</span>
+                              </button>
+                            );
+                            if (!liveEdits.enabled) return toggle;
+                            // birimsiz grup departmana bağlı: departman düzeltmesi
+                            const unitId = g.unitId;
+                            const label = unitId ? t('entity.editUnit', { name }) : t('entity.editDept', { name: g.departmentName });
+                            return (
+                              <span className="list-group__bar">
+                                {toggle}
+                                <button
+                                  type="button"
+                                  className="icon-button icon-button--sm list-group__edit"
+                                  aria-label={label}
+                                  title={label}
+                                  onClick={() => liveEdits.open(unitId ? { kind: 'unit', id: unitId } : { kind: 'department', id: g.departmentId })}
+                                >
+                                  <Icon name="edit" size={16} />
+                                </button>
+                              </span>
+                            );
+                          })()}
                         </th>
                       </tr>
                       {open && g.rows.map((r) => {
@@ -289,16 +322,35 @@ function ListScreen() {
                         return (
                           <tr key={p.id} aria-selected={isSel} onClick={() => setSelected(isSel ? null : p.id)}>
                             <th scope="row" className="list-person">
-                              <button
-                                type="button"
-                                className="list-person__button"
-                                aria-pressed={isSel}
-                                aria-label={t('list.select', { name: full })}
-                                onClick={(e) => { e.stopPropagation(); setSelected(isSel ? null : p.id); }}
-                              >
-                                <Avatar person={p} size="sm" tone={tones.get(p.departmentId)} />
-                                <span className="list-person__name">{full}</span>
-                              </button>
+                              {(() => {
+                                const select = (
+                                  <button
+                                    type="button"
+                                    className="list-person__button"
+                                    aria-pressed={isSel}
+                                    aria-label={t('list.select', { name: full })}
+                                    onClick={(e) => { e.stopPropagation(); setSelected(isSel ? null : p.id); }}
+                                  >
+                                    <Avatar person={p} size="sm" tone={tones.get(p.departmentId)} />
+                                    <span className="list-person__name">{full}</span>
+                                  </button>
+                                );
+                                if (!liveEdits.enabled) return select;
+                                return (
+                                  <span className="list-person__cell">
+                                    {select}
+                                    <button
+                                      type="button"
+                                      className="icon-button icon-button--sm list-person__edit"
+                                      aria-label={t('personEdit.rowEdit', { name: full })}
+                                      title={t('personEdit.rowEdit', { name: full })}
+                                      onClick={(e) => { e.stopPropagation(); liveEdits.open({ kind: 'person', id: p.id }); }}
+                                    >
+                                      <Icon name="edit" size={16} />
+                                    </button>
+                                  </span>
+                                );
+                              })()}
                             </th>
                             <td className="list-wrap">{p.title}</td>
                             <td className="list-wrap">{r.unitName ?? t('fmt.empty')}</td>
@@ -355,6 +407,7 @@ function ListScreen() {
         </>
       )}
       {phoneCmds.dialogs}
+      {liveEdits.dialogs}
     </div>
   );
 }

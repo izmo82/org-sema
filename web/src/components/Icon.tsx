@@ -185,6 +185,22 @@ const paths = {
       <path d="M8.5 8.5v5M11.5 8.5v5" />
     </>
   ),
+  // Düzenle: kalem
+  edit: (
+    <>
+      <path d="M12.5 4.5l3 3L7 16H4v-3l8.5-8.5z" />
+      <path d="M10.5 6.5l3 3" />
+    </>
+  ),
+  // Yükle: yukarı ok + taban
+  upload: <path d="M10 13V4M6 8l4-4 4 4M4 16.5h12" />,
+  // Dosya (Excel): köşesi kıvrık sayfa + satır çizgileri
+  file: (
+    <>
+      <path d="M5 2.5h6.5L15 6v11.5H5z" />
+      <path d="M11.5 2.5V6H15M7.5 10h5M7.5 13h5" />
+    </>
+  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

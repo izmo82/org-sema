@@ -55,3 +55,15 @@ export function floatPlacement(
   if (above >= margin) return { x, y: above, up: true };
   return { x, y: Math.max(margin, viewport.h - margin - list.h), up: false };
 }
+
+/**
+ * Kaydırma olayı açık menünün düğmesini yerinden oynatır mı: belge (ya da hedefsiz olay) ve düğmeyi içeren kayan kutu
+ * evet; düğmeyi içermeyen kutu (ör. telefonda gezinme rayının kendiliğinden kayması) hayır. `float` menü yalnız ilkinde
+ * kapanır, diğerleri yalnız ilkinde yeniden konumlanır (Task 15b adım 0: ray kayarken açılan satır menüsü kapanıyordu).
+ */
+export function scrollMovesTrigger(target: unknown, button: unknown): boolean {
+  if (target === null || typeof target !== 'object') return true;
+  if ((target as { nodeType?: unknown }).nodeType === 9) return true;
+  const c = (target as { contains?: (n: unknown) => boolean }).contains;
+  return typeof c === 'function' ? c.call(target, button) : true;
+}

@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import {
+  canCommit, errorText, fileProblem, IMPORT_MAX_BYTES, importReducer, initialImport, previewCards, stepOf, structureCounts,
+  type ImportPreview, type ImportState,
+} from './importModel.ts';
+
+const summary = (over: Partial<ImportPreview['summary']> = {}): ImportPreview['summary'] => ({
+  add: 3, update: 2, unchanged: 190, missingFromFile: ['S-1', 'S-2'], reactivated: ['S-9'], changes: [{ employeeNo: 'S-5', fields: ['Görev'] }],
+  structure: { hospitals: { add: 1, update: 0, unchanged: 4 }, departments: { add: 0, update: 1, unchanged: 7 }, units: { add: 2, update: 0, unchanged: 21 } },
+  errorCount: 0,
+  ...over,
+});
+const preview = (over: Partial<ImportPreview> = {}): ImportPreview => ({ batchId: 'b1', summary: summary(), errors: [], ...over });
+
+describe('fileProblem: istemci tarafı dosya denetimi (sunucu da denetler)', () => {
+  it('yalnız .xlsx, en çok 5 MB, boş değil', () => {
+    expect(IMPORT_MAX_BYTES).toBe(5 * 1024 * 1024);
+    expect(fileProblem({ name: 'personel.xlsx', size: 1000 })).toBeNull();
+    expect(fileProblem({ name: 'PERSONEL.XLSX', size: 1000 })).toBeNull();
+    expect(fileProblem({ name: 'personel.xls', size: 1000 })).toBe('import.err.type');
+    expect(fileProblem({ name: 'personel.csv', size: 1000 })).toBe('import.err.type');
+    expect(fileProblem({ name: 'a.xlsx', size: IMPORT_MAX_BYTES + 1 })).toBe('import.err.size');
+    expect(fileProblem({ name: 'a.xlsx', size: 0 })).toBe('import.err.empty');
+  });
+});
+
+describe('importReducer: sihirbaz durumları', () => {
+  it('dosya → yükleniyor → önizleme → içe alınıyor → sonuç', () => {
+    let s: ImportState = initialImport;
+    expect(stepOf(s)).toBe('file');
+    s = importReducer(s, { type: 'upload', fileName: 'a.xlsx' });
+    expect(s).toEqual({ step: 'uploading', fileName: 'a.xlsx' });
+    s = importReducer(s, { type: 'previewed', preview: preview() });
+    expect(stepOf(s)).toBe('preview');
+    expect(canCommit(s)).toBe(true);
+    s = importReducer(s, { type: 'commit' });
+    expect(s.step).toBe('committing');
+    expect(canCommit(s)).toBe(false);
+    s = importReducer(s, { type: 'committed', applied: { add: 3, update: 2, unchanged: 190 } });
+    expect(stepOf(s)).toBe('result');
+    expect(importReducer(s, { type: 'reset' })).toEqual(initialImport);
+  });
+  it('hatalı dosyada içe al kapalı; yükleme hatası dosya adımına döner ve nedeni taşır', () => {
+    const s = importReducer({ step: 'uploading', fileName: 'a.xlsx' }, { type: 'previewed', preview: preview({ summary: summary({ errorCount: 2 }), errors: [{ sheet: 'Personel', row: 4, column: 'Tutar (₺, aylık)', code: 'format', message: '' }] }) });
+    expect(canCommit(s)).toBe(false);
+    const f = importReducer({ step: 'uploading', fileName: 'a.xlsx' }, { type: 'failed', code: 'invalidFile' });
+    expect(f).toEqual({ step: 'file', problem: { code: 'invalidFile' } });
+  });
+  it('süresi dolan önizleme (batchExpired) dosya adımına döner; canlı değiştiyse (stale) önizleme kalır, içe al kapanır', () => {
+    const p: ImportState = { step: 'committing', fileName: 'a.xlsx', preview: preview() };
+    expect(importReducer(p, { type: 'failed', code: 'batchExpired' })).toEqual({ step: 'file', problem: { code: 'batchExpired' } });
+    const st = importReducer(p, { type: 'failed', code: 'stale' });
+    expect(st).toMatchObject({ step: 'preview', stale: true, problem: { code: 'stale' } });
+    expect(canCommit(st)).toBe(false);
+    // başka bir onay hatası: önizleme kalır, yeniden denenebilir
+    const other = importReducer(p, { type: 'failed', code: 'network' });
+    expect(other).toMatchObject({ step: 'preview', problem: { code: 'network' } });
+    expect(canCommit(other)).toBe(true);
+  });
+});
+
+describe('önizleme kartları ve hata satırları', () => {
+  it('eklenecek / güncellenecek / değişmeyecek / dosyada yok', () => {
+    expect(previewCards(summary())).toEqual([
+      { key: 'add', n: 3 }, { key: 'update', n: 2 }, { key: 'unchanged', n: 190 }, { key: 'missing', n: 2 },
+    ]);
+  });
+  it('yapı sayıları (hastane, departman, birim): yalnız değişen türler', () => {
+    expect(structureCounts(summary().structure)).toEqual([
+      { key: 'hospitals', add: 1, update: 0 }, { key: 'departments', add: 0, update: 1 }, { key: 'units', add: 2, update: 0 },
+    ]);
+    expect(structureCounts({ hospitals: { add: 0, update: 0, unchanged: 1 }, departments: { add: 0, update: 0, unchanged: 1 }, units: { add: 0, update: 0, unchanged: 1 } })).toEqual([]);
+  });
+  it('hata iletisi: sunucunun Türkçe iletisi, yoksa kodun sözlük karşılığı', () => {
+    expect(errorText({ sheet: 'Personel', row: 3, column: 'Ad', code: 'required', message: '"Ad" boş olamaz' })).toBe('"Ad" boş olamaz');
+    expect(errorText({ sheet: 'Personel', row: 3, column: 'Ad', code: 'required', message: '' })).toBe('Zorunlu alan boş.');
+  });
+});
