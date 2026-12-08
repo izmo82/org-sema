@@ -1,15 +1,15 @@
 // /yonetim/denetim (yalnız yönetici; App.tsx korur): denetim kaydı. Sütunlar: zaman, kişi, işlem, kaynak. Süzgeç:
-// kişi (kullanıcılar + Sistem), işlem, tarih aralığı (İstanbul günü); sayfalama imleçle ("Daha eski kayıtları yükle").
+// kişi (adıyla; kullanıcılar + Sistem), işlem, tarih aralığı (İstanbul günü); sayfalama imleçle ("Daha eski kayıtları yükle").
 // İşlem adları ve "Kaynak" özeti admin/auditModel.ts'ten (testli): ayrıntıdan yalnız beyaz listedeki alanlar okunur,
 // ücret/tutar/maliyet anahtarları atılır, ham JSON gösterilmez. Süzgeç yalnız bellekte (URL'ye değer yazılmaz).
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useId, useState } from 'react';
 import {
-  EMPTY_AUDIT_FILTER, actionLabel, actionOptions, actorLabel, auditSearch, auditSource, auditTime,
+  EMPTY_AUDIT_FILTER, actionLabel, actionOptions, actorDisplay, auditSearch, auditSource, auditTime, canClearFilter, personOptions,
   type AuditFilter, type AuditItem,
 } from '../../admin/auditModel.ts';
 import { api, describeError } from '../../api.ts';
-import { DayInput, EmailText, Empty, Select, Skeleton, TableWrap } from '../../components/Data.tsx';
+import { BreakText, DayInput, EmailText, Empty, Select, Skeleton, TableWrap } from '../../components/Data.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { BarScope } from '../../components/Shell.tsx';
 import { fmt } from '../../format.ts';
@@ -17,8 +17,6 @@ import { t } from '../../i18n/tr.ts';
 import { USERS_KEY, type UserRow } from './UsersPage.tsx';
 
 interface AuditPage { items: AuditItem[]; nextCursor: string | null }
-
-const collator = new Intl.Collator('tr');
 
 export function AuditPage() {
   const id = useId();
@@ -39,7 +37,8 @@ export function AuditPage() {
   });
   const items = log.data?.pages.flatMap((p) => p.items) ?? [];
   const active = [applied.actorId, applied.action, applied.from, applied.to].filter(Boolean).length;
-  const people = [...(users.data ?? [])].sort((a, b) => collator.compare(a.email, b.email));
+  const people = personOptions(users.data ?? []);
+  const clearable = canClearFilter({ ...filter, from: days.from, to: days.to }, days);
 
   const clear = () => {
     setFilter(EMPTY_AUDIT_FILTER);
@@ -70,7 +69,7 @@ export function AuditPage() {
           <Select id={`${id}-actor`} value={filter.actorId} onChange={(e) => setFilter((f) => ({ ...f, actorId: e.target.value }))}>
             <option value="">{t('audit.filter.all')}</option>
             <option value="system">{t('audit.system')}</option>
-            {people.map((u) => <option key={u.id} value={u.id}>{u.email}</option>)}
+            {people.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </Select>
         </div>
         <div className="field">
@@ -107,7 +106,7 @@ export function AuditPage() {
           )}
         </div>
         <div className="audit-filter__clear">
-          <button type="button" className="button button--ghost button--sm" onClick={clear} disabled={active === 0 && !days.fromBad && !days.toBad}>
+          <button type="button" className="button button--ghost button--sm" onClick={clear} disabled={!clearable}>
             {t('audit.filter.clear')}
           </button>
         </div>
@@ -135,14 +134,20 @@ export function AuditPage() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((i) => (
-                  <tr key={i.id}>
-                    <td className="audit-table__at"><time dateTime={i.at}>{auditTime(i.at)}</time></td>
-                    <td className={i.actorEmail ? 'audit-table__actor' : 'audit-table__actor muted'}>{i.actorEmail ? <EmailText email={i.actorEmail} /> : actorLabel(i)}</td>
-                    <td className="audit-table__action">{actionLabel(i.action)}</td>
-                    <td className="audit-table__source">{auditSource(i)}</td>
-                  </tr>
-                ))}
+                {items.map((i) => {
+                  const who = actorDisplay(i);
+                  return (
+                    <tr key={i.id}>
+                      <td className="audit-table__at"><time dateTime={i.at}>{auditTime(i.at)}</time></td>
+                      <td className={i.actorEmail ? 'audit-table__actor' : 'audit-table__actor muted'}>
+                        <span className="audit-table__name">{i.actorEmail && !who.email ? <EmailText email={who.name} /> : who.name}</span>
+                        {who.email && <span className="audit-table__email" title={who.email}><EmailText email={who.email} /></span>}
+                      </td>
+                      <td className="audit-table__action">{actionLabel(i.action)}</td>
+                      <td className="audit-table__source"><BreakText text={auditSource(i)} /></td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </TableWrap>

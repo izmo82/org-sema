@@ -11,14 +11,14 @@
 //   <ScenarioBar>…</ScenarioBar>    serbest alan (varsayılan ipucunun yerine)
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { t, type TrKey } from '../i18n/tr.ts';
 import { prefersReducedMotion } from '../motion.ts';
 import { useLogout, useSession } from '../session.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import {
-  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, foldTitleBlock, popScenario, pushScenario, railScrollTarget, scenarioHintKey,
+  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, foldTitleBlock, popScenario, pushScenario, railScrollTarget, barHint,
   type ScenarioRef, type SlotCounts, type SlotName,
 } from './shellModel.ts';
 
@@ -51,12 +51,36 @@ interface ShellApi {
   slots: Readonly<Record<SlotName, HTMLElement | null>>;
   claim: (name: SlotName) => () => void;
   enterScenario: (id: number, ref: ScenarioRef) => () => void;
+  /** Ekrandan ayrılma koruması (kaydedilmemiş değişiklik): ray bağlantısı önce bunu sorar. */
+  guardLeave: (g: LeaveGuard) => () => void;
+  leaveGuard: () => LeaveGuard | null;
 }
+/** true dönerse gezinme durdurulur; koruma kullanıcıya sorar ve onaylanırsa go() ile gider. */
+type LeaveGuard = (go: () => void) => boolean;
 const ShellContext = createContext<ShellApi>({
   slots: { scope: null, main: null, actions: null },
   claim: () => () => {},
   enterScenario: () => () => {},
+  guardLeave: () => () => {},
+  leaveGuard: () => null,
 });
+
+/**
+ * Kaydedilmemiş değişiklik varken raydan başka ekrana geçişi durdurur; onBlocked(go) onay penceresini açar, onaylanınca
+ * go() çağrılır. Sekme kapatma/yenilemede tarayıcının kendi uyarısı (beforeunload).
+ */
+export function useLeaveGuard(active: boolean, onBlocked: (go: () => void) => void) {
+  const { guardLeave } = useContext(ShellContext);
+  const cb = useRef(onBlocked);
+  useEffect(() => { cb.current = onBlocked; });
+  useEffect(() => {
+    if (!active) return;
+    const off = guardLeave((go) => { cb.current(go); return true; });
+    const unload = (e: BeforeUnloadEvent) => { e.preventDefault(); };
+    window.addEventListener('beforeunload', unload);
+    return () => { off(); window.removeEventListener('beforeunload', unload); };
+  }, [active, guardLeave]);
+}
 
 function useSlotPortal(name: SlotName, children: ReactNode) {
   const { slots, claim } = useContext(ShellContext);
@@ -171,9 +195,20 @@ function SessionCell() {
 
 function RailLink({ item }: { item: NavItem }) {
   const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const { leaveGuard } = useContext(ShellContext);
+  const to = { pathname: item.to, search: carriedSearch(item.to, pathname, search) };
   return (
     <li>
-      <NavLink to={{ pathname: item.to, search: carriedSearch(item.to, pathname, search) }} className="rail__link">
+      <NavLink
+        to={to}
+        className="rail__link"
+        onClick={(e) => {
+          const guard = leaveGuard();
+          if (!guard || item.to === pathname || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+          if (guard(() => { void navigate(to); })) e.preventDefault();
+        }}
+      >
         <Icon name={item.icon} size={22} />
         <span className="rail__label">{t(item.label)}</span>
       </NavLink>
@@ -294,7 +329,13 @@ export function Shell({ children }: { children?: ReactNode }) {
   const [barEl, setBarEl] = useState<HTMLElement | null>(null);
   const [counts, setCounts] = useState<SlotCounts>(EMPTY_SLOTS);
   const [stack, setStack] = useState<ReturnType<typeof pushScenario>>([]);
+  const guardRef = useRef<LeaveGuard | null>(null);
   const [api] = useState<Omit<ShellApi, 'slots'>>(() => ({
+    guardLeave: (g) => {
+      guardRef.current = g;
+      return () => { if (guardRef.current === g) guardRef.current = null; };
+    },
+    leaveGuard: () => guardRef.current,
     claim: (name) => {
       setCounts((c) => adjustSlot(c, name, 1));
       return () => setCounts((c) => adjustSlot(c, name, -1));
@@ -304,11 +345,13 @@ export function Shell({ children }: { children?: ReactNode }) {
       return () => setStack((s) => popScenario(s, id));
     },
   }));
-  useActiveRailItemInView(railEl);
-  useStickyTop(barEl);
-  useTitleFold(barEl, counts.main === 0);
   const scenario = currentScenario(stack);
   const { isAdmin } = useSession();
+  const { pathname } = useLocation();
+  const hint = barHint(pathname, scenario, isAdmin);
+  useActiveRailItemInView(railEl);
+  useStickyTop(barEl);
+  useTitleFold(barEl, counts.main === 0 && hint !== '');
   const value = { ...api, slots: { scope: scopeEl, main: mainEl, actions: actionsEl } };
 
   return (
@@ -343,7 +386,7 @@ export function Shell({ children }: { children?: ReactNode }) {
           <ContextCell scenario={scenario} />
           <div className="title-block__slot" ref={setScopeEl} />
           {counts.main === 0 && (
-            <div className="title-block__main"><p className="title-block__hint">{t(scenarioHintKey(scenario))}</p></div>
+            <div className="title-block__main"><p className="title-block__hint">{hint}</p></div>
           )}
           <div className="title-block__main" ref={setMainEl} hidden={counts.main === 0} />
           <div

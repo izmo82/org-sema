@@ -32,7 +32,8 @@
 /* --- Kullanıcılar --- */
 .users-table { min-width: 44rem; }
 .users-table__name { display: inline-flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; }
-.users-table__email { overflow-wrap: anywhere; color: var(--ink-2); }
+.users-table__email { overflow-wrap: break-word; color: var(--ink-2); }
+.users-table__when-label { display: none; }
 .users-table__when { white-space: nowrap; color: var(--ink-2); }
 .users-table td.users-table__actions { width: 3.5rem; text-align: right; }
 .users-table tr.is-inactive > :is(th, td):not(.users-table__actions) { color: var(--ink-3); }
@@ -108,8 +109,12 @@
 .bracket-editor { display: grid; justify-items: start; gap: var(--s-3); }
 .bracket-editor > .table-scroll { width: 100%; }
 .bracket-table { min-width: 36rem; }
-.bracket-table td, .bracket-table th { vertical-align: top; }
+.table.bracket-table thead th { vertical-align: bottom; padding-bottom: var(--s-2); }
+/* düzenleyici: hücreler üstten hizalı (satır içi hata alanın altında büyür); salt okunur görünüm ortada */
+.bracket-editor .table.bracket-table tbody :is(th, td) { vertical-align: top; }
+.bracket-editor .bracket-table { width: auto; }
 .bracket-editor .bracket-table :is(tbody th, td) { padding-block: var(--s-1); }
+.table.bracket-table--view td.bracket-table__rate, .table.bracket-table--view th.bracket-table__rate { width: 7rem; }
 .bracket-editor .bracket-table :is(tbody th, td.bracket-table__from), .bracket-table__unbounded { line-height: 2.5rem; }
 .bracket-table__from { white-space: nowrap; color: var(--ink-2); }
 .bracket-table__unbounded { display: inline-block; color: var(--ink-2); }
@@ -120,6 +125,10 @@
 .params-note-title { display: block; margin: var(--s-4) 0 var(--s-1); }
 .params-note-text { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink-2); font-size: var(--fs-sm); line-height: var(--lh-text); max-width: var(--measure); }
 .params-year-input { max-width: 8rem; }
+.params-note-link { display: inline-flex; align-items: baseline; gap: 2px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
+.params-note-link:hover { color: var(--bordo); }
+.params-note-link .icon { align-self: center; flex: none; }
+.params-note__action { margin-top: var(--s-2); }
 
 /* Kayıt satırı: formun altında yapışkan; kaydedilmemiş değişiklik notu solda */
 .params-foot {
@@ -161,9 +170,11 @@
 .audit-filter__clear { padding-top: 1.5rem; }
 .audit-table { min-width: 44rem; }
 .audit-table__at { white-space: nowrap; color: var(--ink-2); font-variant-numeric: tabular-nums; }
-.audit-table__actor { overflow-wrap: anywhere; }
+.audit-table__actor { overflow-wrap: break-word; }
+.audit-table__name, .audit-table__email { display: block; }
+.audit-table__email { color: var(--ink-3); font-size: var(--fs-sm); }
 .audit-table__action { font-weight: var(--fw-medium); }
-.audit-table__source { color: var(--ink-2); overflow-wrap: anywhere; }
+.audit-table__source { color: var(--ink-2); overflow-wrap: break-word; }
 .audit-more { display: grid; justify-items: start; gap: var(--s-2); margin-top: var(--s-4); }
 
 /* --- Ayarlar --- */
@@ -181,6 +192,7 @@
 .settings-form { display: grid; gap: var(--s-4); margin-top: var(--s-5); padding-top: var(--s-4); border-top: 1px solid var(--line); }
 .settings-form__days { max-width: 14rem; }
 .settings-form__state { font-size: var(--fs-sm); color: var(--ink-2); }
+.settings-form__state[data-pending] { color: var(--ink); font-weight: var(--fw-label); }
 .settings-form__actions { display: flex; }
 
 /* --- Tablet (721–1024) --- */
@@ -192,10 +204,67 @@
   .table.users-table td, .table.audit-table td { white-space: normal; }
   .table.users-table :is(th, td), .table.audit-table td { padding-block: var(--s-2); }
   .users-table__email, .audit-table__actor { overflow-wrap: break-word; }
+  .table.users-table td:is(.users-table__when, .users-table__status), .table.audit-table td.audit-table__at { white-space: nowrap; }
+  /* dilim tablosu tablette kaymadan sığar: alt sınır kalır, alanlar ve boşluklar daralır */
+  .bracket-table { min-width: 0; }
+  .table.bracket-table :is(th, td) { padding-inline: var(--s-2); }
+  .table.bracket-table tr > :first-child { padding-left: 0; }
+  .bracket-table .unit-input--try { width: 10rem; }
+  .bracket-table .unit-input--short { width: 5.5rem; }
+  .bracket-table .unit-input .input { padding-left: var(--s-2); }
+  .table.bracket-table td.bracket-table__actions { width: 2.5rem; padding-right: 0; }
+  .table.bracket-table--view td.bracket-table__rate, .table.bracket-table--view th.bracket-table__rate { width: 5rem; }
 }
+
+/* Telefon (≤720): kullanıcı ve denetim tabloları yığılmış satır olur; hiçbir sütun kesilmez, yatay kaydırma yok.
+   Kullanıcı: ad + "siz" / e-posta / "Rol · Durum" / son giriş; satır menüsü sağda. Sıralama başlıkları üstte satır
+   olarak kalır (dokunuş sayısı aynı). Denetim: işlem (kalın) + zaman sağda / kişi · kaynak. */
 @media (max-width: 720px) {
-  .users-table, .audit-table { min-width: 40rem; }
-  .table.users-table td.users-table__when, .table.audit-table td.audit-table__at { white-space: nowrap; }
+  .users-table, .audit-table { min-width: 0; }
+  .table:is(.users-table, .audit-table), .users-table :is(thead, tbody), .audit-table tbody { display: block; }
+  .table.table:is(.users-table, .audit-table) :is(th, td) {
+    position: static;
+    display: block;
+    height: auto;
+    padding: 0;
+    border: 0;
+    background: none;
+    box-shadow: none;
+    white-space: normal;
+  }
+  .users-table thead tr { display: flex; flex-wrap: wrap; gap: var(--s-1) var(--s-4); padding-bottom: var(--s-2); border-bottom: 1px solid var(--ink); }
+  .table.table.users-table thead th:last-child { display: none; }
+  .audit-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .table:is(.users-table, .audit-table) tbody tr {
+    display: grid;
+    column-gap: var(--s-2);
+    row-gap: 2px;
+    padding: var(--s-3) 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .table.users-table tbody tr {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-areas: 'name name name act' 'email email email act' 'role status . act' 'when when when act';
+  }
+  .users-table tbody th { grid-area: name; }
+  .table.table.users-table td.users-table__email { grid-area: email; font-size: var(--fs-sm); }
+  .users-table__role { grid-area: role; align-self: center; font-size: var(--fs-sm); }
+  .users-table__role::after { content: ' ·'; color: var(--ink-3); }
+  .users-table__status { grid-area: status; align-self: center; }
+  .table.table.users-table td.users-table__when { grid-area: when; font-size: var(--fs-sm); }
+  .users-table__when-label { display: inline; }
+  .table.table.users-table td.users-table__actions { grid-area: act; align-self: center; width: auto; }
+  .table.audit-table tbody tr {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+    grid-template-areas: 'action action at' 'who source source';
+  }
+  .audit-table__action { grid-area: action; }
+  .table.table.audit-table td.audit-table__at { grid-area: at; white-space: nowrap; font-size: var(--fs-sm); }
+  .audit-table__actor { grid-area: who; max-width: 12rem; font-size: var(--fs-sm); color: var(--ink); }
+  /* telefonda kişi tek satır: ad (e-posta ekran okuyucuya ve geniş ekrana kalır) */
+  .audit-table__email { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .audit-table__source { grid-area: source; font-size: var(--fs-sm); }
+  .audit-table__source::before { content: '· '; color: var(--ink-3); }
 }
 
 /* --- Telefon --- */

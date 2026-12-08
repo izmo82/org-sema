@@ -3,7 +3,7 @@
 // (admin/settingsModel.ts, testli). API: GET/PUT /api/settings/retention { leaverPurgeDays: 30..3650 | null }.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useState } from 'react';
-import { confirmKind, parseDays } from '../../admin/settingsModel.ts';
+import { confirmKind, parseDays, retentionStatus } from '../../admin/settingsModel.ts';
 import { api, describeError } from '../../api.ts';
 import { Skeleton, Switch } from '../../components/Data.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -81,6 +81,7 @@ function RetentionForm({ saved }: { saved: number | null }) {
     else void put();
   };
 
+  const status = retentionStatus(saved, next, invalid);
   const months = days !== null ? fmt.count(Math.round(days / 30.4)) : null;
 
   return (
@@ -110,9 +111,7 @@ function RetentionForm({ saved }: { saved: number | null }) {
             {tried && invalid && <p id={`${id}-days-err`} className="field-error" role="alert">{t('settings.retention.err')}</p>}
           </div>
         )}
-        <p className="settings-form__state" role="status">
-          {saved === null ? t('settings.retention.off') : t('settings.retention.on', { days: fmt.count(saved) })}
-        </p>
+        <p className="settings-form__state" data-pending={status.pending ? '' : undefined} role="status">{status.text}</p>
         {err && !confirm && <div className="notice notice--danger" role="alert"><Icon name="alert" className="notice__icon" /><p>{err}</p></div>}
         <div className="settings-form__actions">
           <button type="submit" className="button button--primary" disabled={!dirty || busy}>{busy && !confirm ? t('settings.saving') : t('settings.save')}</button>

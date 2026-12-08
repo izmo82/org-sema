@@ -1,10 +1,10 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { PayrollParams } from '@os/cost';
 import type { Db } from '../server/src/db.ts';
-import { addAdmin } from '../server/src/cli/addAdmin.ts';
+import { AddAdminInputError, addAdmin, runAddAdminCli } from '../server/src/cli/addAdmin.ts';
 import { PLACEHOLDER_PARAMS_2026 } from '../server/src/seed.ts';
 import { TEST_TENANT, cleanupTestUsers, closeApp, makeApp, type Session, type TestApp } from './helpers/app.ts';
-import { testDb } from './helpers/env.ts';
+import { TEST_URL, testDb } from './helpers/env.ts';
 import { auditRows, resetOrg, tempDataDir } from './helpers/org.ts';
 
 let db: Db;
@@ -134,6 +134,9 @@ describe('denetim kaydı', () => {
     expect(b1.items).toHaveLength(50);
     expect(b1.items[0]!.resourceId).toBe('59');
     expect(b1.items[0]!.actorEmail).toBe(admin.email);
+    // ekran kişiyi adıyla gösterir (e-posta ikinci satırda): ad, kullanıcı tablosundaki görünen ad
+    const shownName = (await db.query<{ display_name: string }>('select display_name from users where id = $1', [admin.userId])).rows[0]!.display_name;
+    expect((b1.items[0] as unknown as { actorName: string | null }).actorName).toBe(shownName);
     expect(b1.nextCursor).not.toBeNull();
     const p2 = (await get(`/api/audit?cursor=${b1.nextCursor}`)).json() as typeof b1;
     expect(p2.items).toHaveLength(10);
@@ -229,5 +232,52 @@ describe('admin:add komutu (ilk yönetici)', () => {
   it('geçersiz e-posta reddedilir, hiçbir şey yazılmaz', async () => {
     await expect(addAdmin(db, { email: 'gecersiz', displayName: '', tid: TEST_TENANT })).rejects.toThrow(/e-posta/i);
     expect(await auditRows(db, 'user.create')).toHaveLength(0);
+  });
+
+  it('200 karakteri aşan ad giriş hatasıdır (veritabanı hatası diye bildirilmez)', async () => {
+    const err = await addAdmin(db, { email, displayName: 'a'.repeat(201), tid: TEST_TENANT }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(AddAdminInputError);
+    expect((err as Error).message).toBe('Ad soyad en çok 200 karakter olabilir.');
+    expect((await pendingRows()).rows).toHaveLength(0);
+  });
+});
+
+describe('admin:add komut satırı (runAddAdminCli)', () => {
+  const io = () => {
+    const out: string[] = [];
+    const err: string[] = [];
+    return { out, err, log: (s: string) => out.push(s), error: (s: string) => err.push(s) };
+  };
+  const env = { NODE_ENV: 'test', DATABASE_URL: TEST_URL };
+
+  it('argümansız: kullanım metni, çıkış 2', async () => {
+    const o = io();
+    expect(await runAddAdminCli([], env, o)).toBe(2);
+    expect(o.err).toEqual(['Kullanım: pnpm admin:add <e-posta> [ad soyad]']);
+  });
+
+  it('yapılandırma hatası: tek satır Türkçe ileti, yığın izi yok, çıkış 1', async () => {
+    const o = io();
+    expect(await runAddAdminCli(['a@test.local'], { NODE_ENV: 'bozuk' }, o)).toBe(1);
+    expect(o.err).toEqual(['Yönetici eklenemedi: yapılandırma geçersiz (NODE_ENV development, test ya da production olmalı).']);
+  });
+
+  it('uzun ad: giriş iletisi, çıkış 1; geçersiz e-posta: giriş iletisi, çıkış 1', async () => {
+    const o = io();
+    expect(await runAddAdminCli(['b@test.local', 'x'.repeat(201)], env, o)).toBe(1);
+    expect(await runAddAdminCli(['gecersiz'], env, o)).toBe(1);
+    expect(o.err).toEqual(['Ad soyad en çok 200 karakter olabilir.', 'Geçerli bir e-posta adresi yazın.']);
+  });
+
+  it('başarı iletileri kılavuzdaki metinle aynı', async () => {
+    const o = io();
+    expect(await runAddAdminCli(['cli.kisi@test.local', 'Cli', 'Kişi'], env, o)).toBe(0);
+    expect(await runAddAdminCli(['cli.kisi@test.local'], env, o)).toBe(0);
+    expect(await runAddAdminCli([user.email], env, o)).toBe(0);
+    expect(o.out).toEqual([
+      'Bekleyen yönetici kaydı açıldı: cli.kisi@test.local. Kişi ilk Microsoft girişinde bu kayda bağlanır.',
+      'cli.kisi@test.local zaten etkin bir yönetici; değişiklik yapılmadı.',
+      `${user.email} yönetici yapıldı ve etkinleştirildi.`,
+    ]);
   });
 });

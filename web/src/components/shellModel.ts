@@ -37,6 +37,22 @@ export function scenarioHintKey(s: ScenarioRef | null) {
   return 'scenarioBar.scenarioHint' as const;
 }
 
+/**
+ * Antetin serbest alanındaki ipucu. Maliyet ekranlarında çalışma bağlamını anlatır; yönetim ekranları senaryodan
+ * bağımsız (Parametreler canlıya kaydeder) olduğu için orada ekrana özgü, doğru bir cümle (ya da boş) gösterilir.
+ */
+export function barHint(pathname: string, s: ScenarioRef | null, isAdmin: boolean): string {
+  const m = /^\/yonetim(?:\/([^/]+))?\/?$/.exec(pathname);
+  if (!m) return t(scenarioHintKey(s));
+  switch (m[1]) {
+    case 'parametreler': return t(isAdmin ? 'manageHint.paramsAdmin' : 'manageHint.paramsUser');
+    case 'kullanicilar': return isAdmin ? t('manageHint.users') : '';
+    case 'denetim': return isAdmin ? t('manageHint.audit') : '';
+    case 'ayarlar': return isAdmin ? t('manageHint.settings') : '';
+    default: return '';
+  }
+}
+
 /** Bağlam hücresinin değeri: "Canlı yapı" ya da "Senaryo: <ad> · Sürüm n". */
 export function contextText(s: ScenarioRef | null): string {
   return s ? t('scenarioBar.scenarioValue', { name: s.name, n: s.revision }) : t('scenarioBar.live');

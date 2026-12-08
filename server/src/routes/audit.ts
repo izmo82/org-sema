@@ -19,7 +19,7 @@ const query = z.strictObject({
 });
 
 interface Row {
-  id: number; at: Date; actor_id: string | null; actor_email: string | null; action: string;
+  id: number; at: Date; actor_id: string | null; actor_email: string | null; actor_name: string | null; action: string;
   resource_type: string | null; resource_id: string | null; detail: unknown;
 }
 
@@ -29,7 +29,7 @@ export async function auditRoutes(app: FastifyInstance, ctx: AppCtx): Promise<vo
     const q = query.parse(req.query);
     const limit = q.limit ?? PAGE;
     const { rows } = await ctx.db.query<Row>(
-      `select a.id, a.at, a.actor_id, u.email as actor_email, a.action, a.resource_type, a.resource_id, a.detail
+      `select a.id, a.at, a.actor_id, u.email as actor_email, nullif(btrim(u.display_name), '') as actor_name, a.action, a.resource_type, a.resource_id, a.detail
          from audit_log a left join users u on u.id = a.actor_id
         where ($1::bigint is null or a.id < $1::bigint) and ($2::text is null or a.action = $2)
           and ($4::text is null or ($4 = 'system' and a.actor_id is null) or a.actor_id::text = $4)
@@ -40,7 +40,7 @@ export async function auditRoutes(app: FastifyInstance, ctx: AppCtx): Promise<vo
     const page = rows.slice(0, limit);
     return {
       items: page.map((r) => ({
-        id: r.id, at: r.at.toISOString(), actorId: r.actor_id, actorEmail: r.actor_email, action: r.action,
+        id: r.id, at: r.at.toISOString(), actorId: r.actor_id, actorEmail: r.actor_email, actorName: r.actor_name, action: r.action,
         resourceType: r.resource_type, resourceId: r.resource_id, detail: r.detail,
       })),
       nextCursor: rows.length > limit ? String(page.at(-1)!.id) : null,

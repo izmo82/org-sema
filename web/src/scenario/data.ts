@@ -38,8 +38,9 @@ export const fetchScenario = (id: string) => api.get<ScenarioDetail>(`/api/scena
 export function useLiveOrg() {
   return useQuery({ queryKey: keys.org, queryFn: () => api.get<OrgState>('/api/org') });
 }
-export function usePayrollParams() {
-  return useQuery({ queryKey: keys.params, queryFn: () => api.get<ParamsRow[]>('/api/payroll-params') });
+/** refetchOnFocus: sekmeye dönünce yenile (Parametreler ekranı; başka yöneticinin kaydı düzenleyicide uyarı olarak görünür). */
+export function usePayrollParams(opts: { refetchOnFocus?: boolean } = {}) {
+  return useQuery({ queryKey: keys.params, queryFn: () => api.get<ParamsRow[]>('/api/payroll-params'), refetchOnWindowFocus: opts.refetchOnFocus ?? false });
 }
 export function useScenarioList() {
   return useQuery({ queryKey: keys.scenarios, queryFn: () => api.get<ScenarioListItem[]>('/api/scenarios') });

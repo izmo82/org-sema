@@ -229,10 +229,16 @@ yer tutucu, yalnız yöneticiye açık).
 DATABASE_URL=postgres://… pnpm admin:add <e-posta> [ad soyad]
 ```
 
-- E-posta yoksa bekleyen (`pending`) bir `admin` kullanıcı açar: "Yönetici eklendi: … İlk Entra girişinde etkinleşir."
-- Zaten yöneticiyse hiçbir şey yazmaz: "Zaten yönetici: …" (idempotent, çıkış 0).
-- `user` rolündeyse yöneticiye yükseltir (pasifse etkinleştirir): "Yöneticiye yükseltildi: …".
-- Geçersiz e-posta: çıkış 1; argüman yok: kullanım metni, çıkış 2.
+- E-posta yoksa bekleyen (`pending`) bir `admin` kullanıcı açar; çıktı: "Bekleyen yönetici kaydı açıldı: <e-posta>. Kişi
+  ilk Microsoft girişinde bu kayda bağlanır." (çıkış 0).
+- Zaten etkin yöneticiyse hiçbir şey yazmaz: "<e-posta> zaten etkin bir yönetici; değişiklik yapılmadı." (idempotent,
+  çıkış 0).
+- `user` rolündeyse ya da pasifse yöneticiye çevirip etkinleştirir: "<e-posta> yönetici yapıldı ve etkinleştirildi."
+- Argüman yok: "Kullanım: pnpm admin:add <e-posta> [ad soyad]", çıkış 2.
+- Giriş hatası (çıkış 1): "Geçerli bir e-posta adresi yazın." ya da "Ad soyad en çok 200 karakter olabilir."
+- Yapılandırma hatası (çıkış 1): "Yönetici eklenemedi: yapılandırma geçersiz (<kural>)." (ör. üretimde DATABASE_URL yok).
+- Veritabanı hatası (çıkış 1): "Yönetici eklenemedi: veritabanına bağlanılamadı ya da kayıt yazılamadı." Adres ve
+  parola hiçbir iletide yazdırılmaz.
 - Her yazma tek transaction ve denetim kaydı: `actor_id = null`, ayrıntıda `source: "cli"` (Denetim ekranında "Sistem").
 - `DATABASE_URL` verilmezse yerel `org_sema`; üretimde açıkça verilmeli. Smoke çıktısı:
   `.superpowers/sdd/2026-12-07-organizasyon-semasi/task-15a-evidence/admin-add-smoke.txt`.
@@ -276,6 +282,8 @@ Tarayıcıda doğrulanan yeniden hesap: yönetici 2026 SGK işveren payını %21
 "Daha eski kayıtları yükle". Süzgeç yalnız bellekte; URL'ye ve depolamaya yazılmaz. Her işlem kodunun Türkçe adı var
 (`auditModel.test.ts` sunucudaki `audit(` çağrılarını tarar). Ayrıntı yükleri ücret/maliyet taşımaz; ekran yalnız beyaz
 listedeki alanları ("Kaynak" sütunu) gösterir, ham JSON göstermez.
+
+Düzeltme turu 1: yanıtta `actorName` (kullanıcının görünen adı, boşsa `null`) de var; ekran kişiyi adıyla gösterir.
 
 ### Saklama ayarı
 

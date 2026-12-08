@@ -51,6 +51,8 @@ export interface AuditItem {
   at: string;
   actorId: string | null;
   actorEmail: string | null;
+  /** Kullanıcının görünen adı (boşsa null). */
+  actorName?: string | null;
   action: string;
   resourceType: string | null;
   resourceId: string | null;
@@ -61,6 +63,25 @@ export interface AuditItem {
 export function actorLabel(i: Pick<AuditItem, 'actorId' | 'actorEmail'>): string {
   if (i.actorEmail) return i.actorEmail;
   return i.actorId ? t('audit.deletedUser') : t('audit.system');
+}
+
+/** Ekrandaki kişi: adı (yoksa e-postası ya da Sistem/silinmiş kullanıcı) ve ad varken ikinci satırdaki e-posta. */
+export function actorDisplay(i: Pick<AuditItem, 'actorId' | 'actorEmail' | 'actorName'>): { name: string; email: string | null } {
+  const name = i.actorName?.trim();
+  if (name && i.actorEmail) return { name, email: i.actorEmail };
+  return { name: actorLabel(i), email: null };
+}
+
+const collator = new Intl.Collator('tr');
+
+/** Kişi süzgecinin seçenekleri: ada göre sıralı; adsız kişi e-postasıyla, aynı adı taşıyanlar e-postayla ayrılır. */
+export function personOptions(users: readonly { id: string; email: string; displayName: string }[]): { value: string; label: string }[] {
+  const named = users.map((u) => ({ u, name: u.displayName.trim() || u.email }));
+  const count = new Map<string, number>();
+  for (const x of named) count.set(x.name, (count.get(x.name) ?? 0) + 1);
+  return named
+    .sort((a, b) => collator.compare(a.name, b.name) || collator.compare(a.u.email, b.u.email))
+    .map(({ u, name }) => ({ value: u.id, label: (count.get(name) ?? 0) > 1 && name !== u.email ? `${name} (${u.email})` : name }));
 }
 
 const MONEY_KEY = /^(pay.*|.*amount.*|.*cost.*|.*salary.*|net|gross|.*maas.*|.*maaş.*|.*ucret.*|.*ücret.*|.*maliyet.*|.*tutar.*)$/i;
@@ -154,6 +175,11 @@ export function auditSource(i: Pick<AuditItem, 'action' | 'resourceType' | 'reso
 
 export interface AuditFilter { actorId: string; action: string; from: string; to: string }
 export const EMPTY_AUDIT_FILTER: AuditFilter = { actorId: '', action: '', from: '', to: '' };
+
+/** "Süzgeci temizle" açık mı: herhangi bir alanda değer ya da geçersiz yazım varsa (uygulanmamış ters aralık dahil). */
+export function canClearFilter(typed: AuditFilter, bad: { fromBad: boolean; toBad: boolean }): boolean {
+  return Boolean(typed.actorId || typed.action || typed.from || typed.to || bad.fromBad || bad.toBad);
+}
 
 /** GET /api/audit sorgusu: yalnız dolu süzgeçler (kimlik, kod, ISO gün; değer yok) ve imleç. */
 export function auditSearch(f: AuditFilter, cursor?: string | null): string {

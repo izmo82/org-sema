@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n/tr.ts';
 import {
-  EMPTY_SLOTS, adjustSlot, carriedSearch, foldTitleBlock, contextParts, contextText, currentScenario, liveSearch, popScenario, pushScenario, railScrollTarget,
+  EMPTY_SLOTS, adjustSlot, barHint, carriedSearch, foldTitleBlock, contextParts, contextText, currentScenario, liveSearch, popScenario, pushScenario, railScrollTarget,
 } from './shellModel.ts';
 
 describe('antet yuvaları', () => {
@@ -115,5 +115,24 @@ describe('scenarioHintKey: antet ipucu senaryo durumuna göre (Task 14 fix 2 D)'
     expect(scenarioHintKey({ name: 'a', revision: 1, status: 'approved' })).toBe('scenarioBar.approvedHint');
     expect(scenarioHintKey({ name: 'a', revision: 1, status: 'archived' })).toBe('scenarioBar.archivedHint');
     expect(t('scenarioBar.archivedHint')).not.toMatch(/onaylanınca/);
+  });
+});
+
+describe('antet ipucu yönetim ekranlarında ekrana uygun (canlıya kaydeden ekranda "senaryoda denenir" demez)', () => {
+  it('maliyet ekranlarında bağlam ipucu değişmez', () => {
+    expect(barHint('/sema', null, true)).toBe(t('scenarioBar.liveHint'));
+    expect(barHint('/liste', { name: 'A', revision: 1, status: 'draft' }, false)).toBe(t('scenarioBar.scenarioHint'));
+  });
+  it('Parametreler: yöneticiye kaydın sonucu, kullanıcıya hesap bağı', () => {
+    expect(barHint('/yonetim/parametreler', null, true)).toBe('Kaydedince tüm maliyet ekranları yeniden hesaplanır.');
+    expect(barHint('/yonetim/parametreler', null, false)).toBe('Maliyetler her yılın kendi parametreleriyle hesaplanır.');
+  });
+  it('Kullanıcılar, Denetim, Ayarlar: ekrana özgü; İçe aktar ve yalnız-yönetici durumu boş (hücre yapısı korunur)', () => {
+    expect(barHint('/yonetim/kullanicilar', null, true)).toBe('Eklenen kişi ilk Microsoft girişinde kaydına bağlanır.');
+    expect(barHint('/yonetim/denetim', null, true)).toBe('Kayıtlar salt okunur; ücret ve maliyet değeri içermez.');
+    expect(barHint('/yonetim/ayarlar', null, true)).toBe('Saklama işi uygulama açılışında ve günde bir kez çalışır.');
+    expect(barHint('/yonetim/ice-aktar', null, true)).toBe('');
+    expect(barHint('/yonetim/kullanicilar', null, false)).toBe('');
+    expect(barHint('/yonetim/denetim/', null, true)).toBe('Kayıtlar salt okunur; ücret ve maliyet değeri içermez.');
   });
 });

@@ -1,6 +1,6 @@
 // Yoğun veri ilkelleri (Task 12–15 kullanır; stiller styles/data.css, belge docs/DESIGN.md "Yoğun veri ilkelleri").
 // Metin çağırandan gelir (tr.ts); bileşen kendi metnini yalnız t() ile üretir.
-import { useId, useLayoutEffect, useRef, useState, type ReactNode, type SelectHTMLAttributes, type InputHTMLAttributes } from 'react';
+import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode, type SelectHTMLAttributes, type InputHTMLAttributes } from 'react';
 import { dayInputTR, parseDayTR } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { Icon } from './Icon.tsx';
@@ -230,6 +230,12 @@ export function Panel({ title, onClose, actions, children, className }: {
 }
 
 /** E-posta metni: dar sütunda "@" işaretinden sonra satır kırılabilir (adres ortasından bölünmez). */
+/** Uzun metin (e-posta içeren denetim özeti): yalnız "@" önünde ve "." sonrasında satır kırılabilir, kelime ortasında değil. */
+export function BreakText({ text }: { text: string }) {
+  const parts = text.split(/(?=@)|(?<=\.)(?=\S)/);
+  return <>{parts.map((p, i) => (i === 0 ? p : <Fragment key={i}><wbr />{p}</Fragment>))}</>;
+}
+
 export function EmailText({ email }: { email: string }) {
   const at = email.indexOf('@');
   if (at < 0) return <>{email}</>;

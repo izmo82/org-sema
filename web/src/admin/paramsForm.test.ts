@@ -2,7 +2,8 @@ import type { PayrollParams } from '@os/cost';
 import { payrollParamsSchema } from '@os/cost';
 import { describe, expect, it } from 'vitest';
 import {
-  addBracket, formatRatePctTR, fromForm, moneyInputTR, parseDecimalTR, parseRatePctTR, removeBracket, toForm, type ParamsForm,
+  addBracket, formatRatePctTR, freshAfterAdd, freshAfterRemove, fromForm, moneyInputTR, parseDecimalTR, parseRatePctTR, removeBracket,
+  noteSegments, syncFromServer, toForm, visibleBracketErrors, type EditorSync, type ParamsForm,
 } from './paramsForm.ts';
 
 // Sentetik parametre (gerçek yıl değeri değil).
@@ -120,5 +121,66 @@ describe('form ↔ parametre', () => {
     expect(r.ok && [r.params.verified, r.params.sourceNote]).toEqual([true, 'GİB 2099']);
     const long = fromForm({ ...toForm(P), sourceNote: 'a'.repeat(4001) }, P.year);
     expect(!long.ok && long.errors.sourceNote).toBe('params.err.noteLong');
+  });
+});
+
+describe('sunucu verisi düzenleme sırasında değişirse (başka yönetici kaydetti)', () => {
+  const base = toForm(P);
+  const theirs = toForm({ ...P, employer: { ...P.employer, sgk: 0.2275 } });
+  const mine: ParamsForm = { ...base, minWageGross: '12.000,00' };
+  const start: EditorSync = { base, form: base, conflict: false };
+
+  it('değişiklik yoksa yeni değerler sessizce alınır', () => {
+    expect(syncFromServer(start, theirs, false)).toEqual({ base: theirs, form: theirs, conflict: false });
+  });
+  it('kaydedilmemiş değişiklik korunur; uyarı açılır; geri al artık güncel değerlere döner', () => {
+    expect(syncFromServer({ ...start, form: mine }, theirs, false)).toEqual({ base: theirs, form: mine, conflict: true });
+  });
+  it('kendi kaydımızdan sonra gelen veri benimsenir (uyarı yok)', () => {
+    expect(syncFromServer({ ...start, form: mine }, theirs, true)).toEqual({ base: theirs, form: theirs, conflict: false });
+  });
+  it('aynı değer yeniden gelirse durum değişmez', () => {
+    const s = { base, form: mine, conflict: false };
+    expect(syncFromServer(s, toForm(P), false)).toBe(s);
+  });
+});
+
+describe('yeni eklenen dilim satırı hatayı erken göstermez', () => {
+  const rows = [{ upTo: '100,00', rate: '15' }, { upTo: '', rate: '20' }];
+  it('ekleme yeni satırı (sondan bir önceki) işaretler; öbür işaretler kayar', () => {
+    expect(freshAfterAdd([], rows)).toEqual([1]);
+    expect(freshAfterAdd([1], addBracket(rows))).toEqual([1, 2]);
+    expect(addBracket(addBracket(rows))[2]).toEqual({ upTo: '', rate: '' });
+  });
+  it('silme işareti kaldırır ve sonrakileri kaydırır', () => {
+    expect(freshAfterRemove([1, 3], 1)).toEqual([2]);
+    expect(freshAfterRemove([1, 3], 0)).toEqual([0, 2]);
+    expect(freshAfterRemove([2], 3)).toEqual([2]);
+  });
+  it('işaretli satırın hatası gizlenir, diğerleri kalır', () => {
+    const errs = [undefined, { upTo: 'params.err.bracketOrder' as const }, { rate: 'params.err.rate' as const }];
+    expect(visibleBracketErrors(errs, [1])).toEqual([undefined, undefined, { rate: 'params.err.rate' }]);
+    expect(visibleBracketErrors(undefined, [1])).toBeUndefined();
+  });
+});
+
+describe('kaynak notundaki adresler bağlantı olur (salt okunur görünüm)', () => {
+  it('etiket: alan adı › dosya adı; tam adres href; metin bölümleri korunur', () => {
+    const gib = 'https://cdn.gib.gov.tr/api/gibportal-file/file/getFileResources?objectKey=arsiv%2Fyardim-kaynaklar%2FAsgariUcrettenYapilanKesintiler.pdf';
+    expect(noteSegments(`Asgari ücret: ${gib} · https://www.csgb.gov.tr/poco-pages/asgari-ucret/`)).toEqual([
+      { text: 'Asgari ücret: ' },
+      { href: gib, label: 'cdn.gib.gov.tr › AsgariUcrettenYapilanKesintiler.pdf' },
+      { text: ' · ' },
+      { href: 'https://www.csgb.gov.tr/poco-pages/asgari-ucret/', label: 'csgb.gov.tr › asgari-ucret' },
+    ]);
+  });
+  it('sondaki noktalama adrese katılmaz; yalnız alan adı; http(s) dışı bağlantı olmaz', () => {
+    expect(noteSegments('bkz. https://www.sgk.gov.tr/Content/Post/x/Isveren-Prim-Oranlari-2026.')).toEqual([
+      { text: 'bkz. ' },
+      { href: 'https://www.sgk.gov.tr/Content/Post/x/Isveren-Prim-Oranlari-2026', label: 'sgk.gov.tr › Isveren-Prim-Oranlari-2026' },
+      { text: '.' },
+    ]);
+    expect(noteSegments('(https://resmigazete.gov.tr)')).toEqual([{ text: '(' }, { href: 'https://resmigazete.gov.tr', label: 'resmigazete.gov.tr' }, { text: ')' }]);
+    expect(noteSegments('javascript:alert(1) ftp://x.y/z')).toEqual([{ text: 'javascript:alert(1) ftp://x.y/z' }]);
   });
 });

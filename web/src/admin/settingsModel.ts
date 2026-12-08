@@ -1,4 +1,7 @@
-// Ayarlar ekranının saf mantığı (testli): saklama süresi alanı ve kalıcı silme onayı.
+// Ayarlar ekranının saf mantığı (testli): saklama süresi alanı, kalıcı silme onayı ve durum satırı.
+import { fmt } from '../format.ts';
+import { t } from '../i18n/tr.ts';
+
 export const RETENTION_MIN = 30;
 export const RETENTION_MAX = 3650;
 
@@ -15,4 +18,20 @@ export function confirmKind(before: number | null, after: number | null): 'enabl
   if (after === null) return null;
   if (before === null) return 'enable';
   return after < before ? 'shorter' : null;
+}
+
+/**
+ * Durum satırı. Değişiklik yokken kaydedilmiş durumu söyler; anahtar ya da süre kaydedilmeden değiştiyse "Şu an: …"
+ * ile kaydedilmiş durumu ve "kaydedince …" ile sonucu birlikte söyler: ekran hiçbir zaman anahtarın tersini
+ * tek başına yazmaz (KVKK: açık görünen bir silme ayarı kapalı diye okunmamalı).
+ */
+export function retentionStatus(saved: number | null, next: number | null, invalid: boolean): { pending: boolean; text: string } {
+  if (!invalid && next === saved) {
+    return { pending: false, text: saved === null ? t('settings.retention.off') : t('settings.retention.on', { days: fmt.count(saved) }) };
+  }
+  const now = saved === null ? t('settings.retention.nowOff') : t('settings.retention.nowOn', { days: fmt.count(saved) });
+  const after = invalid
+    ? t('settings.retention.afterInvalid')
+    : next === null ? t('settings.retention.afterOff') : t('settings.retention.afterOn', { days: fmt.count(next) });
+  return { pending: true, text: t('settings.retention.pending', { now, after }) };
 }

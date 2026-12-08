@@ -11,14 +11,19 @@ import { getUser, insertPendingUser, updateUser } from '../repo/users.ts';
 
 export type AddAdminStatus = 'created' | 'exists' | 'promoted';
 
+/** Kullanıcının düzeltebileceği giriş hatası (ileti olduğu gibi yazdırılır). */
+export class AddAdminInputError extends Error {}
+
 const emailSchema = z.string().trim().max(320).pipe(z.email());
 const nameSchema = z.string().trim().max(200);
 
 export async function addAdmin(db: Db, o: { email: string; displayName: string; tid: string }): Promise<{ status: AddAdminStatus; id: string }> {
   const parsed = emailSchema.safeParse(o.email);
-  if (!parsed.success) throw new Error('Geçerli bir e-posta adresi yazın.');
+  if (!parsed.success) throw new AddAdminInputError('Geçerli bir e-posta adresi yazın.');
   const email = parsed.data;
-  const displayName = nameSchema.parse(o.displayName);
+  const name = nameSchema.safeParse(o.displayName);
+  if (!name.success) throw new AddAdminInputError('Ad soyad en çok 200 karakter olabilir.');
+  const displayName = name.data;
   try {
     return await withTx(db, async (c) => {
       const found = (await c.query<{ id: string }>('select id from users where lower(email) = lower($1) for update', [email])).rows[0];
@@ -53,23 +58,37 @@ const MESSAGE: Record<AddAdminStatus, string> = {
   promoted: '{email} yönetici yapıldı ve etkinleştirildi.',
 };
 
-if (import.meta.main) {
-  const [email, ...rest] = process.argv.slice(2);
+interface CliIo { log(s: string): void; error(s: string): void }
+
+/** Komut satırı: çıkış kodu döner (0 başarı, 1 hata, 2 kullanım). Bağlantı ayrıntısı (adres, parola) yazdırılmaz. */
+export async function runAddAdminCli(argv: string[], env: NodeJS.ProcessEnv, io: CliIo = console): Promise<number> {
+  const [email, ...rest] = argv;
   if (!email) {
-    console.error('Kullanım: pnpm admin:add <e-posta> [ad soyad]');
-    process.exit(2);
+    io.error('Kullanım: pnpm admin:add <e-posta> [ad soyad]');
+    return 2;
   }
-  const config = loadConfig();
+  let config: ReturnType<typeof loadConfig>;
+  try {
+    config = loadConfig(env);
+  } catch (e) {
+    // Yapılandırma iletileri değer içermez (yalnız değişken adı ve kural).
+    io.error(`Yönetici eklenemedi: yapılandırma geçersiz (${e instanceof Error ? e.message : 'bilinmeyen hata'}).`);
+    return 1;
+  }
   const db = createDb(config.databaseUrl, 2);
   try {
     // Entra yapılandırılmamışsa (yerel geliştirme) kiracı 'dev': POST /api/users ile aynı kural.
     const r = await addAdmin(db, { email, displayName: rest.join(' '), tid: config.entra?.tenantId ?? 'dev' });
-    console.log(MESSAGE[r.status].replace('{email}', email.trim()));
+    io.log(MESSAGE[r.status].replace('{email}', email.trim()));
+    return 0;
   } catch (e) {
-    // Bağlantı ayrıntısı (adres, parola) yazdırılmaz.
-    console.error(e instanceof Error && /e-posta/.test(e.message) ? e.message : 'Yönetici eklenemedi: veritabanına bağlanılamadı ya da kayıt yazılamadı.');
-    process.exitCode = 1;
+    io.error(e instanceof AddAdminInputError ? e.message : 'Yönetici eklenemedi: veritabanına bağlanılamadı ya da kayıt yazılamadı.');
+    return 1;
   } finally {
     await db.end();
   }
+}
+
+if (import.meta.main) {
+  process.exitCode = await runAddAdminCli(process.argv.slice(2), process.env);
 }

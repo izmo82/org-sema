@@ -46,7 +46,8 @@ export function UsersPage() {
   const [sort, setSort] = useState<SortState | null>({ key: 'name', dir: 'asc' });
   const [adding, setAdding] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
-  const [confirmErr, setConfirmErr] = useState<string | null>(null);
+  // 409 son yönetici sunucunun hata koduyla tanınır (çevrilmiş metinle değil)
+  const [confirmErr, setConfirmErr] = useState<{ text: string; lastAdmin: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
 
   const items = users.data ?? [];
@@ -93,7 +94,7 @@ export function UsersPage() {
       await patch(confirm.user, confirm.kind === 'demote' ? { role: 'user' } : { active: false });
       setConfirm(null);
     } catch (e) {
-      setConfirmErr(describeError(e));
+      setConfirmErr({ text: describeError(e), lastAdmin: e instanceof ApiError && e.code === 'lastAdmin' });
     } finally {
       setBusy(false);
     }
@@ -114,7 +115,7 @@ export function UsersPage() {
   ];
 
   const self = confirm?.user.id === me?.id;
-  const lastAdmin = confirmErr !== null && confirmErr === t('err.lastAdmin');
+  const lastAdmin = confirmErr?.lastAdmin === true;
 
   return (
     <div className="page page--admin">
@@ -163,13 +164,17 @@ export function UsersPage() {
                       </span>
                     </th>
                     <td className="users-table__email"><EmailText email={u.email} /></td>
-                    <td>{u.role === 'admin' ? t('session.role.admin') : t('session.role.user')}</td>
-                    <td>
+                    <td className="users-table__role">{u.role === 'admin' ? t('session.role.admin') : t('session.role.user')}</td>
+                    <td className="users-table__status">
                       <span className={`user-status user-status--${st}`} title={st === 'pending' ? t('users.pendingHint') : undefined}>
                         {t(`users.status.${st}`)}
                       </span>
                     </td>
-                    <td className="users-table__when">{u.lastLoginAt ? auditTime(u.lastLoginAt) : <span className="muted">{t('users.never')}</span>}</td>
+                    <td className="users-table__when">
+                      {/* telefonda satır yığılır: sütun başlığı görünmediği için değerin adı yanında */}
+                      <span className="users-table__when-label">{t('users.col.lastLogin')}: </span>
+                      {u.lastLoginAt ? auditTime(u.lastLoginAt) : <span className="muted">{t('users.never')}</span>}
+                    </td>
                     <td className="users-table__actions">
                       <MenuButton variant="icon" icon="more" float label={t('users.actionsFor', { name: nameOf(u) })} items={menuFor(u)} />
                     </td>
@@ -220,7 +225,7 @@ export function UsersPage() {
                 <Icon name="alert" className="notice__icon" />
                 <div>
                   {lastAdmin && <p className="notice__title">{t('users.lastAdminTitle')}</p>}
-                  <p>{confirmErr}</p>
+                  <p>{confirmErr.text}</p>
                 </div>
               </div>
             )}

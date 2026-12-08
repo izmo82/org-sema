@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hasKey, t } from '../i18n/tr.ts';
-import { ACTION_KEYS, actionLabel, actorLabel, auditSource, auditSearch, stripMoney } from './auditModel.ts';
+import { ACTION_KEYS, actionLabel, actorDisplay, actorLabel, auditSource, auditSearch, canClearFilter, personOptions, stripMoney } from './auditModel.ts';
 
 const SERVER_SRC = join(import.meta.dirname, '../../../server/src');
 
@@ -69,6 +69,41 @@ describe('denetim ayrıntısı: maaş/maliyet asla gösterilmez', () => {
     expect(actorLabel({ actorId: 'u', actorEmail: 'a@b.c' })).toBe('a@b.c');
     expect(actorLabel({ actorId: null, actorEmail: null })).toBe(t('audit.system'));
     expect(actorLabel({ actorId: 'u', actorEmail: null })).toBe(t('audit.deletedUser'));
+  });
+});
+
+describe('kişi adıyla gösterilir (e-posta ikinci satırda)', () => {
+  it('ad varsa ad + e-posta; ad yoksa yalnız e-posta; aktörsüz Sistem', () => {
+    expect(actorDisplay({ actorId: 'u', actorEmail: 'ayse.kaya@ornek.local', actorName: 'Ayşe Kaya' })).toEqual({ name: 'Ayşe Kaya', email: 'ayse.kaya@ornek.local' });
+    expect(actorDisplay({ actorId: 'u', actorEmail: 'a@b.c', actorName: null })).toEqual({ name: 'a@b.c', email: null });
+    expect(actorDisplay({ actorId: null, actorEmail: null, actorName: null })).toEqual({ name: t('audit.system'), email: null });
+    expect(actorDisplay({ actorId: 'u', actorEmail: null, actorName: null })).toEqual({ name: t('audit.deletedUser'), email: null });
+  });
+  it('kişi süzgeci ada göre sıralı (Türkçe); adsız kişi e-postasıyla, aynı ad e-postayla ayrılır', () => {
+    const opts = personOptions([
+      { id: '1', email: 'zeynep@x.tr', displayName: 'Zeynep Ak' },
+      { id: '2', email: 'cem.b@x.tr', displayName: 'Çağrı Er' },
+      { id: '3', email: 'bos@x.tr', displayName: '  ' },
+      { id: '4', email: 'ali.1@x.tr', displayName: 'Ali Can' },
+      { id: '5', email: 'ali.2@x.tr', displayName: 'Ali Can' },
+    ]);
+    expect(opts).toEqual([
+      { value: '4', label: 'Ali Can (ali.1@x.tr)' },
+      { value: '5', label: 'Ali Can (ali.2@x.tr)' },
+      { value: '3', label: 'bos@x.tr' },
+      { value: '2', label: 'Çağrı Er' },
+      { value: '1', label: 'Zeynep Ak' },
+    ]);
+  });
+});
+
+describe('süzgeci temizle', () => {
+  it('herhangi bir alanda değer varken açık (ters aralık ve geçersiz yazım dahil); hepsi boşken kapalı', () => {
+    const empty = { actorId: '', action: '', from: '', to: '' };
+    expect(canClearFilter(empty, { fromBad: false, toBad: false })).toBe(false);
+    expect(canClearFilter({ ...empty, from: '2026-03-10', to: '2026-03-01' }, { fromBad: false, toBad: false })).toBe(true);
+    expect(canClearFilter(empty, { fromBad: true, toBad: false })).toBe(true);
+    expect(canClearFilter({ ...empty, action: 'params.update' }, { fromBad: false, toBad: false })).toBe(true);
   });
 });
 

@@ -5,18 +5,19 @@
 // URL yalnız yılı taşır (?yil=2026); hiçbir değer URL'ye, depoya ya da hata metnine yazılmaz.
 import type { PayrollParams } from '@os/cost';
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import {
-  FIELD_ORDER, NOTE_MAX, addBracket, formatDecimalTR, formatRatePctTR, fromForm, parseDecimalTR, removeBracket, toForm,
-  type BracketRow, type FormErrors, type ParamsForm,
+  FIELD_ORDER, NOTE_MAX, addBracket, formatDecimalTR, formatRatePctTR, freshAfterAdd, freshAfterRemove, fromForm, noteSegments,
+  parseDecimalTR, removeBracket, syncFromServer, toForm, visibleBracketErrors, type BracketRow, type EditorSync, type FormErrors,
+  type ParamsForm,
 } from '../../admin/paramsForm.ts';
 import { api, describeError } from '../../api.ts';
 import { pickPayrollParams, type ParamsRow } from '../../chart/payrollYear.ts';
 import { Empty, Select, Skeleton, Switch, TableWrap } from '../../components/Data.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
-import { BarActions, BarScope } from '../../components/Shell.tsx';
+import { BarActions, BarScope, useLeaveGuard } from '../../components/Shell.tsx';
 import { useToast } from '../../components/Toast.tsx';
 import { fmt, parseMoneyTR } from '../../format.ts';
 import { t, type TrKey } from '../../i18n/tr.ts';
@@ -35,7 +36,7 @@ type Scalar = Exclude<keyof ParamsForm, 'brackets' | 'minWageExemption' | 'verif
 
 export function ParamsPage() {
   const { isAdmin } = useSession();
-  const params = usePayrollParams();
+  const params = usePayrollParams({ refetchOnFocus: true });
   const [search, setSearch] = useSearchParams();
   const rows = useMemo(() => [...(params.data ?? [])].sort((a, b) => b.year - a.year), [params.data]);
   const used = params.data ? pickPayrollParams(params.data) : null;
@@ -88,7 +89,8 @@ export function ParamsPage() {
       ) : year !== null && (
         isAdmin ? (
           <ParamsEditor
-            key={`${year}:${isDraft ? 'draft' : JSON.stringify(row!.params)}`}
+            // yıl başına bir düzenleyici: sunucu verisi değişince yeniden kurulmaz (kaydedilmemiş değişiklik atılmaz)
+            key={`${year}:${isDraft ? 'draft' : 'saved'}`}
             year={year}
             rows={rows}
             draftYear={draft?.year ?? null}
@@ -157,18 +159,36 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
   const uid = useId();
   const qc = useQueryClient();
   const toast = useToast();
-  const [form, setForm] = useState<ParamsForm>(initial);
+  const [sync, setSync] = useState<EditorSync>({ base: initial, form: initial, conflict: false });
+  const { form, base } = sync;
+  const setForm = (f: ParamsForm | ((f: ParamsForm) => ParamsForm)) =>
+    setSync((s) => ({ ...s, form: typeof f === 'function' ? f(s.form) : f }));
+  // sunucu verisi değişti mi (başka yönetici ya da kendi kaydımız): değişiklik korunur, gerekirse uyarı (paramsForm.ts)
+  const incoming = JSON.stringify(initial);
+  const [seen, setSeen] = useState(incoming);
+  const [ownSave, setOwnSave] = useState(false);
+  if (incoming !== seen) {
+    setSeen(incoming);
+    setOwnSave(false);
+    setSync((s) => syncFromServer(s, initial, ownSave));
+  }
   const [tried, setTried] = useState(false);
+  // yeni eklenen dilim satırları: hatası satırdan ayrılınca ya da sonraki kayıt denemesinde görünür
+  const [fresh, setFresh] = useState<number[]>([]);
   const [confirm, setConfirm] = useState<PayrollParams | null>(null);
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [leaveTo, setLeaveTo] = useState<number | null>(null);
+  const [leave, setLeave] = useState<{ year: number } | { go: () => void } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  const dirty = isDraft || JSON.stringify(form) !== JSON.stringify(initial);
+  const dirty = isDraft || JSON.stringify(form) !== JSON.stringify(base);
   const result = useMemo(() => fromForm(form, year), [form, year]);
-  const errors: FormErrors = tried && !result.ok ? result.errors : {};
+  const allErrors: FormErrors = tried && !result.ok ? result.errors : {};
+  const errors: FormErrors = { ...allErrors, brackets: visibleBracketErrors(allErrors.brackets, fresh) };
+  const shownInvalid = Object.entries(errors).some(([k, v]) => (k === 'brackets' ? (v as unknown[] | undefined)?.some(Boolean) : Boolean(v)));
   const set = <K extends keyof ParamsForm>(k: K, v: ParamsForm[K]) => setForm((f) => ({ ...f, [k]: v }));
+
+  useLeaveGuard(dirty && !busy, (go) => setLeave({ go }));
 
   const focusFirstError = (errs: FormErrors) => {
     const field = FIELD_ORDER.find((k) => errs[k]);
@@ -183,6 +203,7 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
 
   const trySave = () => {
     setTried(true);
+    setFresh([]);
     setSaveErr(null);
     if (!result.ok) {
       focusFirstError(result.errors);
@@ -197,6 +218,7 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
     setSaveErr(null);
     try {
       await api.send('PUT', `/api/payroll-params/${year}`, confirm);
+      setOwnSave(true); // dönen veri kendi kaydımız: benimsenir, "başka yönetici" uyarısı açılmaz
       await qc.invalidateQueries({ queryKey: keys.params });
       toast.show(t('params.saved', { year }), 'success');
       setConfirm(null);
@@ -235,8 +257,23 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
         draftYear={draftYear}
         usedYear={usedYear}
         verified={!isDraft && initial.verified}
-        onSelectYear={(y) => { if (y === year) return; if (dirty) setLeaveTo(y); else onSelectYear(y); }}
+        onSelectYear={(y) => { if (y === year) return; if (dirty) setLeave({ year: y }); else onSelectYear(y); }}
       />
+      {sync.conflict && (
+        <div className="notice notice--warning params-note" role="alert">
+          <Icon name="alert" className="notice__icon" />
+          <div>
+            <p>{t('params.conflict', { year })}</p>
+            <button
+              type="button"
+              className="button button--secondary button--sm params-note__action"
+              onClick={() => { setSync((s) => ({ ...s, form: s.base, conflict: false })); setTried(false); setFresh([]); }}
+            >
+              {t('params.conflictReload')}
+            </button>
+          </div>
+        </div>
+      )}
       {isDraft && (
         <div className="notice notice--warning params-note" role="status"><Icon name="info" className="notice__icon" /><p>{t('params.draftNote', { year })}</p></div>
       )}
@@ -300,6 +337,9 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
             rows={form.brackets}
             errors={errors.brackets}
             onChange={(b) => set('brackets', b)}
+            onAdd={() => { setFresh((f) => freshAfterAdd(f, form.brackets)); set('brackets', addBracket(form.brackets)); }}
+            onRemove={(i) => { setFresh((f) => freshAfterRemove(f, i)); set('brackets', removeBracket(form.brackets, i)); }}
+            onLeaveRow={(i) => setFresh((f) => (f.includes(i) ? f.filter((x) => x !== i) : f))}
           />
         </fieldset>
 
@@ -333,14 +373,14 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
         </fieldset>
 
         <div className="params-foot">
-          {tried && !result.ok ? (
+          {shownInvalid ? (
             <p className="field-error params-foot__msg" role="alert">{t('params.invalid')}</p>
           ) : dirty ? (
             <p className="params-foot__msg">{t('params.unsaved')}</p>
           ) : <span />}
           <div className="params-foot__actions">
             {dirty && !isDraft && (
-              <button type="button" className="button button--ghost" onClick={() => { setForm(initial); setTried(false); }}>{t('params.reset')}</button>
+              <button type="button" className="button button--ghost" onClick={() => { setSync((s) => ({ ...s, form: s.base, conflict: false })); setTried(false); setFresh([]); }}>{t('params.reset')}</button>
             )}
             <button type="submit" className="button button--primary" disabled={!dirty}>{t('params.save')}</button>
           </div>
@@ -369,18 +409,32 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
       </Dialog>
 
       <Dialog
-        open={leaveTo !== null}
-        onClose={() => setLeaveTo(null)}
+        open={leave !== null}
+        onClose={() => setLeave(null)}
         size="sm"
         title={t('params.discardTitle')}
         actions={(
           <>
-            <button type="button" className="button button--ghost" onClick={() => setLeaveTo(null)}>{t('action.cancel')}</button>
-            <button type="button" className="button button--secondary" onClick={() => { const y = leaveTo!; setLeaveTo(null); onSelectYear(y); }}>{t('params.discardConfirm')}</button>
+            <button type="button" className="button button--ghost" onClick={() => setLeave(null)}>{t('action.cancel')}</button>
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={() => {
+                const l = leave!;
+                setLeave(null);
+                if ('go' in l) {
+                  // korumayı kaldırmak için önce formu kaydedilmiş hâline döndür, sonra git
+                  setSync((s) => ({ ...s, form: s.base, conflict: false }));
+                  setTimeout(l.go, 0);
+                } else onSelectYear(l.year);
+              }}
+            >
+              {t('params.discardConfirm')}
+            </button>
           </>
         )}
       >
-        <p>{t('params.discardBody', { year })}</p>
+        <p>{t(leave && 'go' in leave ? 'params.discardBodyLeave' : 'params.discardBody', { year })}</p>
       </Dialog>
     </>
   );
@@ -415,8 +469,9 @@ function ParamField({ id, label, unit, hint, error, value, onChange, extra }: {
 }
 
 /** Dilim tablosu: alt sınır bir önceki satırın üst sınırından türetilir; son satır sınırsız ve silinmez. */
-function BracketEditor({ uid, rows, errors, onChange }: {
+function BracketEditor({ uid, rows, errors, onChange, onAdd, onRemove, onLeaveRow }: {
   uid: string; rows: readonly BracketRow[]; errors: FormErrors['brackets']; onChange: (b: BracketRow[]) => void;
+  onAdd: () => void; onRemove: (i: number) => void; onLeaveRow: (i: number) => void;
 }) {
   const last = rows.length - 1;
   const lower = (i: number): string => {
@@ -433,8 +488,8 @@ function BracketEditor({ uid, rows, errors, onChange }: {
             <tr>
               <th scope="col"><span className="sr-only">{t('params.bracketsLabel')}</span></th>
               <th scope="col" className="num bracket-table__from">{t('params.bracket.from')}</th>
-              <th scope="col">{t('params.bracket.upTo')}</th>
-              <th scope="col">{t('params.bracket.rate')}</th>
+              <th scope="col" className="num">{t('params.bracket.upTo')}</th>
+              <th scope="col" className="num">{t('params.bracket.rate')}</th>
               <th scope="col"><span className="sr-only">{t('users.col.actions')}</span></th>
             </tr>
           </thead>
@@ -443,7 +498,7 @@ function BracketEditor({ uid, rows, errors, onChange }: {
               const e = errors?.[i];
               const n = i + 1;
               return (
-                <tr key={i}>
+                <tr key={i} onBlur={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) onLeaveRow(i); }}>
                   <th scope="row">{t('params.bracket.n', { n })}</th>
                   <td className="num bracket-table__from">{lower(i)}</td>
                   <td>
@@ -495,7 +550,7 @@ function BracketEditor({ uid, rows, errors, onChange }: {
                         className="icon-button"
                         aria-label={t('params.bracket.remove', { n })}
                         title={t('params.bracket.remove', { n })}
-                        onClick={() => onChange(removeBracket(rows, i))}
+                        onClick={() => onRemove(i)}
                       >
                         <Icon name="trash" size={18} />
                       </button>
@@ -507,7 +562,7 @@ function BracketEditor({ uid, rows, errors, onChange }: {
           </tbody>
         </table>
       </TableWrap>
-      <button type="button" className="button button--secondary button--sm" onClick={() => onChange(addBracket(rows))}>
+      <button type="button" className="button button--secondary button--sm" onClick={onAdd}>
         <Icon name="plus" size={16} />{t('params.bracket.add')}
       </button>
     </div>
@@ -572,13 +627,13 @@ function ParamsView({ year, rows, usedYear, params: p, onSelectYear }: {
           <h2 className="params-section__title">{t('params.section.tax')}</h2>
           <p className="field-hint params-section__hint">{t('params.bracket.hint')}</p>
           <TableWrap label={t('params.tableLabel')}>
-            <table className="table bracket-table" aria-label={t('params.tableLabel')}>
+            <table className="table bracket-table bracket-table--view" aria-label={t('params.tableLabel')}>
               <thead>
                 <tr>
                   <th scope="col"><span className="sr-only">{t('params.bracketsLabel')}</span></th>
                   <th scope="col" className="num bracket-table__from">{t('params.bracket.from')}</th>
                   <th scope="col" className="num">{t('params.bracket.upTo')}</th>
-                  <th scope="col" className="num">{t('params.bracket.rate')}</th>
+                  <th scope="col" className="num bracket-table__rate">{t('params.bracket.rate')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -587,7 +642,7 @@ function ParamsView({ year, rows, usedYear, params: p, onSelectYear }: {
                     <th scope="row">{t('params.bracket.n', { n: i + 1 })}</th>
                     <td className="num bracket-table__from">{fmt.money(i === 0 ? 0 : p.incomeTaxBrackets[i - 1]!.upTo ?? 0)}</td>
                     <td className="num">{i === last || b.upTo === null ? t('params.bracket.unbounded') : fmt.money(b.upTo)}</td>
-                    <td className="num">{pct(b.rate)}</td>
+                    <td className="num bracket-table__rate">{pct(b.rate)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -598,7 +653,15 @@ function ParamsView({ year, rows, usedYear, params: p, onSelectYear }: {
           <h2 className="params-section__title">{t('params.section.source')}</h2>
           <p>{t(p.verified ? 'params.verifiedOn' : 'params.verifiedOff')}</p>
           <h3 className="field__label params-note-title">{t('params.sourceNote')}</h3>
-          {p.sourceNote ? <p className="params-note-text">{p.sourceNote}</p> : <p className="muted">{t('params.noNote')}</p>}
+          {p.sourceNote ? (
+            <p className="params-note-text">
+              {noteSegments(p.sourceNote).map((seg, i) => ('href' in seg ? (
+                <a key={i} href={seg.href} target="_blank" rel="noopener noreferrer" className="params-note-link" title={seg.href}>
+                  {seg.label}<Icon name="external" size={12} /><span className="sr-only">{t('params.opensNewTab')}</span>
+                </a>
+              ) : <Fragment key={i}>{seg.text}</Fragment>))}
+            </p>
+          ) : <p className="muted">{t('params.noNote')}</p>}
         </section>
       </div>
     </>

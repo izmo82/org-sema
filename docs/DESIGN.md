@@ -299,8 +299,9 @@ Sayılar her yerde `tabular-nums lining-nums` (`.num`, `.count-up`, tablo hücre
   (Task 15a Ayarlar) 640, 720, 768, 800, 841 ve 900 px yükseklikte ölçüldü (`task-15a-evidence/rail-fit.txt`).
 - **Telefon (≤720, yalnız okuma):** ray üstte 56 px yatay şerit: kaydırma çubuğu gizli, sağ kenarda solma
   (`mask-image`), `scroll-snap`; rota değişince etkin öğe görünür alana kaydırılır (`railScrollTarget`, birim testli).
-  Dokuz girişin hepsi şeritte. Baş harf rozeti ve çıkış antetin "Oturum" hücresinde (bir dokunuş). Antet şeridin
-  altında yapışkan; ekranın kapsam/eylem hücreleri ikinci satıra iner; senaryo adı iki satıra kadar sarar.
+  Rolün bütün girişleri şeritte (yönetici 10, kullanıcı 6). Baş harf rozeti ve çıkış antetin "Oturum" hücresinde
+  (bir dokunuş). Antet şeridin altında yapışkan; ekranın kapsam/eylem hücreleri ikinci satıra iner; senaryo adı iki
+  satıra kadar sarar.
 - Giriş: `1fr | 30rem` iki sütun; ≤960 alt alta; ≤560 örnek çizim gizlenir.
 
 ## Elevation & Depth
@@ -805,22 +806,38 @@ satırlık açıklama (`page-lead`), antette Kapsam ve eylem hücresi.
 - **Kullanıcılar:** sıralanabilir tablo (ad, e-posta, rol, durum, son giriş, işlemler); satır işlemleri `MenuButton`
   (simge, sabit konum): Yönetici yap / Kullanıcı yap, Pasifleştir / Etkinleştir. Yöneticilik kaldırma ve pasifleştirme
   onay kutusu ister; kendi hesabında ayrıca uyarı. Sunucunun 409 `lastAdmin` yanıtı onay kutusunda "Son yönetici
-  korunuyor" başlıklı tehlike kutusuyla açıklanır ve onay düğmesi kapanır. Ekleme iletişim kutusu: e-posta (zorunlu,
-  `duplicateEmail` alanın altında), ad, rol (seçili rolün anlamı ipucunda). 721–1024'te tablo kaymadan sığar (e-posta
-  `@`'den sonra sarar); telefonda kayar.
+  korunuyor" başlıklı tehlike kutusuyla açıklanır ve onay düğmesi kapanır (sunucu hata koduyla tanınır). Ekleme
+  iletişim kutusu: e-posta (zorunlu, `duplicateEmail` alanın altında), ad, rol (seçili rolün anlamı ipucunda).
+  721–1024'te tablo kaymadan sığar (e-posta `@`'den sonra sarar; durum ve son giriş sarmaz). Telefonda (≤720) satırlar
+  yığılır: ad + "siz", e-posta, "Rol · Durum rozeti", "Son giriş: …"; "•••" sağda; sıralama başlıkları tablonun üstünde
+  satır olarak kalır. Yatay kaydırma yok.
 - **Bordro parametreleri:** yıl seçici + doğrulama rozeti + "Ekranlarda bugün kullanılan yıl". Yönetici formu iki
   sütun kart (`fieldset`): asgari ücret ve tavan (türetilmiş SGK tavanı ipucu), işçi, işveren, SGDP, damga + istisna
   anahtarı; dilim tablosu ve doğrulama tam genişlik. Oranlar `%`, tutarlar `₺` birimli sağa hizalı alanlar. Dilim
-  tablosu: alt sınır bir önceki üst sınırdan türetilir, son dilim "Sınırsız" ve silinmez, satır ekle/sil. Hatalar alanın
-  altında Türkçe (`role="alert"`, `aria-invalid`), ilk hatalı alana odak, alt şeritte özet. Kayıt satırı formun altında
+  tablosu: alt sınır bir önceki üst sınırdan türetilir, son dilim "Sınırsız" ve silinmez, satır ekle/sil; tablo içerik
+  genişliğinde, üst sınır ve oran başlıkları sağa hizalı; ≤1024'te alanlar daralır, alt sınır kalır, yatay kaydırma
+  yok (768'de ölçüldü); telefonda alt sınır gizlenir. Hatalar alanın altında Türkçe (`role="alert"`, `aria-invalid`),
+  ilk hatalı alana odak, alt şeritte özet; yeni eklenen satırın hatası satırdan ayrılınca ya da sonraki kayıt
+  denemesinde görünür. Kayıt satırı formun altında
   yapışkan; "Kaydet" onay kutusu açar (maliyetlerin yeniden hesaplanacağı + doğrulama durumu). Kaydedilmemiş
-  değişiklikle yıl değiştirmek onay ister. "Yeni yıl" seçili yılı kopyalayan taslak açar (doğrulandı kapalı, not boş).
-  Kullanıcı rolü aynı bilgileri salt okunur tanım listesi ve tabloyla görür.
+  değişiklikle yıl değiştirmek ya da raydan başka ekrana geçmek aynı onayı ister (sekme kapatmada tarayıcı uyarısı).
+  Sunucu verisi düzenleme sırasında değişirse (başka yönetici; sekmeye dönünce yenilenir) değişiklik atılmaz: uyarı
+  kutusu "kaydederseniz üzerine yazılır" der ve "Güncel değerleri yükle" sunar. "Yeni yıl" seçili yılı kopyalayan
+  taslak açar (doğrulandı kapalı, not boş). Kullanıcı rolü aynı bilgileri salt okunur tanım listesi ve tabloyla görür
+  (hücreler ortada, oran sütunu dar); kaynak notundaki adresler "alan adı › dosya adı" etiketli bağlantı (yeni sekme,
+  `rel="noopener noreferrer"`, tam adres `title`'da).
 - **Denetim kaydı:** süzgeç satırı (kişi, işlem, başlangıç, bitiş; ≤1024 iki sütun, telefonda "Süzgeç (n)" düğmesiyle
-  açılır) + tablo (zaman, kişi, işlem, kaynak) + "Daha eski kayıtları yükle". İşlem adları ve kaynak özeti
-  `admin/auditModel.ts`'ten; ham JSON ve ücret/tutar/maliyet değeri hiç gösterilmez.
+  açılır) + tablo (zaman, kişi, işlem, kaynak) + "Daha eski kayıtları yükle". Kişi adıyla (e-posta altında soluk
+  satır); kişi süzgeci ada göre sıralı. Kaynaktaki e-posta yalnız `@` ve `.` sonrasında sarar. "Süzgeci temizle"
+  herhangi bir alanda değer varken açık. Telefonda satırlar yığılır: işlem kalın + zaman sağda, altında "kişi ·
+  kaynak". İşlem adları ve kaynak özeti `admin/auditModel.ts`'ten; ham JSON ve ücret/tutar/maliyet değeri hiç
+  gösterilmez.
 - **Ayarlar:** tek kart: başlık, bir satır açıklama, "ayrılış tarihi olmayanlar silinmez" notu, anahtar + gün alanı
-  (30–3650, ≈ay ipucu), mevcut durum satırı, Kaydet. Açmak ya da süreyi kısaltmak onay ister.
+  (30–3650, ≈ay ipucu), durum satırı, Kaydet. Durum satırı anahtarın tersini hiç söylemez: kaydedilmemiş değişiklikte
+  "Şu an: kapalı · kaydedince ayrılıştan 365 gün sonra silinir." (kalın). Açmak ya da süreyi kısaltmak onay ister.
+- **Antet ipucu:** yönetim ekranlarında ekrana özgü (Parametreler: "Kaydedince tüm maliyet ekranları yeniden
+  hesaplanır."; Kullanıcılar, Denetim, Ayarlar kendi cümlesi; İçe aktar boş); maliyet ekranlarında çalışma bağlamı
+  ipucu değişmedi (`barHint`, birim testli).
 
 ## Hareket
 

@@ -332,6 +332,3 @@
 /* Bandın ekranlardaki yeri: başlık satırının üstünde tam genişlik */
 .chart-page__head > .params-band, .hosp-page__head > .params-band { flex-basis: 100%; }
 .page--list > .params-band { margin-bottom: var(--s-3); }
-/* Bandın ekranlardaki yeri: başlık satırının üstünde tam genişlik */
-.chart-page__head > .params-band, .hosp-page__head > .params-band { flex-basis: 100%; }
-.page--list > .params-band { margin-bottom: var(--s-3); }

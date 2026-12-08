@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { confirmKind, parseDays } from './settingsModel.ts';
+import { confirmKind, parseDays, retentionStatus } from './settingsModel.ts';
 
 describe('saklama süresi alanı', () => {
   it('30–3650 arası tam sayı gün kabul eder; boşluk ve binlik nokta tolere edilir', () => {
@@ -23,5 +23,22 @@ describe('kalıcı silme onayı', () => {
     expect(confirmKind(365, 730)).toBeNull();
     expect(confirmKind(365, 365)).toBeNull();
     expect(confirmKind(null, null)).toBeNull();
+  });
+});
+
+describe('durum satırı denetimle çelişmez (KVKK: ekran anahtarın tersini söylemez)', () => {
+  it('kaydedilmiş durum, değişiklik yokken', () => {
+    expect(retentionStatus(null, null, false)).toEqual({ pending: false, text: 'Kapalı: ayrılanların verisi silinmez.' });
+    expect(retentionStatus(365, 365, false)).toEqual({ pending: false, text: 'Açık: ayrılıştan 365 gün sonra silinir.' });
+  });
+  it('anahtar açıldı ama kaydedilmedi: "Şu an: kapalı" + kaydedince ne olacağı', () => {
+    expect(retentionStatus(null, 365, false)).toEqual({ pending: true, text: 'Şu an: kapalı · kaydedince ayrılıştan 365 gün sonra silinir.' });
+  });
+  it('anahtar kapatıldı ama kaydedilmedi', () => {
+    expect(retentionStatus(730, null, false)).toEqual({ pending: true, text: 'Şu an: ayrılıştan 730 gün sonra silinir · kaydedince silme kapanır.' });
+  });
+  it('süre değişti; geçersiz süre', () => {
+    expect(retentionStatus(730, 1.095e3, false).text).toBe('Şu an: ayrılıştan 730 gün sonra silinir · kaydedince ayrılıştan 1.095 gün sonra silinir.');
+    expect(retentionStatus(null, null, true)).toEqual({ pending: true, text: 'Şu an: kapalı · kaydetmek için geçerli bir süre yazın.' });
   });
 });

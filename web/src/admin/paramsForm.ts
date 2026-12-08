@@ -105,6 +105,36 @@ export function removeBracket(rows: readonly BracketRow[], i: number): BracketRo
   return rows.filter((_, j) => j !== i);
 }
 
+/**
+ * Yeni dilim satırının hatası, satırdan ayrılana (blur) ya da sonraki kayıt denemesine dek gösterilmez. İşaret satır
+ * sırasıyla tutulur; ekleme/silme işaretleri kaydırır. addBracket yeni satırı sınırsız satırın önüne koyar.
+ */
+export function freshAfterAdd(fresh: readonly number[], before: readonly BracketRow[]): number[] {
+  const at = before.length - 1;
+  return [...fresh.map((i) => (i >= at ? i + 1 : i)), at].sort((x, y) => x - y);
+}
+export function freshAfterRemove(fresh: readonly number[], removed: number): number[] {
+  return fresh.filter((i) => i !== removed).map((i) => (i > removed ? i - 1 : i));
+}
+export function visibleBracketErrors(errors: readonly BracketError[] | undefined, fresh: readonly number[]): BracketError[] | undefined {
+  return errors?.map((e, i) => (fresh.includes(i) ? undefined : e));
+}
+
+/** Düzenleyicinin sunucuyla eşlemesi: base = sunucudaki son değer (geri al buna döner), form = ekrandaki. */
+export interface EditorSync { base: ParamsForm; form: ParamsForm; conflict: boolean }
+
+const sameForm = (a: ParamsForm, b: ParamsForm) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * Sunucu verisi değişti (başka yönetici kaydetti ya da kendi kaydımız döndü). Kaydedilmemiş değişiklik sessizce
+ * atılmaz: korunur ve uyarı açılır (kaydedilirse üzerine yazar). Değişiklik yoksa ya da kendi kaydımızsa benimsenir.
+ */
+export function syncFromServer(s: EditorSync, incoming: ParamsForm, ownSave: boolean): EditorSync {
+  if (sameForm(incoming, s.base)) return s;
+  if (ownSave || sameForm(s.form, s.base)) return { base: incoming, form: incoming, conflict: false };
+  return { base: incoming, form: s.form, conflict: true };
+}
+
 /** Pozitif tutar (kuruş) ya da null. */
 function money(s: string): number | null {
   const v = parseMoneyTR(s);
@@ -181,3 +211,41 @@ export const FIELD_ORDER: readonly ScalarField[] = [
   'minWageGross', 'multiplier', 'employeeSgk', 'employeeUnemployment', 'employerSgk', 'incentivePoints', 'employerUnemployment',
   'sgdpEmployee', 'sgdpEmployer', 'stampTaxRate', 'sourceNote',
 ];
+
+export type NoteSegment = { text: string } | { href: string; label: string };
+
+const URL_IN_TEXT = /https?:\/\/[^\s<>"'·]+/g;
+
+/** Okunur bağlantı etiketi: "alan adı › dosya adı" (kodlanmış nesne anahtarındaki dosya adı dahil). */
+function linkLabel(u: URL): string {
+  const host = u.hostname.replace(/^www\./, '');
+  const lastOf = (path: string) => path.split('/').filter(Boolean).at(-1) ?? '';
+  const fromQuery = [...u.searchParams.values()].map(lastOf).find((v) => /\.[a-z0-9]{2,5}$/i.test(v));
+  const file = fromQuery ?? safeDecode(lastOf(u.pathname));
+  return file ? `${host} › ${file}` : host;
+}
+function safeDecode(s: string): string {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
+
+/** Kaynak notunu metin ve bağlantı bölümlerine ayırır (yalnız http/https; sondaki noktalama adrese katılmaz). */
+export function noteSegments(note: string): NoteSegment[] {
+  const out: NoteSegment[] = [];
+  let at = 0;
+  const pushText = (s: string) => {
+    if (!s) return;
+    const prev = out.at(-1);
+    if (prev && 'text' in prev) prev.text += s;
+    else out.push({ text: s });
+  };
+  for (const m of note.matchAll(URL_IN_TEXT)) {
+    const raw = m[0].replace(/[.,;:!?)\]]+$/, '');
+    let url: URL;
+    try { url = new URL(raw); } catch { continue; }
+    pushText(note.slice(at, m.index));
+    out.push({ href: raw, label: linkLabel(url) });
+    at = m.index + raw.length;
+  }
+  pushText(note.slice(at));
+  return out;
+}
