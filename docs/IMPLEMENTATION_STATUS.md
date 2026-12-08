@@ -16,7 +16,7 @@ görev bölümlerinde; doğrulanmamış her şey "Doğrulanmamış" bölümünde
 | Web (`web/src/**/*.test.ts`) | evet | 542 test / 42 dosya (T17: 552 / 44) | T9–T15b görev ekranları (`task-*-screens`, `task-*-evidence`), T16 üretim paketiyle 11 rota; T17 e2e ve envanter (yukarıda) | gerçek dokunmatik cihaz, gerçek Safari (WebKit emülasyonda doğrulandı), Firefox |
 | Dağıtım (Dockerfile) | evet | — | üretim imajı yerelde çalıştı, giriş ekranı | Azure'da çalıştırma |
 | Altyapı (Bicep) | yazıldı | — | — | **derlenmedi (az yok), dağıtılmadı** |
-| Uçtan uca (Playwright e2e) | evet (T17) | fix round 1: 97 geçti, 17 atlandı (Firefox açılmıyor) / 15 dosya (T17 sonu 67 / 12 / 10) | Chromium 1280/768/375 ve WebKit 1280/768 **emülasyonda doğrulandı**; envanter 127 ekran görüntüsü | gerçek cihaz, Firefox |
+| Uçtan uca (Playwright e2e) | evet (T17) | fix round 2: 125 geçti / 45 atlandı / 18 dosya (fix round 1: 97 / 17 / 15; T17 sonu 67 / 12 / 10) | Chromium 1280/768/375 ve WebKit 1280/768 **emülasyonda doğrulandı**; envanter 140 ekran görüntüsü | gerçek cihaz, Firefox |
 
 Toplam: 65 test dosyası, 987 test, çıkış 0 (`task-16-evidence/round1-test.txt`); T16 sonu 63 dosya / 965 test
 (`pnpm-test.txt`), T16 öncesi taban 62 dosya / 955 test (`pnpm-test-baseline-c9046b1.txt`). Düzeltme turu 1'de üç eski
@@ -528,6 +528,28 @@ Eksik madde yok. Gerçek cihazda hiçbir madde denenmedi.
 - **Ortak yazma denetimi listesi (Z1):** `e2e/support/write-controls.ts` (roles + envanter), "Yeni kişi (işe giriş)" ve
   "Taşı…" dahil. **Azaltılmış hareket sınırı (Z2):** ≤120 ms. **e2e veritabanı (Z3):** `org_sema_e2e` (yukarıda).
 
+### Task 17 fix round 2 (yeniden inceleme: F1–F5, Z4–Z11)
+
+- **Onay iletişim kutusu (F1):** canlıya yazılacak tutar artışsız yapısal farktır ("Canlıya yazılacak yıllık maliyet farkı
+  (artışsız)"; onay sonrası canlı − önceki canlı ile aynı, `approve-summary.spec.ts` 1280 + 375). Ücret artışının (ya da
+  farklı parametre yılının) etkisi ayrı, kesik çerçeveli "öngörü" satırında; canlıya yazılmadığı ve "Artışlı görünüm" ile
+  görüldüğü yazılı. `approveSummary` (`data.ts`, +4 test).
+- **"Tablet genişliğinde tam" (F2, F3, F4, Z6), `tablet-fit.spec.ts`:** 768'de kişi kartı tuvalde kalır (komut satırını örtmez); sığmazsa
+  içi kayar, görünür kaydırma ipucu taşır ve her efor satırı kaydırılarak bütün görünür; hastaneler panosu iki bütün sütun gösterir, yana kaydırınca bütün sütunlara oturur ve
+  "{n} hastane · diğer sütunlar için panoyu yana kaydırın" ipucu görünür; içe aktarma "Sorun" metinleri sarar; personel
+  listesi ve senaryolar tablosu yana kaymadan sığar (dar yazı, sarılan başlıklar), sütun düşürülmedi.
+- **Antette senaryo adı (Z5):** tablette ad üç satıra kadar sarar ("· Sürüm n" altında); ≥1025'te bağlam hücresi adın en az
+  12 karakterini gösterecek genişlikten kısalmaz (`nameMinCh`), sığmazsa ipucu ikinci satıra iner ve ad sarar. Tam ad
+  `title`'da. Yoklama (`round2-Z5-bar-rows-*`): kesik ad 32 → 0 durum, başka hücrenin satır atladığı durumlar aynı.
+- **Tuval denetimleri (Z4):** "Görünüm" ve gösterge düğmeleri opak; odak/gösterme/bırakınca gösterme denetimlerin altında
+  kalmaz (`chartPad` ölçülen gösterge yüksekliği, `centerOn` dolgulu alan). **Bildirim (Z7):** iletişim kutusunun üstünde
+  (üst katman). **"Taşı…" açılışı (Z8):** her kişi ve birimde "Zaten burada". **E tuşu (Z9):** klavye yardımında yazılı.
+  **Envanter (Z10, F5):** aynı departmana düşen çift yürüyüşü düşürür; tam sayfa görüntü sayfa başından.
+- **Sonuçlar (2026-12-08):** `pnpm test` 69 dosya / 1028 test (+14; eski testlerden yalnız `moveModel.test.ts`'te iki
+  beklenti Z8 gereği değişti, gerekçesi testte); tür denetimi temiz; web derlemesi temiz (giriş 138,51 kB); `pnpm e2e`
+  125 geçti, 45 atlandı, 0 başarısız (`round2-e2e.txt`); envanter 31/31, 140 ekran görüntüsü (`round2-envanter-run.txt`). Kanıtlar `task-17-evidence/round2-*`,
+  ayrıntı `task-17-report.md` "Fix round 2".
+
 ## Doğrulanmamış
 
 CLAUDE.md'den taşındı (Task 16):
@@ -783,6 +805,14 @@ Task 17
 - `pnpm audit` orta düzey `glob@7` (`exceljs>archiver>…>archiver-utils`, Excel yazma yolu; dizin taraması kullanılmıyor) —
   exceljs güncellemesi ya da override son dal incelemesinde değerlendirilecek.
 - e2e Firefox projesi bu makinede atlanıyor (Firefox 159 macOS 27'de açılmıyor); CI'da ya da başka makinede koşulmalı.
-- Telefonda bırakma sonrası kamera (`vp.focus`) taşınan kartı tuvalin içine getirir ama tuval üstündeki denetimleri
-  ("Görünüm / Kişiler", yakınlaştırma) hesaba katmaz: `admin-375-10b`'de kartın alt satırı "Görünüm" denetiminin kısmen
-  altında ("Taşındı" ve ad görünür). Fix round 1'de değiştirilmedi.
+- ~~Telefonda bırakma sonrası kamera (`vp.focus`) taşınan kartı tuvalin içine getirir ama tuval üstündeki denetimleri
+  ("Görünüm / Kişiler", yakınlaştırma) hesaba katmaz.~~ Fix round 2 (Z4): güvenli alan denetimleri hesaba katar
+  (`edge-scroll.spec.ts`, `move-dialog.spec.ts`).
+- Fix round 2'de ertelendi (kontrolcü kararı): para biçimi çeşitleri, yüzde ondalıkları, İngilizce fikstür dosya adları,
+  768 şemada etkin süzgeç rozeti, sürüklemeden sonra odak halkası, `user-375-34` yana kayan tablo, küçük tohumda sığdırma
+  yakınlaştırması metin boyu, e2e veritabanı tekelliği belgesi, ekran okuyucu tarama kipinde sessiz odak, `.move__subject`
+  biçemi, tam sayfa görüntüde rayın bitişi — son dal incelemesinde değerlendirilecek.
+- İletişim kutusu açıkken üstte görünen bildirim etkisizdir (modal dışı her şey gibi): kapatma düğmesi ve üzerine gelince
+  bekleme o sırada çalışmaz, kendiliğinden kapanır; tıklama alttaki düğmeye geçer ama bildirim kapanana dek kutunun ana
+  düğmesini görsel olarak örtebilir (1280 işe giriş görüntüsü).
+- 768 personel listesi tüm sütunları sığdırmak için 12 px dar yazı kullanır; senaryo antedi ad sarınca yükselir.
