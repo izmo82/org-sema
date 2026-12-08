@@ -314,7 +314,7 @@ function HospitalsScreen() {
               <Icon name="plus" size={16} />{t('entity.hospitalAdd')}
             </button>
           )}
-          {hospEmpty.actions.includes('import') && <Link className="button button--secondary" to="/yonetim/ice-aktar">{t('chart.emptyAction')}</Link>}
+          {hospEmpty.actions.includes('import') && <Link className="button button--secondary" to="/yonetim/ice-aktar"><Icon name="import" size={16} />{t('chart.emptyAction')}</Link>}
         </>
       ) : undefined}
     >

@@ -91,3 +91,23 @@ describe('telefonda şema kartı yerleşimi (fix round 2 N1): kart düğümün a
     expect(s.top).toBe(238);
   });
 });
+
+describe('telefonda kart üst sekme çubuğunu örtmez (fix round 3 M1): çerçevenin üstü çubuğun altı', async () => {
+  const { cardFrame, computePosition: place, PHONE_CARD_MIN } = await import('./HoverCard.tsx');
+  const win = { width: 375, height: 812 };
+  it('çerçeve: üst boşluk verilirse pencerenin üstü yerine çubuğun altından başlar', () => {
+    expect(cardFrame(win, null, 0)).toEqual({ ox: 0, oy: 0, vw: 375, vh: 812 });
+    expect(cardFrame(win, null, 56)).toEqual({ ox: 0, oy: 56, vw: 375, vh: 756 });
+    // sınır öğesi daha aşağıdaysa sınır kazanır; boşluk negatifse yok sayılır
+    expect(cardFrame(win, { left: 0, top: 120, right: 375, bottom: 812 }, 56)).toEqual({ ox: 0, oy: 120, vw: 375, vh: 692 });
+    expect(cardFrame(win, null, -10)).toEqual({ ox: 0, oy: 0, vw: 375, vh: 812 });
+  });
+  it('üstte açılan kart çubuğun altında kalır; ilk etiket/değer çifti için yer kalır', () => {
+    const f = cardFrame(win, null, 56);
+    const node = rect(80, 538 - f.oy, 216, 104); // düğüm tuvalin üstünde (sayfada 538)
+    const p = place(node, { width: 359, height: 540 }, { width: f.vw, height: f.vh }, 'bottom', { minSpace: PHONE_CARD_MIN });
+    expect(p.placement).toBe('top');
+    expect(p.top + f.oy).toBeGreaterThanOrEqual(56 + 8);
+    expect(p.maxHeight!).toBeGreaterThanOrEqual(PHONE_CARD_MIN);
+  });
+});

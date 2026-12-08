@@ -47,6 +47,8 @@ import {
 
 /** Telefonda kart ile düğüm/ekran kenarı arası (HoverCard GAP + MARGIN). */
 const CARD_EDGE = 16;
+/** Telefonda kart üst sekme çubuğunu (ray) örtmez: kartın üst sınırı rayın alt kenarı (fix round 3 M1). */
+const railBottom = () => Math.max(0, document.querySelector('nav.rail')?.getBoundingClientRect().bottom ?? 0);
 
 export interface OrgChartHandle {
   /** Anlamsal "ekrana sığdır". */
@@ -653,7 +655,7 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
     if (overlayRef.current.isPhone && r) {
       p = vp.focus(r).then(() => {
         const b = els.current.get(id)?.getBoundingClientRect();
-        if (!b || phoneCardPlan({ above: b.top - CARD_EDGE, below: window.innerHeight - b.bottom - CARD_EDGE }) === 'open') return;
+        if (!b || phoneCardPlan({ above: b.top - railBottom() - CARD_EDGE, below: window.innerHeight - b.bottom - CARD_EDGE }) === 'open') return;
         const v = vp.get();
         const n = layoutRef.current.nodes.find((x) => x.id === id);
         const parent = n?.parentId ? rectOf(n.parentId) : null;
@@ -1202,6 +1204,7 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
           className="hovercard--node"
           boundary={isPhone ? undefined : chartEl}
           minSpace={isPhone ? PHONE_CARD_MIN : undefined}
+          topInset={isPhone ? railBottom : undefined}
           dismissOnTap
         >
           <NodeCard data={cardData} toggleHint={(byId.get(card.id)?.hiddenChildCount ?? 0) > 0 || info.get(card.id)?.expanded === true} branch={branch} actions={cardActions} />

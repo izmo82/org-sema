@@ -201,6 +201,8 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
             }}
             {...inputProps(fid('departmentId'), errors.departmentId)}
           >
+            {/* hiç departman yoksa boş seçim yerine açık yer tutucu (fix round 3 M2) */}
+            {depts.length === 0 && <option value="" disabled>{t('person.departmentNone')}</option>}
             {depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </Select>
         </Field>
@@ -226,6 +228,7 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
         </Field>
         <Field id={fid('payrollHospitalId')} label={t('person.payrollHospital')} error={errors.payrollHospitalId}>
           <Select value={f.payrollHospitalId} onChange={(e) => set('payrollHospitalId', e.target.value)} {...inputProps(fid('payrollHospitalId'), errors.payrollHospitalId)}>
+            {hospitals.length === 0 && <option value="" disabled>{t('person.payrollHospitalNone')}</option>}
             {hospitals.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
           </Select>
         </Field>

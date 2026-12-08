@@ -100,13 +100,15 @@ describe('hireGap: yapı eksikken işe giriş formu (fix round 2 Z4)', () => {
   it('yapı tamsa engel yok', () => {
     expect(hireGap(smallOrg())).toBeNull();
   });
-  it('birim yoksa (departman ve birim yok): görünür neden, senaryo ve içe aktarma yolu, gönderim kapalı', () => {
+  // fix round 3 M2: neden metni gerçek engeli söyler (round 2'deki ortak 'hire.gap.noUnits' yerine departman / departman+hastane);
+  // yollar ve gönderim kapalılığı değişmedi
+  it('departman yoksa: departman gerektiği söylenir; senaryo ve içe aktarma yolu, gönderim kapalı', () => {
     const s = { ...smallOrg(), departments: [], units: [] };
-    expect(hireGap(s)).toEqual({ reason: 'hire.gap.noUnits', blocking: true, routes: ['scenario', 'import'] });
+    expect(hireGap(s)).toEqual({ reason: 'hire.gap.noDepartment', blocking: true, routes: ['scenario', 'import'] });
   });
-  it('boş kuruluş: hastane de yoksa hastane ekleme yolu da sunulur', () => {
+  it('boş kuruluş: departman ve hastane gerektiği söylenir; hastane ekleme yolu da sunulur', () => {
     const s = { ...smallOrg(), departments: [], units: [], hospitals: [] };
-    expect(hireGap(s)).toEqual({ reason: 'hire.gap.noUnits', blocking: true, routes: ['scenario', 'import', 'addHospital'] });
+    expect(hireGap(s)).toEqual({ reason: 'hire.gap.noDepartmentHospital', blocking: true, routes: ['scenario', 'import', 'addHospital'] });
   });
   it('departman var, birim yok: neden ve yollar görünür ama kişi birimsiz eklenebilir (sunucu unitId null kabul eder)', () => {
     const s = { ...smallOrg(), units: [] };
@@ -115,5 +117,17 @@ describe('hireGap: yapı eksikken işe giriş formu (fix round 2 Z4)', () => {
   it('departman var, hastane yok: kadro hastanesi gerekir', () => {
     const s = { ...smallOrg(), hospitals: [] };
     expect(hireGap(s)).toEqual({ reason: 'hire.gap.noHospital', blocking: true, routes: ['addHospital', 'import'] });
+  });
+});
+
+describe('hireGap metin seçimi (fix round 3 M2): her durumda gerçek engel', () => {
+  const base = smallOrg();
+  const keyOf = (o: Partial<typeof base>) => hireGap({ ...base, ...o })?.reason ?? null;
+  it('departman / hastane / ikisi / yalnız birim / hiçbiri', () => {
+    expect(keyOf({ departments: [], units: [] })).toBe('hire.gap.noDepartment');
+    expect(keyOf({ hospitals: [] })).toBe('hire.gap.noHospital');
+    expect(keyOf({ departments: [], units: [], hospitals: [] })).toBe('hire.gap.noDepartmentHospital');
+    expect(keyOf({ units: [] })).toBe('hire.gap.unitOptional');
+    expect(keyOf({})).toBeNull();
   });
 });

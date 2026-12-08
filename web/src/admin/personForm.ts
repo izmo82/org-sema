@@ -149,7 +149,10 @@ export function hireGap(s: Pick<OrgState, 'departments' | 'units' | 'hospitals'>
   const noHospital = s.hospitals.length === 0;
   // departman ve birim senaryo (ya da içe aktarma) ile eklenir; hastane canlı yönetimden
   if (s.departments.length === 0) {
-    return { reason: 'hire.gap.noUnits', blocking: true, routes: noHospital ? ['scenario', 'import', 'addHospital'] : ['scenario', 'import'] };
+    // metin gerçek engeli söyler (fix round 3 M2)
+    return noHospital
+      ? { reason: 'hire.gap.noDepartmentHospital', blocking: true, routes: ['scenario', 'import', 'addHospital'] }
+      : { reason: 'hire.gap.noDepartment', blocking: true, routes: ['scenario', 'import'] };
   }
   if (noHospital) return { reason: 'hire.gap.noHospital', blocking: true, routes: ['addHospital', 'import'] };
   // birim isteğe bağlı (sunucu unitId null kabul eder): kişi birimsiz eklenebilir, yine de yol gösterilir

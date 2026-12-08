@@ -81,6 +81,18 @@ export function computePosition(anchor: Rect, card: Box, viewport: Box, preferre
   return { top: clamp(top, card.height, viewport.height), left: clamp(left, card.width, viewport.width), placement };
 }
 
+/**
+ * Kartın konumlandığı çerçeve (pencere koordinatı): sınır öğesi verilirse onunla kesişim; insetTop verilirse üst kenar en az
+ * o kadar aşağıda (telefonda üst sekme çubuğunun altı, fix round 3 M1). ox/oy çerçevenin sol üstü, vw/vh boyutu.
+ */
+export function cardFrame(win: Box, b: { left: number; top: number; right: number; bottom: number } | null, insetTop = 0): { ox: number; oy: number; vw: number; vh: number } {
+  const ox = b ? Math.max(0, b.left) : 0;
+  const oy = Math.max(b ? Math.max(0, b.top) : 0, insetTop);
+  const vw = (b ? Math.min(win.width, b.right) : win.width) - ox;
+  const vh = (b ? Math.min(win.height, b.bottom) : win.height) - oy;
+  return { ox, oy, vw, vh };
+}
+
 function verticalPosition(anchor: Rect, card: Box, viewport: Box, minSpace: number): { top: number; left: number; placement: Placement; maxHeight?: number } {
   const below = viewport.height - MARGIN - (anchor.bottom + GAP);
   const above = anchor.top - GAP - MARGIN;
@@ -102,7 +114,7 @@ const enterOffset: Record<Placement, { x: number; y: number }> = {
   top: { x: 0, y: 6 }, bottom: { x: 0, y: -6 }, left: { x: 6, y: 0 }, right: { x: -6, y: 0 },
 };
 
-export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 'bottom', children, className, boundary, dismissOnTap = false, minSpace }: {
+export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 'bottom', children, className, boundary, dismissOnTap = false, minSpace, topInset }: {
   /** Kartın bağlı olduğu öğe. Olaylar (üzerine gelme, odak, Esc) bu öğeden dinlenir. */
   anchor: RefObject<HTMLElement | null>;
   /** Verilirse açık/kapalı dışarıdan yönetilir (ör. klavyeyle seçili kişi). */
@@ -117,6 +129,8 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
   dismissOnTap?: boolean;
   /** Verilirse kart yalnız bağlı öğenin altında/üstünde; kısılırsa en az bu yükseklikte bir tarafta (computePosition). */
   minSpace?: number;
+  /** Verilirse kartın üst kenarı en az bu y değerinin altında (pencere koordinatı; ör. telefonda sekme çubuğunun altı). Kararlı işlev olmalı. */
+  topInset?: () => number;
 }) {
   const id = useId();
   const reduce = useReducedMotion();
@@ -183,11 +197,8 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
       const a = anchor.current;
       const c = card.current;
       if (!a || !c) return;
-      const b = boundary?.current?.getBoundingClientRect();
-      const ox = b ? Math.max(0, b.left) : 0;
-      const oy = b ? Math.max(0, b.top) : 0;
-      const vw = b ? Math.min(window.innerWidth, b.right) - ox : window.innerWidth;
-      const vh = b ? Math.min(window.innerHeight, b.bottom) - oy : window.innerHeight;
+      const b = boundary?.current?.getBoundingClientRect() ?? null;
+      const { ox, oy, vw, vh } = cardFrame({ width: window.innerWidth, height: window.innerHeight }, b, topInset?.() ?? 0);
       const r = a.getBoundingClientRect();
       const rel = { top: r.top - oy, left: r.left - ox, right: r.right - ox, bottom: r.bottom - oy, width: r.width, height: r.height };
       // kısılmış (içi kayan) kartta yeniden ölçüm kaydırmayı sıfırlamasın
@@ -211,7 +222,7 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', place);
     };
-  }, [open, anchor, placement, boundary, minSpace]);
+  }, [open, anchor, placement, boundary, minSpace, topInset]);
 
   const off = enterOffset[side];
   return createPortal(

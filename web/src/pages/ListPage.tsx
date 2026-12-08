@@ -152,7 +152,7 @@ function ListScreen() {
               <Icon name="plus" size={16} />{t('hire.action')}
             </button>
           )}
-          {empty.actions.includes('import') && <Link className="button button--secondary" to="/yonetim/ice-aktar">{t('chart.emptyAction')}</Link>}
+          {empty.actions.includes('import') && <Link className="button button--secondary" to="/yonetim/ice-aktar"><Icon name="import" size={16} />{t('chart.emptyAction')}</Link>}
           {empty.actions.includes('clearFilter') && (
             <button type="button" className="button button--secondary" onClick={() => setFilter(EMPTY_FILTER)}>{t('filter.clear')}</button>
           )}
