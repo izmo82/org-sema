@@ -120,16 +120,19 @@ export async function persistStateDiff(
   }
 
   const oldP = new Map(before.people.map((x) => [x.id, x]));
-  const leftAt = opts.leftAt ?? new Date().toISOString().slice(0, 10);
+  // Kayıt günü (UTC; saklama işi de UTC gününü kullanır): saklama süresi max(ayrılış, kayıt günü)'nden sayılır.
+  const recordedAt = new Date().toISOString().slice(0, 10);
+  const leftAt = opts.leftAt ?? recordedAt;
   for (const p of after.people) {
     const o = oldP.get(p.id);
     if (!o) {
       await c.query(
         `insert into people(id, employee_no, first_name, last_name, title, pay_type, pay_amount_enc, sgk_incentive, special_case,
-           department_id, unit_id, manager_id, payroll_hospital_id, start_date, has_photo, active, left_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+           department_id, unit_id, manager_id, payroll_hospital_id, start_date, has_photo, active, left_at, left_recorded_at)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
         [p.id, p.employeeNo, p.firstName, p.lastName, p.title, p.payType, encryptPay(key, p.payAmount), p.sgkIncentive, p.specialCase,
-          p.departmentId, p.unitId, p.managerId, p.payrollHospitalId, p.startDate, p.hasPhoto, p.active, p.active ? null : leftAt]);
+          p.departmentId, p.unitId, p.managerId, p.payrollHospitalId, p.startDate, p.hasPhoto, p.active,
+          p.active ? null : leftAt, p.active ? null : recordedAt]);
       for (const e of p.effort) await c.query('insert into efforts(person_id, hospital_id, bp) values ($1,$2,$3)', [p.id, e.hospitalId, e.bp]);
       n.inserted++;
       continue;
@@ -143,9 +146,12 @@ export async function persistStateDiff(
       ];
       const vals: unknown[] = [p.id, p.employeeNo, p.firstName, p.lastName, p.title, p.payType, p.sgkIncentive, p.specialCase,
         p.departmentId, p.unitId, p.managerId, p.payrollHospitalId, p.startDate, p.hasPhoto, p.active];
-      if (o.active && !p.active) { vals.push(leftAt); sets.push(`left_at = $${vals.length}`); }
+      if (o.active && !p.active) {
+        vals.push(leftAt); sets.push(`left_at = $${vals.length}`);
+        vals.push(recordedAt); sets.push(`left_recorded_at = $${vals.length}`);
+      }
       // Yeniden işe alım: ayrılış ve saklama işareti temizlenir (sonraki ayrılışta kişisel alanlar yine silinebilsin).
-      if (!o.active && p.active) sets.push('left_at = null', 'purged_at = null');
+      if (!o.active && p.active) sets.push('left_at = null', 'left_recorded_at = null', 'purged_at = null');
       if (payChanged) { vals.push(encryptPay(key, p.payAmount)); sets.push(`pay_amount_enc = $${vals.length}`); }
       await c.query(`update people set ${sets.join(', ')} where id = $1`, vals);
       n.updated++;
@@ -160,7 +166,7 @@ export async function persistStateDiff(
   const afterIds = new Set(after.people.map((p) => p.id));
   for (const o of before.people) {
     if (afterIds.has(o.id) || !o.active) continue;
-    await c.query('update people set active = false, left_at = $2 where id = $1', [o.id, leftAt]);
+    await c.query('update people set active = false, left_at = $2, left_recorded_at = $3 where id = $1', [o.id, leftAt, recordedAt]);
     n.updated++;
   }
 

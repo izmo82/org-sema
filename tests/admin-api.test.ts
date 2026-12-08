@@ -62,6 +62,51 @@ describe('bordro parametreleri', () => {
   });
 });
 
+describe('bordro parametreleri: sürüm ve denetim (F-A1)', () => {
+  const p2097 = (): PayrollParams => ({ ...structuredClone(PLACEHOLDER_PARAMS_2026), year: 2097, sourceNote: 'test' });
+  const putRev = (params: PayrollParams, rev?: number) => t.app.inject({
+    method: 'PUT', url: `/api/payroll-params/${params.year}`,
+    headers: { ...admin.headers, ...(rev === undefined ? {} : { 'x-params-revision': String(rev) }) }, payload: params as object,
+  });
+  const row2097 = async () => ((await get('/api/payroll-params', user)).json() as { year: number; revision: number; params: PayrollParams }[]).find((x) => x.year === 2097);
+
+  it('eski sürümle PUT 409 paramsStale, hiçbir şey değişmez; sürümsüz PUT yalnız yeni yıl için; denetimde önce/sonra tam', async () => {
+    await db.query('delete from payroll_params where year = 2097');
+    try {
+      const first = p2097();
+      const r1 = await putRev(first);
+      expect(r1.statusCode).toBe(200);
+      expect((await row2097())?.revision).toBe(1);
+      const a1 = (await auditRows(db, 'params.update'))[0]!.detail;
+      expect(a1).toMatchObject({ year: 2097, revision: 1, before: null, after: first });
+
+      const second = p2097();
+      second.minWageGross += 100;
+      second.sourceNote = 'ikinci';
+      const r2 = await putRev(second, 1);
+      expect(r2.statusCode).toBe(200);
+      expect(await row2097()).toMatchObject({ revision: 2, params: second });
+      const a2 = (await auditRows(db, 'params.update'))[1]!.detail;
+      expect(a2).toMatchObject({ year: 2097, revision: 2, before: first, after: second });
+
+      // Başka sekmede 1. sürümü açık tutan yönetici: yazısı reddedilir, ikinci kayıt korunur.
+      const stale = p2097();
+      stale.sourceNote = 'bayat';
+      const r3 = await putRev(stale, 1);
+      expect(r3.statusCode).toBe(409);
+      expect(r3.json()).toEqual({ error: 'paramsStale' });
+      // Var olan yıla sürümsüz yazma da reddedilir.
+      const r4 = await putRev(stale);
+      expect(r4.statusCode).toBe(409);
+      expect(r4.json()).toEqual({ error: 'paramsStale' });
+      expect(await row2097()).toMatchObject({ revision: 2, params: second });
+      expect(await auditRows(db, 'params.update')).toHaveLength(2);
+    } finally {
+      await db.query('delete from payroll_params where year = 2097');
+    }
+  });
+});
+
 describe('kullanıcılar', () => {
   it('liste; bekleyen kullanıcı ekleme (oid null, kiracı yapılandırmadan); e-posta büyük/küçük harf duyarsız tekil', async () => {
     const r = await send('POST', '/api/users', { email: 'Yeni.Kisi@test.local', displayName: 'Yeni Kişi', role: 'user' });

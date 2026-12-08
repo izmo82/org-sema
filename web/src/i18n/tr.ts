@@ -266,6 +266,8 @@ export const tr = {
   'approve.headcount': 'Kişi sayısı farkı',
   'approve.failing': 'Senaryoda şu an uygulanamayan {n} adım var; onay büyük olasılıkla çakışmayla döner.',
   'approve.empty': 'Senaryoda değişiklik yok; onaylanacak bir şey yok.',
+  'approve.stale': 'Senaryo bu arada başka bir oturumda değişti; onay uygulanmadı. Aşağıdaki güncel özeti gözden geçirip yeniden onaylayın.',
+  'approve.pending': 'Son değişiklikler kaydediliyor; kayıt bitince onaylayabilirsiniz.',
   'approve.confirm': 'Onayla ve uygula',
   'approve.working': 'Uygulanıyor…',
   'approve.done': '"{name}" onaylandı; canlı yapı güncellendi.',
@@ -310,6 +312,7 @@ export const tr = {
   'person.added': '{name} senaryoya eklendi.',
   'person.err.required': 'Bu alan zorunlu.',
   'person.err.amount': 'Tutarı Türkçe biçimde yazın (ör. 45.000,00); negatif ya da ikiden çok kuruş hanesi olamaz.',
+  'person.err.amountMax': 'Tutar en çok 1.000.000.000,00 ₺ olabilir.',
   'person.err.employeeNoDup': 'Bu sicil numarası senaryoda başka bir kişide.',
   'person.err.date': 'Geçerli bir tarih yazın (gg.aa.yyyy).',
 
@@ -924,6 +927,7 @@ export const tr = {
   'leave.confirm': 'Ayrılışı kaydet',
   'leave.done': '{name} işten ayrıldı olarak kaydedildi.',
   'leave.err.beforeStart': 'Ayrılış tarihi işe başlama tarihinden önce olamaz.',
+  'leave.err.tooFar': 'Ayrılış tarihi bugünden en çok bir yıl (366 gün) sonrası olabilir.',
   'photo.err.type': 'Yalnız JPEG, PNG ya da WebP biçiminde bir görsel seçin.',
   'photo.err.size': 'Fotoğraf en çok 3 MB olabilir.',
   'photo.err.empty': 'Seçilen dosya boş.',
@@ -1109,6 +1113,11 @@ export const tr = {
   'err.hasErrors': 'Dosyada hatalı satırlar var. Hata raporundaki satırları düzeltip yeniden yükleyin.',
   'err.batchClosed': 'Bu içe aktarma zaten tamamlanmış ya da iptal edilmiş.',
   'err.batchExpired': 'İçe aktarma önizlemesinin süresi doldu (24 saat). Dosyayı yeniden yükleyin.',
+  'err.invalidValue': 'Bir değer artık geçerli değil (boş ya da çok uzun ad, geçersiz renk, sicil ya da tutar).',
+  'err.noErrors': 'Bu önizlemede hata yok; indirilecek hata raporu bulunmuyor.',
+  'err.leftAtRange': 'Ayrılış tarihi işe başlamadan önce ya da bugünden bir yıldan (366 gün) daha sonra olamaz.',
+  'err.paramsStale': 'Bu yılın parametreleri siz düzenlerken başka bir oturumda kaydedildi; kaydınız yazılmadı. Sayfadaki uyarıdan güncel değerleri yükleyin ya da değerlerinizi gözden geçirip yeniden kaydedin.',
+  'err.invalidRevision': 'İstek geçersiz; sayfayı yenileyip yeniden deneyin.',
 
   // Senaryo işlem hataları (OpError) ve uyarıları
   'opErr.generic': 'Bu adım uygulanamadı.',
@@ -1119,6 +1128,7 @@ export const tr = {
   'opErr.inactive': 'Kişi ayrılmış (pasif); bu adım uygulanamaz.',
   'opErr.duplicate': 'Aynı ad, kod ya da sicil ikinci kez kullanılamaz.',
   'opErr.employeeNoTaken': 'Sicil numarası ayrılmış bir çalışana ait. Yeniden işe alma Excel içe aktarmayla yapılır.',
+  'opErr.invalidValue': 'Bu adımın bir değeri artık geçerli değil (boş ya da çok uzun ad, geçersiz renk, sicil ya da tutar). Adımı geri alıp yeniden ekleyin.',
   'opWarn.effortKept': 'Efor dağılımı korunuyor: elle girilmiş dağılım yeni hastaneye taşınmadı.',
 
   // Excel satır hataları

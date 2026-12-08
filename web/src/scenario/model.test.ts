@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ApiError } from '../api.ts';
 import { person, smallOrg } from '../chart/testFixtures.ts';
 import {
+  commitOnce,
   commitWithRetry,
   compareRows,
   describeOps,
@@ -294,5 +295,36 @@ describe('compareChoice: karşılaştırmada yalnız canlı ve taslak (fix 1, C2
   });
   it('liste henüz yoksa bekler', () => {
     expect(compareChoice('d', undefined, 'canli')).toBe('pending');
+  });
+});
+
+// Final fix wave F-B1: onay yalnız bir kez gönderilir; eski sürümde yeniden denenmez (kullanıcının görmediği işlemler
+// uygulanmasın), senaryo yenilenir ve `stale` döner.
+describe('commitOnce: onay eski sürümde yeniden denenmez', () => {
+  const stale = () => new ApiError(409, 'staleRevision', { revision: 5 });
+  it('ilk denemede başarı', async () => {
+    const calls: number[] = [];
+    const r = await commitOnce({ send: async (rev) => { calls.push(rev); return 'ok'; }, revision: () => 4, refetch: async () => 9 });
+    expect(r).toEqual({ ok: true, value: 'ok' });
+    expect(calls).toEqual([4]);
+  });
+  it('staleRevision: bir kez gönderir, yeniler, yeniden göndermez; stale döner', async () => {
+    const calls: number[] = [];
+    let refetched = 0;
+    const r = await commitOnce({
+      send: async (rev) => { calls.push(rev); if (rev === 4) throw stale(); return 'ok'; },
+      revision: () => 4,
+      refetch: async () => { refetched++; return 5; },
+    });
+    expect(r).toEqual({ ok: false, stale: true });
+    expect(calls).toEqual([4]);
+    expect(refetched).toBe(1);
+  });
+  it('başka hata: yenilemeden başarısız döner', async () => {
+    let refetched = 0;
+    const err = new ApiError(409, 'conflicts', { conflicts: [] });
+    const r = await commitOnce({ send: async () => { throw err; }, revision: () => 4, refetch: async () => { refetched++; return 5; } });
+    expect(r).toEqual({ ok: false, stale: false, error: err });
+    expect(refetched).toBe(0);
   });
 });

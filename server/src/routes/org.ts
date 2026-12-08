@@ -1,6 +1,6 @@
 // Canlı yapı: okuma (her rol) ve hastane/departman/birim düzeltmeleri (admin; sürüm + 1, denetim).
 import { randomUUID } from 'node:crypto';
-import type { Department, Hospital, Unit } from '@os/domain';
+import { accentSchema, type Department, type Hospital, type Unit } from '@os/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { notFound } from '../errors.ts';
@@ -16,7 +16,7 @@ const hospitalBody = z.strictObject({
 });
 const hospitalPatch = hospitalBody.partial().refine((b) => Object.keys(b).length > 0, 'empty');
 
-const accent = z.union([z.literal(''), z.string().regex(/^#[0-9a-fA-F]{6}$/)]);
+const accent = accentSchema;
 const departmentPatch = z
   .strictObject({ name: nameText, description: longText, accent, headPersonId: z.guid().nullable() })
   .partial()

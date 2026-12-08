@@ -43,6 +43,8 @@ const TABLE: [Method, string, Role][] = [
   ['POST', '/api/excel/import/preview', 'admin'],
   ['POST', '/api/excel/import/:batchId/commit', 'admin'],
   ['POST', '/api/excel/import/:batchId/discard', 'admin'],
+  // Final fix wave F-C1: yeni uç (hata raporu indirme); tablo her ucu listelemek zorunda.
+  ['GET', '/api/excel/import/:batchId/errors', 'admin'],
   ['GET', '/api/excel/staff', 'user'],
   ['GET', '/api/excel/allocation', 'user'],
 ];

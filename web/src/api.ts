@@ -51,8 +51,8 @@ export function setUnauthorizedHandler(fn: () => void): void {
   onUnauthorized = fn;
 }
 
-async function fetchOk(method: 'GET' | Method, path: string, body?: unknown, opts: { quiet401?: boolean } = {}): Promise<Response> {
-  const headers: Record<string, string> = { accept: 'application/json' };
+async function fetchOk(method: 'GET' | Method, path: string, body?: unknown, opts: { quiet401?: boolean; headers?: Record<string, string> } = {}): Promise<Response> {
+  const headers: Record<string, string> = { ...opts.headers, accept: 'application/json' };
   let payload: BodyInit | undefined;
   if (method !== 'GET') {
     headers['x-csrf-token'] = csrfToken;
@@ -85,7 +85,7 @@ async function fetchOk(method: 'GET' | Method, path: string, body?: unknown, opt
   return res;
 }
 
-async function request<T>(method: 'GET' | Method, path: string, body?: unknown, opts: { quiet401?: boolean } = {}): Promise<T> {
+async function request<T>(method: 'GET' | Method, path: string, body?: unknown, opts: { quiet401?: boolean; headers?: Record<string, string> } = {}): Promise<T> {
   const res = await fetchOk(method, path, body, opts);
   if (res.status === 204) return undefined as T;
   const type = res.headers.get('content-type') ?? '';
@@ -96,8 +96,9 @@ export const api = {
   get<T>(path: string): Promise<T> {
     return request<T>('GET', path);
   },
-  send<T>(method: Method, path: string, body?: unknown): Promise<T> {
-    return request<T>(method, path, body);
+  /** `headers`: ek istek başlıkları (ör. bordro parametresi sürümü `x-params-revision`). */
+  send<T>(method: Method, path: string, body?: unknown, headers?: Record<string, string>): Promise<T> {
+    return request<T>(method, path, body, headers ? { headers } : {});
   },
   /** Oturum yoklaması: 401 yönlendirme tetiklemez (giriş sayfası da kullanır). */
   probe<T>(path: string): Promise<T> {

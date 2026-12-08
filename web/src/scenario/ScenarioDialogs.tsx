@@ -356,8 +356,8 @@ export function AddUnitDialog({ open, onClose, view, selectedId, onAdd }: {
             </Select>
           </Field>
         )}
-        <Field id={fid('description')} label={t('unit.description')}>
-          <input className="input" autoComplete="off" value={f.description} onChange={(e) => set('description', e.target.value)} id={fid('description')} />
+        <Field id={fid('description')} label={t('unit.description')} error={errors.description}>
+          <input className="input" autoComplete="off" value={f.description} onChange={(e) => set('description', e.target.value)} {...inputProps(fid('description'), errors.description)} />
         </Field>
         <Field id={fid('headPersonId')} label={t('unit.head')}>
           <Select value={f.headPersonId} onChange={(e) => set('headPersonId', e.target.value)} id={fid('headPersonId')}>
@@ -491,7 +491,7 @@ export function MoveDialog({ open, onClose, view, source, onMove }: {
 
 // ---------------------------------------------------------------- Onayla / arşivle
 
-export function ApproveDialog({ open, onClose, name, summary, opCount, failing, busy, onConfirm }: {
+export function ApproveDialog({ open, onClose, name, summary, opCount, failing, busy, onConfirm, stale = false, pending = false }: {
   open: boolean;
   onClose: () => void;
   name: string;
@@ -501,6 +501,10 @@ export function ApproveDialog({ open, onClose, name, summary, opCount, failing, 
   failing: number;
   busy: boolean;
   onConfirm: () => void;
+  /** Son onay denemesinde senaryo başka oturumda değişmişti: özet yenilendi, yeniden onay istenir (F-B1). */
+  stale?: boolean;
+  /** Kaydı süren değişiklik var: onaylanan liste gösterilenle aynı olsun diye onay kayıt bitince açılır (F-B1). */
+  pending?: boolean;
 }) {
   return (
     <Dialog
@@ -511,13 +515,24 @@ export function ApproveDialog({ open, onClose, name, summary, opCount, failing, 
       actions={(
         <>
           <button type="button" className="button button--ghost" onClick={onClose} disabled={busy}>{t('action.cancel')}</button>
-          <button type="button" className="button button--primary" onClick={onConfirm} disabled={busy || opCount === 0}>
+          <button type="button" className="button button--primary" onClick={onConfirm} disabled={busy || pending || opCount === 0}>
             {busy ? t('approve.working') : t('approve.confirm')}
           </button>
         </>
       )}
     >
       <p>{t('approve.lead', { name })}</p>
+      {stale && (
+        <div className="notice notice--warning" role="alert">
+          <Icon name="alert" className="notice__icon" />
+          <p>{t('approve.stale')}</p>
+        </div>
+      )}
+      {pending && (
+        <div className="notice notice--neutral" role="status">
+          <p>{t('approve.pending')}</p>
+        </div>
+      )}
       {opCount === 0 ? (
         <p className="field-hint">{t('approve.empty')}</p>
       ) : (

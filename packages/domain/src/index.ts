@@ -2,7 +2,11 @@ export type {
   Id, Hospital, Department, Unit, EffortShare, Person, OrgState,
   OpBody, ScenarioOp, OpResult, OpError,
 } from './types.ts';
-export { opBodySchema, personSchema, unitSchema, departmentSchema, effortShareSchema } from './types.ts';
+export {
+  opBodySchema, storedOpBodySchema, personSchema, unitSchema, departmentSchema, effortShareSchema,
+  MAX_PAY_KURUS, NAME_MAX, LONG_TEXT_MAX, EMPLOYEE_NO_MAX,
+  nameTextSchema, shortTextSchema, longTextSchema, accentSchema, employeeNoSchema, payAmountSchema,
+} from './types.ts';
 export { applyOps, validateEffort, splitEvenly, wouldCycle } from './ops.ts';
 export { validateState } from './validate.ts';
 export type { StateProblem } from './validate.ts';

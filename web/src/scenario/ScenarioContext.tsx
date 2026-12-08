@@ -21,11 +21,12 @@ import {
   type ScenarioDetail, type ScenarioListItem, type ScenarioMeta, type Side,
 } from './data.ts';
 import { approveSummary, type ApproveSummary } from './data.ts';
-import { commitWithRetry, displayState, editReducer, effectiveOps, initialEdit, isNotFound, loadErrorOf, type DisplayState } from './model.ts';
+import { commitOnce, commitWithRetry, displayState, editReducer, effectiveOps, initialEdit, isNotFound, loadErrorOf, type DisplayState } from './model.ts';
 
 export const SCENARIO_PARAM = 'senaryo';
 
-export type ApproveOutcome = 'approved' | 'conflicts' | 'failed';
+/** `stale`: kutu açıkken senaryo başka oturumda değişti; onay uygulanmadı, senaryo yenilendi (yeni liste gösterilir). */
+export type ApproveOutcome = 'approved' | 'conflicts' | 'stale' | 'failed';
 
 export interface ScenarioCtx {
   /** Yükleme durumu (canlı yapı ve parametreler). */
@@ -205,11 +206,13 @@ export function ScenarioProvider({ children }: { children: ReactNode }) {
     if (!id || !canEdit || !scenario) return Promise.resolve('failed');
     const name = scenario.name;
     return enqueue(async () => {
-      const r = await commitWithRetry({
+      // Onaylanan liste = kutuda gösterilen liste: eski sürümde yeniden denenmez (F-B1).
+      const r = await commitOnce({
         send: (rev) => api.send<{ applied: number; version: number }>('POST', `/api/scenarios/${encodeURIComponent(id)}/approve`, { revision: rev }),
         revision: () => editRef.current.revision,
         refetch,
       });
+      if (!r.ok && r.stale) return 'stale';
       if (r.ok) {
         await qc.invalidateQueries({ queryKey: keys.org });
         void qc.invalidateQueries({ queryKey: keys.scenarios });

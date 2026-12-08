@@ -1,7 +1,7 @@
 // Kişi doğrudan düzeltmeleri (ad, unvan, işe başlama, özel durum), yeni işe giriş, ayrılış, fotoğraf, KVKK m.11 dışa aktarma.
 // Yapı (birim/yönetici), ücret ve efor değişiklikleri burada yok: yalnız senaryo + onay ile.
 import { randomUUID } from 'node:crypto';
-import { applyOps, type Person } from '@os/domain';
+import { applyOps, employeeNoSchema, payAmountSchema, type Person } from '@os/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit } from '../audit.ts';
@@ -10,7 +10,7 @@ import { AppError, notFound } from '../errors.ts';
 import { loadLive, lockOrg } from '../repo/org.ts';
 import { photoKey } from '../storage/blob.ts';
 import { normalizePhoto, PHOTO_CONTENT_TYPE, PHOTO_MAX_BYTES } from '../storage/photo.ts';
-import { dateSchema, fieldDiff, idParams, liveWrite, nameText, opError, shortText } from './common.ts';
+import { addDays, dateSchema, fieldDiff, idParams, istanbulToday, LEAVE_MAX_AHEAD_DAYS, liveWrite, nameText, opError, shortText } from './common.ts';
 import { requireAdmin, requireUser, type AppCtx } from './context.ts';
 
 const personPatch = z
@@ -27,12 +27,12 @@ const personPatch = z
 const effortSchema = z.array(z.strictObject({ hospitalId: z.guid(), bp: z.number().int().min(1).max(10000) })).min(1);
 const newPerson = z.strictObject({
   id: z.guid().optional(),
-  employeeNo: z.string().trim().min(1).max(50),
+  employeeNo: employeeNoSchema,
   firstName: nameText,
   lastName: nameText,
   title: shortText.default(''),
   payType: z.enum(['net', 'sgdp', 'gross', 'direct']),
-  payAmount: z.number().int().min(0).refine(Number.isSafeInteger),
+  payAmount: payAmountSchema,
   sgkIncentive: z.boolean().default(false),
   specialCase: shortText.nullable().default(null),
   departmentId: z.guid(),
@@ -103,6 +103,8 @@ export async function peopleRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
       const r = results[0]!;
       if (!r.ok) throw opError(r.error!);
       const p = live.people.find((x) => x.id === id)!;
+      // Ayrılış işe başlamadan önce ya da bugün + 366 günden sonra olamaz (arayüz formuyla aynı kural).
+      if (leftAt < p.startDate || leftAt > addDays(istanbulToday(), LEAVE_MAX_AHEAD_DAYS)) throw new AppError(400, 'leftAtRange');
       const reports = live.people.filter((x) => x.managerId === id).length;
       return {
         after: state, leftAt, result: null,

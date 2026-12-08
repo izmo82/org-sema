@@ -12,7 +12,7 @@ import {
   parseDecimalTR, removeBracket, syncFromServer, toForm, visibleBracketErrors, type BracketRow, type EditorSync, type FormErrors,
   type ParamsForm,
 } from '../../admin/paramsForm.ts';
-import { api, describeError } from '../../api.ts';
+import { api, ApiError, describeError } from '../../api.ts';
 import { pickPayrollParams, type ParamsRow } from '../../chart/payrollYear.ts';
 import { Empty, Select, Skeleton, Switch, TableWrap } from '../../components/Data.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -97,6 +97,7 @@ export function ParamsPage() {
             draftYear={draft?.year ?? null}
             usedYear={used?.year ?? null}
             initial={isDraft ? draft!.form : toForm(row!.params)}
+            revision={isDraft ? null : row!.revision ?? null}
             isDraft={isDraft}
             onSelectYear={(y) => { if (draft && y !== draft.year) setDraft(null); selectYear(y); }}
             onSaved={(y) => { if (draft?.year === y) setDraft(null); selectYear(y); }}
@@ -153,8 +154,10 @@ function YearBar({ year, rows, draftYear, usedYear, verified, onSelectYear, chil
 
 // --- Yönetici: düzenleyici ---
 
-function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSelectYear, onSaved }: {
+function ParamsEditor({ year, rows, draftYear, usedYear, initial, revision, isDraft, onSelectYear, onSaved }: {
   year: number; rows: readonly ParamsRow[]; draftYear: number | null; usedYear: number | null; initial: ParamsForm;
+  /** Düzenleyicinin gördüğü sunucu satırının sürümü (taslak yılda null). */
+  revision: number | null;
   isDraft: boolean; onSelectYear: (y: number) => void; onSaved: (y: number) => void;
 }) {
   const uid = useId();
@@ -224,14 +227,21 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
     setBusy(true);
     setSaveErr(null);
     try {
-      await api.send('PUT', `/api/payroll-params/${year}`, confirm);
+      // Görülen sürümle yazılır: arada başka oturum kaydettiyse sunucu 409 paramsStale döner, üzerine sessizce yazılmaz (F-A1).
+      await api.send('PUT', `/api/payroll-params/${year}`, confirm, revision === null ? undefined : { 'x-params-revision': String(revision) });
       setOwnSave(true); // dönen veri kendi kaydımız: benimsenir, "başka yönetici" uyarısı açılmaz
       await qc.invalidateQueries({ queryKey: keys.params });
       toast.show(t('params.saved', { year }), 'success');
       setConfirm(null);
       onSaved(year);
     } catch (e) {
-      setSaveErr(describeError(e));
+      if (e instanceof ApiError && e.status === 409 && e.code === 'paramsStale') {
+        // Güncel değerler gelir; değişiklikler korunur ve mevcut "başka yönetici güncelledi" uyarısı açılır
+        // (syncFromServer). Yönetici uyarıyı gördükten sonra isterse yeniden kaydeder.
+        setConfirm(null);
+        toast.show(describeError(e), 'error');
+        await qc.invalidateQueries({ queryKey: keys.params });
+      } else setSaveErr(describeError(e));
     } finally {
       setBusy(false);
     }

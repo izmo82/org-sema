@@ -8,7 +8,8 @@ export function istanbulYear(now: Date = new Date()): number {
   return Number(yearFmt.format(now));
 }
 
-export interface ParamsRow { year: number; params: PayrollParams }
+/** `revision`: satır sürümü (sunucu her kayıtta artırır; PUT `x-params-revision` ile gönderilir, eskiyse 409). */
+export interface ParamsRow { year: number; revision?: number; params: PayrollParams }
 
 export function pickPayrollParams(rows: readonly ParamsRow[], now: Date = new Date()): ParamsRow | null {
   const y = istanbulYear(now);

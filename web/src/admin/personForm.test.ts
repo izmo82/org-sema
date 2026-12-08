@@ -131,3 +131,11 @@ describe('hireGap metin seçimi (fix round 3 M2): her durumda gerçek engel', ()
     expect(keyOf({})).toBeNull();
   });
 });
+
+// Final fix wave F-A3: üst sınır bugün + 366 gün (sunucuyla aynı); alt sınır işe başlama (mevcut).
+describe('leaveProblem: üst sınır (F-A3)', () => {
+  it('bugün + 366 kabul, + 367 reddedilir', () => {
+    expect(leaveProblem('2027-12-10', '2024-01-15', '2026-12-09')).toBeNull();
+    expect(leaveProblem('2027-12-11', '2024-01-15', '2026-12-09')).toBe('leave.err.tooFar');
+  });
+});

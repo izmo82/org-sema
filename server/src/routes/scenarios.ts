@@ -148,7 +148,15 @@ export async function scenarioRoutes(app: FastifyInstance, ctx: AppCtx): Promise
         await lockOrg(c);
         const s = await lockDraft(c, id, rev);
         const live = await loadLive(c, ctx.config.payEncKey);
-        const ops = await listOps(c, id, ctx.config.payEncKey);
+        // Onay canlı yazma yolunun reddedeceği değeri canlıya asla kopyalamaz: her kayıtlı işlem bugünkü sıkı şemadan
+        // yeniden geçer (eski, gevşek doğrulamayla yazılmış işlem → invalidValue çakışması; hiçbir şey yazılmaz).
+        const invalid: OpResult[] = [];
+        const ops = (await listOps(c, id, ctx.config.payEncKey)).map((o) => {
+          const p = opBodySchema.safeParse(o.body);
+          if (!p.success) { invalid.push({ opId: o.id, ok: false, error: 'invalidValue' }); return o; }
+          return { ...o, body: p.data };
+        });
+        if (invalid.length > 0) throw new AppError(409, 'conflicts', { conflicts: invalid });
         const { state, results } = applyOps(live, ops);
         // Sicil tabloda tüm kayıtlar arasında tekil: ayrılmış (ya da senaryoda çıkarılmış) kişinin sicilini kullanan
         // addPerson, toplu 23505 yerine işlem bazında employeeNoTaken çakışması olur.

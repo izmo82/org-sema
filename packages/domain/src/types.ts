@@ -52,7 +52,8 @@ export interface ScenarioOp { id: Id; createdAt: string; createdBy: Id; body: Op
  * `employeeNoTaken`: sicil ayrılmış bir kişiye ait. `applyOps` bunu üretmez (senaryo önizlemesinde ayrılanın sicili
  * yeniden kullanılabilir); sunucu canlı yazma ve onayda verir, çünkü sicil tabloda tüm kayıtlar arasında tekildir.
  */
-export type OpError = 'notFound' | 'cycle' | 'invalidTarget' | 'effortSum' | 'inactive' | 'duplicate' | 'employeeNoTaken';
+/** `invalidValue`: onayda, kayıtlı işlemin bir değeri bugünkü alan kurallarına uymuyor (eski işlem; F-A2). */
+export type OpError = 'notFound' | 'cycle' | 'invalidTarget' | 'effortSum' | 'inactive' | 'duplicate' | 'employeeNoTaken' | 'invalidValue';
 export interface OpResult { opId: Id; ok: boolean; error?: OpError; warning?: 'effortKept' }
 
 // --- Zod şemaları (sıkı: bilinmeyen anahtar reddedilir) ---
@@ -71,23 +72,40 @@ const dateSchema = z
   }, 'invalid date');
 
 const payTypeSchema = z.enum(['net', 'sgdp', 'gross', 'direct']);
-const payAmountSchema = z.number().int().min(0).refine(Number.isSafeInteger, 'unsafe integer');
+
+// --- Ortak alan kuralları (canlı doğrudan yazma, senaryo işlemi ve Excel içe aktarma aynı sınırları kullanır; F-A2) ---
+
+/** Ücret tavanı (kuruş): 1.000.000.000,00 ₺. */
+export const MAX_PAY_KURUS = 100_000_000_000;
+export const NAME_MAX = 200;
+export const LONG_TEXT_MAX = 2000;
+export const EMPLOYEE_NO_MAX = 50;
+/** Ad, soyad, birim/departman adı: kırpılır, boş olamaz, en çok 200. */
+export const nameTextSchema = z.string().trim().min(1).max(NAME_MAX);
+/** Unvan, özel durum: kırpılır, en çok 200. */
+export const shortTextSchema = z.string().trim().max(NAME_MAX);
+/** Açıklama: kırpılır, en çok 2000. */
+export const longTextSchema = z.string().trim().max(LONG_TEXT_MAX);
+/** Departman rengi: boş ya da #rrggbb. */
+export const accentSchema = z.union([z.literal(''), z.string().regex(/^#[0-9a-fA-F]{6}$/)]);
+export const employeeNoSchema = z.string().trim().min(1).max(EMPLOYEE_NO_MAX);
+export const payAmountSchema = z.number().int().min(0).max(MAX_PAY_KURUS);
 
 export const effortShareSchema: z.ZodType<EffortShare> = z.strictObject({
   hospitalId: idSchema,
   bp: z.number().int().min(1).max(10000),
 });
 
-export const personSchema: z.ZodType<Person> = z.strictObject({
+const personObject = z.strictObject({
   id: idSchema,
-  employeeNo: z.string().min(1),
-  firstName: z.string(),
-  lastName: z.string(),
-  title: z.string(),
+  employeeNo: employeeNoSchema,
+  firstName: nameTextSchema,
+  lastName: nameTextSchema,
+  title: shortTextSchema,
   payType: payTypeSchema,
   payAmount: payAmountSchema,
   sgkIncentive: z.boolean(),
-  specialCase: z.string().nullable(),
+  specialCase: shortTextSchema.nullable(),
   departmentId: idSchema,
   unitId: nullableId,
   managerId: nullableId,
@@ -97,47 +115,90 @@ export const personSchema: z.ZodType<Person> = z.strictObject({
   active: z.boolean(),
   effort: z.array(effortShareSchema),
 });
+export const personSchema: z.ZodType<Person> = personObject;
 
 export const unitSchema: z.ZodType<Unit> = z.strictObject({
   id: idSchema,
   departmentId: idSchema,
-  name: z.string(),
-  description: z.string(),
+  name: nameTextSchema,
+  description: longTextSchema,
   headPersonId: nullableId,
 });
 
 export const departmentSchema: z.ZodType<Department> = z.strictObject({
   id: idSchema,
-  name: z.string(),
-  description: z.string(),
-  accent: z.string(),
+  name: nameTextSchema,
+  description: longTextSchema,
+  accent: accentSchema,
   headPersonId: nullableId,
 });
 
-export const opBodySchema: z.ZodType<OpBody> = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.literal('movePerson'),
-    personId: idSchema,
-    toDepartmentId: idSchema,
-    toUnitId: nullableId,
-    toManagerId: nullableId,
-  }),
-  z.strictObject({ kind: z.literal('addPerson'), person: personSchema }),
-  z.strictObject({ kind: z.literal('removePerson'), personId: idSchema }),
-  z.strictObject({ kind: z.literal('moveUnit'), unitId: idSchema, toDepartmentId: idSchema }),
-  z.strictObject({ kind: z.literal('addUnit'), unit: unitSchema }),
-  z.strictObject({ kind: z.literal('removeUnit'), unitId: idSchema, moveMembersToUnitId: nullableId }),
-  z.strictObject({ kind: z.literal('addDepartment'), department: departmentSchema }),
-  z.strictObject({
-    kind: z.literal('setPayrollHospital'),
-    personIds: z.array(idSchema).min(1),
-    hospitalId: idSchema,
-  }),
-  z.strictObject({ kind: z.literal('setEffort'), personId: idSchema, effort: z.array(effortShareSchema) }),
-  z.strictObject({
-    kind: z.literal('setPay'),
-    personId: idSchema,
+function opBodyOf(p: { person: z.ZodType<Person>; unit: z.ZodType<Unit>; department: z.ZodType<Department>; payAmount: z.ZodType<number> }): z.ZodType<OpBody> {
+  return z.discriminatedUnion('kind', [
+    z.strictObject({
+      kind: z.literal('movePerson'),
+      personId: idSchema,
+      toDepartmentId: idSchema,
+      toUnitId: nullableId,
+      toManagerId: nullableId,
+    }),
+    z.strictObject({ kind: z.literal('addPerson'), person: p.person }),
+    z.strictObject({ kind: z.literal('removePerson'), personId: idSchema }),
+    z.strictObject({ kind: z.literal('moveUnit'), unitId: idSchema, toDepartmentId: idSchema }),
+    z.strictObject({ kind: z.literal('addUnit'), unit: p.unit }),
+    z.strictObject({ kind: z.literal('removeUnit'), unitId: idSchema, moveMembersToUnitId: nullableId }),
+    z.strictObject({ kind: z.literal('addDepartment'), department: p.department }),
+    z.strictObject({
+      kind: z.literal('setPayrollHospital'),
+      personIds: z.array(idSchema).min(1),
+      hospitalId: idSchema,
+    }),
+    z.strictObject({ kind: z.literal('setEffort'), personId: idSchema, effort: z.array(effortShareSchema) }),
+    z.strictObject({
+      kind: z.literal('setPay'),
+      personId: idSchema,
+      payType: payTypeSchema,
+      payAmount: p.payAmount,
+    }),
+  ]);
+}
+
+/**
+ * Yeni senaryo işlemi ve onay: canlı doğrudan yazmalarla aynı sıkılık (kırpma, uzunluk, renk, sicil, ücret tavanı).
+ * addPerson ile gelen fotoğraf işareti yok sayılır (yeni kişinin fotoğrafı yoktur; canlı işe girişle aynı).
+ */
+export const opBodySchema: z.ZodType<OpBody> = opBodyOf({
+  person: personObject.extend({ hasPhoto: z.boolean().transform(() => false) }),
+  unit: unitSchema,
+  department: departmentSchema,
+  payAmount: payAmountSchema,
+});
+
+/**
+ * Kayıtlı (eski, gevşek doğrulamayla yazılmış olabilecek) işlemleri okumak için: senaryo açılabilsin ve geçersiz adım
+ * geri alınabilsin. Onay her işlemi `opBodySchema` ile yeniden doğrular; geçmeyen `invalidValue` çakışması olur.
+ */
+export const storedOpBodySchema: z.ZodType<OpBody> = opBodyOf({
+  person: z.strictObject({
+    id: idSchema,
+    employeeNo: z.string().min(1),
+    firstName: z.string(),
+    lastName: z.string(),
+    title: z.string(),
     payType: payTypeSchema,
-    payAmount: payAmountSchema,
+    payAmount: z.number().int().min(0).refine(Number.isSafeInteger, 'unsafe integer'),
+    sgkIncentive: z.boolean(),
+    specialCase: z.string().nullable(),
+    departmentId: idSchema,
+    unitId: nullableId,
+    managerId: nullableId,
+    payrollHospitalId: idSchema,
+    startDate: dateSchema,
+    hasPhoto: z.boolean(),
+    active: z.boolean(),
+    effort: z.array(effortShareSchema),
   }),
-]);
+  unit: z.strictObject({ id: idSchema, departmentId: idSchema, name: z.string(), description: z.string(), headPersonId: nullableId }),
+  department: z.strictObject({ id: idSchema, name: z.string(), description: z.string(), accent: z.string(), headPersonId: nullableId }),
+  payAmount: z.number().int().min(0).refine(Number.isSafeInteger, 'unsafe integer'),
+});

@@ -1,5 +1,5 @@
 // Senaryo kayıtları: üst bilgi, işlem günlüğü, revizyon kapısı.
-import { opBodySchema, type OpBody, type ScenarioOp } from '@os/domain';
+import { storedOpBodySchema, type OpBody, type ScenarioOp } from '@os/domain';
 import { decryptPay, encryptPay } from '../crypto.ts';
 import type { Queryable } from '../db.ts';
 import { AppError, notFound } from '../errors.ts';
@@ -69,13 +69,14 @@ export function openOpBody(key: Buffer, stored: Record<string, unknown>): OpBody
   const dec = (v: unknown) => decryptPay(key, Buffer.from(String(v), 'base64'));
   if (stored.kind === 'setPay') {
     const { payAmountEnc, ...rest } = stored;
-    return opBodySchema.parse({ ...rest, payAmount: dec(payAmountEnc) });
+    return storedOpBodySchema.parse({ ...rest, payAmount: dec(payAmountEnc) });
   }
   if (stored.kind === 'addPerson') {
     const { payAmountEnc, ...person } = stored.person as Record<string, unknown>;
-    return opBodySchema.parse({ ...stored, person: { ...person, payAmount: dec(payAmountEnc) } });
+    return storedOpBodySchema.parse({ ...stored, person: { ...person, payAmount: dec(payAmountEnc) } });
   }
-  return opBodySchema.parse(stored);
+  // Gevşek okuma: eski işlem de açılır (geri alınabilsin); onay her işlemi sıkı şemayla yeniden doğrular.
+  return storedOpBodySchema.parse(stored);
 }
 
 export async function listOps(q: Queryable, scenarioId: string, key: Buffer): Promise<ScenarioOp[]> {

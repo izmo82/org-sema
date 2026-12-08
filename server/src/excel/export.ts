@@ -147,3 +147,14 @@ export async function allocationWorkbook(
   infoSheet(wb, ctx);
   return { buf: Buffer.from(await wb.xlsx.writeBuffer()), rows: matrix.size };
 }
+
+/** İçe aktarma hata raporu: ekrandaki tabloyla aynı sütunlar (sayfa, satır, sütun, sorun); tutar ya da ad yazılmaz. */
+export async function errorReportWorkbook(errors: readonly { sheet: string; row: number; column: string; message: string }[]): Promise<Buffer> {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Hatalar');
+  headerRow(ws, ['Sayfa', 'Satır', 'Sütun', 'Sorun']);
+  for (const e of errors) ws.addRow([safeCell(e.sheet), e.row, safeCell(e.column), safeCell(e.message)]);
+  ws.columns = [{ width: 18 }, { width: 8 }, { width: 24 }, { width: 80 }];
+  ws.views = [{ state: 'frozen', ySplit: 1 }];
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}

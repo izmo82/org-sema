@@ -311,3 +311,90 @@ describe('onay', () => {
     expect(await auditRows(db, 'scenario.archive')).toHaveLength(1);
   });
 });
+
+// Final fix wave F-A2: senaryo işlemleri canlı doğrudan yazmalarla aynı sıkılıkta doğrulanır (ortak Zod şemaları); onay,
+// canlı yazma yolunun reddedeceği bir değeri canlı tablolara asla kopyalamaz.
+describe('senaryo işlemi doğrulaması canlı yazmayla aynı (F-A2)', () => {
+  const personOf = (over: Record<string, unknown> = {}) => {
+    const h = live.hospitals[0]!;
+    return {
+      id: randomUUID(), employeeNo: 'S-500', firstName: 'Yeni', lastName: 'Kişi', title: 'Eğitmen', payType: 'net' as const, payAmount: 3_000_000,
+      sgkIncentive: false, specialCase: null, departmentId: live.departments[0]!.id, unitId: null, managerId: null, payrollHospitalId: h.id,
+      startDate: '2027-01-01', hasPhoto: false, active: true, effort: [{ hospitalId: h.id, bp: 10000 }], ...over,
+    };
+  };
+  const unitOf = (over: Record<string, unknown> = {}) => ({ id: randomUUID(), departmentId: live.departments[0]!.id, name: 'Yeni Birim', description: '', headPersonId: null, ...over });
+  const deptOf = (over: Record<string, unknown> = {}) => ({ id: randomUUID(), name: 'Yeni Departman', description: '', accent: '', headPersonId: null, ...over });
+
+  it('gevşek alanlar işlem eklemede 400; revizyon değişmez', async () => {
+    const m = await create();
+    const omer = byName(live, 'Ömer');
+    const bad: [string, unknown][] = [
+      ['boş ad', { kind: 'addPerson', person: personOf({ firstName: '' }) }],
+      ['yalnız boşluk ad', { kind: 'addPerson', person: personOf({ firstName: '   ' }) }],
+      ['boş soyad', { kind: 'addPerson', person: personOf({ lastName: '' }) }],
+      ['201 karakter ad', { kind: 'addPerson', person: personOf({ firstName: 'a'.repeat(201) }) }],
+      ['201 karakter unvan', { kind: 'addPerson', person: personOf({ title: 'a'.repeat(201) }) }],
+      ['201 karakter özel durum', { kind: 'addPerson', person: personOf({ specialCase: 'a'.repeat(201) }) }],
+      ['boşluk sicil', { kind: 'addPerson', person: personOf({ employeeNo: '   ' }) }],
+      ['51 karakter sicil', { kind: 'addPerson', person: personOf({ employeeNo: 'S'.repeat(51) }) }],
+      ['tavanı aşan ücret', { kind: 'addPerson', person: personOf({ payAmount: 100_000_000_001 }) }],
+      ['MAX_SAFE_INTEGER ücret', { kind: 'addPerson', person: personOf({ payAmount: Number.MAX_SAFE_INTEGER }) }],
+      ['boş birim adı', { kind: 'addUnit', unit: unitOf({ name: ' ' }) }],
+      ['2001 karakter birim açıklaması', { kind: 'addUnit', unit: unitOf({ description: 'a'.repeat(2001) }) }],
+      ['boş departman adı', { kind: 'addDepartment', department: deptOf({ name: '' }) }],
+      ['geçersiz aksan', { kind: 'addDepartment', department: deptOf({ accent: 'red' }) }],
+      ['2001 karakter departman açıklaması', { kind: 'addDepartment', department: deptOf({ description: 'a'.repeat(2001) }) }],
+      ['setPay tavanı aşan ücret', { kind: 'setPay', personId: omer.id, payType: 'net', payAmount: 100_000_000_001 }],
+    ];
+    for (const [label, body] of bad) {
+      const r = await send('POST', `/api/scenarios/${m.id}/ops`, { body, revision: 0 });
+      expect(r.statusCode, label).toBe(400);
+    }
+    expect(((await get(`/api/scenarios/${m.id}`)).json() as Meta).revision).toBe(0);
+    // sınırdaki değerler kabul
+    const okBodies: unknown[] = [
+      { kind: 'addPerson', person: personOf({ firstName: 'a'.repeat(200), employeeNo: 'S'.repeat(50), payAmount: 100_000_000_000 }) },
+      { kind: 'addDepartment', department: deptOf({ accent: '#2F6f9f', description: 'a'.repeat(2000) }) },
+    ];
+    let rev = 0;
+    for (const body of okBodies) rev = (await addOp(m.id, body as OpBody, rev)).revision;
+  });
+
+  it('addPerson: fotoğraf işareti zorla false; sicil ve adlar kırpılır (canlı işe girişle aynı); onay canlıya öyle yazar', async () => {
+    const m = await create();
+    const pid = randomUUID();
+    const a = await addOp(m.id, { kind: 'addPerson', person: personOf({ id: pid, hasPhoto: true, employeeNo: '  S-501 ', firstName: ' Ada ', lastName: 'Kaya ' }) } as unknown as OpBody, 0);
+    expect(a.op.body).toMatchObject({ kind: 'addPerson', person: { hasPhoto: false, employeeNo: 'S-501', firstName: 'Ada', lastName: 'Kaya' } });
+    const stored = ((await get(`/api/scenarios/${m.id}`)).json() as { ops: Op[] }).ops[0]!.body;
+    expect(stored).toMatchObject({ person: { hasPhoto: false, employeeNo: 'S-501' } });
+    expect((await send('POST', `/api/scenarios/${m.id}/approve`, { revision: a.revision })).statusCode).toBe(200);
+    const p = (await getOrg(t.app, admin)).people.find((x) => x.id === pid)!;
+    expect(p).toMatchObject({ hasPhoto: false, employeeNo: 'S-501', firstName: 'Ada', lastName: 'Kaya' });
+  });
+
+  it('eski (gevşek doğrulamayla yazılmış) geçersiz işlem: senaryo okunur; onay güvenle reddedilir, hiçbir şey yazılmaz', async () => {
+    const m = await create();
+    const a = await addOp(m.id, moveKemal(), 0);
+    // Gevşek şemayla kaydedilmiş eski işlem (bugünkü API kabul etmez): boş adlı, aksanı geçersiz departman
+    const legacy = (await db.query<{ id: string }>(
+      `insert into scenario_ops(scenario_id, seq, body, created_by) values ($1, 2, $2, $3) returning id`,
+      [m.id, JSON.stringify({ kind: 'addDepartment', department: { id: randomUUID(), name: '', description: '', accent: 'red', headPersonId: null } }), admin.userId])).rows[0]!.id;
+    await db.query('update scenarios set revision = revision + 1 where id = $1', [m.id]);
+    const detail = await get(`/api/scenarios/${m.id}`);
+    expect(detail.statusCode, 'senaryo hâlâ okunur (geri alınabilsin)').toBe(200);
+    expect((detail.json() as { ops: Op[] }).ops.map((o) => o.id)).toEqual([a.op.id, legacy]);
+    const before = await getOrg(t.app, admin);
+    const r = await send('POST', `/api/scenarios/${m.id}/approve`, { revision: a.revision + 1 });
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toEqual({ error: 'conflicts', conflicts: [{ opId: legacy, ok: false, error: 'invalidValue' }] });
+    expect(await getOrg(t.app, admin), 'canlı değişmedi (taşıma da yazılmadı)').toEqual(before);
+    expect(await version()).toBe(1);
+    expect(((await get(`/api/scenarios/${m.id}`)).json() as Meta).status).toBe('draft');
+    expect(await auditRows(db, 'scenario.approve')).toHaveLength(0);
+    // eski işlem geri alınınca onay geçer
+    const del = await send('DELETE', `/api/scenarios/${m.id}/ops/${legacy}`, { revision: a.revision + 1 });
+    expect(del.statusCode).toBe(200);
+    expect((await send('POST', `/api/scenarios/${m.id}/approve`, { revision: (del.json() as { revision: number }).revision })).statusCode).toBe(200);
+  });
+});

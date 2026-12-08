@@ -205,10 +205,14 @@ function ChartScreen() {
   }, [sc.addOp, toast, showSoon]);
 
   const undo = useCallback((opId: string) => { void sc.removeOp(opId); }, [sc.removeOp]);
+  const [approveStale, setApproveStale] = useState(false);
   const approve = async () => {
     setBusy(true);
     const r = await sc.approve();
     setBusy(false);
+    // Senaryo kutu açıkken değişti: kutu yenilenmiş listeyle açık kalır, uyarı gösterir; kullanıcı yeniden onaylar (F-B1).
+    if (r === 'stale') { setApproveStale(true); return; }
+    setApproveStale(false);
     setDialog(null);
     if (r === 'conflicts') setChangesOpen(true);
   };
@@ -460,9 +464,11 @@ function ChartScreen() {
           <MoveDialog open={dialog === 'move'} onClose={() => setDialog(null)} view={view} source={moveSource} onMove={moveFromDialog} />
           <ApproveDialog
             open={dialog === 'approve'}
-            onClose={() => setDialog(null)}
+            onClose={() => { setApproveStale(false); setDialog(null); }}
             name={scenario.name}
             summary={sc.approveSum}
+            stale={approveStale}
+            pending={sc.pending.size > 0}
             opCount={sc.ops.length}
             failing={failing}
             busy={busy}

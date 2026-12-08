@@ -1,7 +1,7 @@
 // Senaryoya kişi / birim / departman ekleme formlarının saf doğrulaması (bileşenden bağımsız, testli).
 // Hata değeri bir tr.ts anahtarıdır; tutar hiçbir hata iletisine girmez.
 import type { PayType } from '@os/cost';
-import type { Id, OpBody, OrgState, Person } from '@os/domain';
+import { EMPLOYEE_NO_MAX, LONG_TEXT_MAX, MAX_PAY_KURUS, NAME_MAX, type Id, type OpBody, type OrgState, type Person } from '@os/domain';
 import { parseMoneyTR } from '../format.ts';
 import type { TrKey } from '../i18n/tr.ts';
 
@@ -59,10 +59,14 @@ export function validatePerson(f: PersonForm, view: OrgState, live: OrgState, id
     if (view.people.some((p) => p.active && p.employeeNo === employeeNo)) errors.employeeNo = 'person.err.employeeNoDup';
     else if ([...live.people, ...view.people].some((p) => !p.active && p.employeeNo === employeeNo)) errors.employeeNo = 'opErr.employeeNoTaken';
   }
+  // Sunucuyla aynı alan sınırları (domain şemaları; F-A2): ad/soyad/unvan/özel durum 200, sicil 50, ücret tavanı.
+  if (!errors.employeeNo && employeeNo.length > EMPLOYEE_NO_MAX) errors.employeeNo = 'person.err.tooLong';
+  for (const k of ['firstName', 'lastName', 'title', 'specialCase'] as const) if (!errors[k] && f[k].trim().length > NAME_MAX) errors[k] = 'person.err.tooLong';
   if (!validDay(f.startDate)) errors.startDate = 'person.err.date';
   const amount = parseMoneyTR(f.amount);
   if (f.amount.trim() === '') errors.amount = 'person.err.required';
   else if (amount === null) errors.amount = 'person.err.amount';
+  else if (amount > MAX_PAY_KURUS) errors.amount = 'person.err.amountMax';
   if (Object.keys(errors).length > 0 || amount === null) return { body: null, errors };
 
   const unit = f.unitId ? view.units.find((u) => u.id === f.unitId && u.departmentId === f.departmentId) : undefined;
@@ -132,6 +136,8 @@ export function validateUnit(f: UnitForm, view: OrgState, id: Id, accent: string
   const errors: FormErrors<UnitForm> = {};
   const name = f.name.trim();
   if (!name) errors.name = 'person.err.required';
+  else if (name.length > NAME_MAX) errors.name = 'person.err.tooLong';
+  if (f.description.trim().length > LONG_TEXT_MAX) errors.description = 'entity.err.descriptionLong';
   const head = f.headPersonId ? view.people.find((p) => p.id === f.headPersonId && p.active)?.id ?? null : null;
   if (f.kind === 'unit') {
     if (!f.departmentId) errors.departmentId = 'person.err.required';

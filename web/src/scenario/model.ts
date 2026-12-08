@@ -119,6 +119,27 @@ export async function commitWithRetry<T>(io: {
   }
 }
 
+export type CommittedOnce<T> = { ok: true; value: T } | { ok: false; stale: true } | { ok: false; stale: false; error: unknown };
+
+/**
+ * Onay gibi kullanıcının gördüğü listeye bağlı işlem: yalnız bir kez gönderilir. 409 `staleRevision` gelirse YENİDEN
+ * DENENMEZ (yoksa kullanıcının görmediği işlemler de uygulanırdı); senaryo yenilenir ve `stale` döner, çağıran yeni
+ * listeyi gösterip yeniden onay ister.
+ */
+export async function commitOnce<T>(io: { send(revision: number): Promise<T>; revision(): number; refetch(): Promise<number> }): Promise<CommittedOnce<T>> {
+  try {
+    return { ok: true, value: await io.send(io.revision()) };
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 409 && e.code === 'staleRevision')) return { ok: false, stale: false, error: e };
+  }
+  try {
+    await io.refetch();
+    return { ok: false, stale: true };
+  } catch (e) {
+    return { ok: false, stale: false, error: e };
+  }
+}
+
 // ---- Farkın şemada gösterimi ----
 
 export type DiffMark = 'added' | 'moved' | 'removed' | 'ghost';

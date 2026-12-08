@@ -21,7 +21,8 @@ export async function getRetention(q: Queryable): Promise<Retention> {
 }
 
 /**
- * `left_at + gün < bugün` olan, henüz silinmemiş ayrılanlar: ad 'Silinmiş', soyad/unvan boş, özel durum null, fotoğraf (depodan da)
+ * `max(left_at, left_recorded_at) + gün < bugün` olan (çok eski ayrılış tarihi girilse de süre kayıt gününden önce
+ * dolmaz; eski satırlarda left_recorded_at null → left_at), henüz silinmemiş ayrılanlar: ad 'Silinmiş', soyad/unvan boş, özel durum null, fotoğraf (depodan da)
  * silinir, ücret şifreli sıfır olur, `purged_at` işaretlenir. Tek transaction; fotoğraf silinemezse hiçbir şey yazılmaz
  * (ertesi gün yeniden denenir). Silinen kişi sayısını döner; sayı > 0 ise `privacy.retention` denetimi (aktör yok).
  */
@@ -33,7 +34,8 @@ export async function purgeLeavers(db: Db, now: Date, deps: { payKey: Buffer; bl
     await lockOrg(c); // canlı düzeltmelerle sıralanır (eski görüntüyle ad geri yazılmasın)
     const { rows } = await c.query<{ id: string; has_photo: boolean }>(
       `select id, has_photo from people
-        where not active and purged_at is null and left_at is not null and left_at + $1::int < $2::date
+        where not active and purged_at is null and left_at is not null
+          and greatest(left_at, coalesce(left_recorded_at, left_at)) + $1::int < $2::date
         order by id for update`, [days, today]);
     for (const r of rows) {
       if (r.has_photo) await deps.blobs.delete(photoKey(r.id));

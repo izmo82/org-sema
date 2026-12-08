@@ -380,6 +380,9 @@ describe('saklama (ayrılanların kişisel verisi)', () => {
     expect((await t.app.inject({ method: 'PUT', url: `/api/people/${kemal.id}/photo`, headers: { ...admin.headers, ...m.headers }, payload: m.payload })).statusCode).toBe(200);
     await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: daysAgo(now, 31) });
     await send('POST', `/api/people/${tolga.id}/leave`, { leftAt: daysAgo(now, 10) });
+    // Final fix wave F-A3: saklama süresi artık max(ayrılış, kaydın girildiği gün)'den sayılır. Bu test ayrılışın o gün
+    // kaydedildiği durumu sınar; kayıt günü ayrılış gününe çekilir (yoksa bugün girilen kayıt 30 gün dolmadan silinmez).
+    await db.query('update people set left_recorded_at = left_at where left_at is not null');
     await send('PUT', '/api/settings/retention', { leaverPurgeDays: 30 });
 
     const blobs = new LocalBlobStore(join(data.dir, 'photos'), 'test');
@@ -410,7 +413,9 @@ describe('saklama (ayrılanların kişisel verisi)', () => {
   it('null iken hiçbir şey silinmez', async () => {
     const now = new Date();
     const kemal = byName(await getOrg(t.app, admin), 'Kemal');
-    await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: daysAgo(now, 4000) });
+    // Final fix wave F-A3: ayrılış artık işe başlamadan önce olamaz (400 leftAtRange). Eski `daysAgo(now, 4000)` Kemal'in
+    // işe başlamasından (2025-12-24) önceydi ve çağrı sessizce 400 dönüp testi boşa çıkarıyordu; en eski geçerli gün kullanılır.
+    expect((await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: kemal.startDate })).statusCode).toBe(200);
     const blobs = new LocalBlobStore(join(data.dir, 'photos'), 'test');
     expect(await purgeLeavers(db, now, { payKey: t.config.payEncKey, blobs })).toBe(0);
     await send('PUT', '/api/settings/retention', { leaverPurgeDays: null });
@@ -426,4 +431,43 @@ it('yazma uçları Origin olmadan 403 (CSRF ilk)', async () => {
   expect(r.statusCode).toBe(403);
   const r2 = await t.app.inject({ method: 'PATCH', url: `/api/people/${p.id}`, headers: { cookie: admin.cookie, origin: TEST_ORIGIN }, payload: { firstName: 'X' } });
   expect(r2.statusCode).toBe(403);
+});
+
+describe('ayrılış tarihi sınırları ve saklama saati (F-A3)', () => {
+  const istanbulDay = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+  const plusDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10);
+
+  it('işe başlamadan önceki ya da bugün+366 günden sonraki ayrılış 400 leftAtRange; sınırlar kabul; reddedilende hiçbir şey yazılmaz', async () => {
+    const s = await getOrg(t.app, admin);
+    const kemal = byName(s, 'Kemal');
+    const tolga = byName(s, 'Tolga');
+    const today = istanbulDay(new Date());
+    const before = await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: plusDays(kemal.startDate, -1) });
+    expect(before.statusCode).toBe(400);
+    expect(before.json()).toEqual({ error: 'leftAtRange' });
+    const far = await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: plusDays(today, 367) });
+    expect(far.statusCode).toBe(400);
+    expect(far.json()).toEqual({ error: 'leftAtRange' });
+    expect(await version()).toBe(1);
+    expect(await auditRows(db, 'person.leave')).toHaveLength(0);
+    // Sınırların kendisi geçerli.
+    expect((await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: kemal.startDate })).statusCode).toBe(200);
+    expect((await send('POST', `/api/people/${tolga.id}/leave`, { leftAt: plusDays(today, 366) })).statusCode).toBe(200);
+  });
+
+  it('çok eski ayrılış tarihi girilen kişi hemen silinmez: saklama süresi kaydın girildiği günden de sayılır', async () => {
+    const now = new Date();
+    const dilara = byName(await getOrg(t.app, admin), 'Dilara');
+    // İşe başlamadan sonra ama saklama süresinden (365 gün) çok önce.
+    const oldLeave = plusDays(dilara.startDate, 30);
+    expect((await send('POST', `/api/people/${dilara.id}/leave`, { leftAt: oldLeave })).statusCode).toBe(200);
+    await send('PUT', '/api/settings/retention', { leaverPurgeDays: 365 });
+    const blobs = new LocalBlobStore(join(data.dir, 'photos'), 'test');
+    expect(await purgeLeavers(db, now, { payKey: t.config.payEncKey, blobs })).toBe(0);
+    expect((await db.query('select first_name, left_at from people where id = $1', [dilara.id])).rows[0]).toEqual({ first_name: 'Dilara', left_at: oldLeave });
+    // Kayıt gününden 365 gün sonra hâlâ durur; 366. gün geçince silinir.
+    expect(await purgeLeavers(db, new Date(now.getTime() + 365 * 86400_000), { payKey: t.config.payEncKey, blobs })).toBe(0);
+    expect(await purgeLeavers(db, new Date(now.getTime() + 367 * 86400_000), { payKey: t.config.payEncKey, blobs })).toBe(1);
+    expect((await db.query('select first_name from people where id = $1', [dilara.id])).rows[0].first_name).toBe('Silinmiş');
+  });
 });

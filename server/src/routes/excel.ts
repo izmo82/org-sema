@@ -8,8 +8,8 @@ import { audit } from '../audit.ts';
 import { decryptBytes, encryptBytes } from '../crypto.ts';
 import { withTx } from '../db.ts';
 import { AppError, notFound } from '../errors.ts';
-import { allocationWorkbook, staffWorkbook, XLSX_CONTENT_TYPE, type ExportContext } from '../excel/export.ts';
-import { parseWorkbook, type ImportedOrg } from '../excel/parse.ts';
+import { allocationWorkbook, errorReportWorkbook, staffWorkbook, XLSX_CONTENT_TYPE, type ExportContext } from '../excel/export.ts';
+import { parseWorkbook, type ImportError, type ImportedOrg } from '../excel/parse.ts';
 import { buildTemplate } from '../excel/template.ts';
 import { mergeImport, sortErrors, type ImportSummary } from '../excel/validate.ts';
 import { hasZipMagic } from '../excel/zip.ts';
@@ -20,7 +20,7 @@ import { IMPORT_BODY_LIMIT } from '../security.ts';
 import { idSchema } from './common.ts';
 import { requireAdmin, requireUser, type AppCtx } from './context.ts';
 
-/** Yanıtta en çok bu kadar hata satırı döner (toplam sayı özette). */
+/** Yanıtta en çok bu kadar hata satırı döner (toplam sayı özette; hepsi "Hata raporunu indir" ile Excel olarak alınır). */
 const MAX_ERRORS = 500;
 
 const batchParams = z.strictObject({ batchId: idSchema });
@@ -107,8 +107,9 @@ export async function excelRoutes(app: FastifyInstance, ctx: AppCtx): Promise<vo
       const errors = sortErrors([...parseErrors, ...mergeErrors]);
       const payload = errors.length === 0 ? sealPayload(key, org) : null;
       const id = (await c.query<{ id: string }>(
-        `insert into import_batches(created_by, status, summary, payload, base_version) values ($1, 'preview', $2, $3, $4) returning id`,
-        [actor.id, JSON.stringify({ ...summary, errorCount: errors.length }), payload === null ? null : JSON.stringify(payload), live.version])).rows[0]!.id;
+        `insert into import_batches(created_by, status, summary, payload, base_version, errors) values ($1, 'preview', $2, $3, $4, $5) returning id`,
+        [actor.id, JSON.stringify({ ...summary, errorCount: errors.length }), payload === null ? null : JSON.stringify(payload), live.version,
+          errors.length === 0 ? null : JSON.stringify(errors.map(({ sheet, row, column, code, message }) => ({ sheet, row, column, code, message })))])).rows[0]!.id;
       await audit(c, { actorId: actor.id, action: 'excel.preview', resourceType: 'import_batch', resourceId: id, detail: summaryDetail(summary, errors.length) });
       return { batchId: id, summary: { ...summary, errorCount: errors.length }, errors: errors.slice(0, MAX_ERRORS) };
     });
@@ -165,10 +166,25 @@ export async function excelRoutes(app: FastifyInstance, ctx: AppCtx): Promise<vo
       const b = (await c.query<{ status: string }>('select status from import_batches where id = $1 for update', [batchId])).rows[0];
       if (!b) throw notFound();
       if (b.status !== 'preview') throw new AppError(409, 'batchClosed');
-      await c.query(`update import_batches set status = 'discarded', payload = null where id = $1`, [batchId]);
+      await c.query(`update import_batches set status = 'discarded', payload = null, errors = null where id = $1`, [batchId]);
       await audit(c, { actorId: actor.id, action: 'excel.discard', resourceType: 'import_batch', resourceId: batchId });
     });
     return { batchId, status: 'discarded' };
+  });
+
+  /** Önizlemenin bütün hataları (ekrandaki 500 sınırı olmadan) Excel olarak; yalnız admin, denetlenir (yalnız sayı). */
+  app.get('/api/excel/import/:batchId/errors', async (req, reply) => {
+    const actor = requireAdmin(req);
+    const { batchId } = batchParams.parse(req.params);
+    const b = (await ctx.db.query<{ status: string; errors: ImportError[] | null; expired: boolean }>(
+      `select status, errors, created_at < now() - interval '24 hours' as expired from import_batches where id = $1`, [batchId])).rows[0];
+    if (!b) throw notFound();
+    if (b.status !== 'preview') throw new AppError(409, 'batchClosed');
+    if (b.expired) throw new AppError(409, 'batchExpired');
+    if (!b.errors || b.errors.length === 0) throw new AppError(404, 'noErrors');
+    const buf = await errorReportWorkbook(b.errors);
+    await audit(ctx.db, { actorId: actor.id, action: 'excel.errorReport', resourceType: 'import_batch', resourceId: batchId, detail: { errorCount: b.errors.length } });
+    return sendXlsx(reply, `hata-raporu-${today()}.xlsx`, buf);
   });
 
   app.get('/api/excel/staff', async (req, reply) => {

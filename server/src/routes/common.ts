@@ -21,9 +21,16 @@ export const dateSchema = z
     return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
   }, 'invalid date');
 
-export const nameText = z.string().trim().min(1).max(200);
-export const shortText = z.string().trim().max(200);
-export const longText = z.string().trim().max(2000);
+/** Bugün (Europe/Istanbul), YYYY-MM-DD. */
+export const istanbulToday = (now = new Date()): string =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+/** YYYY-MM-DD + n gün. */
+export const addDays = (day: string, n: number): string => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10);
+/** Ayrılış tarihi en çok bugünden bu kadar gün sonrası olabilir. */
+export const LEAVE_MAX_AHEAD_DAYS = 366;
+
+// Alan kuralları domain'den: senaryo işlemi ile canlı doğrudan yazma aynı sınırları kullanır (F-A2).
+export { nameTextSchema as nameText, shortTextSchema as shortText, longTextSchema as longText } from '@os/domain';
 
 /** Alan işlem hatası → HTTP: bulunamadı 404; geçersiz hedef/efor 400; ayrılmış/yinelenen/döngü 409. */
 export function opError(e: OpError): AppError {

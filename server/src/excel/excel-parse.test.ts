@@ -84,6 +84,15 @@ describe('Türkçe biçimli hücreler', () => {
     }
   });
 
+  // Final fix wave F-A2: içe aktarma da canlı ve senaryoyla aynı ücret tavanını uygular (10^11 kuruş = 1 milyar ₺).
+  it('para tavanı: 1.000.000.000,00 ₺ kabul, üstü biçim hatası (null)', () => {
+    expect(toKurus('1.000.000.000,00')).toBe(100_000_000_000);
+    expect(toKurus(1_000_000_000)).toBe(100_000_000_000);
+    expect(toKurus('1.000.000.000,01')).toBeNull();
+    expect(toKurus(1_000_000_000.01)).toBeNull();
+    expect(toKurus('90.071.992.547.409,91')).toBeNull();
+  });
+
   it('tarih ayrıştırma kuralları', () => {
     expect(toIsoDate('1.3.2019')).toBe('2019-03-01');
     expect(toIsoDate(' 01.03.2019 ')).toBe('2019-03-01');

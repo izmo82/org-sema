@@ -95,10 +95,15 @@ export function istanbulDay(now: Date = new Date()): string {
   return dayFmt.format(now);
 }
 
-/** Ayrılış tarihi: geçerli gün ve işe başlamadan önce değil. */
-export function leaveProblem(leftAt: string, startDate: string): TrKey | null {
+/** Ayrılış tarihi bugünden en çok bu kadar gün sonra olabilir (sunucu kuralı, F-A3). */
+export const LEAVE_MAX_AHEAD_DAYS = 366;
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10);
+
+/** Ayrılış tarihi: geçerli gün, işe başlamadan önce değil, bugün + 366 günden sonra değil (sunucuyla aynı kural). */
+export function leaveProblem(leftAt: string, startDate: string, today: string = istanbulDay()): TrKey | null {
   if (!validDay(leftAt)) return 'person.err.date';
   if (leftAt < startDate) return 'leave.err.beforeStart';
+  if (leftAt > addDays(today, LEAVE_MAX_AHEAD_DAYS)) return 'leave.err.tooFar';
   return null;
 }
 

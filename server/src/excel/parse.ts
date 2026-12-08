@@ -2,6 +2,7 @@
 // Bu katman dosya içi kuralları denetler (zorunlu, biçim, dosya içi yineleme). Canlıya karşı başvuru, efor toplamı ve
 // döngü denetimi `validate.ts`'tedir. Hata iletileri hücredeki tutarı içermez.
 import type { PayType } from '@os/cost';
+import { MAX_PAY_KURUS } from '@os/domain';
 import ExcelJS from 'exceljs';
 import { AppError } from '../errors.ts';
 import { assertSafeXlsx } from './zip.ts';
@@ -121,7 +122,7 @@ export function toKurus(v: Scalar): number | null {
   if (typeof v === 'number') {
     if (!Number.isFinite(v) || v < 0) return null;
     const k = Math.round(v * 100);
-    if (Math.abs(v * 100 - k) > 1e-6 || !Number.isSafeInteger(k)) return null;
+    if (Math.abs(v * 100 - k) > 1e-6 || !Number.isSafeInteger(k) || k > MAX_PAY_KURUS) return null;
     return k;
   }
   if (typeof v !== 'string') return null;
@@ -130,7 +131,8 @@ export function toKurus(v: Scalar): number | null {
   if (!m) return null;
   const lira = Number(m[1]!.replace(/\./g, ''));
   const k = lira * 100 + Number((m[2] ?? '').padEnd(2, '0'));
-  return Number.isSafeInteger(k) ? k : null;
+  // Canlı ve senaryoyla aynı tavan (F-A2): üstü biçim hatası.
+  return Number.isSafeInteger(k) && k <= MAX_PAY_KURUS ? k : null;
 }
 
 const isoOf = (y: number, m: number, d: number): string | null => {
@@ -400,7 +402,7 @@ export async function parseWorkbook(buf: Buffer): Promise<{ org: ImportedOrg; er
       };
       const startDate = typed(cStart, toIsoDate, 'Geçerli bir tarih yazın (GG.AA.YYYY)');
       const payType = typed(cType, toPayType, 'Net, Emekli SGDP, Brüt ya da Doğrudan Maliyet yazın');
-      const payAmount = typed(cAmount, toKurus, 'Tutar Türkçe biçimde olmalı (ör. 12.500,00); binlik ayırıcı nokta, ondalık virgül');
+      const payAmount = typed(cAmount, toKurus, 'Tutar Türkçe biçimde olmalı (ör. 12.500,00); binlik ayırıcı nokta, ondalık virgül; en çok 1.000.000.000,00');
       let sgkIncentive: boolean | null = null;
       let sgkOk = true;
       if (!f.isBlank(cSgk)) {

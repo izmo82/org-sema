@@ -284,10 +284,14 @@ function HospitalsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, canEdit, phone, order, showColumn]);
 
+  const [approveStale, setApproveStale] = useState(false);
   const approve = async () => {
     setBusy(true);
     const r = await sc.approve();
     setBusy(false);
+    // Senaryo kutu açıkken değişti: kutu yenilenmiş listeyle açık kalır, uyarı gösterir; kullanıcı yeniden onaylar (F-B1).
+    if (r === 'stale') { setApproveStale(true); return; }
+    setApproveStale(false);
     setDialog(null);
     if (r === 'conflicts') setChangesOpen(true);
   };
@@ -500,9 +504,11 @@ function HospitalsScreen() {
         <>
           <ApproveDialog
             open={dialog === 'approve'}
-            onClose={() => setDialog(null)}
+            onClose={() => { setApproveStale(false); setDialog(null); }}
             name={scenario.name}
             summary={sc.approveSum}
+            stale={approveStale}
+            pending={sc.pending.size > 0}
             opCount={sc.ops.length}
             failing={sc.results.filter((r) => !r.ok).length}
             busy={busy}

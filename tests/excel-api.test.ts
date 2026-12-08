@@ -237,7 +237,10 @@ describe('POST /api/excel/import/:batchId/commit', () => {
   it('kişisel alanları silinmiş (purged) eski çalışan yeniden işe alınınca purged_at temizlenir (sonraki ayrılışta yine silinebilsin)', async () => {
     const before = await getOrg(t.app, admin);
     const leaver = before.people.find((x) => x.employeeNo === 'S000108')!;
-    await t.app.inject({ method: 'POST', url: `/api/people/${leaver.id}/leave`, headers: admin.headers, payload: { leftAt: '2020-01-31' } });
+    // Final fix wave F-A3: ayrılış işe başlamadan (seed: 2025-12-24) önce olamaz; eski '2020-01-31' artık 400 döner ve kişi
+    // pasifleşmezdi. Yeniden işe alım kuralını sınamak için işe başlamadan sonraki bir gün kullanılır (davranış aynı).
+    const l = await t.app.inject({ method: 'POST', url: `/api/people/${leaver.id}/leave`, headers: admin.headers, payload: { leftAt: '2026-01-31' } });
+    expect(l.statusCode).toBe(200);
     await db.query(`update people set first_name = 'Silindi', last_name = '', purged_at = now() where id = $1`, [leaver.id]);
     const spec = okSpec();
     spec.Personel!.push(personRow({ no: 'S000108', first: 'Yeniden', last: 'Gelen', dept: 'Bilgi Teknolojileri', hospital: 'GM', start: '01.12.2026' }));
@@ -436,5 +439,41 @@ describe('GET /api/excel/allocation', () => {
     expect((await get(`${base}&departmentId=${it.id}&unitId=${hrUnit.id}`)).statusCode).toBe(404);
     expect((await get(`${base}&unitId=7c1d2e3f-0000-4000-8000-000000000999`)).statusCode).toBe(404);
     expect((await get(`${base}&unitId=abc`)).statusCode).toBe(400);
+  });
+});
+
+describe('GET /api/excel/import/:batchId/errors (F-C1)', () => {
+  it('bütün hatalar (500 sınırı olmadan) Excel olarak; yalnız admin; denetimde yalnız sayı; tutar yok; vazgeçince 409', async () => {
+    const spec = okSpec();
+    for (let i = 0; i < 150; i++) spec.Personel!.push([`H-${2000 + i}`]);
+    spec.Personel!.push(personRow({ no: 'X1001', dept: 'Bilgi Teknolojileri', unit: 'Yok Birim', hospital: 'GM', amount: '77.777,77' }));
+    const p = await previewOk(spec);
+    const total = (p.summary as unknown as { errorCount: number }).errorCount;
+    expect(total).toBeGreaterThan(500);
+    expect(p.errors).toHaveLength(500);
+    const r = await get(`/api/excel/import/${p.batchId}/errors`, admin);
+    expect(r.statusCode).toBe(200);
+    expect(r.headers['content-type']).toBe(XLSX);
+    expect(r.headers['cache-control']).toBe('no-store');
+    expect(r.headers['content-disposition']).toMatch(/^attachment; filename="hata-raporu-\d{4}-\d{2}-\d{2}\.xlsx"$/);
+    const rows = sheetRows(await readBook(r.rawPayload), 'Hatalar');
+    expect(rows[0]).toEqual(['Sayfa', 'Satır', 'Sütun', 'Sorun']);
+    expect(rows.length - 1).toBe(total);
+    // ilk 500 satır ekrandakiyle aynı sırada
+    expect(rows.slice(1, 501).map((x) => [x[0], x[1], x[3]])).toEqual((p.errors as { sheet: string; row: number; message: string }[]).map((e) => [e.sheet, e.row, e.message]));
+    expect(JSON.stringify(rows)).not.toContain('777');
+    expect((await auditRows(db, 'excel.errorReport'))[0]!.detail).toEqual({ errorCount: total });
+    expect((await get(`/api/excel/import/${p.batchId}/errors`, user)).statusCode).toBe(403);
+    expect((await post(`/api/excel/import/${p.batchId}/discard`)).statusCode).toBe(200);
+    const after = await get(`/api/excel/import/${p.batchId}/errors`, admin);
+    expect(after.statusCode).toBe(409);
+    expect(after.json()).toEqual({ error: 'batchClosed' });
+    expect((await db.query('select errors from import_batches where id = $1', [p.batchId])).rows[0].errors).toBeNull();
+  });
+
+  it('hatasız önizlemede rapor yok (404); bilinmeyen kayıt 404', async () => {
+    const p = await previewOk();
+    expect((await get(`/api/excel/import/${p.batchId}/errors`, admin)).statusCode).toBe(404);
+    expect((await get('/api/excel/import/00000000-0000-4000-8000-000000000000/errors', admin)).statusCode).toBe(404);
   });
 });

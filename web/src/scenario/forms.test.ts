@@ -87,3 +87,22 @@ describe('validateUnit: birim / departman ekleme', () => {
     expect(r.errors).toMatchObject({ name: 'person.err.required', departmentId: 'person.err.required' });
   });
 });
+
+// Final fix wave F-A2: senaryo formları sunucunun (domain) alan sınırlarını önceden söyler; sunucu zaten reddeder.
+describe('senaryo formları: sunucuyla aynı alan sınırları (F-A2)', () => {
+  it('kişi: ad/unvan 200, sicil 50, ücret tavanı 1 milyar ₺', () => {
+    const s = smallOrg();
+    const r = validatePerson(filled({ firstName: 'a'.repeat(201), title: 'u'.repeat(201), employeeNo: 'S'.repeat(51), amount: '1.000.000.000,01' }), s, s, 'x');
+    expect(r.body).toBeNull();
+    expect(r.errors).toMatchObject({ firstName: 'person.err.tooLong', title: 'person.err.tooLong', employeeNo: 'person.err.tooLong', amount: 'person.err.amountMax' });
+    const ok = validatePerson(filled({ firstName: 'a'.repeat(200), employeeNo: 'S'.repeat(50), amount: '1.000.000.000,00' }), s, s, 'y');
+    expect(ok.errors).toEqual({});
+  });
+  it('birim / departman: ad 200, açıklama 2000', () => {
+    const s = smallOrg();
+    const r = validateUnit({ ...blankUnit(), kind: 'department', name: 'd'.repeat(201), description: 'x'.repeat(2001) }, s, 'nd', '');
+    expect(r.body).toBeNull();
+    expect(r.errors).toMatchObject({ name: 'person.err.tooLong', description: 'entity.err.descriptionLong' });
+    expect(validateUnit({ ...blankUnit(), kind: 'department', name: 'd'.repeat(200), description: 'x'.repeat(2000) }, s, 'nd', '').errors).toEqual({});
+  });
+});
