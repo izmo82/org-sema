@@ -261,8 +261,8 @@
   .audit-table__action { grid-area: action; }
   .table.table.audit-table td.audit-table__at { grid-area: at; white-space: nowrap; font-size: var(--fs-sm); }
   .audit-table__actor { grid-area: who; max-width: 12rem; font-size: var(--fs-sm); color: var(--ink); }
-  /* telefonda kişi tek satır: ad (e-posta ekran okuyucuya ve geniş ekrana kalır) */
-  .audit-table__email { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* e-posta telefonda da görünür (adın altında küçük); kaynak adın hizasında başlar */
+  .audit-table__email { font-size: var(--fs-xs); }
   .audit-table__source { grid-area: source; font-size: var(--fs-sm); }
   .audit-table__source::before { content: '· '; color: var(--ink-3); }
 }

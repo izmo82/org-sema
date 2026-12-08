@@ -830,7 +830,7 @@ satırlık açıklama (`page-lead`), antette Kapsam ve eylem hücresi.
   açılır) + tablo (zaman, kişi, işlem, kaynak) + "Daha eski kayıtları yükle". Kişi adıyla (e-posta altında soluk
   satır); kişi süzgeci ada göre sıralı. Kaynaktaki e-posta yalnız `@` ve `.` sonrasında sarar. "Süzgeci temizle"
   herhangi bir alanda değer varken açık. Telefonda satırlar yığılır: işlem kalın + zaman sağda, altında "kişi ·
-  kaynak". İşlem adları ve kaynak özeti `admin/auditModel.ts`'ten; ham JSON ve ücret/tutar/maliyet değeri hiç
+  kaynak" (kişinin e-postası adın altında küçük satır; telefonda da görünür). İşlem adları ve kaynak özeti `admin/auditModel.ts`'ten; ham JSON ve ücret/tutar/maliyet değeri hiç
   gösterilmez.
 - **Ayarlar:** tek kart: başlık, bir satır açıklama, "ayrılış tarihi olmayanlar silinmez" notu, anahtar + gün alanı
   (30–3650, ≈ay ipucu), durum satırı, Kaydet. Durum satırı anahtarın tersini hiç söylemez: kaydedilmemiş değişiklikte
