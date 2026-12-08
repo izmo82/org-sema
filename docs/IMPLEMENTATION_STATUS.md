@@ -16,7 +16,7 @@ görev bölümlerinde; doğrulanmamış her şey "Doğrulanmamış" bölümünde
 | Web (`web/src/**/*.test.ts`) | evet | 542 test / 42 dosya (T17: 552 / 44) | T9–T15b görev ekranları (`task-*-screens`, `task-*-evidence`), T16 üretim paketiyle 11 rota; T17 e2e ve envanter (yukarıda) | gerçek dokunmatik cihaz, gerçek Safari (WebKit emülasyonda doğrulandı), Firefox |
 | Dağıtım (Dockerfile) | evet | — | üretim imajı yerelde çalıştı, giriş ekranı | Azure'da çalıştırma |
 | Altyapı (Bicep) | yazıldı | — | — | **derlenmedi (az yok), dağıtılmadı** |
-| Uçtan uca (Playwright e2e) | evet (T17) | 67 geçti, 12 atlandı (Firefox açılmıyor) / 10 dosya | Chromium 1280/768/375 ve WebKit 1280/768 **emülasyonda doğrulandı**; envanter 127 ekran görüntüsü | gerçek cihaz, Firefox |
+| Uçtan uca (Playwright e2e) | evet (T17) | fix round 1: 97 geçti, 17 atlandı (Firefox açılmıyor) / 15 dosya (T17 sonu 67 / 12 / 10) | Chromium 1280/768/375 ve WebKit 1280/768 **emülasyonda doğrulandı**; envanter 127 ekran görüntüsü | gerçek cihaz, Firefox |
 
 Toplam: 65 test dosyası, 987 test, çıkış 0 (`task-16-evidence/round1-test.txt`); T16 sonu 63 dosya / 965 test
 (`pnpm-test.txt`), T16 öncesi taban 62 dosya / 955 test (`pnpm-test-baseline-c9046b1.txt`). Düzeltme turu 1'de üç eski
@@ -383,21 +383,23 @@ dokunmatik cihazda **denenmedi** ("gerçek cihazda denenmedi").
 
 ### Uçtan uca testler (`pnpm e2e`, `e2e/`)
 
-Altyapı: e2e kendi sunucularını açar (API 4390 `org_sema_test`, Vite 5390; üretim kipi 4391 + sahte Entra yardımcısı
-4392). Her test dosyası kendi tohumunu yükler. e2e API'si `TRUST_PROXY_HOPS=1` ile açılır ve her test kendi
+Altyapı: e2e kendi sunucularını açar (API 4390, Vite 5390; üretim kipi 4391 + sahte Entra yardımcısı
+4392). Veritabanı e2e'nin kendi veritabanı `org_sema_e2e` (fix round 1, Z3): yapılandırma sunuculardan önce açar ve
+göç uygular, koşu bitip sunucular durunca siler (`E2E_REUSE=1` iken korunur); vitest `org_sema_test`'i kullanır, ikisi aynı
+anda koşabilir. Her test dosyası kendi tohumunu yükler. e2e API'si `TRUST_PROXY_HOPS=1` ile açılır ve her test kendi
 `X-Forwarded-For` adresini gönderir (hız sınırı kovası testler arasında paylaşılmaz; üretim kipi bu başlığa güvenmez).
 
-| Proje | Dosyalar | Sonuç (`final-pnpm-e2e.txt`) |
+| Proje | Dosyalar | Sonuç (fix round 1, `task-17-evidence/round1-e2e.txt`; T17 sonu `final-pnpm-e2e.txt`) |
 |---|---|---|
-| chromium-1280 | chart, scenario, hospitals, roles, allocation, import, a11y | 16 geçti |
-| chromium-768-touch | chart, scenario, hospitals, roles | 10 geçti (dokunarak sürükleme CDP ile) |
-| chromium-375-touch | chart, scenario, hospitals, roles, a11y | 14 geçti (dokunarak sürükleme CDP ile) |
-| webkit-1280 | chart, scenario, hospitals, roles, allocation, import | 12 geçti |
-| webkit-768-touch | chart, scenario, hospitals, roles | 10 geçti (sürükleme fareyle, aşağıda) |
-| firefox-1280 | chart, scenario, hospitals, roles, allocation, import | 12 **atlandı** (aşağıda) |
+| chromium-1280 | chart, scenario, hospitals, roles, allocation, import, a11y, quiet-focus, move-dialog, drop-reveal, lazy-route | 23 geçti (T17: 16) |
+| chromium-768-touch | chart, scenario, hospitals, roles, quiet-focus, move-dialog, drop-reveal | 15 geçti (T17: 10; dokunarak sürükleme CDP ile) |
+| chromium-375-touch | chart, scenario, hospitals, roles, a11y, quiet-focus, move-dialog, drop-reveal, edge-scroll, lazy-route | 22 geçti (T17: 14; dokunarak sürükleme CDP ile) |
+| webkit-1280 | chart, scenario, hospitals, roles, allocation, import, quiet-focus, move-dialog, drop-reveal | 17 geçti (T17: 12) |
+| webkit-768-touch | chart, scenario, hospitals, roles, quiet-focus, move-dialog, drop-reveal | 15 geçti (T17: 10; sürükleme fareyle, aşağıda) |
+| firefox-1280 | webkit-1280 ile aynı dosyalar | 17 **atlandı** (aşağıda) |
 | reduced-motion (Chromium 1280) | motion | 2 geçti |
 | prod-dist (Chromium 1280, üretim kipi) | csp | 3 geçti |
-| **Toplam** | | **67 geçti, 12 atlandı, 0 başarısız** (7,3 dk) |
+| **Toplam** | | **97 geçti, 17 atlandı, 0 başarısız** (11,2 dk; T17 sonu 67 / 12 / 0, 7,3 dk) |
 
 Atlananlar ve nedenleri:
 - **firefox-1280:** Firefox 159 bu makinede (macOS 27) açılmıyor; yapılandırma açılışta yoklar, testler nedeniyle birlikte
@@ -418,7 +420,7 @@ kullanıcı. **Ciddi/kritik ihlal 0; başka etkide de ihlal 0** (`a11y-chromium-
 ### Azaltılmış hareket (`e2e/motion.spec.ts`, proje `reduced-motion`)
 
 `requestAnimationFrame` ile her karede kamera katmanı, düğümler, sayaçlar ve sürükleme kopyası örneklenir; en uzun
-kesintisiz hareket ölçülür (örnekleme payı tek kare, 17 ms). Azaltılmış harekette sayaç 0 ms (anlık), bırakma oturması
+kesintisiz hareket ölçülür. Sınır kısıtın kendisi: ölçülen süre ≤120 ms (fix round 1, Z2; önceki tek kare payı kaldırıldı). Azaltılmış harekette sayaç 0 ms (anlık), bırakma oturması
 67 ms; denetim bağlamında (hareket tercihi yok) aynı adımlar 317 ms ve 617 ms (ölçümün boş olmadığını gösterir). Sayaçlar
 her iki bağlamda tam biçimli son değere oturur (görünen metin = ekran okuyucu metni).
 
@@ -470,8 +472,9 @@ kullanılmıyor) — bilinen sınır. **semgrep ve gitleaks: çalıştırılmad�
 ### Envanter yürüyüşü (kullanıcının ilk isteği)
 
 `e2e/inventory.spec.ts`, `ENVANTER=1 pnpm e2e --project 'envanter-*'`: Chromium 1280 (fare), 768 dokunmatik, 375
-dokunmatik; büyük (200 kişi) ve küçük (8 kişi) tohum; yönetici ve kullanıcı. 27/27 geçti (`envanter-run.txt`); her adımın
-neyi doğruladığı `envanter-envanter-<proje>.json`. Yürüyüş e2e yığınında (`org_sema_test`, aynı tohum betiği) yapıldı;
+dokunmatik; büyük (200 kişi) ve küçük (8 kişi) tohum; yönetici ve kullanıcı. 27/27 geçti (`envanter-run.txt`; fix round 1
+sonrası envanter + ekran parçası durumları 31/31, `round1-envanter-run.txt`); her adımın
+neyi doğruladığı `envanter-envanter-<proje>.json`. Yürüyüş e2e yığınında (önce `org_sema_test`, fix round 1'den beri `org_sema_e2e`; aynı tohum betiği) yapıldı;
 `org_sema` ayrıca büyük tohumla yeniden yüklendi (`org-sema-seed-large.txt`). Ekran görüntüsü alınmadan önce sayaçların
 son değerine oturması beklenir. Dosya adı `<rol>-<genişlik>-<no>-<madde>.png`; aşağıda 1280 yolu, aynı ad `-768-` ve
 `-375-` ile de var (istisnalar belirtildi).
@@ -483,7 +486,7 @@ son değerine oturması beklenir. Dosya adı `<rol>-<genişlik>-<no>-<madde>.png
 | Birim: aynı | `admin-1280-03-birim-bilgi-karti.png` | emülasyonda doğrulandı |
 | Kişi kartları baş harf rozetiyle; üzerine gelince unvan, maliyet, başlangıç | `admin-1280-04-kisi-kartlari-bas-harf.png`, `admin-1280-05-kisi-bilgi-karti.png` | emülasyonda doğrulandı |
 | 5–10 kişi ve 200 kişi | `admin-1280-28-sema-kucuk-tohum.png`, `admin-1280-29-kucuk-tohum-bilgi-karti.png`, `user-1280-37-sema-kucuk-tohum.png`; 200 kişi: 01–05 | emülasyonda doğrulandı |
-| Sürükle-bırak taşıma / ekleme, özet revizyonu | `admin-1280-09-senaryo-taslak.png`, `-10-senaryo-surukle-birak-tasima.png`, `-11-senaryo-degisiklik-listesi.png`, `-11b-senaryo-fark-ozeti.png`, `-12-senaryo-kisi-ekle-net-maliyet.png`, `-13-senaryo-kisi-eklendi.png` | emülasyonda doğrulandı; 375'te küçük tohumla (büyük tohumda telefon tuvaline birlikte sığan taşınabilir çift bulunamadı), 200 kişide sürükleme 1280 ve 768 dokunmatikte |
+| Sürükle-bırak taşıma / ekleme, özet revizyonu | `admin-1280-09-senaryo-taslak.png`, `-10-senaryo-surukle-birak-tasima.png`, `-11-senaryo-degisiklik-listesi.png`, `-11b-senaryo-fark-ozeti.png`, `-12-senaryo-kisi-ekle-net-maliyet.png`, `-13-senaryo-kisi-eklendi.png` | emülasyonda doğrulandı; fix round 1'den beri her genişlikte 200 kişi ve departmanlar arası taşıma (375'te kenar kaydırmasıyla: `admin-375-10b-buyuk-tohum-kenar-kaydirma.png`); tek işaretçili "Taşı…" `-10c-senaryo-tasi-iletisim.png`, `-10d-senaryo-tasi-sonuc.png` |
 | Birim filtresi ve liste | `admin-1280-06-sema-birim-filtresi.png`, `-07-liste-birime-gore.png`, `-08-liste-birim-filtresi.png` | emülasyonda doğrulandı (dar ekranda çip yerine "Filtre 1 seçili") |
 | Hastane kadro listesi ve hastaneler arası taşıma | `admin-1280-17-hastaneler-kadro-maliyet.png`, `-18-hastane-tasima-iletisim.png`, `-19-hastane-tasindi.png` | emülasyonda doğrulandı (yürüyüşte menüyle; sürükleme `e2e/hospitals.spec.ts`) |
 | Kişi başına hastane efor %; hastane maliyeti; dağıtıcı tek tık | `admin-1280-20-efor-yuzdesi-hastane-basina.png`, `-17-…` (kadro ve efor payı maliyeti), `-21-dagitim-kurulum.png`, `-22-dagitim-sonuc-tek-tik.png` | emülasyonda doğrulandı |
@@ -495,6 +498,35 @@ son değerine oturması beklenir. Dosya adı `<rol>-<genişlik>-<no>-<madde>.png
 | Borçlu yakalamalar (T15b): işe giriş hastane yok; departman + hastane yok; "Hastane ekle" yolu | `admin-1280-ise-giris-hastane-yok.png`, `admin-1280-ise-giris-departman-hastane-yok.png`, `admin-1280-ise-giris-hastane-ekle-iletisim.png`, `admin-1280-ise-giris-hastane-eklendi-geri-donus.png` | emülasyonda doğrulandı: "Hastane ekle" hastane ekleme kutusunu açar; kaydedince aynı ekrana (liste) dönülür, işe giriş engeli kalkar |
 
 Eksik madde yok. Gerçek cihazda hiçbir madde denenmedi.
+
+### Task 17 fix round 1 (tasarım incelemesi R1–R6, Z1–Z3)
+
+- **Sessiz odak (R1):** koddan taşınan odak (iletişim kutusu kapanınca, `showNode`) bilgi kartını açmaz
+  (`web/src/components/quietFocus.ts`); kart yalnız kullanıcının kendi klavye hareketiyle (Tab, oklar) hemen, üzerine
+  gelmeyle 120 ms sonra ya da dokunuşla açılır. Telefonda başlık ve komut satırı örtülmez. `quiet-focus.spec.ts` (her
+  tarayıcı projesi), `quietFocus.test.ts`.
+- **"Taşı…" (R5b, WCAG 2.2 SC 2.5.7):** senaryo taslağında kişi ve birim için sürüklemeye tek işaretçili seçenek: bilgi
+  kartı eylemi, geniş komut satırında "Taşı…", telefonda "Düzenle" → "Taşı…". İletişim kutusu hedef departman / birim /
+  yönetici seçtirir; işlem ve doğrulama sürükle-bırakla aynı (`dropToOp`; ret nedeni aynı Türkçe metin). Birim için hedef
+  departman. Sürükleme yerinde. `web/src/scenario/moveModel.ts` (+8 test), `move-dialog.spec.ts`.
+- **Bırakınca taşınan kart ekranda (R5a'da bulunan hata):** hedef tuvalin alt kenarındayken taşınan kişi bir alt satıra,
+  tuvalin dışına yerleşiyordu ("Taşındı" görünmüyordu). Bırakma oturunca kamera en az kaydırmayla taşınan kartı gösterir
+  (`useChartDrag.afterLayout` → `vp.focus`; azaltılmış harekette ≤120 ms). `drop-reveal.spec.ts` (önce kırmızı).
+- **Telefonda büyük tohumda kenar kaydırmalı sürükleme (R5a):** `edge-scroll.spec.ts` (chromium-375-touch), envanter
+  `admin-375-10b-buyuk-tohum-kenar-kaydirma.png` (departmanlar arası). Envanter senaryo yürüyüşü artık her genişlikte büyük
+  tohumla ve departmanlar arası taşımayla (11b'de kaynak −, hedef +).
+- **Safari/WebKit'te bilgi kartı düğmeleri (bu turda bulunan hata):** Safari basılan düğmeye odak vermediği için kart
+  odak kaybında kapanıyor, "Taşı…" ve "Dalı kapat" dokunuşu boşa gidiyordu. Kart içindeki basış sürerken (tıklamaya dek, en
+  çok 1 sn) odak kaybı kartı kapatmaz (`HoverCard.tsx` `closesOnBlur`, +3 test; webkit-768-touch `move-dialog` önce kırmızı).
+- **Ekran parçası durumları (R6, M8):** gecikmede ana alanda "Yükleniyor…", yüklenemezse ağ hatası + "Yeniden dene"; ray ve
+  başlık yerinde, blok tam ekran yüksekliğinde değil. `lazy-route.spec.ts`, envanter 38/39.
+- **Kullanıcı rolünde salt okunur senaryo (R4):** envanter 34/34b (her genişlik), `user-375-32` "İşlemler" menüsü açık.
+- **Sonuçlar (2026-12-08):** `pnpm test` 69 dosya / 1014 test (T17 sonu 67 / 997; +17 yeni, eski testlerden yalnız
+  gerekçesi raporda yazılı e2e değişiklikleri); tür denetimi temiz; web derlemesi temiz (giriş 137,13 kB); `pnpm e2e` 97
+  geçti / 17 atlandı / 0 başarısız (`round1-e2e.txt`); envanter 31/31 (`round1-envanter-run.txt`). Kanıtlar
+  `task-17-evidence/round1-*`, ayrıntı `task-17-report.md` "Fix round 1".
+- **Ortak yazma denetimi listesi (Z1):** `e2e/support/write-controls.ts` (roles + envanter), "Yeni kişi (işe giriş)" ve
+  "Taşı…" dahil. **Azaltılmış hareket sınırı (Z2):** ≤120 ms. **e2e veritabanı (Z3):** `org_sema_e2e` (yukarıda).
 
 ## Doğrulanmamış
 
@@ -743,11 +775,14 @@ Task 16 (bu görev)
   sunar") — son dal incelemesinde değerlendirilecek.
 
 Task 17
-- Telefonda (375) büyük tohumda senaryo tuvaline (≈375×256) birlikte sığan taşınabilir kişi çifti bulunamadı; envanter
-  yürüyüşü telefonda küçük tohumla sürükledi (e2e `scenario.spec.ts` zaten küçük tohum). Büyük yapıda telefonda sürükleme
-  kullanılabilirliği gerçek cihazda değerlendirilmeli — son dal incelemesinde değerlendirilecek.
-- İletişim kutusu (ör. senaryoda "Kişi ekle", telefonda "Ücret artışı") kapanınca odak şemadaki düğüme döner ve odakla
-  açılan bilgi kartı telefonda komut çubuğunun üstünü kaplar; Esc ile kapanır — son dal incelemesinde değerlendirilecek.
+- ~~Telefonda (375) büyük tohumda birlikte sığan taşınabilir çift bulunamadı; yürüyüş küçük tohumla sürükledi.~~ Fix round 1
+  (R5a): büyük tohumda tuval dışındaki karta kenar kaydırmasıyla sürükleme e2e'de (`edge-scroll.spec.ts`) ve envanterde
+  (`admin-375-10b-buyuk-tohum-kenar-kaydirma.png`); tek işaretçili "Taşı…" (R5b) da var. Gerçek cihazda denenmedi.
+- ~~İletişim kutusu kapanınca odakla açılan bilgi kartı telefonda komut çubuğunu kaplar.~~ Fix round 1 (R1): sessiz odak;
+  koddan taşınan odak kart açmaz (`quiet-focus.spec.ts`).
 - `pnpm audit` orta düzey `glob@7` (`exceljs>archiver>…>archiver-utils`, Excel yazma yolu; dizin taraması kullanılmıyor) —
   exceljs güncellemesi ya da override son dal incelemesinde değerlendirilecek.
 - e2e Firefox projesi bu makinede atlanıyor (Firefox 159 macOS 27'de açılmıyor); CI'da ya da başka makinede koşulmalı.
+- Telefonda bırakma sonrası kamera (`vp.focus`) taşınan kartı tuvalin içine getirir ama tuval üstündeki denetimleri
+  ("Görünüm / Kişiler", yakınlaştırma) hesaba katmaz: `admin-375-10b`'de kartın alt satırı "Görünüm" denetiminin kısmen
+  altında ("Taşındı" ve ad görünür). Fix round 1'de değiştirilmedi.
