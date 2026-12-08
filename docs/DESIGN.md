@@ -583,11 +583,21 @@ mantık `web/src/filter.ts`, `web/src/listModel.ts` (birim testli). Metin her za
   sayfada `?senaryo=` düşer, filtre kalır (`liveSearch`, birim testli). Yönetici ve kullanıcı görür; klavyeyle
   erişilir (bağlantı, Enter).
 - **Telefon (≤720):** filtre çubuğu tek "Filtre (n)" düğmesine iner; ortak `<Panel>` tam ekran sayfa olarak açılır
-  (kategori başına `fieldset`, eylemler "Filtreyi temizle" + birincil "n kişiyi göster").
+  (kategori başına `fieldset`, eylemler "Filtreyi temizle" + birincil "n kişiyi göster"). Şemada senaryo açıkken
+  başlık sıkışır: sonuç metni sayfa başlığının yanında, "Canlıya dön" Senaryo satırında (seçici kalan genişliği
+  alır), "Filtre (n)" senaryo komutları satırının başında (`.scenario-row`). Düzenleyebilen yönetici için o satır
+  sığsın diye "Değişiklikler (n)" simge + sayı (erişilebilir ad tam), Filtre düğmesi simgesiz. Tuval kalan ekranı
+  doldurur (ekranın altına taşmaz; Görünüm ve yakınlaştırma görünür); kısa telefonda en az 16rem kalır ve sayfa
+  biraz kayar.
 - **Şemada:** uymayan düğümler `.is-dimmed` ile soluklaşır; kamera eşleşenlere gider (`chooseFocus`: eşleşen kişiler
   kişi ayrıntısında sığıyorsa orada, değilse birim ya da departman ayrıntısında); kapalı dallar açılır. Tablet ve
   telefonda (≤1024) küçük bir eşleşme kümesi (kişi ayrıntısında en çok iki ekran alanı) yine kişi ayrıntısında açılır,
-  ilk (en üst, sonra en sol) eşleşene ortalanır; yalnız büyük kümeler bir düzey iner. 1280'de departman filtresi
+  ilk (en üst, sonra en sol) eşleşene ortalanır; yalnız büyük kümeler bir düzey iner. Kişi düzeyinin kutusu eşleşen
+  kişiler ve üst birim kartlarıdır; dikeyde görünür tuvalin (tuval üstü → Görünüm/mini harita/düğme bandının üstü)
+  ortasına, en üst kartın üstünde en az 24 px (`FOCUS_CLEAR`) kalacak biçimde yerleşir. Kişi eşiğinde tuvali en çok
+  %5 aşan küme kaydırılmaz, biraz küçültülerek sığdırılır (düzey kişi kalır; eşiğin biraz altı yalnız yönlü
+  yakınlaştırmada yeniden çözülür). Alt bant odaktan sonraki hâline göre hesaplanır (mini harita hedef düzeyin
+  kutusuyla); sayfa kayıyorsa tuvalin ekran altında kalan kısmı görünür sayılmaz. 1280'de departman filtresi
   birim ayrıntısında kalır. Tuval boyu sonradan oturursa (filtre çubuğu, sayfa yerleşimi) odak yeniden hesaplanır;
   kullanıcı tuvale dokunur, kaydırır ya da yakınlaştırırsa bu bırakılır. Filtre temizlenince filtreden önceki görünüm
   (ayrıntı, kamera, açık dallar) geri gelir.

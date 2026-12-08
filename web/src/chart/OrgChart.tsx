@@ -40,7 +40,7 @@ import { NodeCard } from './NodeCard.tsx';
 import { departmentTones } from './tones.ts';
 import { useViewport } from './useViewport.ts';
 import {
-  cardFocusView, chartPad, chooseFit, chooseFocus, contentFits, fitScale, intersects, MAX_SCALE, rebasePoint, rebaseView, resolveDetail, revealView, visibleWorld, zoomAt,
+  cardFocusView, chartPad, chooseFit, chooseFocus, contentFits, fitScale, intersects, MAX_SCALE, OVERLAY, rebasePoint, rebaseView, resolveDetail, revealView, visibleWorld, zoomAt,
   type Pad, type Point, type Rect, type Size, type View,
 } from './viewport.ts';
 
@@ -111,7 +111,7 @@ const COARSE_MQ = '(pointer: coarse)';
 const PHONE_DEPT_FLOOR = 1;
 const CONTROLS_H = 44;
 
-function useMedia(query: string): boolean {
+export function useMedia(query: string): boolean {
   return useSyncExternalStore(
     (cb) => {
       const m = window.matchMedia(query);
@@ -782,8 +782,10 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
     const open = new Set<string>();
     for (const id of people) for (let a = structure.parentOf.get(id) ?? null; a; a = structure.parentOf.get(a) ?? null) open.add(a);
     const nextCollapsed = [...collapsed].some((id) => open.has(id)) ? new Set([...collapsed].filter((id) => !open.has(id))) : collapsed;
+    const layouts: Partial<Record<Detail, ReturnType<typeof layoutChart>>> = {};
+    const layoutAt = (d: Detail) => (layouts[d] ??= layoutChart(state, { collapsed: nextCollapsed, detail: d, match, departmentColumns: deptCols, leafRows, stackDepartments }));
     const rectOf = (d: Detail, ids: Set<string>): Rect | null => {
-      const L = layoutChart(state, { collapsed: nextCollapsed, detail: d, match, departmentColumns: deptCols, leafRows, stackDepartments });
+      const L = layoutAt(d);
       let r: Rect | null = null;
       for (const n of L.nodes) {
         if (!ids.has(n.id)) continue;
@@ -793,7 +795,7 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
     };
     // ilk eşleşme: kişi düzeyinde en üstteki, aynı satırda en soldaki kart (küçük kümede kamera ona bakar)
     const firstOf = (): Rect | null => {
-      const L = layoutChart(state, { collapsed: nextCollapsed, detail: 'people', match, departmentColumns: deptCols, leafRows, stackDepartments });
+      const L = layoutAt('people');
       let f: Rect | null = null;
       for (const n of L.nodes) {
         if (!people.has(n.id)) continue;
@@ -802,8 +804,26 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
       return f;
     };
     const size = sizeRef.current;
-    const c = chooseFocus({ people: rectOf('people', people), units: rectOf('units', units), departments: rectOf('departments', deps), first: firstOf() }, size, padFor(size), lockedRef.current, { compact: window.matchMedia(TABLET_MQ).matches });
-    if (!c) return;
+    // Görünür tuval: sayfa kayıyorsa (kısa telefonda senaryo başlığı) tuvalin ekranın altında kalan kısmı alt pay
+    // sayılır; ilk ekran bir eşleşme gösterir
+    const box = chartEl.current?.getBoundingClientRect();
+    const hidden = box ? Math.max(0, Math.round(box.bottom - window.innerHeight)) : 0;
+    // Alt bant odaktan SONRAKİ hâline göre: yakınlaşınca şema sığmaz, mini harita (açıksa) hedef düzeyin kutusuyla görünür
+    const padAt = (d: Detail): Pad => {
+      const p = chartPad(size, {
+        minimapH: overlayRef.current.isPhone || !showMinimap ? 0 : minimapBox(layoutAt(d).bounds).h + MINIMAP_CHROME,
+        controlsH: overlayRef.current.showControls ? CONTROLS_H : 0,
+      });
+      if (hidden > 0) p.bottom = Math.max(p.bottom, hidden + OVERLAY.edge);
+      return p;
+    };
+    // kişi düzeyinin kutusu: eşleşen kişiler + üst birim (ya da departman) kartları; üst kart da ekranda kalır
+    const rects = { people: rectOf('people', new Set([...people, ...units])), units: rectOf('units', units), departments: rectOf('departments', deps), first: firstOf() };
+    const compact = window.matchMedia(TABLET_MQ).matches;
+    const first = chooseFocus(rects, size, padAt('people'), lockedRef.current, { compact });
+    if (!first) return;
+    const again = first.detail === 'people' ? first : chooseFocus(rects, size, padAt(first.detail), lockedRef.current, { compact });
+    const c = again && again.detail === first.detail ? again : first;
     if (!beforeFilter.current) beforeFilter.current = { view: vp.get(), detail: detailRef.current, collapsed, fitted: !vp.userMoved() };
     filterFocused.current = focusKey;
     moveTo({ detail: c.detail, collapsed: nextCollapsed, view: c.view });

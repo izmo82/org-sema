@@ -311,9 +311,9 @@ describe('chooseFocus (filtre eşleşmelerine kamera)', () => {
     const one = chooseFocus({ people: r(500, 300, 180, 60), units: r(100, 100, 200, 60), departments: r(0, 0, 200, 60) }, size, pad, false)!;
     expect(one.detail).toBe('people');
     expect(one.view.s).toBe(1);
-    // dikdörtgenin ortası ekranın dolgu içi ortasında
+    // yatayda dolgu içinin ortasında; dikeyde görünür tuvalin (tuval üstü → alt katman bandı) ortasında (tur 2, E1)
     expect(one.view.x + one.view.s * (500 + 90)).toBeCloseTo(40 + (1000 - 80) / 2);
-    expect(one.view.y + one.view.s * (300 + 30)).toBeCloseTo(40 + (600 - 80) / 2);
+    expect(one.view.y + one.view.s * (300 + 30)).toBeCloseTo((600 - 40 + 16) / 2); // bant üstü = alt pay − 16
   });
   it('kişi düzeyinde çok küçük kalırsa birim, o da sığmazsa departman (bant içinde)', () => {
     const wide = chooseFocus({ people: r(0, 0, 4000, 900), units: r(0, 0, 1800, 300), departments: r(0, 0, 900, 120) }, size, pad, false)!;
@@ -335,10 +335,10 @@ describe('chooseFocus (filtre eşleşmelerine kamera)', () => {
     // ilk eşleşmenin ortası yatayda dolgu içinin ortasında; küme dikeyde sığdığı için dikeyde ortalı
     expect(c.view.x + c.view.s * (365 + 110)).toBeCloseTo(16 + (375 - 32) / 2);
     expect(c.view.y).toBeCloseTo(16 + (568 - 280) / 2);
-    // dikeyde sığmayan küme üstten başlar
+    // dikeyde sığmayan küme üstten başlar, üst kenarda en az 24 px boşluk (tur 2, E1)
     const tall = chooseFocus({ people: r(0, 0, 300, 1200), units: null, departments: null, first: r(40, 0, 220, 64) }, phone, p16, false, { compact: true })!;
     expect(tall.detail).toBe('people');
-    expect(tall.view.y).toBeCloseTo(16);
+    expect(tall.view.y).toBeCloseTo(24);
   });
   it('ilk eşleşmeye ortalamak kümenin dışında boşluk bırakacaksa küme kenarı ekran kenarına yaslanır', () => {
     const phone = { w: 375, h: 600 };
@@ -358,6 +358,58 @@ describe('chooseFocus (filtre eşleşmelerine kamera)', () => {
     // ince uzun şerit (üç ekran genişliğinden uzun) da kişi düzeyinde açılmaz
     const strip = chooseFocus({ people: r(0, 0, 1600, 90), units: r(0, 0, 900, 120), departments: null, first: r(0, 0, 220, 64) }, phone, p16, false, { compact: true })!;
     expect(strip.detail).not.toBe('people');
+  });
+  it('kişi düzeyi odağı görünür tuvalde dikeyde ortalanır: alt katman bandı (Görünüm/mini harita) payı dışarıda, üstte ≥24 px (tur 2, E1)', () => {
+    // 1366×768: tuval 1278×607, alt bant payı 86 (mini harita); kutu = eşleşen kişiler + üst birim kartı
+    const canvas = { w: 1278, h: 607 };
+    const p = { top: 24, right: 40, bottom: 86, left: 40 };
+    const c = chooseFocus({ people: r(100, -150, 984, 410), units: null, departments: null }, canvas, p, false)!;
+    expect(c.detail).toBe('people');
+    expect(c.view.s).toBe(1);
+    const top = c.view.y + c.view.s * -150;
+    const bottom = top + 410 * c.view.s;
+    expect(top - 0).toBeCloseTo(607 - 86 + 16 - bottom); // üst boşluk = bandın üstüne kalan boşluk (bant üstü = alt pay − 16)
+    expect(top).toBeGreaterThanOrEqual(24);
+    // banda ancak sığan kutu: üstte 24 px, alt bant üstünü geçmez (ölçek gerekirse biraz küçülür)
+    const tight = chooseFocus({ people: r(0, 0, 900, 505), units: null, departments: null }, canvas, p, false)!;
+    expect(tight.detail).toBe('people');
+    expect(tight.view.y).toBeCloseTo(24);
+    expect(tight.view.y + 505 * tight.view.s).toBeLessThanOrEqual(607 - 86 + 1e-6);
+    // küçük küme (küçük tohum, 1280): üste yapışmaz, görünür tuvalin ortasında
+    const small = chooseFocus({ people: r(0, 0, 400, 250), units: null, departments: null }, { w: 1192, h: 639 }, p, false)!;
+    expect(small.view.y + 125 * small.view.s).toBeCloseTo((639 - 86 + 16) / 2);
+  });
+  it('küme görünür tuvali en çok %5 aşıyorsa kişi düzeyinde kalarak sığdırılır; daha çoksa kaydırılır, ilk eşleşme bütün (tur 2, E3)', () => {
+    // 768 tablet: tuval 680×795, dolgu 16/16/230/16; 0,7'de 960 → 672 (tuvale sığar ama dolguyu aşar) ve 984 → 689
+    // (tuvali %1,3 aşar): ikisi de dolgu içine sığdırılır
+    const tab = { w: 680, h: 795 };
+    const p = { top: 16, right: 16, bottom: 230, left: 16 };
+    const fit = chooseFocus({ people: r(0, 0, 960, 400), units: r(0, 0, 400, 90), departments: null, first: r(370, 0, 220, 64) }, tab, p, false, { compact: true })!;
+    expect(fit.detail).toBe('people');
+    expect(fit.view.s).toBeCloseTo(648 / 960);
+    expect(fit.view.s).toBeLessThan(0.7);
+    expect(fit.view.x).toBeCloseTo(16);
+    expect(fit.view.x + 960 * fit.view.s).toBeCloseTo(680 - 16);
+    // masaüstünde de aynı pay (kompakt değil): %5'e kadar taşan küme kişi düzeyinde sığdırılır
+    const reviewed = chooseFocus({ people: r(0, 0, 984, 400), units: r(0, 0, 400, 90), departments: null, first: r(380, 0, 220, 64) }, tab, p, false, { compact: true })!;
+    expect(reviewed.detail).toBe('people');
+    expect(reviewed.view.s).toBeCloseTo(648 / 984);
+    expect(reviewed.view.x + 984 * reviewed.view.s).toBeLessThanOrEqual(680 - 16 + 1e-6);
+    const desk = chooseFocus({ people: r(0, 0, 960, 400), units: r(0, 0, 400, 90), departments: null }, tab, p, false)!;
+    expect(desk.detail).toBe('people');
+    expect(desk.view.s).toBeCloseTo(648 / 960);
+    // dikeyde %5'e kadar taşma da sığdırılır
+    const tallish = chooseFocus({ people: r(0, 0, 400, 790), units: null, departments: null }, tab, p, false, { compact: true })!;
+    expect(tallish.detail).toBe('people');
+    expect(tallish.view.s).toBeCloseTo((795 - 230 - 24) / 790);
+    // %5'ten çok (0,7'de 770 → tuvali %13 aşar): ölçek eşikte kalır, kaydırılır; ilk eşleşme kartı tümüyle görünür
+    const first = r(740, 0, 220, 64);
+    const pan = chooseFocus({ people: r(0, 0, 1100, 400), units: r(0, 0, 400, 90), departments: null, first }, tab, p, false, { compact: true })!;
+    expect(pan.detail).toBe('people');
+    expect(pan.view.s).toBeCloseTo(0.7);
+    const fx = pan.view.x + first.x * pan.view.s;
+    expect(fx).toBeGreaterThanOrEqual(16 - 1e-6);
+    expect(fx + first.w * pan.view.s).toBeLessThanOrEqual(680 - 16 + 1e-6);
   });
   it('kişilere kilitli şemada (küçük örgüt) her zaman kişi düzeyi', () => {
     const c = chooseFocus({ people: r(0, 0, 4000, 900), units: r(0, 0, 1800, 300), departments: r(0, 0, 900, 120) }, size, pad, true)!;

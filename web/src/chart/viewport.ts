@@ -60,11 +60,26 @@ export function chooseFit(
   return { detail: 'departments', view: fitView(bounds.departments, size, pad, 1, s), locked: false };
 }
 
+/** Filtre odağında en üstteki kartın üstünde bırakılan en az boşluk (px). */
+export const FOCUS_CLEAR = 24;
 /**
- * Filtre odağı (Task 12): eşleşenlerin her ayrıntı düzeyindeki dünya dikdörtgeninden kamera. Kişi düzeyinde okunur
- * ölçekte (kişi bandı; kilitliyse her ölçek) sığıyorsa kişi; sığmıyor ama tablet/telefonda (`compact`) küme küçükse
- * (bandın alt ucunda alanı en çok iki ekran) yine kişi, ilk eşleşmeye (`first`) bakarak; değilse birim bandında sığıyorsa birim, yoksa departman.
- * Ölçek en çok 1 (tek eşleşme kartı büyütülmez); dikdörtgen dolgu içinde ortalanır. Eşleşme yoksa null.
+ * Kişi eşiğinde küme görünür tuvali en çok bu oranda aşıyorsa kaydırmak yerine biraz küçültülür (düzey kişi kalır;
+ * ölçek eşiğin biraz altına inebilir).
+ */
+export const FOCUS_FIT_SLACK = 1.05;
+
+/**
+ * Filtre odağı (Task 12): eşleşenlerin her ayrıntı düzeyindeki dünya dikdörtgeninden kamera. Kişi düzeyinin
+ * kutusu eşleşen kişiler ve üst birim kartlarıdır (çağıran birleştirir). Kişi düzeyinde okunur ölçekte (kişi bandı;
+ * kilitliyse her ölçek; görünür tuvali en çok %5 aşan küme biraz küçültülerek, düzey kişi kalır) sığıyorsa kişi;
+ * sığmıyor ama tablet/telefonda (`compact`) küme küçükse (bandın alt ucunda alanı en çok iki ekran) yine kişi, ilk
+ * eşleşmeye (`first`) bakarak ve kaydırılarak; değilse birim bandında sığıyorsa birim, yoksa departman.
+ * Kişi düzeyinde dikey yer: görünür tuvalin (tuval üstü → alt katman bandının üstü, `size.h - pad.bottom + OVERLAY.edge`)
+ * ortası, en üst kartın üstünde en az FOCUS_CLEAR; sığmayan küme üstten başlar. Birim/departman düzeyi dolgu içinde
+ * ortalanır. Ölçek en çok 1 (tek eşleşme kartı büyütülmez). Eşleşme yoksa null.
+ *
+ * Eşiğin biraz altında kişi düzeyi kararlıdır: düzey yalnız yönlü yakınlaştırmada yeniden çözülür
+ * (`resolveDetail`); uzaklaşma ilk adımda birime geçer, yakınlaşma kişide kalır (histerezis kuralıyla aynı).
  */
 export function chooseFocus(
   rects: Record<Detail, Rect | null> & { first?: Rect | null }, size: Size, pad: Pad, locked: boolean,
@@ -75,21 +90,31 @@ export function chooseFocus(
   const aw = size.w - pad.left - pad.right;
   const ah = size.h - pad.top - pad.bottom;
   const at = (r: Rect, s: number): View => ({ s, x: pad.left + (aw - r.w * s) / 2 - r.x * s, y: pad.top + Math.max(0, (ah - r.h * s) / 2) - r.y * s });
-  const sp = fitScale(people, size, pad, 1);
-  if (locked || sp >= DETAIL_THRESHOLDS.people) return { detail: 'people', view: at(people, sp), locked };
+  // Kişi düzeyi: kutu [FOCUS_CLEAR, alt pay] arasına sığdırılır; dikeyde tuval üstü ile alt katman bandının üstü
+  // (alt pay, bandın üstündeki OVERLAY.edge nefes payını içerir) arasında ortalanır
+  const clear = Math.max(pad.top, FOCUS_CLEAR);
+  const bandTop = size.h - pad.bottom + OVERLAY.edge;
+  const fp: Pad = { ...pad, top: clear };
+  const peopleY = (s: number) => Math.max(clear, (bandTop - people.h * s) / 2) - people.y * s;
+  const centreX = (s: number) => pad.left + (aw - people.w * s) / 2 - people.x * s;
+  const sp = fitScale(people, size, fp, 1);
+  const P = DETAIL_THRESHOLDS.people;
+  // eşikte görünür tuvali (genişlik; bant üstüne kadar yükseklik) en çok %5 aşan küme kaydırılmaz, sığdırılır
+  const nearFit = people.w * P <= FOCUS_FIT_SLACK * size.w && people.h * P <= FOCUS_FIT_SLACK * bandTop;
+  if (locked || sp >= P || nearFit) return { detail: 'people', view: { s: sp, x: centreX(sp), y: peopleY(sp) }, locked };
   // Tablet/telefon (`compact`), küçük küme (kişi bandının alt ucunda alanı en çok iki ekran, hiçbir yönde üç ekrandan uzun değil): kişiler okunur
-  // ölçekte açılır; ilk eşleşme yatayda ortada (küme kenarı ekran kenarını geçmez), sığmayan küme üstten başlar;
-  // kalanına kaydırılır. Telefonda birim ağacı ekrandan geniş olduğu için genişlik değil alan ölçülür.
-  const s = DETAIL_THRESHOLDS.people;
+  // ölçekte açılır; ilk eşleşme yatayda ortada (küme kenarı ekran kenarını geçmez, ilk eşleşme kartı bütün),
+  // sığmayan küme üstten başlar; kalanına kaydırılır. Telefonda birim ağacı ekrandan geniş olduğu için genişlik değil alan ölçülür.
+  const s = P;
+  const fah = size.h - pad.bottom - clear;
   const cw = people.w * s;
   const chh = people.h * s;
-  if (opts.compact && cw * chh <= 2 * aw * ah && cw <= 3 * aw && chh <= 3 * ah) {
+  if (opts.compact && cw * chh <= 2 * aw * fah && cw <= 3 * aw && chh <= 3 * fah) {
     const first = rects.first ?? people;
     let x = pad.left + aw / 2 - (first.x + first.w / 2) * s;
-    if (people.w * s <= aw) x = pad.left + (aw - people.w * s) / 2 - people.x * s;
+    if (cw <= aw) x = centreX(s);
     else x = clamp(x, pad.left + aw - (people.x + people.w) * s, pad.left - people.x * s);
-    const y = people.h * s <= ah ? pad.top + (ah - people.h * s) / 2 - people.y * s : pad.top - people.y * s;
-    return { detail: 'people', view: { s, x, y }, locked };
+    return { detail: 'people', view: { s, x, y: peopleY(s) }, locked };
   }
   const units = rects.units;
   if (units) {

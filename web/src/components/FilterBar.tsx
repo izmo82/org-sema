@@ -308,7 +308,17 @@ function InlineChips({ chips, onClear }: { chips: Chip[]; onClear: () => void })
   );
 }
 
-export function FilterBar({ state, filter, onChange, resultCount, showQuery = true, variant = 'page' }: {
+/** Sonuç metni ("n kişi eşleşiyor" / "Filtreye uyan kişi yok"); filtre yoksa hiçbir şey. */
+export function FilterStatus({ active, resultCount, className }: { active: boolean; resultCount: number; className?: string }) {
+  if (!active) return null;
+  return (
+    <p className={className ? `filter-bar__status ${className}` : 'filter-bar__status'} role="status">
+      {resultCount === 0 ? t('filter.noMatches') : t('filter.matches', { n: fmt.count(resultCount) })}
+    </p>
+  );
+}
+
+export function FilterBar({ state, filter, onChange, resultCount, showQuery = true, variant = 'page', phoneStatus = true }: {
   /** Seçeneklerin geldiği durum (canlı ya da senaryo görünümü). */
   state: OrgState;
   filter: OrgFilter;
@@ -322,6 +332,11 @@ export function FilterBar({ state, filter, onChange, resultCount, showQuery = tr
    * düğmesi ve sayfa. 'page' (liste): kategoriler bir satır, etiketler altında; telefonda düğme ve sayfa.
    */
   variant?: 'page' | 'chart';
+  /**
+   * Telefon düzeninde (≤1024 şema, ≤720 liste) "Filtre (n)" düğmesinin yanındaki sonuç metni. false: sayfa onu
+   * başka yerde gösterir (telefonda senaryo: başlık satırında, düğme senaryo komutları satırında).
+   */
+  phoneStatus?: boolean;
 }) {
   const [sheet, setSheet] = useState(false);
   const qId = useId();
@@ -359,11 +374,7 @@ export function FilterBar({ state, filter, onChange, resultCount, showQuery = tr
   }
   if (filter.q.trim() && !showQuery) chips.push({ key: 'q', label: t('filter.qChip', { q: filter.q.trim() }), remove: clearQ });
 
-  const status = active && (
-    <p className="filter-bar__status" role="status">
-      {resultCount === 0 ? t('filter.noMatches') : t('filter.matches', { n: fmt.count(resultCount) })}
-    </p>
-  );
+  const status = <FilterStatus active={active} resultCount={resultCount} />;
 
   return (
     <div className={variant === 'chart' ? 'filter-bar filter-bar--chart' : 'filter-bar'} role="search" aria-label={t('filter.label')}>
@@ -405,7 +416,7 @@ export function FilterBar({ state, filter, onChange, resultCount, showQuery = tr
             </>
           )}
         </button>
-        {status}
+        {phoneStatus && status}
       </div>
 
       {sheet && createPortal(

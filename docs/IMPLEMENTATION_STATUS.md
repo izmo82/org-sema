@@ -94,6 +94,11 @@ tablet/telefonda küçük kümede kişi ayrıntısı) aynı ölçüm yinelendi (
 Önceki ölçümler: CPU ×1 60 / 59,6 / 60 / 60 fps, sürükleme 60 fps; CPU ×4 60 / 57,6 / 60 / 59,5 fps, sürükleme
 59,8 fps. Hepsi hedefin (≥55 fps) üstünde; düzeltme turundan sonra gerileme yok.
 
+Düzeltme turu 2'den sonra (kişi düzeyi odağı görünür tuvalde ortalanır, %5 taşma payı, telefonda senaryo başlığı
+sıkıştı) aynı ölçüm yinelendi (2026-12-08): filtreli şema CPU ×1 59,7 fps (p95 16,7 ms, >33 ms 1), CPU ×4 58,8 fps
+(p95 16,8 ms, >33 ms 3). Önceki ölçümler CPU ×1 60 / 59,5 / 60 / 60, sürükleme 60; CPU ×4 60 / 57,4 / 60 / 59,5,
+sürükleme 59,9 fps. Hepsi ≥55 fps.
+
 Tarayıcıyla doğrulanan (Playwright Chromium; yönetici ve kullanıcı; canlı ve senaryo; büyük ve küçük tohum;
 1280×800, 1366×768, 768×1024 dokunmatik, 375×812 dokunmatik):
 - Liste: 31 grup, 200 satır; grup ve tümünü daraltma; grup ve genel toplam; sıralama (`aria-sort`); satır seçimi.
@@ -104,6 +109,9 @@ Tarayıcıyla doğrulanan (Playwright Chromium; yönetici ve kullanıcı; canlı
   ayrıntısında ilk eşleşene ortalı; departman: 1280'de birim ayrıntısı); filtre temizlenince kamera dönüşümü
   filtreden öncekiyle aynı. Şemada filtre çubuğu her genişlikte tek satır (36 px).
 - Senaryoda "Canlıya dön" (Şema ve Liste, 1280 ve 375, yönetici ve kullanıcı): tek dokunuş, `senaryo` düşer, filtre kalır.
+- Kişi düzeyi filtre odağı (tur 2): küme ve üst birim kartı görünür tuvalin dikey ortasında (1366/1280 büyük tohum,
+  1280 küçük tohum), 768'de 10 kartın 10'u ekranda; telefonda senaryo + filtre: tuval ekranın altına kadar, Görünüm
+  ve yakınlaştırma görünür, ilk ekranda eşleşme.
 - Excel: canlıda ve senaryoda indirme (`personel-YYYY-MM-DD.xlsx`), senaryoda istek `scenarioId` taşır; arşiv
   senaryosunda düğme soluk, `aria-disabled`, görünür neden notu ve neden bildirimi; kullanıcı rolü de indirebilir (uç
   `requireUser`). Filtre ya da canlı "Artışlı görünüm" açıkken etiket "Excel'e aktar (tüm kadro)", görünür not ve

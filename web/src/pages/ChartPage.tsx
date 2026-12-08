@@ -11,17 +11,17 @@ import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, use
 import { Link } from 'react-router';
 import { describeError } from '../api.ts';
 import { Empty, Skeleton } from '../components/Data.tsx';
-import { FilterBar, useUrlFilter } from '../components/FilterBar.tsx';
+import { FilterBar, FilterStatus, useUrlFilter } from '../components/FilterBar.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
-import { filterMatcher, filterToSearch, matchPerson } from '../filter.ts';
-import { formatPercentTR } from '../format.ts';
+import { filterMatcher, filterToSearch, isEmptyFilter, matchPerson } from '../filter.ts';
+import { fmt, formatPercentTR } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { ChartSearch } from '../chart/ChartSearch.tsx';
 import { nodeIds } from '../chart/layout.ts';
-import { OrgChart, type OrgChartHandle } from '../chart/OrgChart.tsx';
+import { OrgChart, useMedia, type OrgChartHandle } from '../chart/OrgChart.tsx';
 import { istanbulYear, pickPayrollParams } from '../chart/payrollYear.ts';
 import { personMatcher } from '../chart/search.ts';
 import { useSession } from '../session.tsx';
@@ -183,6 +183,14 @@ function ChartScreen() {
   const ready = s && !sc.loading;
   const showChanges = Boolean(scenario && changesOpen && live);
   // Telefonda (≤720) yazma komutları tek "Düzenle" menüsünde; Değişiklikler ve Onayla görünür kalır (geniş ekranda menü gizli)
+  // Telefonda senaryo: başlık satırları tuvale yer açar. "Filtre (n)" senaryo komutları satırına, sonuç metni sayfa
+  // başlığının yanına, "Canlıya dön" Senaryo satırına (ScenarioSwitcher CSS'i) geçer; tuval kalan ekranı doldurur.
+  const phone = useMedia('(max-width: 720px)');
+  const phoneScenario = phone && Boolean(scenario && live);
+  const filterBar = scopeState && scopeState.departments.length > 0 && (
+    <FilterBar state={scopeState} filter={filter} onChange={setFilter} resultCount={filterHits} showQuery={false} variant="chart" phoneStatus={!phoneScenario} />
+  );
+
   const editItems: MenuItem[] = [];
   if (scenario && isAdmin) {
     editItems.push({ key: 'create', label: t('scenario.new'), icon: 'plus', onSelect: () => setDialog('create') });
@@ -196,14 +204,55 @@ function ChartScreen() {
     }
   }
 
+  const scenarioCmds = scenario && (
+    <div className="scenario-cmds" role="group" aria-label={scenario.name}>
+      {editItems.length > 0 && <MenuButton className="phone-only" label={t('scenario.editMenu')} items={editItems} align="start" />}
+      {canEdit && (
+        <>
+          <button type="button" className="button button--secondary button--sm phone-fold" onClick={() => setDialog('person')}>
+            <Icon name="plus" size={16} />{t('scenario.addPerson')}
+          </button>
+          <button type="button" className="button button--secondary button--sm phone-fold" onClick={() => setDialog('unit')}>
+            <Icon name="plus" size={16} />{t('scenario.addUnit')}
+          </button>
+        </>
+      )}
+      <button
+        ref={changesBtn}
+        type="button"
+        className="button button--ghost button--sm"
+        aria-expanded={changesOpen}
+        onClick={() => setChangesOpen((v) => !v)}
+      >
+        <Icon name="list" size={16} />
+        <span className="scenario-cmds__label">{t('scenario.changesCount', { n: sc.ops.length })}</span>
+        {/* telefonda yer açmak için yalnız sayı görünür; erişilebilir ad tam etiket olarak kalır */}
+        <span className="scenario-cmds__count" aria-hidden="true">{fmt.count(sc.ops.length)}</span>
+      </button>
+      {canEdit && (
+        <>
+          <button type="button" className="button button--ghost button--sm phone-fold" onClick={() => setDialog('archive')}>{t('scenario.archive')}</button>
+          <button type="button" className="button button--primary button--sm" onClick={() => setDialog('approve')}>
+            <Icon name="check" size={16} />{t('scenario.approve')}
+          </button>
+        </>
+      )}
+    </div>
+  );
+
   return (
     <div className="page page--canvas page--chart" ref={fillRef}>
       <div className="chart-page__head">
-        <h1 className="chart-page__title">{t('page.sema')}</h1>
-        {live && <ScenarioSwitcher />}
-        {scopeState && scopeState.departments.length > 0 && (
-          <FilterBar state={scopeState} filter={filter} onChange={setFilter} resultCount={filterHits} showQuery={false} variant="chart" />
+        {phoneScenario ? (
+          <div className="chart-page__titlerow">
+            <h1 className="chart-page__title">{t('page.sema')}</h1>
+            {filterBar && <FilterStatus active={!isEmptyFilter(filter)} resultCount={filterHits} />}
+          </div>
+        ) : (
+          <h1 className="chart-page__title">{t('page.sema')}</h1>
         )}
+        {live && <ScenarioSwitcher />}
+        {!phoneScenario && filterBar}
         {picked === null && paramsRows !== undefined && (
           <div className="notice notice--warning" role="status">
             <Icon name="alert" className="notice__icon" />
@@ -251,38 +300,12 @@ function ChartScreen() {
                 label={scenario ? t('diff.scenario') : t('scenario.raiseView')}
               />
             )}
-            {scenario && (
-              <div className="scenario-cmds" role="group" aria-label={scenario.name}>
-                {editItems.length > 0 && <MenuButton className="phone-only" label={t('scenario.editMenu')} items={editItems} align="start" />}
-                {canEdit && (
-                  <>
-                    <button type="button" className="button button--secondary button--sm phone-fold" onClick={() => setDialog('person')}>
-                      <Icon name="plus" size={16} />{t('scenario.addPerson')}
-                    </button>
-                    <button type="button" className="button button--secondary button--sm phone-fold" onClick={() => setDialog('unit')}>
-                      <Icon name="plus" size={16} />{t('scenario.addUnit')}
-                    </button>
-                  </>
-                )}
-                <button
-                  ref={changesBtn}
-                  type="button"
-                  className="button button--ghost button--sm"
-                  aria-expanded={changesOpen}
-                  onClick={() => setChangesOpen((v) => !v)}
-                >
-                  <Icon name="list" size={16} />{t('scenario.changesCount', { n: sc.ops.length })}
-                </button>
-                {canEdit && (
-                  <>
-                    <button type="button" className="button button--ghost button--sm phone-fold" onClick={() => setDialog('archive')}>{t('scenario.archive')}</button>
-                    <button type="button" className="button button--primary button--sm" onClick={() => setDialog('approve')}>
-                      <Icon name="check" size={16} />{t('scenario.approve')}
-                    </button>
-                  </>
-                )}
+            {scenario && (phoneScenario ? (
+              <div className={canEdit ? 'scenario-row scenario-row--compact' : 'scenario-row'}>
+                {filterBar}
+                {scenarioCmds}
               </div>
-            )}
+            ) : scenarioCmds)}
           </div>
         )}
       </div>
