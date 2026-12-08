@@ -70,6 +70,19 @@ async function listFits(page: Page, label: string): Promise<void> {
   expect(await cutList(table.locator('tbody td.num, tfoot .num')), `${label}: tutarlar bütün`).toEqual([]);
 }
 
+/** Sağa yaslı (sayısal) başlıklarda sıralama simgesi etiketin solunda (soldaki komşu başlığın yanında) olanlar (Z15). */
+function iconSide(page: Page, sel: string): Promise<string[]> {
+  return page.evaluate((sel) => [...document.querySelectorAll(`${sel} thead th.num`)].map((th) => {
+    const btn = th.querySelector('.sort-button')!;
+    const icon = btn.querySelector('.sort-button__icon')!.getBoundingClientRect();
+    const r = document.createRange();
+    const text = [...btn.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!;
+    r.selectNodeContents(text);
+    const label = r.getBoundingClientRect();
+    return { name: (th.textContent ?? '').trim(), ok: icon.left >= label.left - 1 && icon.right <= th.getBoundingClientRect().right + 1 };
+  }).filter((x) => !x.ok).map((x) => x.name), sel);
+}
+
 async function scenariosFit(page: Page, label: string): Promise<void> {
   await page.goto('/senaryolar');
   await page.locator('.scenarios-table tbody tr').first().waitFor();
@@ -204,6 +217,63 @@ test.describe('tablet genişliğinde tam (yönetici)', () => {
     const wrap = page.locator('.import-error-table').locator('xpath=ancestor::*[contains(@class,"table-wrap")][1]');
     expect(await cutList(msgs, (await wrap.count()) ? wrap : undefined), 'hata metinleri bütün').toEqual([]);
   });
+
+  // Task 17 fix round 3 Z15 (tasarım B, 768): dar listede yan yana kısa değerler birleşik okunuyordu ("AkreditasyonGM"),
+  // "Yıllık maliyet (12 ay)" başlığı "(12 / ay)" diye bölünüyordu, sağa yaslı sayısal başlıklarda sıralama simgesi soldaki
+  // komşu başlığın yanına düşüyordu ("Durum ⇕ ⇕ Sürüm"). Hiçbir sütun düşmez (Z6 sığma denetimi aynen geçer).
+  test('Z15: liste ve senaryolar 768: sütun arası, "(12 ay)" bölünmez, sayısal başlığın simgesi kendi sütununda', async ({ page }, info) => {
+    test.skip(!isTablet(info), 'yalnız tablet');
+    await page.goto('/liste');
+    await page.locator('.list-table tbody td').first().waitFor();
+    const list = await page.evaluate(() => {
+      // hücrede görünen metnin yatay kapsamı (ekran okuyucu metni ve gizli öğeler hariç)
+      const textBox = (el: Element) => {
+        let left = Infinity, right = -Infinity;
+        const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+        for (let n = w.nextNode(); n; n = w.nextNode()) {
+          const p = n.parentElement;
+          if (!n.textContent?.trim() || !p || p.closest('.sr-only') || !p.checkVisibility()) continue;
+          const r = document.createRange(); r.selectNodeContents(n);
+          for (const q of r.getClientRects()) { if (q.width > 0) { left = Math.min(left, q.left); right = Math.max(right, q.right); } }
+        }
+        // tutar test çıktısına yazılmaz: sayısal hücre yalnız "(tutar)" diye anılır
+        const text = el.classList.contains('num') || /₺|\d/.test(el.textContent ?? '') ? '(tutar)' : (el.textContent ?? '').trim().slice(0, 20);
+        return right > left ? { left, right, text } : null;
+      };
+      let minGap = Infinity;
+      let where = '';
+      const rows = [...document.querySelectorAll('.list-table tbody tr')].filter((tr) => tr.querySelectorAll('td').length >= 6);
+      for (const tr of rows) {
+        const cells = [...tr.children].map(textBox);
+        for (let i = 0; i + 1 < cells.length; i++) {
+          const a = cells[i], b = cells[i + 1];
+          if (a && b && b.left - a.right < minGap) { minGap = b.left - a.right; where = `${a.text} | ${b.text}`; }
+        }
+      }
+      // "(12 ay)": "12" ile "ay" aynı satırda
+      const th = [...document.querySelectorAll('.list-table thead th')].find((x) => /Yıllık maliyet/.test(x.textContent ?? ''));
+      let sameLine = false;
+      const walker = th ? document.createTreeWalker(th, NodeFilter.SHOW_TEXT) : null;
+      for (let n = walker?.nextNode(); n; n = walker!.nextNode()) {
+        const t = n.textContent ?? '';
+        const i = t.indexOf('12'), j = t.indexOf('ay)');
+        if (i < 0 || j < 0) continue;
+        const r1 = document.createRange(); r1.setStart(n, i); r1.setEnd(n, i + 2);
+        const r2 = document.createRange(); r2.setStart(n, j); r2.setEnd(n, j + 3);
+        sameLine = Math.abs(r1.getBoundingClientRect().top - r2.getBoundingClientRect().top) < 2;
+      }
+      return { rows: rows.length, minGap, where, sameLine };
+    });
+    expect(list.rows, 'satırlar ölçüldü').toBeGreaterThan(5);
+    expect.soft(list.minGap >= 8, `liste: komşu hücre metinleri arası en az 8 px (en dar ${Math.round(list.minGap)} px: ${list.where})`).toBe(true);
+    expect.soft(list.sameLine, '"(12 ay)" bölünmez').toBe(true);
+    expect.soft(await iconSide(page, '.list-table'), 'liste: simge etiketin solunda (komşu başlığın yanında) değil').toEqual([]);
+    await api(page, 'POST', '/api/scenarios', { name: SC_NAME, raisePct: 0, paramsYear: 2026 });
+    await page.goto('/senaryolar');
+    await page.locator('.scenarios-table tbody tr').first().waitFor();
+    expect.soft(await iconSide(page, '.scenarios-table'), 'senaryolar: simge etiketin solunda (komşu başlığın yanında) değil').toEqual([]);
+    await scenariosFit(page, 'yönetici (Z15)');
+  });
 });
 
 test.describe('tablet genişliğinde tam (kullanıcı)', () => {
@@ -224,5 +294,18 @@ test.describe('tablet genişliğinde tam (kullanıcı)', () => {
       await page.goto(`${path}?senaryo=${id}`);
       await nameReadable(page, `kullanıcı ${path} ${width(info)}`);
     }
+  });
+
+  test('Z15: kullanıcı 768: sayısal başlığın sıralama simgesi kendi sütununda (senaryolar, liste)', async ({ page, browser, authFile }, info) => {
+    test.skip(!isTablet(info), 'yalnız tablet');
+    await adminScenario(browser, authFile, SC_NAME);
+    await page.goto('/senaryolar');
+    await page.locator('.scenarios-table tbody tr').first().waitFor();
+    expect.soft(await iconSide(page, '.scenarios-table'), 'senaryolar: simge etiketin solunda (komşu başlığın yanında) değil').toEqual([]);
+    await scenariosFit(page, 'kullanıcı (Z15)');
+    await page.goto('/liste');
+    await page.locator('.list-table tbody td').first().waitFor();
+    expect.soft(await iconSide(page, '.list-table'), 'liste: simge etiketin solunda (komşu başlığın yanında) değil').toEqual([]);
+    await listFits(page, 'kullanıcı (Z15)');
   });
 });

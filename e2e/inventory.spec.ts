@@ -346,6 +346,10 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
     expect(live.people.find((p) => p.id === srcPid)!.managerId).toBe(dstPid);
     expect(live.people.find((p) => p.id === p2.id)!.departmentId).toBe(to2.id);
     expect(live.people.some((p) => p.firstName === 'Envanter' && p.lastName === 'Denemesi')).toBe(true);
+    // imleç onay düğmesinin yerinde, tuvalin üstünde kalıyordu; açılan departman kartı iki departmanı örtüyordu
+    // (fix round 3 Z16): imleç yan menünün boş alanına çekilir, kart kapanır
+    if (!isTouch(info)) await page.mouse.move(8, page.viewportSize()!.height - 120);
+    await noCard(page);
     await shot(page, info, '16-senaryo-onaylandi-canli', 'Onaydan sonra canlı şema', 'adreste senaryo yok; taşınan kişinin yöneticisi hedef; eklenen kişi canlıda');
     expect(id).toBeTruthy();
   });
