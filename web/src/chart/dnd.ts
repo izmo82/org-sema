@@ -9,6 +9,7 @@
  */
 import type { Id, OpBody, OrgState, Person } from '@os/domain';
 import { wouldCycle } from '@os/domain';
+import { t } from '../i18n/tr.ts';
 import { nodeIds } from './layout.ts';
 
 export type DragSource = { kind: 'person'; id: Id } | { kind: 'unit'; id: Id };
@@ -135,6 +136,17 @@ export function createDropJudge(s: OrgState, src: DragSource): (dst: DropTarget)
   return (dst) => judgePerson(L, p, dst, (m) => below.has(m));
 }
 
+/**
+ * Kopyanın üstündeki etiket. Geçerli hedefte iniş yeri ("<ad> altına"); geçersiz hedefte reddeden kartın adı ve kısa
+ * neden ("<ad>: <neden>"; kopya kartın yanında durduğu için hangi kartın reddettiği etiketten okunur). "Zaten burada"
+ * ret değildir, ad eklenmez.
+ */
+export function dragChipText(v: DropVerdict, target: string): string {
+  if (v.ok) return t('dnd.chip.valid', { target });
+  const reason = t(`dnd.chip.${v.reason}`);
+  return v.reason === 'noop' || !target ? reason : t('dnd.chip.refused', { target, reason });
+}
+
 // ---- Düğüm kimliği ↔ kaynak/hedef ----
 
 const GHOST = '~was';
@@ -194,12 +206,31 @@ export function nextTarget(points: TargetPoint[], from: { cx: number; cy: number
 
 export interface CopySpot { x: number; y: number; side: 'right' | 'left' | 'below' | 'above' }
 type Box = { x: number; y: number; w: number; h: number };
+const boxesHit = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+/** İki kutu arasındaki boşluk (örtüşüyor ya da değiyorsa 0). */
+const boxGap = (a: Box, b: Box) => Math.hypot(Math.max(0, a.x - (b.x + b.w), b.x - (a.x + a.w)), Math.max(0, a.y - (b.y + b.h), b.y - (a.y + a.h)));
 
 /**
- * Klavye sürüklemesinde kopyanın yeri: hedefin kutusunun yanında, hedefi ve adını örtmeden. Sıra masaüstünde
- * sağ → sol → alt, telefonda alt → sağ → sol; başka bir kartla çakışmayan ilk yer seçilir (hedef ve `ignore`
- * engel değil). Yanlarda üst kenarla hizalı; altta kopyanın üstündeki etiket (`chip`) hedefe
+ * Etiketin sol kenarının kopyanın sol kenarına göre yeri. Etiket kopyanın üstünde durur ve hedefe bakan kenarla
+ * hizalanır: sol yerde sağ kenarlar hizalı (etiket hedefin hemen yanında biter), öbür yerlerde sol kenarlar hizalı.
+ */
+export function chipOffset(side: CopySpot['side'] | null, copyW: number, chipW: number): number {
+  return side === 'left' ? copyW - chipW : 0;
+}
+
+/**
+ * Sürüklemede kopyanın yeri (klavye ve, bir kartın üstündeyken, işaretçi): hedefin kutusunun yanında, hedefi ve adını
+ * örtmeden. Sıra masaüstünde sağ → sol → alt, telefonda alt → sağ → sol; başka bir kartla çakışmayan ilk yer seçilir
+ * (hedef ve `ignore` engel değil). Yanlarda üst kenarla hizalı; altta kopyanın üstündeki etiket (`chip`) hedefe
  * binmesin diye etiket payı kadar aşağıda. Hiçbiri boş değilse ilk tercih. Ölçüler dünya biriminde.
+ *
+ * Kopya üzerinde durulan karta ait görünmeli: boş bir yerde başka bir kart kopyaya (etiketiyle birlikte) hedeften daha
+ * yakınsa o yer atlanır. Sıradaki yerlerden sonra iki yan yer daha denenir: etiket payı kadar aşağı kaydırılmış sağ ve
+ * sol (etiket hedefin üst kenarı hizasında, kopya yarım sıra aşağıda). Hiçbir boş yer bu koşulu sağlamıyorsa komşusuna
+ * en uzak boş yer seçilir.
+ *
+ * `chipW` etiketin genişliği (verilmezse kopya kadar; yeri `chipOffset`): kopyadan geniş etiket de başka karta ve
+ * tuval dışına taşmaz.
  *
  * `bounds` (görünür tuval) verilirse: tuvalden taşan yer boş sayılmaz, son seçenek olarak hedefin üstü de denenir;
  * hiçbiri boş değilse her yer tuvale sığdırılır ve hedefle en az örtüşen seçilir (dar telefon tuvali, işaretçi modu).
@@ -208,10 +239,13 @@ export function keyboardCopySpot(
   target: HitRect,
   copy: { w: number; h: number },
   nodes: readonly HitRect[],
-  opts: { gap: number; chip: number; phone?: boolean; ignore?: string; bounds?: Box; pad?: number },
+  opts: { gap: number; chip: number; chipW?: number; phone?: boolean; ignore?: string; bounds?: Box; pad?: number },
 ): CopySpot {
   const { gap, chip, bounds } = opts;
   const pad = opts.pad ?? 0;
+  const chipW = opts.chipW ?? copy.w;
+  /** Etiket şeridi: etiket kopyadan darsa da kopya genişliğinde boş tutulur. */
+  const bandW = Math.max(copy.w, chipW);
   const spots: Record<CopySpot['side'], CopySpot> = {
     right: { x: target.x + target.w + gap, y: target.y, side: 'right' },
     left: { x: target.x - gap - copy.w, y: target.y, side: 'left' },
@@ -220,15 +254,32 @@ export function keyboardCopySpot(
   };
   const order: CopySpot['side'][] = opts.phone ? ['below', 'right', 'left'] : ['right', 'left', 'below'];
   if (bounds) order.push('above');
+  const others = nodes.filter((n) => n.id !== target.id && n.id !== opts.ignore);
+  const body = (s: CopySpot): Box => ({ x: s.x, y: s.y, w: copy.w, h: copy.h });
+  const label = (s: CopySpot, w: number): Box => ({ x: s.x + chipOffset(s.side, copy.w, w), y: s.y - chip, w, h: chip });
   const free = (s: CopySpot) => {
     // etiket kopyanın üstünde durduğu için onun payı da boş olmalı
-    const top = s.y - chip;
-    const bottom = s.y + copy.h;
-    if (bounds && (s.x < bounds.x + pad || s.x + copy.w > bounds.x + bounds.w - pad || top < bounds.y + pad || bottom > bounds.y + bounds.h - pad)) return false;
-    return !nodes.some((n) => n.id !== target.id && n.id !== opts.ignore
-      && s.x < n.x + n.w && n.x < s.x + copy.w && top < n.y + n.h && n.y < bottom);
+    const parts = [label(s, bandW), body(s)];
+    if (bounds && parts.some((p) => p.x < bounds.x + pad || p.x + p.w > bounds.x + bounds.w - pad || p.y < bounds.y + pad || p.y + p.h > bounds.y + bounds.h - pad)) return false;
+    return !others.some((n) => parts.some((p) => boxesHit(p, n)));
   };
-  for (const side of order) if (free(spots[side])) return spots[side];
+  const reach = (s: CopySpot, to: Box) => Math.min(boxGap(label(s, chipW), to), boxGap(body(s), to));
+  /** En yakın komşu kartın uzaklığı (komşu yoksa sonsuz). */
+  const away = (s: CopySpot) => others.reduce((m, n) => Math.min(m, reach(s, n)), Infinity);
+  const candidates: CopySpot[] = [
+    ...order.map((side) => spots[side]),
+    { ...spots.right, y: target.y + chip },
+    { ...spots.left, y: target.y + chip },
+  ];
+  let loose: CopySpot | null = null;
+  let looseAway = -1;
+  for (const s of candidates) {
+    if (!free(s)) continue;
+    const a = away(s);
+    if (a >= reach(s, target) - 1e-6) return s;
+    if (a > looseAway) { loose = s; looseAway = a; }
+  }
+  if (loose) return loose;
   if (!bounds) return spots[order[0]!];
   // hedef boşluk kadar büyütülerek ölçülür: sığdırma kopyayı hedefe yapıştırdıysa (boşluk kalmadıysa) o yer de cezalanır
   const T = { x: target.x - gap, y: target.y - gap, w: target.w + 2 * gap, h: target.h + 2 * gap };
@@ -238,7 +289,7 @@ export function keyboardCopySpot(
   let best: CopySpot | null = null;
   let bestOv = Infinity;
   for (const side of order) {
-    const c = clampCopy(spots[side], { w: copy.w, h: copy.h, chipW: copy.w, chipH: chip }, bounds, pad);
+    const c = clampCopy(spots[side], { w: copy.w, h: copy.h, chipW: bandW, chipH: chip, chipDx: chipOffset(side, copy.w, bandW) }, bounds, pad);
     const ov = overlap(c);
     if (ov < bestOv) { best = { ...c, side }; bestOv = ov; }
   }
@@ -246,17 +297,19 @@ export function keyboardCopySpot(
 }
 
 /**
- * Kopyanın sol üst köşesini, kopya ve üstündeki etiket (sol kenarı kopyayla hizalı) görünür tuvalin içinde kalacak
- * biçimde kaydırır; `pad` kenar payı. Tuval daha darsa sol/üst kenara yaslanır (etiket kesilmez, kopya sağdan taşar).
+ * Kopyanın sol üst köşesini, kopya ve üstündeki etiket görünür tuvalin içinde kalacak biçimde kaydırır; `pad` kenar
+ * payı. Etiketin sol kenarı kopyanın sol kenarından `chipDx` uzakta (verilmezse 0: sol kenarlar hizalı; bkz.
+ * `chipOffset`). Tuval daha darsa sol/üst kenara yaslanır (etiket kesilmez, kopya sağdan taşar).
  */
 export function clampCopy(
   pos: { x: number; y: number },
-  size: { w: number; h: number; chipW: number; chipH: number },
+  size: { w: number; h: number; chipW: number; chipH: number; chipDx?: number },
   bounds: { x: number; y: number; w: number; h: number },
   pad: number,
 ): { x: number; y: number } {
-  const minX = bounds.x + pad;
-  const maxX = bounds.x + bounds.w - pad - Math.max(size.w, size.chipW);
+  const dx = size.chipDx ?? 0;
+  const minX = bounds.x + pad - Math.min(0, dx);
+  const maxX = bounds.x + bounds.w - pad - Math.max(size.w, dx + size.chipW);
   const minY = bounds.y + pad + size.chipH;
   const maxY = bounds.y + bounds.h - pad - size.h;
   return { x: Math.max(minX, Math.min(pos.x, maxX)), y: Math.max(minY, Math.min(pos.y, maxY)) };

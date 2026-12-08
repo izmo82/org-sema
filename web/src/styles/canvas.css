@@ -15,7 +15,8 @@
 .is-settling { transition: box-shadow var(--dur-base) var(--ease-out); box-shadow: var(--shadow-1); }
 
 /* Bırakma hedefi. Geçerli hedefler sessiz (çerçeve yok: tuval sürüklemede bordoya boğulmaz); geçersizler .45 soluk.
-   Güçlü bordo çerçeveyi yalnız işaretçinin/klavyenin üzerinde durduğu hedef alır ([data-drop-over], aşağıda). */
+   Güçlü çerçeveyi yalnız işaretçinin/klavyenin üzerinde durduğu hedef alır ([data-drop-over], aşağıda): geçerliyse
+   düz bordo, geçersizse kesik tehlike kırmızısı (o kart soluk kalmaz). */
 .is-drop-valid { opacity: 1; }
 .is-drop-invalid {
   opacity: 0.45;
@@ -95,6 +96,15 @@
   box-shadow: var(--shadow-pop);
 }
 
+/* Üzerinde durulan geçersiz hedef: reddeden kart budur. Soluk değil (öbür geçersizler .45 kalır), geçerli hedefin bordo
+   çerçevesinin karşılığı olarak 2 px kesik tehlike halkası; nedeni kopyanın etiketi adıyla söyler. */
+.node[data-drop-over='invalid'] .node__body {
+  opacity: 1;
+  filter: none;
+  outline: 2px dashed var(--danger);
+  outline-offset: 2px;
+}
+
 /* Dokunmada uzun basış ipucu: 350 ms içinde hafifçe kalkar, sonra sürükleme başlar */
 .node[data-pressing] .node__body {
   scale: 1.02;
@@ -151,9 +161,12 @@
   display: none;
   align-items: center;
   gap: var(--s-1);
-  /* sığmazsa en çok iki satıra sarar; kesilmez (kopya ve etiket görünür tuvalin içinde tutulur, useChartDrag) */
+  /* Sığmazsa iki satıra sarar; kesilmez (kopya ve etiket görünür tuvalin içinde tutulur, useChartDrag). En çok iki satır:
+     genişlik 15 rem; metin uzunsa harf sayısıyla büyür (--chip-chars, useChartDrag yazar: satır başına harflerin yarısı
+     × ~0,55 em + sarma payı; 6 em = pay + dolgu + simge). Dar ekranda tuvalden geniş olmaz (o zaman üç satıra çıkabilir,
+     yine kesilmez). Tohumdaki en uzun ad + en uzun neden her genişlikte iki satır (ölçüm: düzeltme turu 4). */
   width: max-content;
-  max-width: 15rem;
+  max-width: min(max(15rem, calc(var(--chip-chars, 0) * 0.275em + 6em)), calc(100vw - 3rem));
   padding: 2px var(--s-2);
   border-radius: var(--r-round);
   background: var(--ink);
@@ -166,13 +179,16 @@
   transform-origin: 0 100%;
   transform: scale(var(--chip-scale, 1)) translateY(-8px);
 }
+/* Kopya hedefin solundaysa etiket sağ kenarla hizalı: hedefin hemen yanında biter, kopyadan genişse sola taşar */
+.drag-card[data-side='left'] .drag-card__chip { left: auto; right: 0; transform-origin: 100% 100%; }
 .drag-card[data-over] .drag-card__chip { display: inline-flex; }
 .drag-card[data-over='invalid'] .drag-card__chip { background: var(--danger); }
 .drag-card[data-over='noop'] .drag-card__chip { background: var(--surface); color: var(--ink-2); border: 1px solid var(--line-strong); }
 .drag-card__chip-icon { flex: none; display: none; }
 .drag-card[data-over='valid'] .drag-card__chip-icon--valid,
 .drag-card[data-over='invalid'] .drag-card__chip-icon--invalid { display: block; }
-.drag-card__chip-text { overflow-wrap: anywhere; }
+/* sözcükler bölünmez (Türkçe ad ortadan kırılmaz); yalnız satıra sığmayan tek sözcük kırılır */
+.drag-card__chip-text { overflow-wrap: break-word; }
 .drag-card__inner.is-settling {
   rotate: var(--tilt, 0deg);
   transition: scale var(--spring-gentle-dur) var(--spring-gentle), box-shadow var(--spring-gentle-dur) var(--ease-out);
@@ -188,6 +204,7 @@ html[data-dragging][data-drop-over='invalid'], html[data-dragging][data-drop-ove
 }
 @media (forced-colors: active) {
   .node[data-drop-over='valid'] .node__body { outline-color: Highlight; }
+  .node[data-drop-over='invalid'] .node__body { outline-color: CanvasText; }
   .drag-card[data-over='invalid'] .drag-card__inner { outline-color: CanvasText; }
   .drag-card__chip { border: 1px solid CanvasText; }
   .node.is-drag-source .node__body { outline-color: GrayText; }

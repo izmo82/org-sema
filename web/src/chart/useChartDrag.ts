@@ -7,8 +7,9 @@
 //   ChartNode'a bir kez prop olarak gider. Kare başına React çizimi yok: üzerindeki hedef DOM özniteliğiyle işaretlenir.
 // - Kopya kart (DragCard) dünya katmanında: işaretçiyi doğrudan izler ama işaretçinin sağ üstüne kayar (dokunmada daha
 //   çok; parmak ve kopya hedefi örtmez, hedefin çerçevesi görünür). Kopyanın üstünde küçük etiket nereye ineceğini
-//   ("<ad> altına") ya da neden bırakılamayacağını söyler; geçersiz hedefte kopya soluklaşır ve kesik kırmızı çerçeve
-//   alır (data-over, DOM'a doğrudan yazılır; kare başına React çizimi yok). Kaldırınca --lift-scale ve gölge, yatay hıza
+//   ("<ad> altına") ya da hangi kartın neden reddettiğini ("<ad>: <neden>") söyler; geçersiz hedefte kopya soluklaşır
+//   ve kesik kırmızı çerçeve alır, reddeden kart soluk kalmaz ve kendi kesik kırmızı halkasını alır (data-over /
+//   data-drop-over, DOM'a doğrudan yazılır; kare başına React çizimi yok). Kaldırınca --lift-scale ve gölge, yatay hıza
 //   göre --tilt (Motion yayıyla sönümlü, CSSOM ile yazılır). Geçerli bırakmada kopya, yeniden yerleşimdeki yeni
 //   yerine springs.gentle ile oturur (gerçek düğüm o sırada gizli), sonra yer değiştirir. Geçersiz bırakma ya da
 //   iptalde kaynağa yaylanarak döner; neden aria-live ile duyurulur.
@@ -19,11 +20,11 @@ import type { BeforeDragStartEvent, DragEndEvent, DragMoveEvent, DragStartEvent 
 import type { OpBody, OrgState } from '@os/domain';
 import { animate, motionValue, type MotionValue } from 'motion/react';
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { tiltFromVelocity } from '../canvasMotion.ts';
+import { liftScale, tiltFromVelocity } from '../canvasMotion.ts';
 import { t } from '../i18n/tr.ts';
 import { reducedTransition, springs } from '../motion.ts';
 import type { NodeMV } from './ChartNode.tsx';
-import { clampCopy, createDropJudge, hitTest, keyboardCopySpot, nextTarget, sourceOfNode, targetOfNode, type DropReason, type DropVerdict } from './dnd.ts';
+import { chipOffset, clampCopy, createDropJudge, dragChipText, hitTest, keyboardCopySpot, nextTarget, sourceOfNode, targetOfNode, type CopySpot, type DropReason, type DropVerdict } from './dnd.ts';
 import { BASE, type ChartLayout, type ChartStructure, type LaidOutNode } from './layout.ts';
 import type { Viewport } from './useViewport.ts';
 
@@ -159,6 +160,15 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
   const screenBox = useRef({ left: 0, top: 0, right: 0, bottom: 0 });
   /** Kopyanın yanına oturduğu kart (işaretçi modunda). */
   const snapId = useRef<string | null>(null);
+  /** Kopyanın hedefe göre yanı: etiket hedefe bakan kenarla hizalanır (data-side; solda sağ kenarlar hizalı). */
+  const side = useRef<CopySpot['side'] | null>(null);
+  const setSide = useCallback((next: CopySpot['side'] | null) => {
+    side.current = next;
+    const card = cardRef.current;
+    if (!card) return;
+    if (next) card.dataset.side = next;
+    else delete card.dataset.side;
+  }, []);
   /** Geçerli bırakmadan sonra yeni yerleşimi bekleyen oturma. */
   const settling = useRef<{ srcId: string; timer: number } | null>(null);
   const raf = useRef(0);
@@ -191,12 +201,16 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     const text = card.querySelector('.drag-card__chip-text');
     if (next && v && state) {
       card.dataset.over = state;
-      if (text) text.textContent = v.ok ? t('dnd.chip.valid', { target: deps.current.nameOf(next) }) : t(`dnd.chip.${v.reason}`);
+      const label = dragChipText(v, deps.current.nameOf(next));
+      if (text) text.textContent = label;
+      // etiket en çok iki satır: uzun metinde genişlik harf sayısıyla büyür (canvas.css, --chip-chars; CSSOM ile yazılır)
+      card.style.setProperty('--chip-chars', String(label.length));
       // etiket ekranda sabit boyutlu: tuvale sığdırma için bir kez ölçülür (yalnız hedef değişince; kare başına değil)
       const r = card.querySelector('.drag-card__chip')?.getBoundingClientRect();
       chipBox.current = r ? { w: r.width, h: r.height + 8 } : { w: 0, h: 0 };
     } else {
       delete card.dataset.over;
+      card.style.removeProperty('--chip-chars');
       if (text) text.textContent = '';
       chipBox.current = { w: 0, h: 0 };
     }
@@ -246,8 +260,10 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     const sb = screenBox.current;
     const bounds = { x: (sb.left - cr.left - v.x) / s, y: (sb.top - cr.top - v.y) / s, w: (sb.right - sb.left) / s, h: (sb.bottom - sb.top) / s };
     const src = nodes.find((n) => n.id === a.srcId);
-    const k = mv.k.get() * 1.03; // kaldırma büyümesi payı
-    const size = { w: (src ? BASE[src.kind].w : 216) * k, h: (src ? BASE[src.kind].h : 64) * k, chipW: chipBox.current.w / s, chipH: chipBox.current.h / s };
+    const lift = liftScale(dd.reduce);
+    const k = mv.k.get() * lift; // kaldırma büyümesi payı
+    const cw = (src ? BASE[src.kind].w : 216) * k;
+    const size = { w: cw, h: (src ? BASE[src.kind].h : 64) * k, chipW: chipBox.current.w / s, chipH: chipBox.current.h / s, chipDx: chipOffset(side.current, cw, chipBox.current.w / s) };
     const pad = COPY_EDGE_PAD / s;
     const px = mv.x.get() + mv.ox.get();
     const py = mv.y.get() + mv.oy.get();
@@ -259,20 +275,24 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     snapId.current = a.overId;
     const tr = dd.reduce ? reducedTransition : springs.snappy;
     const n = a.overId ? nodes.find((x) => x.id === a.overId) : undefined;
-    if (!n) { animate(mv.sw, 0, tr); return; }
+    if (!n) { setSide(null); animate(mv.sw, 0, tr); return; }
     const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches;
-    const spot = keyboardCopySpot(n, size, nodes, { gap: KEY_COPY_GAP / s, chip: Math.max(size.chipH, KEY_COPY_CHIP / s), phone, bounds, pad });
-    const to = clampCopy(spot, size, bounds, pad);
+    const spot = keyboardCopySpot(n, size, nodes, { gap: KEY_COPY_GAP / s, chip: Math.max(size.chipH, KEY_COPY_CHIP / s), chipW: size.chipW, phone, bounds, pad });
+    setSide(spot.side);
+    const to = clampCopy(spot, { ...size, chipDx: chipOffset(spot.side, size.w, size.chipW) }, bounds, pad);
+    // kopya tutma noktasından büyür: görünen kutu konumun (lift − 1) × tutma noktası kadar solunda/üstünde başlar
+    const gx = to.x + a.grab.x * (lift - 1);
+    const gy = to.y + a.grab.y * (lift - 1);
     if (mv.sw.get() > 0.5) {
       // karttan karta: yer yayla kayar
-      animate(mv.sx, to.x, tr);
-      animate(mv.sy, to.y, tr);
+      animate(mv.sx, gx, tr);
+      animate(mv.sy, gy, tr);
     } else {
-      mv.sx.jump(to.x);
-      mv.sy.jump(to.y);
+      mv.sx.jump(gx);
+      mv.sy.jump(gy);
     }
     animate(mv.sw, 1, tr);
-  }, [mv, toWorld, setOver]);
+  }, [mv, toWorld, setOver, setSide]);
 
   // Kenara yakın işaretçi: tuval o yöne kayar (kare başına; kopya ve hedef yeniden hesaplanır)
   const edgeLoop = useCallback(() => {
@@ -295,6 +315,7 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     const a = active.current;
     if (a) markOver(a.overId, null, null);
     else markOver(null, null, null);
+    setSide(null);
     active.current = null;
     cancelAnimationFrame(raf.current);
     raf.current = 0;
@@ -306,7 +327,7 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     }
     delete document.documentElement.dataset.dragging;
     delete deps.current.chartEl.current?.dataset.dragging;
-  }, [markOver]);
+  }, [markOver, setSide]);
 
   const finish = useCallback(() => {
     if (settling.current) window.clearTimeout(settling.current.timer);
@@ -357,22 +378,30 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     setOver(next, true);
     const k = deps.current.detailK();
     const src = L.nodes.find((x) => x.id === a.srcId);
-    const w = (src ? BASE[src.kind].w : n.w) * k;
-    const h = (src ? BASE[src.kind].h : n.h) * k;
+    // kopya ortasından büyür (klavyede tutma noktası kartın ortası): yer, görünen (büyümüş) kutuya göre seçilir
+    const lift = liftScale(deps.current.reduce);
+    const w0 = (src ? BASE[src.kind].w : n.w) * k;
+    const h0 = (src ? BASE[src.kind].h : n.h) * k;
+    const w = w0 * lift;
+    const h = h0 * lift;
     // kopya hedefin kutusunun yanına oturur (sağ, yer yoksa sol; telefonda alt): hedef, adı ve çerçevesi açık kalır,
     // iniş etiketi kopyanın üstünde. Kaynağın izi ("eski yer") de engel sayılır, örtülmez. Boşluk ve etiket payı
-    // ekranda sabit (kamera ölçeğine bölünür).
+    // ekranda sabit (kamera ölçeğine bölünür); etiketin ölçüsü setOver'da ölçüldü (iki satıra sarabilir).
     const cam = deps.current.vp.get().s || 1;
     const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches;
-    const to = keyboardCopySpot(n, { w, h }, L.nodes, { gap: KEY_COPY_GAP / cam, chip: KEY_COPY_CHIP / cam, phone });
+    const chip = Math.max(chipBox.current.h, KEY_COPY_CHIP) / cam;
+    const chipW = chipBox.current.w / cam;
+    const to = keyboardCopySpot(n, { w, h }, L.nodes, { gap: KEY_COPY_GAP / cam, chip, chipW, phone });
+    setSide(to.side);
     const tr = deps.current.reduce ? reducedTransition : springs.snappy;
-    animate(mv.x, to.x, tr);
-    animate(mv.y, to.y, tr);
+    animate(mv.x, to.x + (w - w0) / 2, tr);
+    animate(mv.y, to.y + (h - h0) / 2, tr);
     animate(mv.k, k, tr);
-    const x0 = Math.min(n.x, to.x);
-    const y0 = Math.min(n.y, to.y - KEY_COPY_CHIP / cam);
-    void deps.current.vp.focus({ x: x0, y: y0, w: Math.max(n.x + n.w, to.x + w) - x0, h: Math.max(n.y + n.h, to.y + h) - y0 });
-  }, [mv, setOver]);
+    const cx = to.x + chipOffset(to.side, w, chipW);
+    const x0 = Math.min(n.x, to.x, cx);
+    const y0 = Math.min(n.y, to.y - chip);
+    void deps.current.vp.focus({ x: x0, y: y0, w: Math.max(n.x + n.w, to.x + w, cx + chipW) - x0, h: Math.max(n.y + n.h, to.y + h) - y0 });
+  }, [mv, setOver, setSide]);
 
   const onBeforeDragStart = useCallback((e: BeforeDragStartEvent) => {
     const id = String(e.operation.source?.id ?? '');
@@ -435,6 +464,7 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     mv.cy.jump(0);
     mv.sw.jump(0);
     snapId.current = null;
+    setSide(null);
     chipBox.current = { w: 0, h: 0 };
     // görünür tuval: tuval kutusu ∩ pencere, yapışkan antedin altı (telefonda sayfa kayabilir)
     if (chart) {
@@ -479,7 +509,7 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     } else {
       raf.current = requestAnimationFrame(edgeLoop);
     }
-  }, [mv, toWorld, keyMove, edgeLoop]);
+  }, [mv, toWorld, keyMove, edgeLoop, setSide]);
 
   const onDragMove = useCallback((e: DragMoveEvent) => {
     const a = active.current;

@@ -323,6 +323,7 @@ export const tr = {
   'dnd.chip.self': 'Kendi üzerine bırakılamaz',
   'dnd.chip.invalidTarget': 'Buraya taşınamaz',
   'dnd.chip.noop': 'Zaten burada',
+  'dnd.chip.refused': '{target}: {reason}',
   'dnd.dropped': 'Senaryoya eklendi: {text}',
   'dnd.canceled': 'Taşıma iptal edildi; {name} yerinde.',
   'dnd.noTarget': 'Bırakılacak hedef yok; {name} yerinde.',

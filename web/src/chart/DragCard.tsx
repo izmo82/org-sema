@@ -1,7 +1,8 @@
 // Sürüklenen kartın kopyası (dünya katmanında, kameranın içinde). Konum/ölçek Motion değerleri; işaretçiye göre kayma
 // (ox/oy) konuma eklenir. Kaldırma büyümesi ve gölge CSS (.is-lifted, @starting-style ile yayla girer), eğim --tilt
 // CSSOM ile (satır içi stil özniteliği yok). Bırakınca .is-settling: büyüme ve eğim söner, gölge --shadow-1'e iner.
-// Kopyanın üstündeki etiket (iniş yeri ya da bırakılamama nedeni) ve geçersiz durumu useChartDrag DOM'a yazar
+// Kopyanın üstündeki etiket (iniş yeri ya da reddeden kartın adı + neden), geçersiz durumu ve kopyanın hedefe göre yanı
+// (data-side: solda etiket sağ kenarla hizalı) useChartDrag DOM'a yazar
 // (data-over, .drag-card__chip-text); etiket ekranda sabit boyutta kalsın diye --chip-scale = 1 / (kamera × kart ölçeği).
 import { motion, useTransform } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';

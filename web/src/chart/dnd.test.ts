@@ -1,6 +1,6 @@
 import { applyOps, wouldCycle, type OrgState } from '@os/domain';
 import { describe, expect, it } from 'vitest';
-import { clampCopy, createDropJudge, dropToOp, hitTest, keyboardCopySpot, nextTarget, sourceOfNode, targetOfNode, type DropTarget } from './dnd.ts';
+import { chipOffset, clampCopy, createDropJudge, dragChipText, dropToOp, hitTest, keyboardCopySpot, nextTarget, sourceOfNode, targetOfNode, type CopySpot, type DropTarget } from './dnd.ts';
 import { nodeIds } from './layout.ts';
 import { largeOrg, smallOrg } from './testFixtures.ts';
 
@@ -291,5 +291,116 @@ describe('keyboardCopySpot + bounds: sığdırma boşluğu yok ederse başka yer
     const nodes = [target, { id: 'fd', x: 576, y: 630, w: 216, h: 64 }, { id: 'ali', x: 316, y: 740, w: 216, h: 64 }];
     const s = keyboardCopySpot(target, copy, nodes, { gap: 16, chip: 30, bounds: { x: 88, y: 300, w: 680, h: 600 }, pad: 8 });
     expect(s.x + copy.w <= target.x - 16 || s.x >= target.x + target.w + 16 || s.y - 30 >= target.y + target.h + 16 || s.y + copy.h <= target.y - 16).toBe(true);
+  });
+});
+
+describe('dragChipText: kopyanın üstündeki etiket (fix 4, N1)', () => {
+  const body = { kind: 'movePerson', personId: 'p3', toDepartmentId: 'd1', toUnitId: 'u2', toManagerId: 'p5' } as const;
+
+  it('geçerli hedefte iniş yeri: "<ad> altına" (değişmedi)', () => {
+    expect(dragChipText({ ok: true, body }, 'Mehmet Arslan')).toBe('Mehmet Arslan altına');
+  });
+
+  it('geçersiz hedefte reddeden kartın adı ve neden: "<ad>: <neden>"', () => {
+    expect(dragChipText({ ok: false, reason: 'cycle' }, 'İbrahim Bulut')).toBe('İbrahim Bulut: Kendi altındakine bağlanamaz');
+    expect(dragChipText({ ok: false, reason: 'invalidTarget' }, 'Çağrı Merkezi')).toBe('Çağrı Merkezi: Buraya taşınamaz');
+    expect(dragChipText({ ok: false, reason: 'self' }, 'Halil Eren')).toBe('Halil Eren: Kendi üzerine bırakılamaz');
+  });
+
+  it('"zaten burada" ret değildir: ad eklenmez', () => {
+    expect(dragChipText({ ok: false, reason: 'noop' }, 'Aslı Ünal')).toBe('Zaten burada');
+  });
+
+  it('ad bilinmiyorsa yalnız neden (başta ":" kalmaz)', () => {
+    expect(dragChipText({ ok: false, reason: 'cycle' }, '')).toBe('Kendi altındakine bağlanamaz');
+  });
+});
+
+describe('keyboardCopySpot: kopya üzerinde durulan karta ait görünür (fix 4, N1)', () => {
+  type B = { x: number; y: number; w: number; h: number };
+  const gapOf = (a: B, b: B) => Math.hypot(Math.max(0, a.x - (b.x + b.w), b.x - (a.x + a.w)), Math.max(0, a.y - (b.y + b.h), b.y - (a.y + a.h)));
+  const area = (a: B, b: B) => Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+  // drag-invalid-1366x768 (ölçülen yerleşim, sıra aralığı 108): Halil Eren, altındaki İbrahim Bulut'un üstünde. Sağda
+  // Fatma, altta Ali, üstte kaynağın izi; sol yer boş ama tam üstünde Mehmet var: etiket Mehmet'e (12) İbrahim'den (16)
+  // yakın, kopya Mehmet'e ait görünüyordu.
+  const target = { id: 'ibrahim', x: 411, y: 446, w: 216, h: 64 };
+  const mehmet = { id: 'mehmet', x: 163, y: 338, w: 216, h: 64 };
+  const ghost = { id: 'halil', x: 403, y: 338, w: 216, h: 64 };
+  const fatma = { id: 'fatma', x: 667, y: 446, w: 216, h: 64 };
+  const ali = { id: 'ali', x: 411, y: 554, w: 216, h: 64 };
+  const copy = { w: 222, h: 66 };
+  const bounds = { x: 88, y: 189, w: 862, h: 579 };
+  const opts = { gap: 16, chip: 32, chipW: 200, bounds, pad: 8 };
+  const LEFT = 411 - 16 - 222;
+  /** Kopya ve üstündeki etiket (sol yerde sağ kenarlar hizalı). */
+  const parts = (s: CopySpot, chipW: number, chip = 32): B[] => [{ x: s.x + chipOffset(s.side, copy.w, chipW), y: s.y - chip, w: chipW, h: chip }, { x: s.x, y: s.y, ...copy }];
+  const nearest = (s: CopySpot, to: B[], chipW: number) => Math.min(...to.flatMap((n) => parts(s, chipW).map((p) => gapOf(p, n))));
+
+  it('komşu kart hedeften yakınsa o yer atlanır: kopya hedefin yanında, etiketi hedefin üst kenarı hizasında', () => {
+    const others = [mehmet, ghost, fatma, ali];
+    const s = keyboardCopySpot(target, copy, [target, ...others], opts);
+    expect(s).toEqual({ x: LEFT, y: 446 + 32, side: 'left' });
+    // hedef en yakın kart (eski yerde Mehmet 12 uzaktaydı); hedefle ve başka kartla örtüşme yok
+    expect(nearest({ x: LEFT, y: 446, side: 'left' }, others, 200)).toBe(12);
+    expect(nearest(s, [target], 200)).toBe(16);
+    expect(nearest(s, others, 200)).toBeGreaterThan(16);
+    expect(parts(s, 200).reduce((sum, p) => sum + [target, ...others].reduce((a, n) => a + area(p, n), 0), 0)).toBe(0);
+  });
+
+  it('komşu hedeften yakın değilse yer aynı kalır (sol, üst kenarla hizalı)', () => {
+    const far = { ...mehmet, y: 280 };
+    expect(keyboardCopySpot(target, copy, [target, far, fatma, ali], opts)).toEqual({ x: LEFT, y: 446, side: 'left' });
+  });
+
+  it('her boş yerde bir komşu daha yakınsa komşusuna en uzak boş yer seçilir (örtüşme yok)', () => {
+    // kaydırılmış sol yerin hemen altında da kart var (10); üst hizalı sol yer Mehmet'e 12: o seçilir
+    const lowLeft = { id: 'low', x: 163, y: 554, w: 216, h: 64 };
+    const s = keyboardCopySpot(target, copy, [target, mehmet, ghost, fatma, ali, lowLeft], opts);
+    expect(s).toEqual({ x: LEFT, y: 446, side: 'left' });
+  });
+
+  it('klavyede (sınırsız) de aynı tercih', () => {
+    const s = keyboardCopySpot(target, copy, [target, mehmet, ghost, fatma, ali], { gap: 16, chip: 32, chipW: 200 });
+    expect(s).toEqual({ x: LEFT, y: 446 + 32, side: 'left' });
+  });
+
+  it('kopyadan geniş, iki satırlık etiket (ad + neden): etiket de başka karta ve hedefe binmez', () => {
+    const wide = { ...opts, chipW: 280, chip: 46 };
+    // sağ boşsa sağ: etiket hedefin sağ üst köşesinden başlar
+    const r = keyboardCopySpot(target, copy, [target, mehmet, ghost, ali], wide);
+    expect(r).toEqual({ x: 411 + 216 + 16, y: 446, side: 'right' });
+    // sağ doluysa: üst hizalı sol yerde etiket Mehmet'e binerdi → kaydırılmış sol; etiket sağ kenarı hedefin 16 solunda
+    const all = [target, mehmet, ghost, fatma, ali];
+    const l = keyboardCopySpot(target, copy, all, wide);
+    expect(l).toEqual({ x: LEFT, y: 446 + 46, side: 'left' });
+    const [chip, body] = parts(l, 280, 46) as [B, B];
+    expect(chip.x + chip.w).toBe(411 - 16);
+    for (const n of all) expect(area(chip, n) + area(body, n)).toBe(0);
+  });
+
+  it('geniş etiket tuvalden taşıyorsa o yer boş sayılmaz', () => {
+    // sağ yer: kopya sığar (643 + 222 ≤ 942) ama 330 genişliğindeki etiket sığmaz (973); solda etiket soldan taşar (65 < 96)
+    const s = keyboardCopySpot(target, copy, [target], { ...opts, chipW: 330 });
+    expect(s.side).toBe('below');
+    expect(s.x + 330).toBeLessThanOrEqual(bounds.x + bounds.w - 8);
+  });
+});
+
+describe('clampCopy + chipOffset: sol yerde etiket sağa hizalı (fix 4, N1)', () => {
+  it('chipOffset: solda sağ kenarlar hizalı, öbür yerlerde sol kenarlar', () => {
+    expect(chipOffset('left', 222, 280)).toBe(-58);
+    expect(chipOffset('left', 222, 180)).toBe(42);
+    expect(chipOffset('right', 222, 280)).toBe(0);
+    expect(chipOffset('below', 222, 280)).toBe(0);
+    expect(chipOffset(null, 222, 280)).toBe(0);
+  });
+
+  it('kopyanın soluna taşan etiket de tuvalin içinde tutulur', () => {
+    const bounds = { x: 0, y: 0, w: 400, h: 800 };
+    const size = { w: 200, h: 60, chipW: 260, chipH: 30, chipDx: -60 };
+    // etiket kopyanın 60 solundan başlar: kopya en az 8 + 60'ta durur
+    expect(clampCopy({ x: 20, y: 100 }, size, bounds, 8)).toEqual({ x: 68, y: 100 });
+    // sağda sınır kopyanın kendisi (etiket sağ kenarla hizalı)
+    expect(clampCopy({ x: 390, y: 100 }, size, bounds, 8).x).toBe(400 - 8 - 200);
   });
 });
