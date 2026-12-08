@@ -20,12 +20,32 @@ işverene maliyeti ne. Değişiklikler önce bir **senaryoda** denenir, karşıl
   arasında yüzde olarak dağıtma (toplam her zaman %100).
 - **Dağıtım:** Genel Müdürlük gibi bir dağıtıcının maliyetini, seçilen departman ya da birimlerin emeğine göre hastanelere
   dağıtır; kaynak → hedef tablosu ve Excel.
-- **Senaryolar:** Taslak açma, kişi/birim taşıma (sürükle-bırak ya da klavye), yeni kişi/birim ekleme, yıllık zam oranı
-  deneme, iki senaryoyu karşılaştırma ve onaylama. Aynı anda iki kişi aynı senaryoyu değiştirirse ikincisine uyarı çıkar,
-  hiçbir şey kaybolmaz.
-- **Yönetim** (yalnız yönetici): Kullanıcılar (ekle, rol ver, pasifleştir), bordro Parametreleri (yıl yıl vergi dilimleri,
-  SGK oranları; "doğrulandı" işareti), Excel'den İçe aktar (şablon, satır satır hata listesi, önizleme, tek seferde içe
-  alma), Denetim kaydı ve Ayarlar (ayrılan personelin verisini belirli gün sonra silme).
+- **Senaryolar:** Taslak açma, kişi/birim taşıma (sürükle-bırak, klavye ya da kartın "Taşı…" düğmesiyle açılan liste),
+  yeni kişi/birim ekleme, yıllık ücret artışı oranı deneme, iki senaryoyu karşılaştırma ve onaylama. Aynı anda iki kişi
+  aynı senaryoyu değiştirirse ikincisine uyarı çıkar, hiçbir şey kaybolmaz. Onay penceresi açıkken senaryo başka yerde
+  değişirse onay yapılmaz: liste yenilenir, "değişti" uyarısı çıkar ve yeni liste yeniden onaya sunulur.
+- **Artışlı görünüm:** Şema ve Hastaneler ekranında, senaryo açmadan canlı tutarları bir ücret artışı oranıyla görmeyi
+  sağlar. Yalnız görünümdür; hiçbir yere kaydedilmez.
+- **Canlı düzeltme** (yalnız yönetici, senaryo kapalıyken): Değişiklik hemen gerçek veriye yazılır.
+  - **İşe giriş:** "Yeni kişi (işe giriş)" ile kişi eklenir; eforu kadro hastanesine %100 yazılır. Kadro hastanesi
+    listede yoksa pencereden "Hastane ekle" ile eklenir; hastane eklenince işe giriş penceresine geri dönülür, yazılanlar
+    kaybolmaz ve yeni hastane seçili gelir.
+  - **Kişiyi düzenle:** Ad, soyad, unvan, işe başlama tarihi, özel durum ve fotoğraf düzeltilir; kişinin ayrılışı
+    kaydedilir. Ayrılış tarihi işe başlama tarihinden önce ve bugünden 366 günden daha ileri olamaz.
+  - **Departman ve birim:** Adı, açıklaması ve yöneticisi (departmanda ayrıca rengi) düzeltilir. Yeni birim senaryoda
+    eklenir.
+  - **Hastane:** "Hastane ekle" ile eklenir; "Hastaneyi düzenle…" ile adı, kodu ve dağıtıcı işareti düzeltilir.
+  - **Dağıtıcı işareti:** Bir hastane dağıtıcı olarak işaretlenir ya da işaret kaldırılır (Hastaneler ve Dağıtım
+    ekranlarından).
+  - Ücret, efor, birim ve yönetici değişiklikleri canlıda doğrudan yapılmaz; önce senaryoda denenir.
+- **Yönetim:**
+  - **Parametreler:** Herkes görür; yalnız yönetici değiştirir. Bordro parametreleri yıl yıl girilir (vergi dilimleri,
+    SGK oranları, "doğrulandı" işareti). İki yönetici aynı yılı aynı anda değiştirirse sonra kaydeden üstüne yazamaz:
+    kaydı yapılmaz, güncel değerleri yükleme uyarısı çıkar.
+  - Yalnız yönetici: Kullanıcılar (ekle, rol ver, pasifleştir), Excel'den İçe aktar (şablon, satır satır hata listesi,
+    önizleme, tek seferde içe alma), Denetim kaydı ve Ayarlar (ayrılan personelin verisini belirli gün sonra silme).
+  - İçe aktarmada ekranda ilk 500 hata gösterilir; hataların tamamı "Hata raporunu indir" ile Excel olarak indirilir.
+    Raporda ücret ya da maliyet yoktur; indirme denetim kaydına yazılır.
 
 ### Maliyet nasıl hesaplanır
 
@@ -38,7 +58,8 @@ işverene maliyeti ne. Değişiklikler önce bir **senaryoda** denenir, karşıl
 ### Roller
 
 - **Yönetici:** her şeyi görür ve değiştirir.
-- **Kullanıcı:** her şeyi görür (maaş ve maliyet dahil), hiçbir şeyi değiştiremez.
+- **Kullanıcı:** her şeyi görür (maaş ve maliyet dahil), hiçbir şeyi değiştiremez. Parametreler ekranını salt okunur
+  açar; Kullanıcılar, İçe aktar, Denetim ve Ayarlar ekranları menüsünde yoktur.
 - Giriş kurumun Microsoft hesabıyla yapılır; misafir hesaplar giremez. İlk yönetici kurulumda komutla eklenir.
 
 ### Kişisel veri
@@ -57,6 +78,8 @@ işverene maliyeti ne. Değişiklikler önce bir **senaryoda** denenir, karşıl
 
 - Arayüz yalnız Türkçe; tablette tam, telefonda okunur. Mobil uygulama yok.
 - Gerçek dokunmatik cihazda, Safari'de ve Firefox'ta denenmedi.
-- Uçtan uca otomatik testler henüz yok; sonraki adımda eklenecek.
+- Uçtan uca otomatik testler var (Playwright): Chromium ve WebKit motorlarında masaüstü, tablet ve telefon
+  genişliklerinde, yönetici ve kullanıcı rolleriyle çalışır. Son çalıştırmanın sonucu `docs/IMPLEMENTATION_STATUS.md`
+  içinde. WebKit testleri Safari'nin motorunu dener, Safari'nin kendisini değil.
 - Bulut kurulumu (Azure) hiç yapılmadı; kurulum dosyası yazıldı ama derlenmedi.
 - Ertelenen küçük düzeltmelerin tam listesi: `docs/IMPLEMENTATION_STATUS.md` → "Bilinen sınırlar / ertelenenler".

@@ -2,7 +2,10 @@
 
 Neyin yapıldığı, nasıl doğrulandığı ve neyin doğrulanmadığı. Her görev kendi bölümünü ekler.
 
-## Genel durum (Task 16 düzeltme turu 1 sonu, 2026-12-08)
+## Genel durum (Task 16 düzeltme turu 1 sonu, 2026-12-08; son düzeltme dalgası 2026-12-09)
+
+Son düzeltme dalgası (2026-12-09) sonuçları tablonun altında değil, "Son düzeltme dalgası" bölümünde (en güncel sayılar
+oradadır; tablo T16/T17 geçmişini gösterir).
 
 Dürüst özet: uygulama yerelde yapıldı ve test edildi; bulutta **hiçbir şey dağıtılmadı**. Ayrıntı ve kanıt yolları aşağıdaki
 görev bölümlerinde; doğrulanmamış her şey "Doğrulanmamış" bölümünde, ertelenen küçük bulgular "Bilinen sınırlar" bölümünde.
@@ -568,6 +571,46 @@ Eksik madde yok. Gerçek cihazda hiçbir madde denenmedi.
   derlemesi temiz (giriş 139,88 kB); `pnpm e2e` 150 geçti, 61 atlandı, 1 başarısız (`round3-e2e.txt`: azaltılmış harekette sürükle-bırak oturması 120 ms'yi aştı; tabanda da kararsız, 5 tekrarda 2 kez, `round3-motion-repeat5-base.txt`); envanter 31/31, 140 ekran görüntüsü
   (`round3-envanter-run.txt`). Kanıtlar `task-17-evidence/round3-*`, ayrıntı `task-17-report.md` "Fix round 3".
 
+## Son düzeltme dalgası (dal incelemesi A/B/C, 2026-12-09)
+
+Kaynak: `.superpowers/sdd/2026-12-07-organizasyon-semasi/final-fix-wave.md`; rapor `final-fix-report.md`, kanıtlar
+`final-fix-evidence/`. Her ürün hatası önce kırmızı test (taban 46e7cca), sonra yeşil.
+
+- **Onay listesi (F-B1):** onay yalnız kullanıcının gördüğü listeyi uygular. Senaryo bu arada değiştiyse yeniden denenmez:
+  liste yenilenir, "değişti" uyarısıyla yeniden onaya sunulur; kaydedilmemiş işlem varken onay düğmesi kapalıdır.
+- **Senaryo işlemi doğrulaması (F-A2):** ad 1–200 (kırpılır), açıklama ≤2000, renk '' ya da #rrggbb, sicil 1–50,
+  fotoğraf işareti senaryoda hep yok, ücret tavanı 1.000.000.000,00 TL (kuruşta 10^11; kişi ucu ve Excel de). Onay her
+  işlemi sıkı şemayla yeniden okur; geçersiz eski işlem varsa hiçbir şey yazılmadan 409 `invalidValue`. Eski işlemler
+  gevşek şemayla okunmaya ve geri alınmaya devam eder.
+- **Ayrılış tarihi (F-A3):** işe başlama ≤ ayrılış ≤ bugün + 366 gün (sunucu ve form). Saklama silmesi en geç tarihten
+  sayar: `greatest(left_at, left_recorded_at)`. Karar: eski kayıtlarda `left_recorded_at` boş, saat `left_at`'ten
+  işler (geri doldurma yok; KVKK silmesini geciktirmemek için).
+- **Parametre eşzamanlılığı (F-A1):** `payroll_params.revision`; kayıt `x-params-revision` ile gelir, uyuşmazsa 409
+  `paramsStale` ve kayıt yazılmaz. Denetim kaydı önce/sonra değerlerini tutar. Karar: uyarıdan sonra bilerek yeniden
+  kaydetmek yeni revizyonla üstüne yazmaktır.
+- **Azaltılmış hareket (F-B2):** ikinci geçiş gelirse yay yerine anlık atlama; `motion.spec` 10 tekrarda 20/20.
+- **Belge başlığı (F-B3):** her ekran kendi başlığını verir (`Ekran · Senaryo: ad · Organizasyon şeması`; giriş ekranı dahil).
+- **Hata raporu (F-C1):** içe aktarmada hataların tamamı "Hata raporunu indir" ile Excel (yalnız yönetici, denetim
+  kaydına yazılır, tutar yok); ekranda ilk 500 ve sınır yazılı.
+- **Sürüm notları (F-C2):** `docs/SURUM_NOTLARI.md` gönderilenle uyumlu (e2e var, Parametreler kullanıcıya salt okunur,
+  işe giriş, kişi düzenleme/ayrılış, hastane ekleme/düzenleme, dağıtıcı işareti, "Taşı…", "Artışlı görünüm").
+- **Bildirim payı (F-T1):** yığın boşalınca, kutu değişince ya da kalkınca `--toast-reserve` temizlenir; pay en çok 25dvh.
+- **İşe giriş → Hastane ekle (Z-C1):** hastane eklenince ya da vazgeçilince işe giriş kutusuna dönülür, yazılanlar korunur,
+  yeni hastane seçili. Eski `inventory.spec` (439) ve `toast-layer.spec` (`hireWithToast`) elle yeniden açma adımı geri
+  dönüşü sınayan adımla değişti; gerekçe dosyalarda.
+- **Rol denetimi (Z-C2):** yazma denetimleri listesi tr anahtarlarından türetilir (düğme, anahtar, metin kutusu, bağlantı);
+  yöneticide her biri bulunur, kullanıcıda hiçbiri.
+- **768 liste ayırıcısı (Z-R1):** "·" kendinden önceki hastaneye yapışık.
+- **744 px (Z-744):** kullanıcı listesi zaten sığıyordu; yönetici listesi ~23 px taşıyordu. 721–767'de yönetici listesinde
+  sayfa kenarı 8 px, tutarlar Archivo %75 genişlikte; hiçbir sütun ya da öğe gizlenmedi, 768 ve üstü değişmedi.
+- **Sonuçlar (2026-12-09):** `pnpm test` 71 dosya / 1060 test, çıkış 0 (+18; eski testlerden yalnız
+  org-api 30 gün silme testinin kayıt günü satırı değişti, gerekçe testte); tür denetimi temiz; web derlemesi temiz (giriş
+  142,19 kB); `pnpm e2e` 187 geçti, 87 atlandı (43'ü `firefox-1280`: Firefox bu makinede açılmıyor; kalanlar projeye
+  göre gerekçeli atlamalar), başarısız ve kararsız yok, 21 spec dosyası; azaltılmış hareket 10 tekrarda 20/20; envanter
+  31/31. Envanterin yeniden çekiminde içe aktarma hata tablosunun masaüstünde kartı taşırdığı görüldü (F-A2'nin uzun tutar
+  iletisi); düzeltildi, önce kırmızı test (`import.spec` "hata tablosu kartın içinde kalır"), envanter yeniden çekildi.
+  Kanıtlar `final-fix-evidence/{test,typecheck,build,e2e,envanter-run}.txt`.
+
 ## Doğrulanmamış
 
 CLAUDE.md'den taşındı (Task 16):
@@ -622,6 +665,9 @@ Task 16 sonunda da doğrulanmamış olanlar:
   e2e sütunu artık gerçek dosyaları gösterir. Envanter yürüyüşü e2e yığınında (`org_sema_test`) yapıldı.
 - **CI araçları yerelde:** semgrep ve gitleaks bu makinede çalıştırılmadı; yalnız `.github/workflows/ci.yml` tanımı var. T17: yine
   çalıştırılmadı (araç yok).
+- **Son düzeltme dalgası:** parametre çakışması iki gerçek yönetici oturumuyla değil, e2e'de "başka oturumun" kaydı aynı
+  sayfadan önbelleği atlayan bir API isteğiyle benzetilerek sınandı (API testinde eski sürümle kayıt ayrıca; gerçekten aynı anda gelen iki kayıt `for update` kilidine dayanır, yarış testi yok); 744 px
+  gerçek iPad mini'de değil emülasyonda; hata raporu Excel'i Excel uygulamasında açılmadı (exceljs ile geri okundu).
 - **Hukuk:** `docs/KVKK.md` hukuki dayanak sütunu "avukat onayı bekler"; aydınlatma metni yok; özel durum alanı (m.6 riski)
   açık karar (ipucu ve şablondaki sağlık örneği kaldırıldı; alanın kendisi ve hukuki karar duruyor).
 
@@ -661,6 +707,8 @@ Task 7
   tarihleri Europe/Istanbul; (5) senaryo `addPerson` `hasPhoto:false` zorla; (6) son yönetici sayımı yalnız bağlı
   yöneticiler; (7) eşzamanlı iki oturum revizyon testi, etkin kişiyi atlayan silme testi; (8) sıfır işlemli onay sürüm
   artırır, `params.update` denetiminde önce/sonra, `leftAt ≥ startDate` — son dal incelemesinde değerlendirilecek.
+  Son düzeltme dalgasında yapıldı: (5) `hasPhoto:false` zorlanır (F-A2); (8) `params.update` denetiminde önce/sonra (F-A1)
+  ve `leftAt ≥ startDate` (F-A3). Diğerleri ertelenmiş durur.
 
 Task 8
 - `validate.ts:287` güvenlik ağı hataları hep Personel sayfasına yazılıyor ve iletide ham kod — son dal incelemesinde değerlendirilecek.
@@ -683,7 +731,7 @@ Task 9
 - 401 → `/giris` `session.expired` iletisi olmadan (`?hata=oturum`) — son dal incelemesinde değerlendirilecek.
 - HoverCard `aria-describedby`'ı ezer; belge Esc'i Dialog'u da kapatır; çevirmeden sonra giriş yönü; çapa yeniden bağlanmaz — son dal incelemesinde değerlendirilecek.
 - Toast zamanlayıcısı odakta durmaz; aynı ileti yeniden duyurulmaz — son dal incelemesinde değerlendirilecek.
-- Sabit `<title>`; rota başına başlık/odak/duyuru yok (WCAG 2.4.2) — son dal incelemesinde değerlendirilecek.
+- ~~Sabit `<title>`~~ (son düzeltme dalgası F-B3: ekran başına başlık); rota başına odak/duyuru yok — son dal incelemesinde değerlendirilecek.
 - `base.css:45` her odaklı öğede köşe yuvarlama; `format.ts` `EMPTY` `tr['fmt.empty']`'yi atlar — son dal incelemesinde değerlendirilecek.
 - Tablo seçili satırı bordo ton, "Seçim mürekkeptir" ile çelişir (T12 için karar verilmişti) — son dal incelemesinde değerlendirilecek.
 - `.panel` örtüsü <1280'de odak taşıma, Esc, odağı geri verme; telefonda sarılan antet ile üst boşluk (T12/T13'e taşınmıştı) — son dal incelemesinde değerlendirilecek.
@@ -841,7 +889,8 @@ Task 17
   bilgi kartı "Tüm bağları göster"/yakınlaştırma/küçük harita üstünde; 768'de bildirim yakınlaştırma denetimlerinin
   üstünde; 768 hastanelerde yalnız metin kaydırma ipucu; `/liste` 768 üst çubuk ikinci satır; 375 gezinme şeridinde
   "Ayarlar" kesik — son dal incelemesinde değerlendirilecek.
-- e2e `motion.spec` "sürükle-bırak oturması anlık" (azaltılmış hareket) kararsız: bırakmadan sonraki en uzun hareket
+- ~~e2e `motion.spec` "sürükle-bırak oturması anlık" (azaltılmış hareket) kararsız~~ (son düzeltme dalgası F-B2: 10 tekrarda
+  20/20; ölçüm bölütlemesi de düzeltildi): bırakmadan sonraki en uzun hareket
   zaman zaman 120 ms'yi aşar (`pos:root`, `pos:per:…`); fix round 3 tabanında (0b70aef) 5 tekrarda 2 kez, round 3 ile
   1 kez (`task-17-evidence/round3-motion-repeat5*.txt`) — son dal incelemesinde değerlendirilecek.
 - 768 personel listesi tüm sütunları sığdırmak için 12 px dar yazı kullanır; senaryo antedi ad sarınca yükselir.
