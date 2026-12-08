@@ -62,19 +62,35 @@ export function chooseFit(
 
 /**
  * Filtre odağı (Task 12): eşleşenlerin her ayrıntı düzeyindeki dünya dikdörtgeninden kamera. Kişi düzeyinde okunur
- * ölçekte (kişi bandı; kilitliyse her ölçek) sığıyorsa kişi, değilse birim bandında sığıyorsa birim, yoksa departman.
+ * ölçekte (kişi bandı; kilitliyse her ölçek) sığıyorsa kişi; sığmıyor ama tablet/telefonda (`compact`) küme küçükse
+ * (bandın alt ucunda alanı en çok iki ekran) yine kişi, ilk eşleşmeye (`first`) bakarak; değilse birim bandında sığıyorsa birim, yoksa departman.
  * Ölçek en çok 1 (tek eşleşme kartı büyütülmez); dikdörtgen dolgu içinde ortalanır. Eşleşme yoksa null.
  */
-export function chooseFocus(rects: Record<Detail, Rect | null>, size: Size, pad: Pad, locked: boolean): FitChoice | null {
+export function chooseFocus(
+  rects: Record<Detail, Rect | null> & { first?: Rect | null }, size: Size, pad: Pad, locked: boolean,
+  opts: { compact?: boolean } = {},
+): FitChoice | null {
   const people = rects.people;
   if (!people) return null;
-  const at = (r: Rect, s: number): View => {
-    const aw = size.w - pad.left - pad.right;
-    const ah = size.h - pad.top - pad.bottom;
-    return { s, x: pad.left + (aw - r.w * s) / 2 - r.x * s, y: pad.top + Math.max(0, (ah - r.h * s) / 2) - r.y * s };
-  };
+  const aw = size.w - pad.left - pad.right;
+  const ah = size.h - pad.top - pad.bottom;
+  const at = (r: Rect, s: number): View => ({ s, x: pad.left + (aw - r.w * s) / 2 - r.x * s, y: pad.top + Math.max(0, (ah - r.h * s) / 2) - r.y * s });
   const sp = fitScale(people, size, pad, 1);
   if (locked || sp >= DETAIL_THRESHOLDS.people) return { detail: 'people', view: at(people, sp), locked };
+  // Tablet/telefon (`compact`), küçük küme (kişi bandının alt ucunda alanı en çok iki ekran, hiçbir yönde üç ekrandan uzun değil): kişiler okunur
+  // ölçekte açılır; ilk eşleşme yatayda ortada (küme kenarı ekran kenarını geçmez), sığmayan küme üstten başlar;
+  // kalanına kaydırılır. Telefonda birim ağacı ekrandan geniş olduğu için genişlik değil alan ölçülür.
+  const s = DETAIL_THRESHOLDS.people;
+  const cw = people.w * s;
+  const chh = people.h * s;
+  if (opts.compact && cw * chh <= 2 * aw * ah && cw <= 3 * aw && chh <= 3 * ah) {
+    const first = rects.first ?? people;
+    let x = pad.left + aw / 2 - (first.x + first.w / 2) * s;
+    if (people.w * s <= aw) x = pad.left + (aw - people.w * s) / 2 - people.x * s;
+    else x = clamp(x, pad.left + aw - (people.x + people.w) * s, pad.left - people.x * s);
+    const y = people.h * s <= ah ? pad.top + (ah - people.h * s) / 2 - people.y * s : pad.top - people.y * s;
+    return { detail: 'people', view: { s, x, y }, locked };
+  }
   const units = rects.units;
   if (units) {
     const su = fitScale(units, size, pad, 1);

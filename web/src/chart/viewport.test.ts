@@ -324,6 +324,41 @@ describe('chooseFocus (filtre eşleşmelerine kamera)', () => {
     expect(huge.detail).toBe('departments');
     expect(huge.view.s).toBeLessThan(0.35);
   });
+  it('küçük eşleşme kümesi (kişi bandında alanı en çok iki ekran) kişi düzeyinde açılır: ilk eşleşme yatayda ortada', () => {
+    // telefon: 375×600, dolgu 16; 9 kişilik birim ağacı 950×400 → 0,7'de 665×280 (ekrandan geniş, alanı iki ekrandan az)
+    const phone = { w: 375, h: 600 };
+    const p16 = { top: 16, right: 16, bottom: 16, left: 16 };
+    const first = r(365, 0, 220, 64);
+    const c = chooseFocus({ people: r(0, 0, 950, 400), units: r(380, -120, 240, 90), departments: r(300, -300, 300, 90), first }, phone, p16, false, { compact: true })!;
+    expect(c.detail).toBe('people');
+    expect(c.view.s).toBeCloseTo(0.7);
+    // ilk eşleşmenin ortası yatayda dolgu içinin ortasında; küme dikeyde sığdığı için dikeyde ortalı
+    expect(c.view.x + c.view.s * (365 + 110)).toBeCloseTo(16 + (375 - 32) / 2);
+    expect(c.view.y).toBeCloseTo(16 + (568 - 280) / 2);
+    // dikeyde sığmayan küme üstten başlar
+    const tall = chooseFocus({ people: r(0, 0, 300, 1200), units: null, departments: null, first: r(40, 0, 220, 64) }, phone, p16, false, { compact: true })!;
+    expect(tall.detail).toBe('people');
+    expect(tall.view.y).toBeCloseTo(16);
+  });
+  it('ilk eşleşmeye ortalamak kümenin dışında boşluk bırakacaksa küme kenarı ekran kenarına yaslanır', () => {
+    const phone = { w: 375, h: 600 };
+    const p16 = { top: 16, right: 16, bottom: 16, left: 16 };
+    const c = chooseFocus({ people: r(0, 0, 900, 300), units: null, departments: null, first: r(0, 0, 220, 64) }, phone, p16, false, { compact: true })!;
+    expect(c.detail).toBe('people');
+    expect(c.view.x).toBeCloseTo(16); // küme solu dolgu kenarında (solunda boş tuval yok)
+  });
+  it('büyük eşleşme kümesi (alanı iki ekrandan büyük) yine birim ya da departman düzeyine iner', () => {
+    const phone = { w: 375, h: 600 };
+    const p16 = { top: 16, right: 16, bottom: 16, left: 16 };
+    const c = chooseFocus({ people: r(0, 0, 3000, 900), units: r(0, 0, 900, 300), departments: r(0, 0, 400, 100), first: r(0, 0, 220, 64) }, phone, p16, false, { compact: true })!;
+    expect(c.detail).not.toBe('people');
+    // masaüstünde (geniş ekran) kural uygulanmaz: departman filtresi birim düzeyinde kalır
+    const desk = chooseFocus({ people: r(0, 0, 950, 400), units: r(380, -120, 240, 90), departments: null, first: r(365, 0, 220, 64) }, { w: 375, h: 600 }, p16, false)!;
+    expect(desk.detail).toBe('units');
+    // ince uzun şerit (üç ekran genişliğinden uzun) da kişi düzeyinde açılmaz
+    const strip = chooseFocus({ people: r(0, 0, 1600, 90), units: r(0, 0, 900, 120), departments: null, first: r(0, 0, 220, 64) }, phone, p16, false, { compact: true })!;
+    expect(strip.detail).not.toBe('people');
+  });
   it('kişilere kilitli şemada (küçük örgüt) her zaman kişi düzeyi', () => {
     const c = chooseFocus({ people: r(0, 0, 4000, 900), units: r(0, 0, 1800, 300), departments: r(0, 0, 900, 120) }, size, pad, true)!;
     expect(c.detail).toBe('people');

@@ -84,16 +84,30 @@ uymayan düğümler soluklaşır, kamera eşleşenlere gider. Ardından aynı ka
 Aynı çalıştırmada önceki ölçümler de yinelendi. CPU ×1 sonuçları: 60 / 59,5 / 60 / 60 fps, sürükleme 60 fps. CPU ×4
 sonuçları: 60 / 57,3 / 60 / 59,5 fps, sürükleme 59,9 fps. Hepsi hedefin (≥55 fps) üstünde; filtreden sonra gerileme yok.
 
+Düzeltme turu 1'den sonra (kamera odağı tuval boyu oturunca yeniden hesaplanır, şemada tek satırlık filtre çubuğu,
+tablet/telefonda küçük kümede kişi ayrıntısı) aynı ölçüm yinelendi (2026-12-08, aynı ortam):
+
+| Senaryo | ort. fps | p95 kare | >33 ms kare | ort. fps (CPU ×4) | p95 (CPU ×4) | >33 ms kare (CPU ×4) | en çok düğüm / çizgi |
+|---|---|---|---|---|---|---|---|
+| Filtreli şema: kamera odağı, kaydırma, tekerlek | 59,7 | 16,7 ms | 1 | 58,8 | 16,7 ms | 3 | 72 / 78 |
+
+Önceki ölçümler: CPU ×1 60 / 59,6 / 60 / 60 fps, sürükleme 60 fps; CPU ×4 60 / 57,6 / 60 / 59,5 fps, sürükleme
+59,8 fps. Hepsi hedefin (≥55 fps) üstünde; düzeltme turundan sonra gerileme yok.
+
 Tarayıcıyla doğrulanan (Playwright Chromium; yönetici ve kullanıcı; canlı ve senaryo; büyük ve küçük tohum;
 1280×800, 1366×768, 768×1024 dokunmatik, 375×812 dokunmatik):
 - Liste: 31 grup, 200 satır; grup ve tümünü daraltma; grup ve genel toplam; sıralama (`aria-sort`); satır seçimi.
   ≤1024'te yatay kayma, yapışkan kişi sütunu ve kenar gölgesi; sayfa genişliği görüntü alanını aşmaz.
 - Her filtre kategorisi, kesişim (Finans + bir birimi → 4 kişi), aksansız arama ("selcuk" → Selçuk), boş sonuç.
 - Geri/ileri ve yeniden yükleme filtreyi geri getirir; `?senaryo=` ile birlikte durur; ray Şema ↔ Liste geçişinde taşır.
-- Şemada filtre: uymayanlar soluk, eşleşenler ekranda (1280/1366'da kişi, 768/375'te birim ayrıntısı); filtre
-  temizlenince kamera dönüşümü filtreden öncekiyle aynı.
+- Şemada filtre: uymayanlar soluk, eşleşenler ekranda (bir birim: 1280/1366'da 9 kişinin 9'u, 768 ve 375'te kişi
+  ayrıntısında ilk eşleşene ortalı; departman: 1280'de birim ayrıntısı); filtre temizlenince kamera dönüşümü
+  filtreden öncekiyle aynı. Şemada filtre çubuğu her genişlikte tek satır (36 px).
+- Senaryoda "Canlıya dön" (Şema ve Liste, 1280 ve 375, yönetici ve kullanıcı): tek dokunuş, `senaryo` düşer, filtre kalır.
 - Excel: canlıda ve senaryoda indirme (`personel-YYYY-MM-DD.xlsx`), senaryoda istek `scenarioId` taşır; arşiv
-  senaryosunda düğme `aria-disabled` ve neden bildirimi; kullanıcı rolü de indirebilir (uç `requireUser`).
+  senaryosunda düğme soluk, `aria-disabled`, görünür neden notu ve neden bildirimi; kullanıcı rolü de indirebilir (uç
+  `requireUser`). Filtre ya da canlı "Artışlı görünüm" açıkken etiket "Excel'e aktar (tüm kadro)", görünür not ve
+  "Dosya tüm personeli içerir." bildirimi (telefonda "İşlemler" menü öğesinde de aynı etiket ve not).
 - Telefonda tek "Filtre (n)" düğmesi ve tam ekran sayfa, Esc sonrası odak düğmeye döner; liste eylemleri "İşlemler"
   menüsünde.
 - Şema ve kabuk işlev envanteri önce/sonra karşılaştırıldı (yönetici/kullanıcı, canlı/senaryo, 1280 ve 375): eksik yok;

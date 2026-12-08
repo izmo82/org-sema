@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { menuKey } from './menuModel.ts';
+import { clampShift, menuKey } from './menuModel.ts';
 
 describe('menü düğmesi klavye modeli (WAI-ARIA menu button)', () => {
   it('düğmede Enter, Boşluk ve Aşağı ilk öğeyi; Yukarı son öğeyi açar', () => {
@@ -22,5 +22,21 @@ describe('menü düğmesi klavye modeli (WAI-ARIA menu button)', () => {
   });
   it('boş menü açılmaz', () => {
     expect(menuKey({ open: false, index: -1, count: 0 }, 'Enter')).toEqual({ type: 'none' });
+  });
+});
+
+describe('clampShift (açılır kutu görüntü alanında kalır)', () => {
+  it('alan içindeyse kaymaz', () => {
+    expect(clampShift(20, 220, 375)).toBe(0);
+  });
+  it('soldan taşan kutu sağa itilir (telefonda sağa hizalı menü)', () => {
+    expect(clampShift(-120, 80, 375)).toBe(128);
+  });
+  it('sağdan taşan kutu sola itilir', () => {
+    expect(clampShift(300, 500, 375)).toBe(-133);
+  });
+  it('alandan geniş kutu sol kenara hizalanır', () => {
+    expect(clampShift(-50, 450, 375)).toBe(58);
+    expect(clampShift(40, 540, 375)).toBe(-32);
   });
 });

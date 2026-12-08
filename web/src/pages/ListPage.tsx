@@ -18,7 +18,7 @@ import type { SortState } from '../components/sort.ts';
 import { EMPTY_FILTER, isEmptyFilter, matchPerson } from '../filter.ts';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
-import { buildList, type ListRow } from '../listModel.ts';
+import { buildList, exportScope, type ListRow } from '../listModel.ts';
 import { pickPayrollParams } from '../chart/payrollYear.ts';
 import { departmentTones } from '../chart/tones.ts';
 import { useSession } from '../session.tsx';
@@ -95,15 +95,14 @@ function ListScreen() {
   });
   const toggleAll = useCallback(() => setCollapsed(allCollapsed ? new Set() : new Set(groups.map((g) => g.key))), [allCollapsed, groups]);
 
-  const archived = scenario?.status === 'archived';
-  const exportNotes = [
-    archived ? t('list.exportArchived') : null,
-    scenario && !archived ? t('list.exportScenario') : null,
-    !scenario && liveRaise.on && liveRaise.pct !== 0 ? t('list.exportNoRaise') : null,
-    filtered ? t('list.exportAll') : null,
-  ].filter(Boolean).join(' ');
+  // Dosya her zaman tüm kadro (senaryo açıksa senaryonun); ekran farklıysa etiket, görünür not ve bildirim söyler
+  const scope = exportScope({ filtered, liveRaise: liveRaise.on && liveRaise.pct !== 0, scenario: scenario?.status ?? 'none' });
+  const exportNotes = scope.notes.map((k) => t(k)).join(' ');
+  const showExportNote = scope.allStaffToast || scope.disabled;
+  const exportLabel = exporting ? t('list.exporting') : t(scope.label);
   const runExport = useCallback(async () => {
-    if (archived) {
+    if (scope.disabled) {
+      // Görünür nota ek olarak tıklayınca da nedeni söyler (önceki davranış korunur)
       toast.show(t('list.exportArchived'), 'error');
       return;
     }
@@ -120,17 +119,17 @@ function ListScreen() {
       a.click();
       a.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast.show(t('list.exported', { file: name }), 'success');
+      toast.show(t(scope.allStaffToast ? 'list.exportedAll' : 'list.exported', { file: name }), 'success');
     } catch (e) {
       toast.show(describeError(e), 'error');
     } finally {
       setExporting(false);
     }
-  }, [archived, scenario, toast]);
+  }, [scope.disabled, scope.allStaffToast, scenario, toast]);
 
   // Telefonda (≤720) görünür eylem en çok iki: "Filtre" (sayfada) ve bu menü; genişte düğmeler ayrı
   const menuItems: MenuItem[] = [
-    { key: 'export', label: exporting ? t('list.exporting') : t('list.export'), icon: 'download', onSelect: () => { if (!exporting) void runExport(); } },
+    { key: 'export', label: exportLabel, note: exportNotes || undefined, disabled: scope.disabled, icon: 'download', onSelect: () => { if (!exporting) void runExport(); } },
     { key: 'toggle', label: allCollapsed ? t('list.expandAll') : t('list.collapseAll'), onSelect: toggleAll },
   ];
 
@@ -187,15 +186,15 @@ function ListScreen() {
                   className="button button--secondary button--sm phone-fold"
                   onClick={() => { void runExport(); }}
                   disabled={exporting}
-                  aria-disabled={archived || undefined}
+                  aria-disabled={scope.disabled || undefined}
                   aria-describedby={exportNotes ? exportNoteId : undefined}
                   title={exportNotes || undefined}
                 >
                   <Icon name="download" size={16} />
-                  {exporting ? t('list.exporting') : t('list.export')}
+                  {exportLabel}
                 </button>
-                <span id={exportNoteId} className="sr-only">{exportNotes}</span>
-                <MenuButton className="phone-only" label={t('list.actions')} items={menuItems} />
+                {!showExportNote && <span id={exportNoteId} className="sr-only">{exportNotes}</span>}
+                <MenuButton className="phone-only" align="start" label={t('list.actions')} items={menuItems} />
               </span>
             </BarActions>
           )}
@@ -222,6 +221,12 @@ function ListScreen() {
       ) : (
         <>
           <FilterBar state={state} filter={filter} onChange={setFilter} resultCount={matching} />
+          {showExportNote && (
+            <p id={exportNoteId} className={scope.disabled ? 'list-export-note is-disabled' : 'list-export-note'}>
+              <Icon name="download" size={16} />
+              <span>{exportNotes}</span>
+            </p>
+          )}
           {list.total.count === 0 ? (
             <Empty
               title={t('list.emptyTitle')}
@@ -232,6 +237,17 @@ function ListScreen() {
           ) : (
             <TableWrap label={t('list.tableLabel')}>
               <table className="table list-table" aria-label={t('list.tableLabel')}>
+                {/* sabit sütun genişlikleri (≥1025): filtre değişince sütunlar zıplamaz */}
+                <colgroup>
+                  <col className="list-col--person" />
+                  <col className="list-col--title" />
+                  <col className="list-col--unit" />
+                  <col className="list-col--payroll" />
+                  <col className="list-col--served" />
+                  <col className="list-col--pay" />
+                  <col className="list-col--money" />
+                  <col className="list-col--annual" />
+                </colgroup>
                 <thead>
                   <tr>
                     <SortHeader label={t('list.col.person')} sortKey="name" sort={sort} onSort={setSort} />
@@ -279,7 +295,10 @@ function ListScreen() {
                             </th>
                             <td className="list-wrap">{p.title}</td>
                             <td className="list-wrap">{r.unitName ?? t('fmt.empty')}</td>
-                            <td className="list-wrap">{r.payrollHospital}</td>
+                            <td className="list-wrap list-code" title={r.payrollHospital}>
+                              <span aria-hidden="true">{r.payrollCode || r.payrollHospital}</span>
+                              <span className="sr-only">{r.payrollHospital}</span>
+                            </td>
                             <td className="list-wrap list-served"><ServedCell row={r} /></td>
                             <td className="list-wrap">{payTypeLabel(p)}</td>
                             <td className="num">{money(r.monthlyAvg)}</td>

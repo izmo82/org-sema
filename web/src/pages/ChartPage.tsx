@@ -202,7 +202,7 @@ function ChartScreen() {
         <h1 className="chart-page__title">{t('page.sema')}</h1>
         {live && <ScenarioSwitcher />}
         {scopeState && scopeState.departments.length > 0 && (
-          <FilterBar state={scopeState} filter={filter} onChange={setFilter} resultCount={filterHits} showQuery={false} />
+          <FilterBar state={scopeState} filter={filter} onChange={setFilter} resultCount={filterHits} showQuery={false} variant="chart" />
         )}
         {picked === null && paramsRows !== undefined && (
           <div className="notice notice--warning" role="status">

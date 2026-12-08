@@ -371,13 +371,17 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
     setReady(true);
   }, [ready, vp, boundsByDetail, fullPeopleBounds]);
 
-  // Yeniden boyutlanınca: kullanıcı kamerayı oynatmadıysa yeniden sığdır
+  // Yeniden boyutlanınca: kamera filtre odağındaysa (kullanıcı dokunmadıysa) odak yeni boyda yeniden hesaplanır;
+  // değilse kullanıcı kamerayı oynatmadıysa yeniden sığdırılır
   const lastSize = useRef(vp.size);
+  const filterFocused = useRef<string | null>(null);
+  const refocusRef = useRef<() => void>(() => {});
   useEffect(() => {
     const prev = lastSize.current;
     lastSize.current = vp.size;
     if (!ready || (prev.w === vp.size.w && prev.h === vp.size.h)) return;
-    if (!vp.userMoved()) fit(true);
+    if (filterFocused.current) refocusRef.current();
+    else if (!vp.userMoved()) fit(true);
   }, [vp.size, ready, fit, vp]);
 
   // ---- Motion değerleri ----
@@ -750,31 +754,27 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
   const goTo = useCallback((personId: Id) => showNode(nodeIds.person(personId)), [showNode]);
 
   // ---- Filtre odağı: eşleşenlere git; filtre kalkınca önceki görünüme dön ----
-  const beforeFilter = useRef<{ view: View; detail: Detail; collapsed: ReadonlySet<string> } | null>(null);
-  /** Ayrıntı/daraltma değişecekse yeni yerleşim işlenince, değişmeyecekse hemen kameraya gider. */
-  const moveTo = useCallback((to: { detail: Detail; collapsed: ReadonlySet<string>; view: View }) => {
+  const beforeFilter = useRef<{ view: View; detail: Detail; collapsed: ReadonlySet<string>; fitted: boolean } | null>(null);
+  /** Ayrıntı/daraltma değişecekse yeni yerleşim işlenince, değişmeyecekse hemen kameraya gider; bitince `done`. */
+  const moveTo = useCallback((to: { detail: Detail; collapsed: ReadonlySet<string>; view: View }, done?: () => void) => {
     closeCard();
     const cur = detailRef.current;
     const changeCollapsed = !sameSet(to.collapsed, collapsed);
     if (to.detail === cur && !changeCollapsed) {
-      void vp.animateTo(to.view);
+      void vp.animateTo(to.view).then(done);
       return;
     }
     const v = vp.get();
-    pending.current = { from: v, s: (v.s * DETAIL_K[cur]) / DETAIL_K[to.detail], anchor: { id: nodeIds.root }, after: () => { void vp.animateTo(to.view); } };
+    pending.current = { from: v, s: (v.s * DETAIL_K[cur]) / DETAIL_K[to.detail], anchor: { id: nodeIds.root }, after: () => { void vp.animateTo(to.view).then(done); } };
     if (changeCollapsed) setCollapsed(to.collapsed);
     if (to.detail !== cur) setDetail(to.detail);
   }, [closeCard, collapsed, vp]);
-  useEffect(() => {
-    if (!ready || focusKey === undefined) return;
-    if (!focusKey || !match) {
-      const saved = beforeFilter.current;
-      beforeFilter.current = null;
-      if (saved) moveTo(saved);
-      return;
-    }
+  /** Kullanıcı kamerayı kendisi oynatınca (sürükleme, tekerlek, tuş, denetim) filtre odağı bırakılır. */
+  const releaseFilterFocus = useCallback(() => { filterFocused.current = null; }, []);
+  const focusMatches = () => {
+    if (!focusKey || !match) return;
     const hits = state.people.filter((p) => p.active && match(p));
-    if (hits.length === 0) return; // hepsi soluk; kamera yerinde (ekran "eşleşen yok" der)
+    if (hits.length === 0) { filterFocused.current = null; return; } // hepsi soluk; kamera yerinde (ekran "eşleşen yok" der)
     const people = new Set(hits.map((p) => nodeIds.person(p.id)));
     const units = new Set(hits.map((p) => (p.unitId ? nodeIds.unit(p.unitId) : nodeIds.department(p.departmentId))));
     const deps = new Set(hits.map((p) => nodeIds.department(p.departmentId)));
@@ -791,21 +791,44 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
       }
       return r;
     };
+    // ilk eşleşme: kişi düzeyinde en üstteki, aynı satırda en soldaki kart (küçük kümede kamera ona bakar)
+    const firstOf = (): Rect | null => {
+      const L = layoutChart(state, { collapsed: nextCollapsed, detail: 'people', match, departmentColumns: deptCols, leafRows, stackDepartments });
+      let f: Rect | null = null;
+      for (const n of L.nodes) {
+        if (!people.has(n.id)) continue;
+        if (!f || n.y < f.y - 1 || (Math.abs(n.y - f.y) <= 1 && n.x < f.x)) f = { x: n.x, y: n.y, w: n.w, h: n.h };
+      }
+      return f;
+    };
     const size = sizeRef.current;
-    const c = chooseFocus({ people: rectOf('people', people), units: rectOf('units', units), departments: rectOf('departments', deps) }, size, padFor(size), lockedRef.current);
+    const c = chooseFocus({ people: rectOf('people', people), units: rectOf('units', units), departments: rectOf('departments', deps), first: firstOf() }, size, padFor(size), lockedRef.current, { compact: window.matchMedia(TABLET_MQ).matches });
     if (!c) return;
-    if (!beforeFilter.current) beforeFilter.current = { view: vp.get(), detail: detailRef.current, collapsed };
+    if (!beforeFilter.current) beforeFilter.current = { view: vp.get(), detail: detailRef.current, collapsed, fitted: !vp.userMoved() };
+    filterFocused.current = focusKey;
     moveTo({ detail: c.detail, collapsed: nextCollapsed, view: c.view });
+  };
+  refocusRef.current = focusMatches;
+  useEffect(() => {
+    if (!ready || focusKey === undefined) return;
+    if (!focusKey || !match) {
+      filterFocused.current = null;
+      const saved = beforeFilter.current;
+      beforeFilter.current = null;
+      if (saved) moveTo(saved, () => { if (saved.fitted && !filterFocused.current) vp.markFitted(); });
+      return;
+    }
+    focusMatches();
     // yalnız odak anahtarı değişince (filtre); arama yazmak ya da senaryo düzenlemesi kamerayı oynatmaz
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, focusKey]);
 
   useImperativeHandle(handleRef, () => ({
-    fit: () => fit(false),
-    zoomBy: (f) => { closeCard(); vp.zoomBy(f); },
+    fit: () => { releaseFilterFocus(); fit(false); },
+    zoomBy: (f) => { releaseFilterFocus(); closeCard(); vp.zoomBy(f); },
     goTo,
     showNode,
-  }), [fit, vp, goTo, showNode, closeCard]);
+  }), [fit, vp, goTo, showNode, closeCard, releaseFilterFocus]);
 
   // ---- Sürükle-bırak (senaryo düzenleme) ----
   const chartEl = useRef<HTMLDivElement | null>(null);
@@ -1008,7 +1031,15 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
 
   return (
     <DragDropProvider sensors={DRAG_SENSORS} plugins={DRAG_PLUGINS} {...drag.handlers}>
-    <div className="chart" ref={bindChart} data-detail={detail} data-edit={edit ? 'true' : undefined}>
+    <div
+      className="chart"
+      ref={bindChart}
+      data-detail={detail}
+      data-edit={edit ? 'true' : undefined}
+      onPointerDownCapture={releaseFilterFocus}
+      onWheelCapture={releaseFilterFocus}
+      onKeyDownCapture={releaseFilterFocus}
+    >
       <div
         className="chart__tree"
         role="tree"

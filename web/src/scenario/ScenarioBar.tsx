@@ -2,9 +2,11 @@
 // Senaryo açıkken artış senaryonun kalıcı alanıdır (yönetici taslakta düzenler, kullanıcı yalnız okur); canlıdayken
 // "artışlı görünüm" anahtarı ve yüzdesi yalnız bellekte tutulur (URL'ye, depoya yazılmaz).
 import { useEffect, useId, useState } from 'react';
+import { Link, useLocation } from 'react-router';
 import { Dialog } from '../components/Dialog.tsx';
 import { Select, Switch } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { liveSearch } from '../components/shellModel.ts';
 import { formatPercentTR, parsePercentTR } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { pickPayrollParams, type ParamsRow } from '../chart/payrollYear.ts';
@@ -194,6 +196,7 @@ export function ScenarioSwitcher() {
   const drafts = scenarios.filter((s) => s.status === 'draft');
   const closed = scenarios.filter((s) => s.status !== 'draft');
   const listed = new Set(scenarios.map((s) => s.id));
+  const { pathname, search } = useLocation();
 
   return (
     <div className="scenario-switch">
@@ -206,6 +209,13 @@ export function ScenarioSwitcher() {
           {closed.map((s) => <option key={s.id} value={s.id}>{optionLabel(s)}</option>)}
         </Select>
       </span>
+      {/* Senaryodan tek dokunuşla çıkış (her iki rol, telefonda da görünür): yalnız senaryo düşer, filtre kalır */}
+      {(scenario || requestedId) && (
+        <Link className="button button--ghost button--sm scenario-switch__live" to={{ pathname, search: liveSearch(search) }}>
+          <Icon name="arrowLeft" size={16} />
+          {t('scenario.backToLive')}
+        </Link>
+      )}
       {isAdmin && (
         <button type="button" className={scenario ? 'button button--ghost button--sm phone-fold' : 'button button--ghost button--sm'} onClick={() => setCreating(true)}>
           <Icon name="plus" size={16} />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { person } from './chart/testFixtures.ts';
-import { EMPTY_FILTER, activeFilterCount, filterToSearch, isEmptyFilter, matchPerson, searchToFilter, withFilter, type OrgFilter } from './filter.ts';
+import { EMPTY_FILTER, activeFilterCount, filterToSearch, inlineChips, isEmptyFilter, matchPerson, searchToFilter, withFilter, type OrgFilter } from './filter.ts';
 
 const f = (over: Partial<OrgFilter>): OrgFilter => ({ ...EMPTY_FILTER, ...over });
 
@@ -94,5 +94,25 @@ describe('URL', () => {
     expect(isEmptyFilter(f({ q: '  ' }))).toBe(true);
     expect(activeFilterCount(full)).toBe(9);
     expect(activeFilterCount(f({ q: 'x' }))).toBe(1);
+  });
+});
+
+describe('inlineChips (şemada tek satır etiketler, taşan "+n")', () => {
+  // etiketler 100, 120, 90; aralık 8; "+n" 50; "Filtreyi temizle" 110
+  it('hepsi ve temizle düğmesi sığıyorsa hepsi satırda', () => {
+    expect(inlineChips([100, 120], 350, 8, 50, 110)).toEqual({ shown: 2, clear: true });
+  });
+  it('sığmıyorsa sığanlar + "+n" (temizle "+n" açılır kutusunda)', () => {
+    // 100 + 8 + 50 = 158 ≤ 200; 100 + 8 + 120 + 8 + 50 = 286 > 200
+    expect(inlineChips([100, 120, 90], 200, 8, 50, 110)).toEqual({ shown: 1, clear: false });
+    expect(inlineChips([100, 120, 90], 300, 8, 50, 110)).toEqual({ shown: 2, clear: false });
+  });
+  it('etiketler sığıp temizle sığmıyorsa en az biri "+n"e geçer (temizle her zaman bir dokunuşta)', () => {
+    // 100 + 8 + 120 = 228 ≤ 240 ama + 8 + 110 sığmaz
+    expect(inlineChips([100, 120], 240, 8, 50, 110)).toEqual({ shown: 1, clear: false });
+  });
+  it('hiçbiri sığmıyorsa yalnız "+n"', () => {
+    expect(inlineChips([200, 120], 150, 8, 50, 110)).toEqual({ shown: 0, clear: false });
+    expect(inlineChips([], 150, 8, 50, 110)).toEqual({ shown: 0, clear: true });
   });
 });

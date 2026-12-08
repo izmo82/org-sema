@@ -47,6 +47,9 @@
 /* Seçim mürekkeptir (bordo odak halkası ve senaryo bağlamıyla karışmasın): gömük zemin + üst/alt ince mürekkep çizgi */
 .table tbody tr[aria-selected='true'] { background: var(--surface-sunken); }
 .table tbody tr[aria-selected='true'] > * { box-shadow: inset 0 1px 0 var(--ink-3), inset 0 -1px 0 var(--ink-3); }
+/* Satır başlığı hücresi (th) başlıklarla ortak yüzey zeminini taşır: üstüne gelme ve seçim her genişlikte onu da kapsar */
+.table tbody tr:hover > th:not([colspan]) { background: var(--ground); }
+.table tbody tr[aria-selected='true'] > th:not([colspan]) { background: var(--surface-sunken); }
 .density-compact { --row-h: 2.5rem; }
 
 .sort-button {

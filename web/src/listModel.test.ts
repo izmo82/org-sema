@@ -2,7 +2,7 @@ import type { CostMap } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import { largeOrg, smallOrg } from './chart/testFixtures.ts';
 import { EMPTY_FILTER } from './filter.ts';
-import { buildList } from './listModel.ts';
+import { buildList, exportScope } from './listModel.ts';
 
 /** Sentetik maliyet: kişi sırası × 1000 kuruş aylık, ×12 yıllık (gerçek bordro hesabı değil). */
 function fakeCosts(ids: string[]): CostMap {
@@ -67,5 +67,36 @@ describe('buildList', () => {
       { hospitalId: 'h2', code: 'KZY', name: 'Kuzey Tıp Merkezi', bp: 4000 },
     ]);
     expect(p8.payrollHospital).toBe('Kuzey Tıp Merkezi');
+  });
+});
+
+describe('exportScope (dışa aktarılan dosyanın kapsamı görünür)', () => {
+  it('ekranla dosya aynıysa düz etiket, not yok, bildirim eki yok', () => {
+    expect(exportScope({ filtered: false, liveRaise: false, scenario: 'none' })).toEqual({ label: 'list.export', notes: [], allStaffToast: false, disabled: false });
+  });
+  it('filtre etkinse "tüm kadro" etiketi, not ve bildirim eki', () => {
+    expect(exportScope({ filtered: true, liveRaise: false, scenario: 'none' })).toEqual({ label: 'list.exportAllStaff', notes: ['list.exportAll'], allStaffToast: true, disabled: false });
+  });
+  it('canlı artışlı görünümde dosyada artış yok: aynı etiket, artış notu', () => {
+    expect(exportScope({ filtered: false, liveRaise: true, scenario: 'none' })).toEqual({ label: 'list.exportAllStaff', notes: ['list.exportNoRaise'], allStaffToast: true, disabled: false });
+    expect(exportScope({ filtered: true, liveRaise: true, scenario: 'none' }).notes).toEqual(['list.exportAll', 'list.exportNoRaise']);
+  });
+  it('senaryoda dosya senaryonun; artış anahtarı senaryoda yok sayılır', () => {
+    expect(exportScope({ filtered: false, liveRaise: true, scenario: 'draft' })).toEqual({ label: 'list.export', notes: ['list.exportScenario'], allStaffToast: false, disabled: false });
+    expect(exportScope({ filtered: true, liveRaise: false, scenario: 'draft' }).label).toBe('list.exportAllStaff');
+  });
+  it('arşivlenmiş senaryoda dışa aktarma kapalı, neden görünür', () => {
+    expect(exportScope({ filtered: true, liveRaise: false, scenario: 'archived' })).toEqual({ label: 'list.export', notes: ['list.exportArchived'], allStaffToast: false, disabled: true });
+  });
+});
+
+describe('kadro hastanesi kısa kodu (dar sütun; tam ad başlıkta)', () => {
+  it('satır kadro hastanesinin kodunu ve adını taşır', () => {
+    const s = smallOrg();
+    const { groups } = buildList(s, null, EMPTY_FILTER, null, () => '');
+    const row = groups[0]!.rows[0]!;
+    const h = s.hospitals.find((x) => x.id === row.person.payrollHospitalId)!;
+    expect(row.payrollCode).toBe(h.code);
+    expect(row.payrollHospital).toBe(h.name);
   });
 });

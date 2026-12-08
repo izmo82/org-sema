@@ -2,7 +2,7 @@
    Belge: docs/DESIGN.md "Filtre ve personel listesi". Seçim mürekkeptir; bordo yalnız birincil eylem ve odakta. */
 
 /* --- Filtre çubuğu --- */
-.filter-bar { display: grid; gap: var(--s-2); min-width: 0; }
+.filter-bar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-2); min-width: 0; }
 .filter-bar__row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .filter-bar__phone { display: none; }
 .filter-bar__status {
@@ -64,7 +64,10 @@
 
 .filter-q { position: relative; display: inline-flex; align-items: center; }
 .filter-q__icon { position: absolute; left: var(--s-3); color: var(--ink-3); pointer-events: none; }
-.filter-q__input { width: 17rem; min-height: 2.25rem; padding-left: 2.25rem; }
+.filter-q__input { width: 17rem; min-height: 2.25rem; padding-left: 2.25rem; padding-right: 2.25rem; }
+/* tarayıcının kendi temizle (×) simgesi yerine uygulamanınki (tasarım dili, dokunma hedefi, Türkçe ad) */
+.filter-q__input::-webkit-search-cancel-button { display: none; }
+.filter-q__clear { position: absolute; right: 2px; }
 
 .filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); margin: 0; padding: 0; list-style: none; }
 .filter-chip {
@@ -100,8 +103,26 @@
 .filter-sheet__q .filter-q, .filter-sheet__q .filter-q__input { width: 100%; }
 .panel--filter .filter-chip { margin-bottom: var(--s-5); }
 
-/* Şemada filtre başlığın kendi satırında (tuval tam genişlik kalır) */
+/* Şemada filtre başlığın kendi satırında (tuval tam genişlik kalır); ≥1025 tek satır: filtre seçilince tuval
+   yüksekliği değişmez. Etiketler satırın kalan yerinde, sığmayanlar "+n" açılır kutusunda. */
 .chart-page__head .filter-bar { flex: 1 1 100%; }
+.filter-bar--chart .filter-bar__row { flex-wrap: nowrap; min-width: 0; }
+.filter-bar--chart .filter-bar__row > * { flex: none; }
+.filter-bar--chart .filter-bar__row > .filter-chips--inline { flex: 1 1 0; min-width: 0; }
+.filter-chips--inline { flex-wrap: nowrap; }
+.filter-chips--inline > li { flex: none; min-width: 0; }
+.filter-chips--inline > li[hidden] { display: none; }
+.filter-chips--inline .filter-chip { max-width: 16rem; }
+.filter-menu--more .filter-menu__button { min-width: 3rem; justify-content: center; }
+.filter-more { display: grid; justify-items: start; gap: var(--s-2); margin: 0; padding: var(--s-1) 0; list-style: none; }
+.filter-bar__status { white-space: nowrap; }
+/* Etiketin içi: menü ve "+n" açılır kutuları da görüntü alanında tutulur (useViewportClamp) */
+.filter-menu__pop { translate: var(--pop-shift, 0px) 0; }
+@media (max-width: 1024px) {
+  .filter-bar--chart .filter-bar__wide { display: none; }
+  .filter-bar--chart .filter-bar__phone { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3); }
+  .chart-page__head .filter-bar--chart { flex: 0 1 auto; }
+}
 
 @media (max-width: 720px) {
   .filter-bar__wide { display: none; }
@@ -117,10 +138,70 @@
 .list-actions { display: inline-flex; align-items: center; gap: var(--s-2); }
 .list-few { margin-top: var(--s-4); }
 
-/* Metin sütunları geniş ekranda iki satıra sarabilir (sütun kaldırılmaz; tablo 1025 px üstünde yatay kaymaz) */
+/* Dışa aktarma kapsamı: ekran dosyadan farklıyken (filtre, canlı artışlı görünüm) ya da dışa aktarma kapalıyken görünür */
+.list-export-note {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-2);
+  max-width: 48rem;
+  margin: calc(-1 * var(--s-2)) 0 var(--s-4);
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+  line-height: var(--lh-snug);
+}
+.list-export-note .icon { flex: none; margin-top: 1px; color: var(--ink-3); }
+/* arşivlenmiş senaryo: düğme görünür biçimde kapalı (aria-disabled; odaklanır, nedeni okunur) */
+.list-actions .button[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
+.list-actions .button[aria-disabled='true']:hover { background: var(--surface); border-color: var(--line-strong); }
+
+/* Sütunlar (≥1025): sabit düzen ve genişlik, filtre değişince zıplamaz; 1280'de (1128 px) birim ve kadro tek satır.
+   Metin sütunları gerekirse iki satıra sarar; tutar başlıkları ("Yıllık maliyet (12 ay)") hiç kırılmaz. */
 .list-table thead th { white-space: normal; }
 .list-table thead .sort-button { text-align: left; }
-.list-table .list-wrap { min-width: 7rem; max-width: 13rem; white-space: normal; line-height: var(--lh-snug); }
+.list-table .list-wrap { white-space: normal; line-height: var(--lh-snug); }
+.list-code { font-weight: var(--fw-medium); }
+@media (min-width: 1025px) {
+  .list-table { table-layout: fixed; min-width: 70.5rem; }
+  .list-table td, .list-table thead th { padding-inline: var(--s-2); }
+  .list-table thead th:first-child { padding-left: var(--s-3); }
+  .list-col--person { width: 11.25rem; }
+  .list-col--unit { width: 11.75rem; }
+  .list-col--payroll { width: 6rem; }
+  .list-col--served { width: 7.5rem; }
+  .list-col--pay { width: 8.5rem; }
+  .list-col--money { width: 7.75rem; }
+  .list-col--annual { width: 10rem; }
+  .list-table thead th:nth-child(n + 7) { white-space: nowrap; }
+  .list-table .list-wrap { overflow-wrap: anywhere; }
+  .list-person__button { max-width: none; }
+}
+/* 1025–1279: sütunlar 1280 genişliğini korur, tablo kendi kabında yatay kayar (sayfa genişlemez); kişi sütunu yapışık */
+@media (min-width: 1025px) and (max-width: 1279px) {
+  .page--list .table-wrap { position: relative; overflow-x: auto; overscroll-behavior-x: contain; }
+  .page--list .table-wrap:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .page--list .table-wrap .table thead th { top: 0; }
+  .page--list .table-wrap .table tr > :first-child:not([colspan]) { position: sticky; left: 0; z-index: 1; background: var(--surface); }
+  .page--list .table-wrap .table thead tr > :first-child:not([colspan]) { z-index: 2; }
+  .page--list .table-wrap .table tbody tr > :first-child:not([colspan]) { top: auto; }
+  .page--list .table-wrap .table tbody tr:hover > :first-child:not([colspan]) { background: var(--ground); }
+  .page--list .table-wrap .table tbody tr[aria-selected='true'] > :first-child:not([colspan]) { background: var(--surface-sunken); }
+  .page--list .table-scroll[data-more-start] .table tr > :first-child:not([colspan]) { box-shadow: 6px 0 6px -4px var(--shadow-edge); }
+  .page--list .table-scroll[data-more-start] .table tbody tr[aria-selected='true'] > :first-child:not([colspan]) {
+    box-shadow: 6px 0 6px -4px var(--shadow-edge), inset 0 1px 0 var(--ink-3), inset 0 -1px 0 var(--ink-3);
+  }
+  .page--list .table-scroll::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    width: var(--s-5);
+    pointer-events: none;
+    background: linear-gradient(to left, var(--shadow-edge), transparent);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  .page--list .table-scroll[data-more-end]::after { opacity: 1; }
+}
 
 .list-table tbody th.list-person { padding: 0; }
 .list-person__button {

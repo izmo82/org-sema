@@ -7,14 +7,15 @@
 // Seçenekler verilen durumdan (canlı ya da senaryo) gelir; yanında etkin kişi sayısı.
 import type { PayType } from '@os/cost';
 import type { Id, OrgState } from '@os/domain';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useSearchParams } from 'react-router';
-import { activeFilterCount, EMPTY_FILTER, filterToSearch, isEmptyFilter, PAY_TYPES, searchToFilter, withFilter, type OrgFilter } from '../filter.ts';
+import { activeFilterCount, EMPTY_FILTER, filterToSearch, inlineChips, isEmptyFilter, PAY_TYPES, searchToFilter, withFilter, type OrgFilter } from '../filter.ts';
 import { fmt } from '../format.ts';
 import { t, type TrKey } from '../i18n/tr.ts';
 import { Checkbox, Panel } from './Data.tsx';
 import { Icon } from './Icon.tsx';
+import { useViewportClamp } from './Menu.tsx';
 
 /** Yeni filtre ya da geçerli filtreden yenisini üreten işlev. */
 export type FilterUpdate = OrgFilter | ((current: OrgFilter) => OrgFilter);
@@ -127,11 +128,23 @@ function SectionBody({ section, selected, onToggle }: { section: Section; select
 }
 
 /** Açılır seçim listesi (açıklama düğmesi deseni): odak düğmede kalır, Sekme listeye geçer. */
-function FilterMenu({ label, count, onClear, children }: { label: string; count: number; onClear: () => void; children: ReactNode }) {
+function FilterMenu({ label, buttonText, count, onClear, clearLabel, className, children }: {
+  /** Erişilebilir ad (düğme ve açılır kutu). */
+  label: string;
+  /** Düğmede görünen metin (verilmezse `label`). */
+  buttonText?: string;
+  count: number;
+  onClear: () => void;
+  clearLabel?: string;
+  className?: string;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  useViewportClamp(pop, open);
   useEffect(() => {
     if (!open) return undefined;
     const down = (e: PointerEvent) => { if (!root.current?.contains(e.target as Node)) setOpen(false); };
@@ -149,16 +162,17 @@ function FilterMenu({ label, count, onClear, children }: { label: string; count:
     if (e.relatedTarget && !root.current?.contains(e.relatedTarget as Node)) setOpen(false);
   };
   return (
-    <div ref={root} className="filter-menu" onKeyDown={onKeyDown} onBlur={onBlur}>
+    <div ref={root} className={className ? `filter-menu ${className}` : 'filter-menu'} onKeyDown={onKeyDown} onBlur={onBlur}>
       <button
         ref={button}
         type="button"
         className={count > 0 ? 'button button--secondary button--sm filter-menu__button is-active' : 'button button--secondary button--sm filter-menu__button'}
         aria-expanded={open}
         aria-controls={open ? id : undefined}
+        aria-label={buttonText ? label : undefined}
         onClick={() => setOpen((v) => !v)}
       >
-        {label}
+        {buttonText ?? label}
         {count > 0 && (
           <>
             <span className="filter-count" aria-hidden="true">{fmt.count(count)}</span>
@@ -169,11 +183,11 @@ function FilterMenu({ label, count, onClear, children }: { label: string; count:
       </button>
       {open && (
         // tabIndex -1: etikete tıklayınca odak açılır içinde kalır (yoksa <main tabindex=-1> alır ve liste kapanır)
-        <div id={id} className="filter-menu__pop" role="group" aria-label={label} tabIndex={-1}>
+        <div ref={pop} id={id} className="filter-menu__pop" role="group" aria-label={label} tabIndex={-1}>
           <div className="filter-menu__body">{children}</div>
-          {count > 0 && (
+          {(count > 0 || clearLabel) && (
             <div className="filter-menu__foot">
-              <button type="button" className="button button--ghost button--sm" onClick={onClear}>{t('filter.clearCategory')}</button>
+              <button type="button" className="button button--ghost button--sm" onClick={onClear}>{clearLabel ?? t('filter.clearCategory')}</button>
             </div>
           )}
         </div>
@@ -204,11 +218,97 @@ function QueryField({ value, onChange, id }: { value: string; onChange: (q: stri
         value={text}
         onChange={(e) => { setText(e.target.value); onChange(e.target.value); }}
       />
+      {text && (
+        <button
+          type="button"
+          className="icon-button icon-button--sm filter-q__clear"
+          aria-label={t('filter.qClear')}
+          onClick={() => { setText(''); onChange(''); document.getElementById(id)?.focus(); }}
+        >
+          <Icon name="close" size={14} />
+        </button>
+      )}
     </span>
   );
 }
 
-export function FilterBar({ state, filter, onChange, resultCount, showQuery = true }: {
+interface Chip { key: string; label: string; remove: () => void }
+
+function ChipButton({ chip }: { chip: Chip }) {
+  return (
+    <button type="button" className="filter-chip" onClick={chip.remove} aria-label={t('filter.remove', { name: chip.label })}>
+      <span className="filter-chip__text">{chip.label}</span>
+      <Icon name="close" size={14} />
+    </button>
+  );
+}
+
+/** "+n" düğmesinin ayrılan genişliği (rem). */
+const MORE_REM = 3.75;
+const CLEAR_KEY = '__clear';
+
+/**
+ * Şemada tek satır etiketler: sığanlar satırda, kalanlar "+n" açılır kutusunda (orada bütün etkin seçimler
+ * kaldırılabilir, altta "Filtreyi temizle"). "Filtreyi temizle" satıra ancak bütün etiketlerle birlikte sığarsa
+ * satırdadır. Genişlikler etiket kümesi değişince (boyamadan önce) bir kez ölçülür; satır daralıp genişleyince
+ * ölçülmüş genişliklerden yeniden hesaplanır (inlineChips, filter.ts, testli).
+ */
+function InlineChips({ chips, onClear }: { chips: Chip[]; onClear: () => void }) {
+  const ul = useRef<HTMLUListElement>(null);
+  const widths = useRef(new Map<string, number>());
+  const sig = chips.map((c) => `${c.key}=${c.label}`).join('|');
+  const [fit, setFit] = useState<{ sig: string; shown: number; clear: boolean } | null>(null);
+  const measuring = !fit || fit.sig !== sig;
+  const shown = measuring ? chips.length : fit.shown;
+  const showClear = measuring || fit.clear;
+  useLayoutEffect(() => {
+    const el = ul.current;
+    if (!el) return undefined;
+    const compute = () => {
+      const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      const r = inlineChips(chips.map((c) => widths.current.get(c.key) ?? 0), el.clientWidth, gap, MORE_REM * rem, widths.current.get(CLEAR_KEY) ?? 0);
+      setFit((p) => (p && p.sig === sig && p.shown === r.shown && p.clear === r.clear ? p : { sig, ...r }));
+    };
+    if (measuring) {
+      for (const li of el.querySelectorAll<HTMLElement>('[data-chip]')) widths.current.set(li.dataset.chip ?? '', li.getBoundingClientRect().width);
+      compute();
+    }
+    const ro = new ResizeObserver(compute);
+    ro.observe(el);
+    return () => ro.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, measuring]);
+  const rest = chips.length - shown;
+  return (
+    <ul ref={ul} className="filter-chips filter-chips--inline" aria-label={t('filter.active')}>
+      {chips.map((c, i) => (
+        <li key={c.key} data-chip={c.key} hidden={i >= shown}><ChipButton chip={c} /></li>
+      ))}
+      {!measuring && !showClear && (
+        <li className="filter-chips__more">
+          <FilterMenu
+            label={t('filter.moreLabel', { n: fmt.count(rest) })}
+            buttonText={t('filter.more', { n: fmt.count(rest) })}
+            count={0}
+            onClear={onClear}
+            clearLabel={t('filter.clear')}
+            className="filter-menu--more"
+          >
+            <ul className="filter-more">
+              {chips.map((c) => <li key={c.key}><ChipButton chip={c} /></li>)}
+            </ul>
+          </FilterMenu>
+        </li>
+      )}
+      <li data-chip={CLEAR_KEY} hidden={!showClear}>
+        <button type="button" className="button button--ghost button--sm" onClick={onClear}>{t('filter.clear')}</button>
+      </li>
+    </ul>
+  );
+}
+
+export function FilterBar({ state, filter, onChange, resultCount, showQuery = true, variant = 'page' }: {
   /** Seçeneklerin geldiği durum (canlı ya da senaryo görünümü). */
   state: OrgState;
   filter: OrgFilter;
@@ -217,6 +317,11 @@ export function FilterBar({ state, filter, onChange, resultCount, showQuery = tr
   resultCount: number;
   /** Arama kutusu (liste). Şemada "Kişi ara" zaten var: arama metni orada yalnız kaldırılabilir etiket olarak görünür. */
   showQuery?: boolean;
+  /**
+   * 'chart': şemada ≥1025 px tek satır (kategoriler, sonuç, etiketler, taşanlar "+n"); ≤1024 px tek "Filtre (n)"
+   * düğmesi ve sayfa. 'page' (liste): kategoriler bir satır, etiketler altında; telefonda düğme ve sayfa.
+   */
+  variant?: 'page' | 'chart';
 }) {
   const [sheet, setSheet] = useState(false);
   const qId = useId();
@@ -246,7 +351,7 @@ export function FilterBar({ state, filter, onChange, resultCount, showQuery = tr
     for (const k of PAY_TYPES) put('payTypes', k, t(`person.payType.${k}`));
     return m;
   }, [state]);
-  const chips: { key: string; label: string; remove: () => void }[] = [];
+  const chips: Chip[] = [];
   for (const s of secs) {
     for (const id of filter[s.key] as (Id | PayType)[]) {
       chips.push({ key: `${s.key}:${id}`, label: names.get(`${s.key}:${id}`) ?? t('change.unknown'), remove: () => toggle(s.key, id) });
@@ -261,7 +366,7 @@ export function FilterBar({ state, filter, onChange, resultCount, showQuery = tr
   );
 
   return (
-    <div className="filter-bar" role="search" aria-label={t('filter.label')}>
+    <div className={variant === 'chart' ? 'filter-bar filter-bar--chart' : 'filter-bar'} role="search" aria-label={t('filter.label')}>
       <div className="filter-bar__wide">
         <div className="filter-bar__row">
           {showQuery && <QueryField id={qId} value={filter.q} onChange={setQ} />}
@@ -271,17 +376,11 @@ export function FilterBar({ state, filter, onChange, resultCount, showQuery = tr
             </FilterMenu>
           ))}
           {status}
+          {variant === 'chart' && chips.length > 0 && <InlineChips chips={chips} onClear={clear} />}
         </div>
-        {chips.length > 0 && (
+        {variant === 'page' && chips.length > 0 && (
           <ul className="filter-chips" aria-label={t('filter.active')}>
-            {chips.map((c) => (
-              <li key={c.key}>
-                <button type="button" className="filter-chip" onClick={c.remove} aria-label={t('filter.remove', { name: c.label })}>
-                  <span className="filter-chip__text">{c.label}</span>
-                  <Icon name="close" size={14} />
-                </button>
-              </li>
-            ))}
+            {chips.map((c) => <li key={c.key}><ChipButton chip={c} /></li>)}
             <li>
               <button type="button" className="button button--ghost button--sm" onClick={clear}>{t('filter.clear')}</button>
             </li>

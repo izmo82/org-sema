@@ -1,15 +1,41 @@
 // Menü düğmesi (WAI-ARIA menu button): düğme aria-haspopup/aria-expanded, açılır liste role="menu", öğeler
 // role="menuitem". Klavye modeli menuModel.ts'te (testli): Enter/Boşluk/Aşağı ilk öğe, Yukarı son öğe, oklar sarmalı,
 // Home/End, Esc kapatıp odağı düğmeye döndürür, Tab kapatır. Dışarı basmak kapatır. Metin çağırandan (tr.ts).
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+// Açılan liste görüntü alanında tutulur (useViewportClamp; hizalama ne olursa olsun ekran dışına taşmaz).
+import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Icon, type IconName } from './Icon.tsx';
-import { menuKey } from './menuModel.ts';
+import { clampShift, menuKey } from './menuModel.ts';
 
 export interface MenuItem {
   key: string;
   label: string;
+  /** Öğenin altında ikinci satır (ör. dosyanın neyi içerdiği); ekran okuyucuya açıklama olarak bağlanır. */
+  note?: string;
+  /** Seçilemez öğe: görünür, odaklanır, notu okunur; seçince bir şey olmaz. */
+  disabled?: boolean;
   icon?: IconName;
   onSelect: () => void;
+}
+
+/**
+ * Açık açılır kutuyu görüntü alanında tutar: ölçer, taşıyorsa `--pop-shift` ile yatay iter (CSS `translate`;
+ * satır içi stil özniteliği değil, CSSOM). Pencere boyu değişince yeniden ölçer.
+ */
+export function useViewportClamp(ref: RefObject<HTMLElement | null>, open: boolean) {
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!open || !el) return undefined;
+    const place = () => {
+      el.style.setProperty('--pop-shift', '0px');
+      // Yerleşim kutusu: açılış animasyonunun ölçeği (transform) ölçümü daraltmasın
+      const host = el.offsetParent as HTMLElement | null;
+      const left = (host?.getBoundingClientRect().left ?? 0) + (host?.clientLeft ?? 0) + el.offsetLeft;
+      el.style.setProperty('--pop-shift', `${clampShift(left, left + el.offsetWidth, document.documentElement.clientWidth)}px`);
+    };
+    place();
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [ref, open]);
 }
 
 export function MenuButton({ label, icon, items, className, align = 'end' }: {
@@ -25,6 +51,9 @@ export function MenuButton({ label, icon, items, className, align = 'end' }: {
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const itemEls = useRef<(HTMLButtonElement | null)[]>([]);
+  const list = useRef<HTMLDivElement>(null);
+  const noteId = useId();
+  useViewportClamp(list, open);
 
   useEffect(() => {
     if (open && index >= 0) itemEls.current[index]?.focus();
@@ -72,7 +101,7 @@ export function MenuButton({ label, icon, items, className, align = 'end' }: {
         <Icon name="chevronDown" size={16} className={open ? 'chevron is-open' : 'chevron'} />
       </button>
       {open && (
-        <div id={id} role="menu" className={`menu__list menu__list--${align}`} onKeyDown={onKey}>
+        <div ref={list} id={id} role="menu" className={`menu__list menu__list--${align}`} onKeyDown={onKey}>
           {items.map((it, i) => (
             <button
               key={it.key}
@@ -80,12 +109,18 @@ export function MenuButton({ label, icon, items, className, align = 'end' }: {
               type="button"
               role="menuitem"
               tabIndex={i === index ? 0 : -1}
-              className="menu__item"
-              // odak önce düğmeye döner: açılan iletişim kutusu kapanınca odak oraya geri gelir
+              className={it.note ? 'menu__item menu__item--noted' : 'menu__item'}
+              aria-disabled={it.disabled || undefined}
+              aria-describedby={it.note ? `${noteId}-${i}` : undefined}
+              // odak önce düğmeye döner: açılan iletişim kutusu kapanınca odak oraya geri gelir.
+              // Devre dışı öğe de seçilebilir: sayfadaki aria-disabled düğme gibi nedenini bildirimle söyler
               onClick={() => { close(true); it.onSelect(); }}
             >
               {it.icon && <Icon name={it.icon} size={16} />}
-              {it.label}
+              <span className="menu__text">
+                <span>{it.label}</span>
+                {it.note && <span id={`${noteId}-${i}`} className="menu__note">{it.note}</span>}
+              </span>
             </button>
           ))}
         </div>

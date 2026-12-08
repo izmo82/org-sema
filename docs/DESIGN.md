@@ -561,26 +561,54 @@ mantık `web/src/filter.ts`, `web/src/listModel.ts` (birim testli). Metin her za
   içinde kalır). Seçenek yanında etkin kişi sayısı. Seçim varken düğme mürekkep çerçeve + sayı rozeti (bordo değil).
   Altında kaldırılabilir seçim etiketleri (`.filter-chip`, "Kategori: ad") ve "Filtreyi temizle"; yanında
   `role=status` sonuç metni ("n kişi eşleşiyor" / "Filtreye uyan kişi yok"). Arama kutusu (ad, soyad, görev, sicil;
-  Türkçe büyük/küçük harf ve aksan duyarsız) yalnız listede; şemada "Kişi ara" zaten var, URL'den gelen arama metni
-  orada etiket olarak görünür.
+  Türkçe büyük/küçük harf ve aksan duyarsız) yalnız listede; WebKit'in kendi × düğmesi gizli, yerine "Aramayı
+  temizle" simge düğmesi (metin varken; basınca odak kutuya döner). Şemada "Kişi ara" zaten var, URL'den gelen arama
+  metni orada etiket olarak görünür.
+- **Şemada tek satır (`variant="chart"`, ≥1025):** düğmeler, sonuç metni, etiketler ve "Filtreyi temizle" aynı
+  satırda (36 px). Sığmayan etiketler "+n" etiketine (`.filter-more`, "n seçim daha") toplanır; o açılır kutu bütün
+  seçimleri kaldırılabilir etiket olarak ve altında "Filtreyi temizle"yi listeler. Kaç etiketin sığdığını
+  `inlineChips` (`web/src/filter.ts`, birim testli) ölçülen genişliklerden hesaplar; "Filtreyi temizle" yalnız her şey
+  sığarsa satırda kalır. ≤1024'te şema da telefon düzenini kullanır: tek "Filtre (n)" düğmesi + sayfa. Liste iki
+  satırlı düzeni korur (tablo tuval değil, üstte yer kaybı sorun değil).
+- **Açılır kutuların görüntü alanında kalması:** `.menu__list` (ör. "İşlemler", "Düzenle") ve `.filter-menu__pop`
+  açılınca `useViewportClamp` ölçer, taşıyorsa CSS `translate: var(--pop-shift)` ile içeri iter (8 px kenar payı;
+  `clampShift` birim testli; satır içi stil yok, CSSOM özel özelliği). Ölçüm yerleşim kutusundan yapılır, açılış
+  animasyonunun ölçeği sonucu değiştirmez. Menü genişliği içeriğe göre (`max-content`, en çok `min(20rem, 100vw − 1rem)`).
+  Menü öğesinin altında isteğe bağlı açıklama satırı (`note`, `aria-describedby`); `disabled` öğe soluk ve
+  `aria-disabled`, seçilince nedenini bildirimle söyler.
 - **URL:** yalnız kimlikler ve arama metni (`departman`, `birim`, `kadro`, `hizmet`, `ucret`, `q`; virgülle). Maaş
   ya da maliyet asla. `?senaryo=` ile birlikte durur. Seçim değişikliği geçmişe yazılır (geri/ileri filtreyi geri
   getirir), arama metni yazılırken geçerli kayıt güncellenir. Ray, Şema ↔ Liste geçişinde senaryo ve filtreyi taşır.
+  Senaryo açıkken senaryo seçicinin yanında "Canlıya dön" bağlantısı (hayalet düğme, sol ok): tek dokunuşla aynı
+  sayfada `?senaryo=` düşer, filtre kalır (`liveSearch`, birim testli). Yönetici ve kullanıcı görür; klavyeyle
+  erişilir (bağlantı, Enter).
 - **Telefon (≤720):** filtre çubuğu tek "Filtre (n)" düğmesine iner; ortak `<Panel>` tam ekran sayfa olarak açılır
   (kategori başına `fieldset`, eylemler "Filtreyi temizle" + birincil "n kişiyi göster").
 - **Şemada:** uymayan düğümler `.is-dimmed` ile soluklaşır; kamera eşleşenlere gider (`chooseFocus`: eşleşen kişiler
-  kişi ayrıntısında sığıyorsa orada, değilse birim ya da departman ayrıntısında); kapalı dallar açılır. Filtre
-  temizlenince filtreden önceki görünüm (ayrıntı, kamera, açık dallar) geri gelir.
+  kişi ayrıntısında sığıyorsa orada, değilse birim ya da departman ayrıntısında); kapalı dallar açılır. Tablet ve
+  telefonda (≤1024) küçük bir eşleşme kümesi (kişi ayrıntısında en çok iki ekran alanı) yine kişi ayrıntısında açılır,
+  ilk (en üst, sonra en sol) eşleşene ortalanır; yalnız büyük kümeler bir düzey iner. 1280'de departman filtresi
+  birim ayrıntısında kalır. Tuval boyu sonradan oturursa (filtre çubuğu, sayfa yerleşimi) odak yeniden hesaplanır;
+  kullanıcı tuvale dokunur, kaydırır ya da yakınlaştırırsa bu bırakılır. Filtre temizlenince filtreden önceki görünüm
+  (ayrıntı, kamera, açık dallar) geri gelir.
 - **Personel listesi (`.list-table`):** birime göre gruplu (departmanın birimsiz kişileri "Doğrudan departmana bağlı"
   grubunda), her grup kendi `<tbody>`'si: başlık satırı (açılır/kapanır düğme `aria-expanded`, chevron döner, birim
   adı + departman `<Tag>` + kişi sayısı), kişi satırları, grup toplamı satırı; tabloda tfoot genel toplam (üstte 1 px
   mürekkep, altta 3 px çift çizgi). Sütunlar: kişi (baş harf rozeti + ad), görev, birim, kadro hastanesi, hizmet
   verdiği hastaneler (kısa kod + %; tam ad `title`'da ve ekran okuyucuda), ücret tipi, aylık ortalama, yıllık maliyet
   (12 ay). Bütün tutarlar `fmt.money`, kişi sayıları `fmt.count` (tr-TR). Hiçbir genişlikte sütun kaldırılmaz:
-  ≤1024 px'te yatay kayar, kişi sütunu yapışır (telefonda en çok 40vw). Bir satıra basmak onu seçer (mürekkep).
-  Görünür eylemler en çok iki: "Tümünü daralt/aç" ve "Excel'e aktar"; telefonda ikisi tek "İşlemler" menüsünde.
-  Excel'e aktarma `/api/excel/staff` (senaryo açıksa `scenarioId` ile) tüm kadroyu indirir (filtre uygulanmaz;
-  düğmenin açıklaması bunu söyler); arşivlenmiş senaryoda `aria-disabled` + neden.
+  ≤1279 px'te yatay kayar (1025–1279 arası yalnız liste için aynı kaydırma bandı), kişi sütunu yapışır (telefonda en
+  çok 40vw). ≥1025'te sabit sütun genişlikleri (`<colgroup>`, `table-layout: fixed`); "Aylık ortalama" ve "Yıllık
+  maliyet (12 ay)" başlıkları kırılmaz. Birim tek satır; kadro hastanesi kısa kodla (tam ad `title`'da ve ekran
+  okuyucuda). Bir satıra basmak onu seçer (mürekkep); seçili ve üzerine gelinen satırın tonu kişi hücresini (satır
+  başlığı `th`) de her genişlikte kaplar.
+  Görünür eylemler en çok iki: "Tümünü daralt/aç" ve "Excel'e aktar"; telefonda ikisi tek "İşlemler" menüsünde
+  (`align="start"`, görüntü alanında tutulur).
+  Excel'e aktarma `/api/excel/staff` (senaryo açıksa `scenarioId` ile) tüm kadroyu indirir (filtre uygulanmaz).
+  Ekran dosyadan farklıysa (filtre ya da canlıda "Artışlı görünüm" açık) etiket "Excel'e aktar (tüm kadro)" olur,
+  filtre çubuğunun altında görünür not satırı dosyanın ne içerdiğini söyler, telefonda menü öğesi aynı etiket ve
+  notu taşır, bildirim "… indirildi. Dosya tüm personeli içerir." der (`exportScope`, birim testli). Arşivlenmiş
+  senaryoda düğme soluk (`aria-disabled`), görünür not nedeni söyler, basınca neden bildirimi çıkar.
 
 ## Hareket
 

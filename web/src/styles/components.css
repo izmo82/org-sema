@@ -134,7 +134,12 @@
   border: 1px solid var(--line);
   border-radius: var(--r-pop);
   box-shadow: var(--shadow-pop);
+  /* genişlik içeriğe göre (dar tetik düğmesine sıkışmaz), görüntü alanını aşmaz */
+  width: max-content;
+  max-width: min(20rem, calc(100vw - 1rem));
   transform-origin: top left;
+  /* görüntü alanında tutma (useViewportClamp): transform canlanırken ayrı özellik */
+  translate: var(--pop-shift, 0px) 0;
   animation: menu-in var(--spring-snappy-dur) var(--spring-snappy);
 }
 .menu__list--start { left: 0; }
@@ -155,6 +160,13 @@
   white-space: nowrap;
   cursor: pointer;
 }
+/* notlu öğe: etiket + ikinci satır açıklama (sarar; menü görüntü alanını aşmaz) */
+.menu__text { display: grid; gap: 2px; min-width: 0; }
+.menu__item--noted { min-height: 3.25rem; padding-block: var(--s-2); white-space: normal; align-items: flex-start; }
+.menu__item--noted > .icon { margin-top: 0.2em; flex: none; }
+.menu__note { color: var(--ink-2); font-size: var(--fs-sm); line-height: var(--lh-snug); max-width: 18rem; }
+.menu__item[aria-disabled='true'] { color: var(--ink-3); cursor: default; }
+.menu__item[aria-disabled='true'] .menu__note { color: var(--ink-3); }
 .menu__item:hover, .menu__item:focus-visible { background: var(--surface-sunken); outline: none; }
 .menu__item:focus-visible { box-shadow: inset 0 0 0 2px var(--bordo); }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }

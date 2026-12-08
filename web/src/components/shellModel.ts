@@ -62,3 +62,11 @@ const SHARED_CONTEXT = ['/sema', '/liste'];
 export function carriedSearch(to: string, pathname: string, search: string): string {
   return SHARED_CONTEXT.includes(to) && SHARED_CONTEXT.includes(pathname) ? search : '';
 }
+
+/** "Canlıya dön" bağlantısının arama dizesi: senaryo parametresi düşer, filtre ve diğerleri kalır ('?…' ya da ''). */
+export function liveSearch(search: string): string {
+  const p = new URLSearchParams(search);
+  p.delete('senaryo');
+  const s = p.toString();
+  return s ? `?${s}` : '';
+}

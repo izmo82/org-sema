@@ -97,3 +97,24 @@ export function withFilter(current: URLSearchParams, f: OrgFilter): URLSearchPar
   for (const [k, v] of new URLSearchParams(filterToSearch(f))) next.set(k, v);
   return next;
 }
+
+/**
+ * Şema filtre çubuğunda tek satır etiket yerleşimi: etiketler (sırayla, aralarında `gap`) ve "Filtreyi temizle"
+ * (`clearWidth`) satıra sığıyorsa hepsi; sığmıyorsa sığan kadar etiket ve sonuna "+n" (`moreWidth`); "+n" açılır
+ * kutusu bütün seçimleri ve "Filtreyi temizle"yi içerir (temizlemek her durumda en çok bir dokunuş).
+ */
+export function inlineChips(
+  widths: readonly number[], available: number, gap: number, moreWidth: number, clearWidth: number,
+): { shown: number; clear: boolean } {
+  const sum = widths.reduce((a, w, i) => a + w + (i > 0 ? gap : 0), 0);
+  if (sum + (widths.length > 0 ? gap : 0) + clearWidth <= available) return { shown: widths.length, clear: true };
+  let used = 0;
+  let n = 0;
+  for (const w of widths.slice(0, -1)) {
+    const next = used + (n > 0 ? gap : 0) + w;
+    if (next + gap + moreWidth > available) break;
+    used = next;
+    n += 1;
+  }
+  return { shown: n, clear: false };
+}

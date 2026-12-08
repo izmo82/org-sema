@@ -22,3 +22,14 @@ export function menuKey(s: { open: boolean; index: number; count: number }, key:
     default: return { type: 'none' };
   }
 }
+
+/**
+ * Açılır kutuyu görüntü alanında tutan yatay kayma (px): sol kenar `margin`'in solundaysa sağa, sağ kenar
+ * `viewport - margin`'in sağındaysa sola itilir. Kutu alandan genişse sol kenar hizalanır (başlangıç okunur kalır).
+ */
+export function clampShift(left: number, right: number, viewport: number, margin = 8): number {
+  const width = right - left;
+  if (width > viewport - 2 * margin || left < margin) return margin - left;
+  if (right > viewport - margin) return viewport - margin - right;
+  return 0;
+}

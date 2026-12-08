@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n/tr.ts';
 import {
-  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, popScenario, pushScenario, railScrollTarget,
+  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, liveSearch, popScenario, pushScenario, railScrollTarget,
 } from './shellModel.ts';
 
 describe('antet yuvaları', () => {
@@ -70,5 +70,17 @@ describe('ray: şema ↔ liste bağlam taşıma', () => {
   it('diğer ekranlara ya da diğer ekranlardan taşınmaz', () => {
     expect(carriedSearch('/senaryolar', '/sema', '?senaryo=s1')).toBe('');
     expect(carriedSearch('/liste', '/senaryolar/karsilastir', '?a=canli&b=s1')).toBe('');
+  });
+});
+
+describe('senaryodan çıkış ve aynı ekrana ray bağlantısı (Task 12 düzeltme 1)', () => {
+  it('aynı ekranın ray bağlantısı bağlamı korur (senaryoda "Şema"ya basmak senaryodan çıkarmaz)', () => {
+    expect(carriedSearch('/sema', '/sema', '?senaryo=s1&birim=u1')).toBe('?senaryo=s1&birim=u1');
+    expect(carriedSearch('/liste', '/liste', '?senaryo=s1')).toBe('?senaryo=s1');
+  });
+  it('"Canlıya dön" yalnız senaryoyu düşürür, filtre kalır', () => {
+    expect(liveSearch('?senaryo=s1&birim=u1&q=ay%C5%9Fe')).toBe('?birim=u1&q=ay%C5%9Fe');
+    expect(liveSearch('?senaryo=s1')).toBe('');
+    expect(liveSearch('')).toBe('');
   });
 });
