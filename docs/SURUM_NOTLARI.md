@@ -47,6 +47,10 @@ işverene maliyeti ne. Değişiklikler önce bir **senaryoda** denenir, karşıl
 - Yapılan her değişiklik ve her maaşlı Excel indirmesi denetim kaydına yazılır.
 - Bir kişinin tüm verisi tek dosya olarak indirilebilir (KVKK m.11 başvuruları için, yalnız yönetici).
 - Fotoğraf yalnız yönetici tarafından yüklenir; konum gibi gizli bilgiler (EXIF) silinir. Fotoğraf yoksa baş harfler görünür.
+- "Özel durum" alanına sağlık bilgisi yazılmaz; ekrandaki ipucu ve Excel şablonu bunu hatırlatır.
+- Uygulama veritabanına kısıtlı bir hesapla bağlanır: denetim kaydına yalnız ekleyebilir, eski kayıtları değiştiremez ya da
+  silemez. Bulut kurulumu, sunucuya yalnız kurumun Front Door'u üzerinden (WAF'tan geçerek) ulaşılacak şekilde
+  tanımlandı (bulutta henüz denenmedi).
 - Ayrıntılar ve açık kararlar: `docs/KVKK.md`. Hukuki metinler avukat onayı bekler.
 
 ### Bilinen sınırlar

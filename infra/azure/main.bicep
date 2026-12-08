@@ -7,6 +7,11 @@
 // web'i de sunar) → PostgreSQL Flexible Server (VNet içi özel erişim, TLS zorunlu, 35 gün PITR) + Storage (fotoğraf kapsayıcısı
 // özel, paylaşılan anahtar kapalı, özel uç nokta) + Key Vault (RBAC, özel uç nokta). Gözlem: Log Analytics + Application Insights.
 // Uygulama tek kullanıcı atamalı yönetilen kimlikle Key Vault, Blob ve ACR'ye erişir; bağlantı dizesi ya da hesap anahtarı yok.
+// Kaynak kilidi: API yalnız kendi Front Door profilinden gelen isteği kabul eder (X-Azure-FDID = FRONT_DOOR_ID; uygulama denetler),
+// Container Apps girişi ayrıca AzureFrontDoor.Backend IPv4 aralıklarıyla sınırlanır (frontDoorBackendCidrs).
+// Veritabanı: API en az yetkili `org_sema_app` girişiyle (org_sema_rw rolü; audit_log yalnız ekle/oku) bağlanır. Yönetici girişi
+// yalnız migrate işinde ve acil durum psql işinde; bu iki iş ayrı bir kimlikle (ops) Key Vault'tan okur, API kimliği okuyamaz.
+// Erişim yolu (özel ağdaki DB/Key Vault/Blob için işletim adımları): docs/runbooks/erisim-yolu.md.
 //
 // Sır değerleri bu dosyada ve parametre örneğinde yoktur: dağıtım anında güvenli parametre olarak verilir, ARM yönetim
 // katmanından Key Vault'a yazılır; uygulama Key Vault başvurusuyla okur.
@@ -62,6 +67,16 @@ param dbAdminLogin string = 'orgsema_admin'
 @secure()
 param dbAdminPassword string
 
+@description('API girişi org_sema_app parolası (en az 24 karakter; openssl rand -base64 32). Migrate işi girişi bu değerle açar/eşitler.')
+@secure()
+@minLength(24)
+param dbAppPassword string
+
+@description('''AzureFrontDoor.Backend hizmet etiketinin IPv4 aralıkları (Container Apps ipSecurityRestrictions hizmet etiketi almaz).
+Kurulumda: az network list-service-tags --location <bölge> --query "values[?name=='AzureFrontDoor.Backend'].properties.addressPrefixes[]" -o json
+(yalnız IPv4 öğeleri). Microsoft aralıkları değiştirir: her dağıtımda yenilenmeli. Boş liste: IP kısıtı yok, yalnız X-Azure-FDID denetimi.''')
+param frontDoorBackendCidrs array = []
+
 @description('Coğrafi yedekli yedek (eşlenik bölge; westeurope → northeurope gibi AB içi). Varsayılan kapalı: kurum kararı.')
 param geoRedundantBackup bool = false
 
@@ -112,8 +127,14 @@ resource insights 'Microsoft.Insights/components@2020-02-02' = {
 }
 
 // ---------- Kimlik ----------
+// app: API (Blob, ACR, yalnız kendi üç sırrı). ops: migrate ve psql işleri (ACR, yönetici sırları). Ayrı kimlik: API ele geçirilse
+// de yönetilen kimlik belirteciyle yönetici veritabanı adresini Key Vault'tan okuyamaz.
 resource appIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: '${n}-app-id'
+  location: location
+}
+resource opsIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: '${n}-ops-id'
   location: location
 }
 
@@ -153,16 +174,8 @@ resource kvPeDns 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-0
   name: 'default'
   properties: { privateDnsZoneConfigs: [{ name: 'kv', properties: { privateDnsZoneId: kvDns.id } }] }
 }
-// Key Vault Secrets User yalnız uygulama kimliğine.
-resource kvRead 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
-  scope: kv
-  name: guid(kv.id, appIdentity.id, 'kv-secrets-user')
-  properties: {
-    principalId: appIdentity.properties.principalId
-    principalType: 'ServicePrincipal'
-    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')
-  }
-}
+// Key Vault Secrets User sır düzeyinde verilir (kasa düzeyinde değil): aşağıda "Key Vault sırları".
+var kvSecretsUser = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4633458b-17de-408a-b874-0445c86b69e6')
 
 // ---------- Veri: PostgreSQL Flexible Server (özel erişim, TLS zorunlu, 35 gün PITR) ----------
 resource pg 'Microsoft.DBforPostgreSQL/flexibleServers@2024-08-01' = {
@@ -273,13 +286,38 @@ resource acrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
     roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
   }
 }
+resource acrPullOps 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: acr
+  name: guid(acr.id, opsIdentity.id, 'acr-pull')
+  properties: {
+    principalId: opsIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
+  }
+}
 
 // ---------- Key Vault sırları (değerler dağıtım çıktısında görünmez) ----------
+// Bu kaynaklar ARM yönetim katmanından yazılır: Key Vault genel ağa kapalıyken de yeniden dağıtım sırrı günceller
+// (docs/runbooks/erisim-yolu.md §1).
 var pgHost = pg.properties.fullyQualifiedDomainName
+var appLogin = 'org_sema_app'
+// API: en az yetkili giriş (server/migrations/007_app_role.sql, server/src/migrate.ts ensureAppLogin).
 resource secretDbUrl 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   parent: kv
   name: 'DATABASE-URL'
+  properties: { value: 'postgres://${appLogin}:${uriComponent(dbAppPassword)}@${pgHost}:5432/${dbName}?sslmode=verify-full' }
+}
+// Yalnız migrate işi ve acil durum psql işi: sunucu yöneticisi.
+resource secretDbUrlMigrate 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+  parent: kv
+  name: 'DATABASE-URL-MIGRATE'
   properties: { value: 'postgres://${dbAdminLogin}:${uriComponent(dbAdminPassword)}@${pgHost}:5432/${dbName}?sslmode=verify-full' }
+}
+// Migrate işi org_sema_app girişini bu parolayla açar/eşitler (DATABASE-URL ile aynı değer).
+resource secretDbAppPassword 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
+  parent: kv
+  name: 'DATABASE-APP-PASSWORD'
+  properties: { value: dbAppPassword }
 }
 resource secretPayKey 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   parent: kv
@@ -291,12 +329,54 @@ resource secretEntra 'Microsoft.KeyVault/vaults/secrets@2023-07-01' = {
   name: 'ENTRA-CLIENT-SECRET'
   properties: { value: entraClientSecret }
 }
+
+// Sır düzeyinde okuma yetkisi. API kimliği: yalnız DATABASE-URL, PAY-ENC-KEY, ENTRA-CLIENT-SECRET. ops kimliği: DATABASE-URL-MIGRATE,
+// DATABASE-APP-PASSWORD ve (psql'in olağan kipi için) DATABASE-URL; PAY-ENC-KEY ve Entra sırrını okumaz.
+resource kvReadAppDb 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: secretDbUrl
+  name: guid(secretDbUrl.id, appIdentity.id, 'kv-secrets-user')
+  properties: { principalId: appIdentity.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: kvSecretsUser }
+}
+resource kvReadAppPay 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: secretPayKey
+  name: guid(secretPayKey.id, appIdentity.id, 'kv-secrets-user')
+  properties: { principalId: appIdentity.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: kvSecretsUser }
+}
+resource kvReadAppEntra 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: secretEntra
+  name: guid(secretEntra.id, appIdentity.id, 'kv-secrets-user')
+  properties: { principalId: appIdentity.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: kvSecretsUser }
+}
+resource kvReadOpsMigrate 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: secretDbUrlMigrate
+  name: guid(secretDbUrlMigrate.id, opsIdentity.id, 'kv-secrets-user')
+  properties: { principalId: opsIdentity.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: kvSecretsUser }
+}
+resource kvReadOpsAppPw 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: secretDbAppPassword
+  name: guid(secretDbAppPassword.id, opsIdentity.id, 'kv-secrets-user')
+  properties: { principalId: opsIdentity.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: kvSecretsUser }
+}
+resource kvReadOpsAppDb 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: secretDbUrl
+  name: guid(secretDbUrl.id, opsIdentity.id, 'kv-secrets-user')
+  properties: { principalId: opsIdentity.properties.principalId, principalType: 'ServicePrincipal', roleDefinitionId: kvSecretsUser }
+}
+
 var kvUri = 'https://${kv.name}${environment().suffixes.keyvaultDns}/secrets/'
 // Container Apps sır adları küçük harf; Key Vault'taki adlara başvurur.
 var appSecrets = [
   { name: 'database-url', keyVaultUrl: '${kvUri}DATABASE-URL', identity: appIdentity.id }
   { name: 'pay-enc-key', keyVaultUrl: '${kvUri}PAY-ENC-KEY', identity: appIdentity.id }
   { name: 'entra-client-secret', keyVaultUrl: '${kvUri}ENTRA-CLIENT-SECRET', identity: appIdentity.id }
+]
+var migrateSecrets = [
+  { name: 'database-url-migrate', keyVaultUrl: '${kvUri}DATABASE-URL-MIGRATE', identity: opsIdentity.id }
+  { name: 'database-app-password', keyVaultUrl: '${kvUri}DATABASE-APP-PASSWORD', identity: opsIdentity.id }
+]
+var psqlSecrets = [
+  { name: 'database-url', keyVaultUrl: '${kvUri}DATABASE-URL', identity: opsIdentity.id }
+  { name: 'database-url-migrate', keyVaultUrl: '${kvUri}DATABASE-URL-MIGRATE', identity: opsIdentity.id }
 ]
 
 // ---------- Uygulama: Container Apps ----------
@@ -317,8 +397,14 @@ var appEnv = [
   { name: 'PORT', value: string(appPort) }
   { name: 'PUBLIC_URL', value: publicUrl }
   { name: 'COOKIE_SECURE', value: '1' }
-  // Front Door + Container Apps girişi: en yakın iki vekile güvenilir (istek sınırı gerçek istemci IP'siyle). Dağıtımda doğrulanmalı.
+  // Yol: istemci → Front Door kenarı (istemci IP'sini X-Forwarded-For'a ekler) → Container Apps girişi (envoy; Front Door arka uç
+  // IP'sini ekler) → kapsayıcı (soket = envoy). hops=2: soket (i=0) ve en sağdaki XFF (i=1, Front Door) güvenilir; sonraki öğe
+  // Front Door'un eklediği gerçek istemci IP'si olur. İstemcinin kendi gönderdiği XFF öğeleri daha soldadır, güvenilmez.
+  // Bu yalnız kaynak kilitliyken doğrudur (FRONT_DOOR_ID + ipSecurityRestrictions); kilitsiz kaynakta i=1 saldırganın IP'si
+  // olur ve sol öğe sahte olabilir. Gerçek zincir dağıtımda doğrulanmalı (docs/IMPLEMENTATION_STATUS.md).
   { name: 'TRUST_PROXY_HOPS', value: '2' }
+  // Kaynak kilidi: yalnız bu profilin X-Azure-FDID değeri (server/src/security.ts; GET /api/health muaf).
+  { name: 'FRONT_DOOR_ID', value: edge.properties.frontDoorId }
   { name: 'DATABASE_URL', secretRef: 'database-url' }
   { name: 'PAY_ENC_KEY', secretRef: 'pay-enc-key' }
   { name: 'ENTRA_TENANT_ID', value: entraTenantId }
@@ -340,7 +426,21 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
     managedEnvironmentId: acaEnv.id
     configuration: {
       activeRevisionsMode: 'Single'
-      ingress: { external: true, targetPort: appPort, transport: 'auto', allowInsecure: false }
+      // Dışa açık giriş (Front Door genel uç noktaya bağlanır); yalnız Front Door arka uç aralıkları (izin listesi verilirse
+      // geri kalan her kaynak reddedilir). Container Apps yoklamaları girişten geçmez. Daha sıkı seçenek: internal ortam +
+      // Front Door Premium Private Link kaynağı (iş yükü profilli ortam gerekir; açık iş).
+      ingress: {
+        external: true
+        targetPort: appPort
+        transport: 'auto'
+        allowInsecure: false
+        ipSecurityRestrictions: [for (cidr, i) in frontDoorBackendCidrs: {
+          name: 'afd-backend-${i}'
+          description: 'AzureFrontDoor.Backend'
+          action: 'Allow'
+          ipAddressRange: cidr
+        }]
+      }
       secrets: appSecrets
       registries: registries
     }
@@ -359,15 +459,17 @@ resource api 'Microsoft.App/containerApps@2024-03-01' = {
       scale: { minReplicas: 1, maxReplicas: isProd ? 3 : 1 }
     }
   }
-  dependsOn: [kvRead, kvPeDns, blobPeDns, blobAccess, acrPull, secretDbUrl, secretPayKey, secretEntra, pgDb, pgTlsMin]
+  dependsOn: [kvReadAppDb, kvReadAppPay, kvReadAppEntra, kvPeDns, blobPeDns, blobAccess, acrPull, pgDb, pgTlsMin]
 }
 
 // ---------- Migration işi (elle tetiklenir; her sürümde uygulamadan önce) ----------
-// loadConfig üretimde PAY_ENC_KEY ve ENTRA_* ister: iş aynı ortam değişkenlerini alır.
+// Yönetici adresiyle migration'ları uygular, ardından org_sema_app girişini açar ve parolasını DATABASE-APP-PASSWORD'e eşitler
+// (server/src/migrate.ts). PAY_ENC_KEY ve Entra sırrı gerekmez; ops kimliği yalnız bu iki sırrı okur.
+var opsRegistries = [{ server: acr.properties.loginServer, identity: opsIdentity.id }]
 resource migrateJob 'Microsoft.App/jobs@2024-03-01' = {
   name: '${n}-migrate'
   location: location
-  identity: { type: 'UserAssigned', userAssignedIdentities: { '${appIdentity.id}': {} } }
+  identity: { type: 'UserAssigned', userAssignedIdentities: { '${opsIdentity.id}': {} } }
   properties: {
     environmentId: acaEnv.id
     configuration: {
@@ -375,8 +477,8 @@ resource migrateJob 'Microsoft.App/jobs@2024-03-01' = {
       replicaTimeout: 900
       replicaRetryLimit: 0
       manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
-      registries: registries
-      secrets: appSecrets
+      registries: opsRegistries
+      secrets: migrateSecrets
     }
     template: {
       containers: [{
@@ -384,17 +486,58 @@ resource migrateJob 'Microsoft.App/jobs@2024-03-01' = {
         image: apiImage
         command: ['node', 'server/src/migrate.ts']
         resources: { cpu: json('0.25'), memory: '0.5Gi' }
-        env: appEnv
+        env: [
+          { name: 'NODE_ENV', value: 'production' }
+          { name: 'DATABASE_URL', secretRef: 'database-url-migrate' }
+          { name: 'APP_DB_PASSWORD', secretRef: 'database-app-password' }
+        ]
       }]
     }
   }
-  dependsOn: [kvRead, kvPeDns, acrPull, secretDbUrl, secretPayKey, secretEntra, pgDb, pgTlsMin]
+  dependsOn: [kvReadOpsMigrate, kvReadOpsAppPw, kvPeDns, acrPullOps, pgDb, pgTlsMin]
+}
+
+// ---------- psql işi (elle tetiklenir; çalıştırma kılavuzlarının SQL adımları) ----------
+// Veritabanı yalnız VNet içinden erişilir: kılavuzlardaki sorgular bu işle, aynı Container Apps ortamında çalışır
+// (docs/runbooks/erisim-yolu.md §2). Olağan kip: org_sema_app (database-url). Acil durum (rol/giriş işlemi, audit_log dışında
+// düzeltme): başlatırken DATABASE_URL=secretref:database-url-migrate verilir ve olay kaydına yazılır. SQL, başlatırken SQL ortam
+// değişkeniyle verilir; çıktı Log Analytics'e (ContainerAppConsoleLogs_CL) gider: kişisel veri seçen sorgulardan kaçının.
+// İmaj ACR'ye içe alınır (kurulum.md §3): az acr import --name <acr> --source docker.io/library/postgres:17-alpine --image tools/postgres:17-alpine
+// sslrootcert=system: libpq (PG16+) sistem CA deposuyla verify-full; yalnız bu iş ekler (Node pg bu parametreyi dosya yolu sanır).
+resource psqlJob 'Microsoft.App/jobs@2024-03-01' = {
+  name: '${n}-psql'
+  location: location
+  identity: { type: 'UserAssigned', userAssignedIdentities: { '${opsIdentity.id}': {} } }
+  properties: {
+    environmentId: acaEnv.id
+    configuration: {
+      triggerType: 'Manual'
+      replicaTimeout: 600
+      replicaRetryLimit: 0
+      manualTriggerConfig: { parallelism: 1, replicaCompletionCount: 1 }
+      registries: opsRegistries
+      secrets: psqlSecrets
+    }
+    template: {
+      containers: [{
+        name: 'psql'
+        image: '${acr.properties.loginServer}/tools/postgres:17-alpine'
+        command: ['sh', '-c', 'exec psql "$DATABASE_URL&sslrootcert=system" -X -v ON_ERROR_STOP=1 -c "$SQL"']
+        resources: { cpu: json('0.25'), memory: '0.5Gi' }
+        env: [
+          { name: 'DATABASE_URL', secretRef: 'database-url' }
+          { name: 'SQL', value: 'select current_user, now()' }
+        ]
+      }]
+    }
+  }
+  dependsOn: [kvReadOpsAppDb, kvReadOpsMigrate, kvPeDns, acrPullOps, pgDb, pgTlsMin]
 }
 
 // ---------- Kenar: Front Door Premium + WAF ----------
-// Tek kaynak: API (web'i de sunar). Yanıtlar no-store olduğundan önbellek yok.
-// Açık risk: Container Apps girişi dışarıya açık; Front Door'u atlayan doğrudan istek WAF'tan geçmez. Sertleştirme: ortamı
-// internal yapıp Front Door Private Link, ya da uygulamada X-Azure-FDID denetimi (docs/THREAT_MODEL.md).
+// Tek kaynak: API (web'i de sunar). /api ve index.html no-store; yalnız karma adlı /assets/* immutable (kenarda önbelleğe
+// alınabilir; rota önbelleği açılmadı). Kaynak kilidi: API X-Azure-FDID = bu profilin frontDoorId'si değilse 403 verir,
+// Container Apps girişi Front Door arka uç aralıklarıyla sınırlı (docs/THREAT_MODEL.md E2).
 resource edge 'Microsoft.Cdn/profiles@2024-02-01' = {
   name: '${n}-fd'
   location: 'global'
@@ -484,11 +627,39 @@ resource edgeSecurity 'Microsoft.Cdn/profiles/securityPolicies@2024-02-01' = {
   }
 }
 
+// ---------- Tanılama: WAF ve Front Door erişim günlükleri, PostgreSQL sunucu günlükleri → Log Analytics ----------
+// WAF Detection kipindeki kural ayarı (Excel/fotoğraf yüklemesi yanlış pozitifleri) ve veri ihlali incelemesi bu kayıtlara dayanır.
+// Front Door erişim günlüğü istemci IP'si ve yolu içerir (sorgu dizesinde kişisel veri yoktur; uygulama kuralı). Saklama:
+// çalışma alanı süresi (30 / prod 90 gün; docs/KVKK.md §7).
+resource edgeDiag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  scope: edge
+  name: 'to-log-analytics'
+  properties: {
+    workspaceId: logs.id
+    logs: [
+      { category: 'FrontDoorAccessLog', enabled: true }
+      { category: 'FrontDoorHealthProbeLog', enabled: true }
+      { category: 'FrontDoorWebApplicationFirewallLog', enabled: true }
+    ]
+  }
+}
+// PostgreSQL sunucu günlükleri (bağlantı, hata; hata satırında ifade metni olabilir: ücretler şifreli, parolalar migrate işinde).
+resource pgDiag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  scope: pg
+  name: 'to-log-analytics'
+  properties: {
+    workspaceId: logs.id
+    logs: [{ category: 'PostgreSQLLogs', enabled: true }]
+  }
+}
+
 output publicUrl string = publicUrl
 output entraRedirectUri string = '${publicUrl}/api/auth/entra/callback'
 output apiFqdn string = api.properties.configuration.ingress.fqdn
 output appIdentityClientId string = appIdentity.properties.clientId
 output keyVaultName string = kv.name
 output migrateJobName string = migrateJob.name
+output psqlJobName string = psqlJob.name
+output frontDoorId string = edge.properties.frontDoorId
 output apiAppName string = api.name
 output applicationInsightsName string = insights.name

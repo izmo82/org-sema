@@ -101,14 +101,14 @@ describe('nodeCardData', () => {
     expect(p9.manager).toEqual({ name: 'Ad P7', outside: true });
   });
 
-  it('"maliyet yaklaşık" yalnız net/brüt girilen özel durumlu kişide (yarı zamanlı, engelli indirimli); SGDP ve doğrudan maliyet kesin', () => {
+  it('"maliyet yaklaşık" yalnız net/brüt girilen özel durumlu kişide (yarı zamanlı, stajyer); SGDP ve doğrudan maliyet kesin', () => {
     const base = smallOrg();
     const s = {
       ...base,
       people: base.people.map((p) => {
         if (p.id === 'p9') return { ...p, specialCase: 'Dış kaynak' }; // direct
         if (p.id === 'p5') return { ...p, payType: 'sgdp' as const, specialCase: 'Emekli (SGDP)' };
-        if (p.id === 'p4') return { ...p, specialCase: 'Engelli indirimli' }; // gross
+        if (p.id === 'p4') return { ...p, specialCase: 'Stajyer' }; // gross
         return p;
       }),
     };
@@ -120,7 +120,7 @@ describe('nodeCardData', () => {
       return c.approximate;
     };
     expect(approx('p3')).toBe(true); // net + Yarı zamanlı
-    expect(approx('p4')).toBe(true); // gross + Engelli indirimli
+    expect(approx('p4')).toBe(true); // gross + Stajyer
     expect(approx('p9')).toBe(false); // direct + özel durum
     expect(approx('p5')).toBe(false); // sgdp + özel durum
     expect(approx('p1')).toBe(false); // özel durum yok

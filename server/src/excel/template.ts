@@ -29,7 +29,7 @@ const HELP: [string, string, string, string][] = [
     `${Object.values(PAY_TYPE_LABELS).join(' / ')}. Net: aylık net ücret; Emekli SGDP: emekli çalışanın aylık neti; Brüt: aylık brüt; Doğrudan Maliyet: faturalı/hizmet alımı aylık maliyet`],
   [SHEET.people, 'Tutar (₺, aylık)', 'Ücret tipine göre aylık tutar (zorunlu).', 'Türkçe biçim: 12.500,00 ya da 12500 ya da 12500,5. "12,500.00" biçimi kabul edilmez'],
   [SHEET.people, 'SGK Teşviki (Evet/Hayır)', 'İşveren SGK payında 5 puan teşvik uygulanıyor mu (isteğe bağlı).', 'Evet / Hayır (E/H, 1/0); boşsa mevcut değer korunur, yeni kişide Hayır'],
-  [SHEET.people, 'Özel Durum', 'Yarı zamanlı, engelli indirimi gibi not (isteğe bağlı). Kartta "maliyet yaklaşık" uyarısı çıkar.', 'Metin'],
+  [SHEET.people, 'Özel Durum', 'Yarı zamanlı, stajyer gibi not (isteğe bağlı). Sağlık bilgisi yazmayın. Kartta "maliyet yaklaşık" uyarısı çıkar.', 'Metin'],
   [SHEET.effort, 'Sicil No', 'Personel sayfasındaki kişi.', 'Sicil'],
   [SHEET.effort, 'Hastane Kodu', 'Kişinin hizmet verdiği hastane.', 'Hastane kodu'],
   [SHEET.effort, 'Yüzde', 'O hastaneye ayrılan çalışma payı. Kişinin satırlarının toplamı tam %100 olmalı. Satırı olmayan yeni kişi kadro hastanesine %100 sayılır; var olan kişinin eforu korunur (kadro hastanesi değişmiş ve eforu tek hastanede %100 ise yeni kadro hastanesine %100 olur). Efor sayfası hiç yoksa da var olan eforlar korunur.', 'Ör. 60, %60, 59,5'],

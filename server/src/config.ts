@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { z } from 'zod';
 
 export interface Config {
   env: 'development' | 'test' | 'production';
@@ -22,7 +23,14 @@ export interface Config {
   trustProxyHops: number;
   /** Derlenmiş web klasörü (WEB_DIST_DIR); verilirse API onu da sunar (kapsayıcı). Yoksa null: yalnız /api. */
   webDistDir: string | null;
+  /**
+   * Azure Front Door profil kimliği (FRONT_DOOR_ID, GUID, küçük harf). Verilirse yalnız `X-Azure-FDID` başlığı bu değere eşit
+   * istekler kabul edilir (GET /api/health hariç): kaynağa doğrudan gelen istek WAF'ı atlayamaz. Yoksa null: denetim yok.
+   */
+  frontDoorId: string | null;
 }
+
+const frontDoorIdSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
 
 export const repoRoot = resolve(import.meta.dirname, '../..');
 export const DEFAULT_DATABASE_URL = 'postgres://localhost:5432/org_sema';
@@ -85,6 +93,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const trustProxyHops = Number(hopsRaw);
   if (!/^\d+$/.test(hopsRaw) || !Number.isSafeInteger(trustProxyHops)) throw new Error('TRUST_PROXY_HOPS negatif olmayan tamsayı olmalı');
 
+  const fdRaw = env.FRONT_DOOR_ID?.trim() ?? '';
+  const fd = fdRaw === '' ? null : frontDoorIdSchema.safeParse(fdRaw.toLowerCase());
+  if (fd && !fd.success) throw new Error('FRONT_DOOR_ID GUID olmalı (Front Door profilinin frontDoorId değeri)');
+
   const databaseUrl = env.DATABASE_URL?.trim() || (prod ? '' : DEFAULT_DATABASE_URL);
   if (!databaseUrl) throw new Error('DATABASE_URL üretimde zorunlu');
   if (payEncKey.equals(DEV_ONLY_PAY_ENC_KEY) && !isLocalDbUrl(databaseUrl)) {
@@ -104,5 +116,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dataDir: resolve(repoRoot, env.DATA_DIR?.trim() || 'data'),
     trustProxyHops,
     webDistDir: env.WEB_DIST_DIR?.trim() ? resolve(repoRoot, env.WEB_DIST_DIR.trim()) : null,
+    frontDoorId: fd ? fd.data : null,
   };
 }

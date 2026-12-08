@@ -294,7 +294,7 @@ export const tr = {
   'person.amountHint': 'Türk lirası; ör. 45.000,00',
   'person.sgk': 'SGK teşviki uygulanır',
   'person.specialCase': 'Özel durum',
-  'person.specialCaseHint': 'Ör. yarı zamanlı, engelli indirimi. Doluysa kartta "maliyet yaklaşık" görünür.',
+  'person.specialCaseHint': 'Ör. yarı zamanlı, stajyer. Sağlık bilgisi yazmayın. Doluysa kartta "maliyet yaklaşık" görünür.',
   'person.preview': 'Tahmini yıllık maliyet (12 ay)',
   'person.previewMonthly': 'Aylık ortalama {v}',
   'person.previewNone': 'Tutarı girince hesaplanır.',

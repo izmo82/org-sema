@@ -37,7 +37,7 @@ export interface PersonCard {
   payrollHospital: string;
   effort: EffortRow[];
   specialCase: string | null;
-  /** Özel durum (yarı zamanlı, engelli indirimi vb.) girilmişse maliyet yaklaşıktır (spec §6). */
+  /** Özel durum (yarı zamanlı, stajyer vb.; sağlık verisi değil) girilmişse maliyet yaklaşıktır (spec §6). */
   approximate: boolean;
   manager: { name: string; outside: boolean } | null;
   departmentName: string;
@@ -132,7 +132,7 @@ export function nodeCardData(
         payrollHospital: hospitals.get(p.payrollHospitalId)?.name ?? '',
         effort,
         specialCase: p.specialCase,
-        // spec §6: yarı zamanlı / engelli indirimli kişiler net ya da brüt girilir, maliyet yaklaşıktır; SGDP ve
+        // spec §6: yarı zamanlı / stajyer gibi özel durumlu kişiler net ya da brüt girilir, maliyet yaklaşıktır; SGDP ve
         // doğrudan maliyet kendi kuralıyla kesin hesaplanır (özel durum etiketi olsa da)
         approximate: p.specialCase !== null && p.specialCase.trim() !== '' && (p.payType === 'net' || p.payType === 'gross'),
         manager: m ? { name: fullName(m), outside: m.unitId !== p.unitId || m.departmentId !== p.departmentId } : null,

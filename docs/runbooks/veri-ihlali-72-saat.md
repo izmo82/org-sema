@@ -7,6 +7,9 @@ KVKK m.12/5: işlenen veriler kanuni olmayan yollarla başkalarınca elde edilir
 kısa sürede bildirir. Kurul kararıyla "en kısa süre" Kurul'a bildirim için **72 saat** olarak yorumlanır (hukuk birimi teyit
 eder). Saat, ihlalin **öğrenildiği** andan başlar: ilk adımda bu anı yazın.
 
+**Erişim yolu:** Veritabanı, Key Vault ve Blob internete kapalıdır. Aşağıdaki SQL'ler **psql işiyle** çalışır, sır
+değişiklikleri yönetim düzleminden yapılır: `erisim-yolu.md` (§1 sır, §2 SQL). Komutları olaydan önce bir kez staging'de deneyin.
+
 ## 0. Saat 0 — kayıt aç
 
 - Olay kaydı (uygulama dışında; kurumun olay sistemi): öğrenilme anı (UTC ve İstanbul), kim bildirdi, ilk belirti.
@@ -17,9 +20,10 @@ eder). Saat, ihlalin **öğrenildiği** andan başlar: ilk adımda bu anı yazı
 | Belirti | Hemen yapılacak |
 |---|---|
 | Bir kullanıcı hesabı kötüye kullanılıyor | Yönetim → Kullanıcılar → **Pasifleştir** (açık oturumu bir sonraki istekte düşer); Entra'da hesabı kilitleyin |
-| Oturumların toptan çalındığı şüphesi | Tüm oturumları düşürün: veritabanında `delete from sessions;` (herkes yeniden giriş yapar) |
-| Entra istemci sırrı sızdı | Entra'da sırrı iptal edip yenisini oluşturun → Key Vault `ENTRA-CLIENT-SECRET` yeni sürüm → API revizyonunu yeniden başlatın (`anahtar-rotasyonu.md`) |
-| Veritabanı ya da yedek dışarı çıktı | Ücretler AES-256-GCM ile şifreli; anahtar (`PAY-ENC-KEY`) Key Vault'ta. Anahtarın da sızıp sızmadığını belirleyin; sızdıysa rotasyon gerekir — **araç yok** (`anahtar-rotasyonu.md`); ad, unvan, yapı, efor şifresizdir |
+| Oturumların toptan çalındığı şüphesi | Tüm oturumları düşürün (herkes yeniden giriş yapar): psql işi, olağan kip, `SQL=delete from sessions` (`erisim-yolu.md` §2) |
+| Entra istemci sırrı sızdı | Entra'da sırrı iptal edip yenisini oluşturun → Key Vault `ENTRA-CLIENT-SECRET` yeni sürüm (`erisim-yolu.md` §1) → API revizyonunu yeniden başlatın (`anahtar-rotasyonu.md` §1) |
+| Veritabanı ya da yedek dışarı çıktı | Ücretler AES-256-GCM ile şifreli; anahtar (`PAY-ENC-KEY`) Key Vault'ta. Anahtarın da sızıp sızmadığını belirleyin; sızdıysa rotasyon gerekir — **araç yok** (`anahtar-rotasyonu.md`); ad, unvan, yapı, efor şifresizdir. Veritabanı parolaları: `anahtar-rotasyonu.md` §2 |
+| Kaynağa Front Door dışından erişim şüphesi | Front Door günlüğü ile uygulama günlüğünü karşılaştırın; `FRONT_DOOR_ID` ve giriş IP kısıtının (`az containerapp ingress access-restriction list -g <rg> -n <apiAppName>`) yerinde olduğunu doğrulayın |
 | Excel dosyası (personel/dağıtım) kurum dışına gitti | Dosya uygulama dışındadır; denetimden kimin, ne zaman, kaç satır indirdiğini çıkarın (aşağıda) |
 | Saldırı trafiği | Front Door WAF'ı Prevention kipine alın / IP engel kuralı ekleyin; gerekirse API kopya sayısını 0 yapın |
 
@@ -27,7 +31,10 @@ Kanıtı bozmayın: veritabanı ve günlükler üzerinde silme yapmadan önce PI
 
 ## 2. Değerlendirme — hangi veri, kaç kişi, kim
 
-Uygulamanın denetim kaydı (Yönetim → Denetim; süzgeç: kişi, işlem, tarih) ve veritabanı sorguları:
+Uygulamanın denetim kaydı (Yönetim → Denetim; süzgeç: kişi, işlem, tarih) ve veritabanı sorguları. Denetim kaydı uygulama
+girişiyle değiştirilemez ve silinemez (`org_sema_rw`: yalnız ekle/oku): uygulama ele geçirilmiş olsa da kayıt kanıt olarak
+kalır (yönetici girişi ayrıca sızmadıysa). Sorgular psql işiyle, olağan kipte çalışır; her biri `SQL=…` değeri olarak verilir
+(`erisim-yolu.md` §2). Sonuçlar Log Analytics'e yazılır: geniş kişi listesi yerine sayım ve kimlik yeğleyin.
 
 ```sql
 -- Maaş içeren dışa aktarmalar (tür + satır sayısı) ve tek kişi KVKK dışa aktarmaları
@@ -45,8 +52,21 @@ select at, action, resource_type, resource_id, detail from audit_log where actor
 select count(*) from people where active;
 ```
 
+Örnek (ilk sorgu; diğerleri aynı biçimde, `SQL=` değeri değişir):
+
+```sh
+az containerapp job start -g <rg> -n <psqlJobName> \
+  --container-name psql --image <acr>.azurecr.io/tools/postgres:17-alpine \
+  --env-vars "DATABASE_URL=secretref:database-url" \
+  "SQL=select at, actor_id, action, detail from audit_log where action in ('excel.export', 'privacy.subject_export') and at >= '2026-12-01' order by at"
+```
+
+Çıktı: `erisim-yolu.md` §2'deki Log Analytics sorgusu.
+
 İstek düzeyi iz (IP, yol, durum kodu; sorgu dizesi ve gövde yok) Log Analytics'te (`ContainerAppConsoleLogs_CL`) 30 gün
-(prod 90). WAF kayıtları Front Door tanılama ayarı açıldıysa oradadır (Bicep'te tanılama ayarı yok: açık iş).
+(prod 90). Front Door erişim, sağlık yoklaması ve WAF günlükleri (`FrontDoorAccessLog`, `FrontDoorWebApplicationFirewallLog`)
+ve PostgreSQL sunucu günlükleri (`PostgreSQLLogs`) aynı çalışma alanına tanılama ayarıyla gider (`AzureDiagnostics` tablosu;
+Bicep `edgeDiag`, `pgDiag`; dağıtımda doğrulanmadı).
 
 Yazılacaklar: ihlalin türü, veri kategorileri (ad, unvan, yapı, **ücret/maliyet**, fotoğraf, kullanıcı e-postası), etkilenen kişi
 sayısı (çalışan ve kullanıcı ayrı), olası sonuçlar, alınan önlemler.

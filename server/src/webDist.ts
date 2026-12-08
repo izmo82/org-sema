@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, relative, resolve, sep } from 'node:path';
 import type { FastifyInstance } from 'fastify';
+import { STATIC_IMMUTABLE } from './security.ts';
 
 declare module 'fastify' {
   interface FastifyContextConfig {
@@ -22,6 +23,12 @@ const TYPES: Record<string, string> = {
   '.png': 'image/png',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
+  '.ttf': 'font/ttf',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.avif': 'image/avif',
+  '.webmanifest': 'application/manifest+json',
   '.json': 'application/json; charset=utf-8',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -37,8 +44,10 @@ export function loadWebDist(dir: string): Map<string, WebFile> {
       const p = join(d, name);
       if (statSync(p).isDirectory()) { walk(p); continue; }
       const type = TYPES[extname(name).toLowerCase()];
-      if (!type) throw new Error(`WEB_DIST_DIR: tanınmayan dosya türü (${name})`);
-      files.set('/' + relative(root, p).split(sep).join('/'), { body: readFileSync(p), type });
+      const rel = relative(root, p).split(sep).join('/');
+      // Bilinçli: bilinmeyen tür yanlış Content-Type ile sunulmaz, açılış durur (yeni varlık türü bu listeye eklenir).
+      if (!type) throw new Error(`WEB_DIST_DIR: tanınmayan dosya türü (${rel}); server/src/webDist.ts TYPES listesine ekleyin`);
+      files.set('/' + rel, { body: readFileSync(p), type });
     }
   };
   try {
@@ -54,11 +63,13 @@ export function loadWebDist(dir: string): Map<string, WebFile> {
 /**
  * GET (ve HEAD) `/*`: tam eşleşen dosya; uzantısız yol (istemci rotası: /sema, /yonetim/…) → index.html.
  * `/api` altı her zaman JSON 404 (API rotaları önce eşleşir; bilinmeyen uç SPA sayfası dönmez).
+ * Hız sınırı yok (bellekten sunulur, DB'ye dokunmaz; aynı NAT arkasındaki hastane kullanıcıları /api kovasını tüketmesin).
+ * Vite'ın karma adlı `/assets/*` dosyaları bir yıl önbelleğe alınabilir; index.html ve diğer her şey no-store.
  */
 export function registerWebDist(app: FastifyInstance, dir: string): void {
   const files = loadWebDist(dir);
   const index = files.get('/index.html')!;
-  app.get('/*', { config: { webStatic: true } }, async (req, reply) => {
+  app.get('/*', { config: { webStatic: true, rateLimit: false } }, async (req, reply) => {
     let path: string;
     try {
       path = decodeURIComponent((req.url ?? '/').split('?')[0]!);
@@ -67,7 +78,10 @@ export function registerWebDist(app: FastifyInstance, dir: string): void {
     }
     if (path === '/api' || path.startsWith('/api/')) return reply.code(404).send({ error: 'not_found' });
     const f = path === '/' ? index : files.get(path);
-    if (f) return reply.type(f.type).send(f.body);
+    if (f) {
+      if (f !== index && path.startsWith('/assets/')) reply.header('cache-control', STATIC_IMMUTABLE);
+      return reply.type(f.type).send(f.body);
+    }
     const last = path.slice(path.lastIndexOf('/') + 1);
     if (last.includes('.')) return reply.code(404).send({ error: 'not_found' });
     return reply.type(index.type).send(index.body);

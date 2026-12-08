@@ -4,6 +4,9 @@
 > `infra/azure/main.bicep` derlenmedi ve dağıtılmadı. Docker imajı yerelde derlendi ve production kipinde çalıştırıldı
 > (docs/IMPLEMENTATION_STATUS.md "Task 16"). Aşağıdaki `az` komutları ilk gerçek kurulumda denenip bu belge düzeltilmelidir.
 
+**Erişim yolu:** Veritabanı, Key Vault ve Blob internete kapalıdır. Bu belgedeki her SQL adımı psql işiyle, her sır
+değişikliği yönetim düzleminden yapılır: `erisim-yolu.md`.
+
 ## 0. Önkoşullar ve kararlar
 
 - Azure aboneliği ve bir kaynak grubu; **AB bölgesi** seçimi (KVKK m.9 değerlendirmesi: `docs/KVKK.md` §6).
@@ -15,8 +18,14 @@
 
 ```sh
 openssl rand -base64 32        # PAY_ENC_KEY: net ücret şifreleme anahtarı (32 bayt)
-openssl rand -base64 24        # PostgreSQL yönetici parolası (örnek)
+openssl rand -base64 24        # PostgreSQL yönetici parolası (örnek; yalnız migrate ve acil durum psql işi kullanır)
+openssl rand -base64 32        # DB_APP_PASSWORD: API girişi org_sema_app (en az 24 karakter)
 ```
+
+İki veritabanı girişi vardır: **yönetici** (`dbAdminPassword` → Key Vault `DATABASE-URL-MIGRATE`; yalnız migrate işi ve acil
+durum psql işi) ve **uygulama** `org_sema_app` (`dbAppPassword` → `DATABASE-URL` ve `DATABASE-APP-PASSWORD`; API). Uygulama
+girişi `org_sema_rw` rolündedir: uygulama tablolarında okuma/yazma, `audit_log`'da yalnız ekleme ve okuma, şema değişikliği yok
+(`server/migrations/007_app_role.sql`).
 
 **PAY_ENC_KEY kaybolursa veritabanındaki ücretler çözülemez.** Anahtarın bir kopyasını Key Vault dışında, kurumun sır
 kasasında (çevrimdışı) saklayın. Rotasyon: `anahtar-rotasyonu.md`. Sırları kabuk geçmişine yazmamak için ortam
@@ -54,6 +63,8 @@ az acr create -g <rg> -n <acr> --sku Standard --admin-enabled false
 az acr login -n <acr>
 docker build --platform linux/amd64 -f deploy/Dockerfile -t <acr>.azurecr.io/org-sema:<sürüm> .
 docker push <acr>.azurecr.io/org-sema:<sürüm>
+# psql işinin imajı (erisim-yolu.md §2); Docker Hub'a çalışma anında bağlanılmasın diye ACR'ye alınır:
+az acr import --name <acr> --source docker.io/library/postgres:17-alpine --image tools/postgres:17-alpine
 ```
 
 İmaj: API + derlenmiş web (`WEB_DIST_DIR=/app/web/dist`), `node` kullanıcısı (root değil), port 4380, sağlık `GET /api/health`.
@@ -61,24 +72,39 @@ Derleme adımı paket içinde "harness" geçerse durur (geliştirme sayfası ür
 
 ## 4. Altyapı (Bicep)
 
+Front Door arka uç IPv4 aralıkları (Container Apps girişi yalnız bunlara açılır; Microsoft değiştirir, her dağıtımda yenileyin):
+
+```sh
+az network list-service-tags --location <bölge> \
+  --query "values[?name=='AzureFrontDoor.Backend'].properties.addressPrefixes[] | [?!contains(@, ':')]" -o json > afd-cidrs.json
+```
+
 ```sh
 cp infra/azure/main.parameters.example.json main.parameters.json   # değerleri doldurun; sır yazmayın
 az bicep build --file infra/azure/main.bicep                       # uyarısız olmalı (henüz hiç çalıştırılmadı)
 az deployment group what-if -g <rg> -f infra/azure/main.bicep -p @main.parameters.json \
-  -p payEncKey="$PAY_ENC_KEY" entraClientSecret="$ENTRA_CLIENT_SECRET" dbAdminPassword="$DB_ADMIN_PASSWORD"
+  -p frontDoorBackendCidrs=@afd-cidrs.json \
+  -p payEncKey="$PAY_ENC_KEY" entraClientSecret="$ENTRA_CLIENT_SECRET" dbAdminPassword="$DB_ADMIN_PASSWORD" dbAppPassword="$DB_APP_PASSWORD"
 az deployment group create  -g <rg> -f infra/azure/main.bicep -p @main.parameters.json \
-  -p payEncKey="$PAY_ENC_KEY" entraClientSecret="$ENTRA_CLIENT_SECRET" dbAdminPassword="$DB_ADMIN_PASSWORD"
+  -p frontDoorBackendCidrs=@afd-cidrs.json \
+  -p payEncKey="$PAY_ENC_KEY" entraClientSecret="$ENTRA_CLIENT_SECRET" dbAdminPassword="$DB_ADMIN_PASSWORD" dbAppPassword="$DB_APP_PASSWORD"
 ```
 
 Çıktılar: `publicUrl` (Front Door adresi; uygulamanın `PUBLIC_URL`'i), `entraRedirectUri` (2. adımdaki yönlendirme adresine
-yazılır), `migrateJobName`, `apiAppName`, `keyVaultName`. Açılanlar: VNet, PostgreSQL Flexible Server (`org_sema`, özel
-erişim, TLS zorunlu, 35 gün PITR), Storage (`photos` kapsayıcısı özel, paylaşılan anahtar kapalı), Key Vault (RBAC;
-`DATABASE-URL`, `PAY-ENC-KEY`, `ENTRA-CLIENT-SECRET`), Container Apps ortamı + API (en az 1 kopya) + migration işi, Log
-Analytics + Application Insights, Front Door Premium + WAF.
+yazılır), `migrateJobName`, `psqlJobName`, `apiAppName`, `apiFqdn`, `keyVaultName`, `frontDoorId`. Açılanlar: VNet, PostgreSQL
+Flexible Server (`org_sema`, özel erişim, TLS zorunlu, 35 gün PITR), Storage (`photos` kapsayıcısı özel, paylaşılan anahtar
+kapalı), Key Vault (RBAC, sır düzeyinde okuma yetkisi; `DATABASE-URL`, `DATABASE-URL-MIGRATE`, `DATABASE-APP-PASSWORD`,
+`PAY-ENC-KEY`, `ENTRA-CLIENT-SECRET`), iki yönetilen kimlik (`app`: API; `ops`: migrate ve psql işleri), Container Apps ortamı +
+API (en az 1 kopya; `FRONT_DOOR_ID` = profilin kimliği; giriş Front Door aralıklarıyla sınırlı) + migrate işi + psql işi, Log
+Analytics + Application Insights, Front Door Premium + WAF, Front Door (erişim, sağlık yoklaması, WAF) ve PostgreSQL günlükleri için
+tanılama ayarları.
 
-Dağıtımda doğrulanacaklar (hiç denenmedi): Key Vault başvurularının özel uç nokta üzerinden çözülmesi; `TRUST_PROXY_HOPS=2`'nin
-gerçek istemci IP'sini verdiği (hız sınırı); WAF'ın (dev/staging Detection) .xlsx ve fotoğraf yüklemesini engellemediği;
-`sslmode=verify-full` ile PostgreSQL sertifikasının Node'un kök deposuyla doğrulandığı.
+Dağıtımda doğrulanacaklar (hiç denenmedi): Key Vault başvurularının özel uç nokta üzerinden çözülmesi; Front Door'un
+`X-Azure-FDID` başlığını `frontDoorId` çıktısıyla aynı değerde gönderdiği; `ipSecurityRestrictions` aralık sayısının Container
+Apps sınırına sığdığı; `TRUST_PROXY_HOPS=2`'nin gerçek istemci IP'sini verdiği (hız sınırı; gerekçe Bicep'te `appEnv`
+yorumunda); WAF'ın (dev/staging Detection) .xlsx ve fotoğraf yüklemesini engellemediği (WAF günlüğü:
+`FrontDoorWebApplicationFirewallLog`); `sslmode=verify-full` ile PostgreSQL sertifikasının Node'un yerleşik kök deposuyla
+doğrulandığı.
 
 ## 5. Veritabanı şeması (migration)
 
@@ -90,14 +116,20 @@ az containerapp job execution list -g <rg> -n <migrateJobName> -o table   # Succ
 az containerapp revision restart -g <rg> -n <apiAppName> --revision <etkin-revizyon>
 ```
 
-Komut `node server/src/migrate.ts`; çıktı `uygulandı: 001_core.sql, …` ya da `güncel`. Eşzamanlı çalıştırma danışma kilidiyle
-sıralanır. Yerelde: `pnpm db:migrate`.
+Komut `node server/src/migrate.ts` (yönetici adresiyle); çıktı `uygulandı: 001_core.sql, …` ya da `güncel`, ardından
+`org_sema_app girişi açıldı (org_sema_rw üyesi)` (sonraki çalıştırmalarda `güncellendi`: parola `DATABASE-APP-PASSWORD`'e
+eşitlenir). **API bu adımdan önce veritabanına bağlanamaz** (giriş henüz yoktur); bu beklenen bir durumdur. Eşzamanlı
+çalıştırma danışma kilidiyle sıralanır. Yerelde: `pnpm db:migrate` (yerelde `APP_DB_PASSWORD` verilmez, giriş açılmaz).
+
+Denetim (psql işi, olağan kip; `erisim-yolu.md` §2): `SQL=select current_user, has_table_privilege('audit_log','UPDATE')`
+→ `org_sema_app | f`.
 
 **Üretimde tohum (örnek veri) çalışmaz** (`seed.ts` production'da reddeder). Veri yalnız içe aktarma ve ekranlardan girer.
 
 ## 6. İlk yönetici: `admin:add`
 
-Kapsayıcıda pnpm yoktur; komut doğrudan Node ile çalışır:
+Kapsayıcıda pnpm yoktur; komut doğrudan Node ile, API kapsayıcısında (`org_sema_app` girişiyle; `users` ve `audit_log`'a
+ekleme yeter) çalışır. `az containerapp exec` yönetim düzleminden bağlanır (`erisim-yolu.md` §4):
 
 ```sh
 az containerapp exec -g <rg> -n <apiAppName> --command "node server/src/cli/addAdmin.ts ad.soyad@kurum.com.tr Ad Soyad"
@@ -156,7 +188,11 @@ canlıya yazar ve denetlenir.
 
 ```sh
 curl -sS https://<publicUrl>/api/health           # {"ok":true}
-curl -sSI https://<publicUrl>/ | grep -i -E 'content-security-policy|strict-transport|cache-control'
+curl -sSI https://<publicUrl>/ | grep -i -E 'content-security-policy|strict-transport|cache-control'   # no-store
+curl -sSI https://<publicUrl>/assets/<index-…>.js | grep -i cache-control      # public, max-age=31536000, immutable
+# Kaynak kilidi: Front Door'u atlayan doğrudan istek reddedilmeli (IP kısıtı varsa bağlantı/403, yoksa uygulama 403):
+curl -sS -o /dev/null -w '%{http_code}\n' https://<apiFqdn>/api/auth/me                          # 403 beklenir
+curl -sS -o /dev/null -w '%{http_code}\n' -H 'X-Azure-FDID: <frontDoorId>' https://<apiFqdn>/api/auth/me   # IP kısıtı varken de 403
 ```
 
 Tarayıcıda: giriş ekranı, geliştirme girişi yok, konsolda CSP ihlali yok; giriş → Şema; Denetim'de `auth.login`.
@@ -164,7 +200,7 @@ Tarayıcıda: giriş ekranı, geliştirme girişi yok, konsolda CSP ihlali yok; 
 ## 11. Sürüm güncelleme
 
 1. Yeni imaj etiketini derleyip itin (3. adım).
-2. Migration işinin imajını güncelleyip çalıştırın:
+2. Migration işinin imajını güncelleyip çalıştırın (psql işinin imajı ayrıdır, değişmez):
    `az containerapp job update -g <rg> -n <migrateJobName> --image <imaj>` → `az containerapp job start …` → Succeeded.
 3. `az containerapp update -g <rg> -n <apiAppName> --image <imaj>`; `/api/health` ve tarayıcı denetimi.
 4. Geri dönüş: önceki etiketle 3. adım (migration'lar yalnız ileri gider; şema değiştiren sürümde `yedek-geri-donus.md`).

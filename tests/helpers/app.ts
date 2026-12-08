@@ -4,7 +4,7 @@ import { buildApp } from '../../server/src/app.ts';
 import { COOKIE, createSession } from '../../server/src/auth/session.ts';
 import { loadConfig, type Config } from '../../server/src/config.ts';
 import type { Db } from '../../server/src/db.ts';
-import { TEST_URL, testDb } from './env.ts';
+import { TEST_URL, isTestPool, roleDb, testDb } from './env.ts';
 import { FakeOidc } from './fakeoidc.ts';
 
 export type App = Awaited<ReturnType<typeof buildApp>>;
@@ -42,6 +42,8 @@ export interface Session {
 export interface TestApp {
   app: App;
   db: Db;
+  /** Uygulamanın kullandığı havuz: normalde `db`; TEST_APP_ROLE verildiyse o role geçen ayrı havuz. */
+  appDb: Db;
   config: Config;
   loginAs(role?: Role, o?: Omit<UserOpts, 'role'>): Promise<Session>;
 }
@@ -49,13 +51,22 @@ export interface TestApp {
 export async function makeApp(o: { config?: Partial<Config>; oidcFetch?: typeof fetch; db?: Db; logStream?: { write(line: string): void } } = {}): Promise<TestApp> {
   const db = o.db ?? testDb();
   const config = testConfig(o.config);
+  // TEST_APP_ROLE=org_sema_rw: uygulama (yalnız uygulama; test hazırlığı `db` ile) en az yetkili rolle çalışır. Verilmezse
+  // davranış öncekiyle aynı. Sahte/sarılmış havuz veren testlerde uygulanmaz.
+  const role = process.env.TEST_APP_ROLE?.trim();
+  const appDb = role && (o.db === undefined || isTestPool(o.db)) ? roleDb(role) : db;
+  if (appDb !== db) {
+    const who = (await appDb.query<{ u: string }>('select current_user as u')).rows[0]!.u;
+    if (who !== role) throw new Error(`TEST_APP_ROLE: bağlantı ${who} olarak çalışıyor`);
+  }
   // Testler ağa çıkmaz: Entra istekleri her zaman sahte sağlayıcıya gider.
-  const app = await buildApp(db, config, { oidcFetch: o.oidcFetch ?? new FakeOidc().fetch, logStream: o.logStream });
-  return { app, db, config, loginAs: (role = 'user', u = {}) => loginAs(db, role, u) };
+  const app = await buildApp(appDb, config, { oidcFetch: o.oidcFetch ?? new FakeOidc().fetch, logStream: o.logStream });
+  return { app, db, appDb, config, loginAs: (role = 'user', u = {}) => loginAs(db, role, u) };
 }
 
 export async function closeApp(t: TestApp, o: { keepDb?: boolean } = {}): Promise<void> {
   await t.app.close();
+  if (t.appDb !== t.db) await t.appDb.end();
   if (!o.keepDb) await t.db.end();
 }
 

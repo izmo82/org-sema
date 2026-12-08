@@ -18,7 +18,7 @@ describe('personPatch: canlı kişi düzeltmesi (ad, soyad, unvan, işe başlama
     const p3 = s.people.find((x) => x.id === 'p3')!;
     expect(personPatch({ ...editFormOf(p3), specialCase: '  ' }, p3).patch).toEqual({ specialCase: null });
     const p1 = s.people.find((x) => x.id === 'p1')!;
-    expect(personPatch({ ...editFormOf(p1), specialCase: 'Engelli indirimi' }, p1).patch).toEqual({ specialCase: 'Engelli indirimi' });
+    expect(personPatch({ ...editFormOf(p1), specialCase: 'Stajyer' }, p1).patch).toEqual({ specialCase: 'Stajyer' });
   });
   it('zorunlu ad/soyad, geçerli tarih, en çok 200 karakter (sunucu Zod sınırı)', () => {
     const p = smallOrg().people[0]!;

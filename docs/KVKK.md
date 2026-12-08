@@ -37,6 +37,9 @@ Hukuki dayanak sütunundaki her satır **avukat onayı bekler**. Saklama sütunu
 | Senaryo işlemleri | `scenario_ops.body` (ücret alanı şifreli) | senaryo, karşılaştırma, onay | avukat onayı bekler | süresiz (§7 kalıntı) |
 | İçe aktarma önizlemesi | `import_batches.payload` (şifreli) ve `summary` | önizleme → onay | avukat onayı bekler | payload onay/vazgeçte null, önizleme 24 saatte silinir; `summary` sicil listeleri süresiz |
 | Sunucu günlüğü: istek yolu (sorgu dizesi yok), IP, durum kodu | Container Apps → Log Analytics | işletim, güvenlik | avukat onayı bekler | Log Analytics 30 gün (prod 90) |
+| Kenar günlüğü: istemci IP, istek yolu ve sorgu dizesi, durum, WAF kararı | Front Door tanılama ayarı (`FrontDoorAccessLog`, `FrontDoorWebApplicationFirewallLog`, `FrontDoorHealthProbeLog`) → Log Analytics | güvenlik, ihlal incelemesi | avukat onayı bekler | Log Analytics 30 gün (prod 90) |
+| Veritabanı günlüğü: bağlantı, hata; hatalı ifadenin metni | PostgreSQL tanılama ayarı (`PostgreSQLLogs`) → Log Analytics | işletim, güvenlik | avukat onayı bekler | Log Analytics 30 gün (prod 90) |
+| İşletim sorgusu çıktısı (psql işi) | Container Apps iş günlüğü → Log Analytics | başvuru, ihlal, onarım (`docs/runbooks/erisim-yolu.md` §2) | avukat onayı bekler | Log Analytics 30 gün (prod 90) |
 | Veritabanı yedekleri | PostgreSQL PITR | felaket kurtarma | avukat onayı bekler | 35 gün |
 
 ### İşlenmeyen veriler
@@ -45,15 +48,20 @@ TC kimlik no, doğum tarihi, adres, telefon, sağlık verisi **işlenmez**: şem
 
 ## 3. Özel nitelikli veri riski: "Özel durum" alanı
 
-`people.special_case` serbest metindir. Ekran ipucu ve Excel şablonu örnek olarak **"engelli indirimi"** yazar
-(`web/src/i18n/tr.ts` `person.specialCaseHint`; `server/src/excel/template.ts`). Bir kişinin engelli olduğunu gösteren not
-**sağlık verisi**, yani KVKK m.6 kapsamında özel nitelikli kişisel veri sayılabilir; bu, tasarımın "sağlık verisi işlenmez"
-ilkesiyle çelişir. Bu alanın maaş gibi tüm kullanıcılara görünmesi riski büyütür.
+`people.special_case` serbest metindir. Bir kişinin engelli olduğunu ya da bir hastalığını gösteren not **sağlık verisi**,
+yani KVKK m.6 kapsamında özel nitelikli kişisel veri sayılabilir; bu, tasarımın "sağlık verisi işlenmez" ilkesiyle çelişir.
+Alanın maaş gibi tüm kullanıcılara görünmesi riski büyütür.
 
-Açık karar (kurum + avukat): ya (a) alana yalnız "yarı zamanlı" gibi sağlık içermeyen notlar yazılır ve ipucu/şablon metni
-buna göre değiştirilir, ya da (b) engellilik indirimi maliyete etki eden ayrı bir evet/hayır alanı olarak m.6 dayanağıyla
-işlenir ve erişimi ayrıca değerlendirilir. Karar verilene kadar yöneticilere bu alana sağlık bilgisi yazmamaları söylenmelidir.
-(Kodda değişiklik yapılmadı; son dal incelemesine taşındı.)
+**Yapılan (2026-12-08, düzeltme turu 1):** Ekran ipucu ve Excel şablonu artık yalnız sağlık içermeyen örnek verir ve uyarır:
+"Ör. yarı zamanlı, stajyer. Sağlık bilgisi yazmayın." (`web/src/i18n/tr.ts` `person.specialCaseHint`;
+`server/src/excel/template.ts`). Örnek veri ve test verisindeki eski "Engelli indirimli" örneği "Stajyer" oldu
+(`server/src/seed.ts`). Uygulama alana yazılanı denetlemez: uyarı bir yönlendirmedir, engel değildir.
+
+**Açık karar (kurum + avukat):** ya (a) alana yalnız sağlık içermeyen notlar yazılır (bugünkü yönlendirme) ve kurum bunu
+yöneticilere yazılı bildirir, ya da (b) engellilik indirimi maliyete etki eden ayrı bir evet/hayır alanı olarak m.6
+dayanağıyla işlenir ve erişimi ayrıca değerlendirilir. **Avukat onayı bekler.** Kurulumdan önce mevcut kayıtlarda sağlık
+bilgisi olup olmadığı psql işiyle (`docs/runbooks/erisim-yolu.md` §2) gözden geçirilmelidir; ör.
+`select count(*) from people where special_case is not null` ve gerekirse içerik, admin gözetiminde.
 
 ## 4. Erişim — dar tutulmalı
 
@@ -64,6 +72,11 @@ işlenir ve erişimi ayrıca değerlendirilir. Karar verilene kadar yöneticiler
   geçerlidir.
 - Her yazma ucu sunucuda oturum + `admin` + CSRF (Origin + belirteç) + Zod doğrulaması + denetim kaydı ister; menü gizlemek
   güvenlik sayılmaz (`tests/authz.test.ts` rota envanteri).
+- Veritabanında API, en az yetkili `org_sema_app` girişiyle bağlanır (`org_sema_rw` rolü; `server/migrations/007_app_role.sql`):
+  `audit_log`'a yalnız ekleyip okuyabilir, değiştiremez ve silemez; şema değiştiremez. Yönetici girişi yalnız migration işinde ve
+  acil durum psql kipindedir (`tests/app-role.test.ts`).
+- Kaynak kilidi: API yalnız kurumun Front Door profilinden gelen isteği kabul eder (`FRONT_DOOR_ID`, `X-Azure-FDID`;
+  `tests/front-door.test.ts`); Azure'da denenmedi (IMPLEMENTATION_STATUS).
 - Personel Excel'i (`GET /api/excel/staff`, maaş ve maliyet içerir) **her oturumlu kullanıcı** indirebilir ve denetime yazılır.
   İndirilen dosya uygulamanın denetim alanının dışına çıkar: kurum içi dosya paylaşım kuralı gerekir.
 
@@ -80,7 +93,7 @@ doğrudan düzeltmeler (`person.create`, `person.update`, `person.leave`, `photo
 
 | Alt işleyen | Hizmet | Veri | Konum |
 |---|---|---|---|
-| Microsoft Azure | Container Apps, PostgreSQL Flexible Server, Blob Storage, Key Vault, Log Analytics, Application Insights | §2'deki tüm veri | Bicep yalnız AB bölgelerine izin verir (`infra/azure/main.bicep` `location`, varsayılan `westeurope`) |
+| Microsoft Azure | Container Apps, PostgreSQL Flexible Server, Blob Storage, Key Vault, Log Analytics (uygulama, Front Door/WAF, PostgreSQL ve psql işi günlükleri), Application Insights | §2'deki tüm veri | Bicep yalnız AB bölgelerine izin verir (`infra/azure/main.bicep` `location`, varsayılan `westeurope`) |
 | Microsoft Azure Front Door + WAF | TLS sonlandırma, WAF denetimi | tüm HTTP trafiği (geçerken) | küresel kenar ağı: istek kullanıcıya en yakın Microsoft noktasında işlenir (Türkiye/AB dışı nokta olabilir) |
 | Microsoft Entra ID | kimlik doğrulama | e-posta, ad, kiracı/nesne kimliği | kurumun Entra kiracısı (kurumun mevcut sözleşmesi) |
 
@@ -108,7 +121,8 @@ tarihi kalır (geçmiş maliyet ve şema bütünlüğü). Sürenin ne olacağı 
 - **İçe aktarma özetleri:** `import_batches.summary` sicil listelerini (dosyada olmayan, yeniden etkinleşen, değişen) süresiz tutar.
 - **Kullanıcı hesapları** pasifleştirilir, silinmez.
 - **Yedekler:** PITR 35 gün; silinen alanlar bu süre boyunca yedekte durur. Blob yumuşak silme 7 gün.
-- **Günlükler:** IP adresleri Log Analytics'te 30 gün (prod 90).
+- **Günlükler:** IP adresleri (uygulama ve Front Door/WAF günlükleri), PostgreSQL hata günlüğündeki ifade metni ve psql işi
+  çıktısı Log Analytics'te 30 gün (prod 90).
 - Silmeyi zamanlayan iş yalnız doğrudan çağrılarak test edildi (`tests/org-api.test.ts` "saklama"); zamanlayıcı yalnız elle
   gözlenmeli (docs/IMPLEMENTATION_STATUS.md).
 
@@ -122,12 +136,40 @@ Başvuruya en geç 30 gün içinde yanıt verilir (m.13). Uygulamadaki adımlar:
    indir"**. Sunucu ucu `GET /api/people/:id/export` (yalnız admin). Dosya adı `kvkk-<sicil>-<gün>.json` (adında yalnız sicil ve
    tarih). İçerik: kişinin tüm kaydı (ücret dahil, çözülmüş), departman/birim/yönetici/kadro hastanesi adları, efor, ayrılış ve
    silinme zamanı, denetimde kişiye değinen kayıt sayısı. Her indirme `privacy.subject_export` olarak denetime yazılır.
+
+   **Dışa aktarmada olmayanlar:** denetim kaydındaki (`audit_log.detail`; ör. `person.update` önce/sonra ad ve unvan) ve
+   senaryo işlemlerindeki (`scenario_ops.body`; ör. `addPerson`, ad/unvan değişikliği) **ad/unvan kopyaları** dosyaya girmez;
+   dosyada yalnız denetim kayıt **sayısı** vardır. Başvuru bu kayıtları da kapsıyorsa (m.11 "kişisel verilerin işlenip
+   işlenmediğini öğrenme", "işlenmişse bilgi talep etme") aşağıdaki iki sorgu psql işiyle, olağan kipte (`org_sema_app`,
+   `docs/runbooks/erisim-yolu.md` §2) çalıştırılır. `<kişi-id>` dışa aktarma dosyasındaki `person.id` değeridir (uuid).
+   Ücret alanı (`payAmountEnc`, şifreli) sorguda çıkarılır.
+
+   ```sql
+   select at, action, resource_type, resource_id, detail
+     from audit_log
+    where resource_id = '<kişi-id>' or strpos(detail::text, '<kişi-id>') > 0
+    order by at;
+
+   select s.name, s.status, o.seq, o.created_at,
+          (o.body - 'payAmountEnc') #- '{person,payAmountEnc}' as body
+     from scenario_ops o join scenarios s on s.id = o.scenario_id
+    where strpos(o.body::text, '<kişi-id>') > 0
+    order by o.created_at, o.seq;
+   ```
+
+   Çıktı Log Analytics'ten (`erisim-yolu.md` §2 sorgusu) alınır, başvuru dosyasına eklenir. **Uyarı:** bu çıktı, kişinin
+   adı ve unvanıyla birlikte Log Analytics'te 30 gün (prod 90) kalır; sorgu başvuru kaydına not edilir. Sorgular
+   `org_sema_test` üzerinde `org_sema_rw` rolüyle denendi (ücret alanının çıkarıldığı dahil:
+   `.superpowers/…/task-16-evidence/round1-kvkk-sql.txt`); Azure'daki psql işinde denenmedi.
 2. **Toplu personel dökümü:** `GET /api/excel/staff` (Liste ekranında "Excel'e aktar"; her oturumlu kullanıcı) tüm kadroyu
    maaş/maliyetle verir; `excel.export` (tür + satır sayısı) olarak denetlenir. Tek kişinin başvurusu için 1. adım kullanılır.
 3. **Düzeltme:** ad, unvan, işe başlama tarihi, fotoğraf "Düzenle" penceresinden (denetimli); ücret ve yapı değişikliği
    senaryo ile.
 4. **Silme:** kişi ayrıldıysa ayrılış tarihiyle işaretlenir; saklama süresi açıksa süre sonunda silinir. Hemen silme aracı
-   yoktur (açık iş): gerekiyorsa veritabanı yöneticisi `docs/runbooks/` altındaki prosedürle elle yapar ve denetime not düşer.
+   yoktur (açık iş): gerekiyorsa SQL psql işiyle (`docs/runbooks/erisim-yolu.md` §2) çalıştırılır ve olay kaydına not düşülür.
+   `audit_log` kayıtları uygulama girişiyle değiştirilemez ve silinemez; denetimdeki ad/unvan kopyalarını silmek ya da
+   maskelemek acil durum kipini (yönetici girişi) ister ve **avukat onayı bekler** (denetim kaydının bütünlüğü ile silme
+   hakkı çatışır).
 5. Başvuru yazışması uygulama dışında (kurumun KVKK süreci) tutulur.
 
 ## 9. Fotoğraf
@@ -147,7 +189,9 @@ Başvuruya en geç 30 gün içinde yanıt verilir (m.13). Uygulamadaki adımlar:
   `sslmode=verify-full`.
 - Depolamada: Azure varsayılan depolama şifrelemesi + net ücret sütunu, senaryo işlemlerindeki ücret ve içe aktarma
   önizlemesi uygulama düzeyinde **AES-256-GCM**; anahtar Key Vault'ta `PAY-ENC-KEY` (rotasyon: `docs/runbooks/anahtar-rotasyonu.md`).
-- İstemci: maaş verisi localStorage/IndexedDB'ye yazılmaz (`localStorage.setItem` semgrep kuralıyla yasak; IndexedDB kullanılmaz); tüm yanıtlar `Cache-Control: no-store`; maaş
+- İstemci: maaş verisi localStorage/IndexedDB'ye yazılmaz (`localStorage.setItem` semgrep kuralıyla yasak; IndexedDB kullanılmaz); `/api` yanıtları ve `index.html` `Cache-Control: no-store`;
+  parmak izli `/assets/*` dosyaları (derlenmiş kod, yazı tipi; kişisel veri ve maaş içermez) `public, max-age=31536000,
+  immutable` (`tests/web-dist.test.ts`); maaş
   değeri günlüğe, URL'ye, hata iletisine yazılmaz (`tests/security.test.ts` günlük maskeleme).
 
 ## 11. Veri ihlali

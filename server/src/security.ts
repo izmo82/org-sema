@@ -1,4 +1,5 @@
 // Güvenlik başlıkları, hız sınırı, gövde sınırı, günlük maskeleme, hata işleyici.
+import { timingSafeEqual } from 'node:crypto';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import type { FastifyInstance, FastifyServerOptions, preHandlerAsyncHookHandler } from 'fastify';
@@ -14,6 +15,9 @@ export const IMPORT_BODY_LIMIT = 5 * 1024 * 1024;
 export const RATE_LIMIT_GLOBAL = { max: 300, timeWindow: '1 minute' } as const;
 /** `/api/auth/*` uçları (oturum okuma `/api/auth/me` hariç) IP başına ortak kova. */
 export const RATE_LIMIT_AUTH = { max: 20, timeWindow: '1 minute' } as const;
+
+/** Karma adlı derlenmiş web dosyaları (`/assets/*`): içerik adı değişmeden değişmez, maaş içermez. Başka her yanıt no-store. */
+export const STATIC_IMMUTABLE = 'public, max-age=31536000, immutable';
 
 export const CSP_DIRECTIVES = {
   defaultSrc: ["'self'"],
@@ -62,6 +66,19 @@ export async function registerSecurity(app: FastifyInstance, config: Config): Pr
     frameguard: { action: 'deny' }, // frame-ancestors 'none' ile tutarlı (eski tarayıcılar)
   });
 
+  // Kaynak kilidi (Azure): yalnız kendi Front Door profilimizden gelen istek. Hız sınırından önce: Front Door'u atlayan
+  // istek (sahte X-Forwarded-For ile) sınır kovasına ve oturum aramasına ulaşmaz. Container Apps yoklamaları kapsayıcıya
+  // doğrudan gelir (başlıksız): yalnız GET /api/health muaf; o uç DB'ye ve oturuma dokunmaz.
+  if (config.frontDoorId) {
+    const want = Buffer.from(config.frontDoorId, 'utf8');
+    app.addHook('onRequest', async (req) => {
+      if (req.method === 'GET' && req.routeOptions.url === '/api/health') return;
+      const got = req.headers['x-azure-fdid'];
+      const g = typeof got === 'string' ? Buffer.from(got.trim().toLowerCase(), 'utf8') : null;
+      if (!g || g.length !== want.length || !timingSafeEqual(g, want)) throw new AppError(403, 'forbidden');
+    });
+  }
+
   await app.register(rateLimit, {
     global: true,
     ...RATE_LIMIT_GLOBAL,
@@ -70,9 +87,11 @@ export async function registerSecurity(app: FastifyInstance, config: Config): Pr
   const authLimiter = app.rateLimit({ ...RATE_LIMIT_AUTH });
 
   // Maaş içeren yanıtlar hiçbir önbellekte tutulmaz. Uç `no-store` içeren daha sıkı bir değer verdiyse (fotoğraf:
-  // `private, no-store`) korunur; `no-store` içermeyen her değer ezilir.
-  app.addHook('onSend', async (_req, reply, payload) => {
+  // `private, no-store`) korunur; `no-store` içermeyen her değer ezilir. Tek istisna: statik web rotasının 200 ile verdiği
+  // karma adlı dosya (webDist.ts yalnız `/assets/*` için STATIC_IMMUTABLE koyar); /api ve index.html hep no-store.
+  app.addHook('onSend', async (req, reply, payload) => {
     const cur = reply.getHeader('cache-control');
+    if (cur === STATIC_IMMUTABLE && req.routeOptions.config.webStatic && reply.statusCode === 200) return payload;
     if (typeof cur !== 'string' || !/(^|[\s,])no-store($|[\s,])/.test(cur)) reply.header('cache-control', 'no-store');
     return payload;
   });

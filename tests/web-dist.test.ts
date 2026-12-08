@@ -124,3 +124,59 @@ describe('loadWebDist', () => {
     } finally { rmSync(empty, { recursive: true, force: true }); }
   });
 });
+
+describe('önbellek ve hız sınırı (fix round 1, Z2)', () => {
+  it('karma adlı /assets/* bir yıl immutable; index.html, istemci rotaları, kök dosyalar ve 404 no-store', async () => {
+    const js = await t.app.inject({ method: 'GET', url: '/assets/index-abc123.js' });
+    expect(js.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+    const head = await t.app.inject({ method: 'HEAD', url: '/assets/index-abc123.js' });
+    expect(head.headers['cache-control']).toBe('public, max-age=31536000, immutable');
+    for (const url of ['/', '/index.html', '/sema', '/favicon.svg', '/assets/yok-000.js', '/assets/alt/sayfa']) {
+      expect((await t.app.inject({ method: 'GET', url })).headers['cache-control'], url).toBe('no-store');
+    }
+  });
+
+  it('/api yanıtları no-store kalır (statik başlık /api\'ye sızmaz)', async () => {
+    for (const url of ['/api/health', '/api/auth/me', '/api/assets/x.js', '/api/yok']) {
+      expect((await t.app.inject({ method: 'GET', url })).headers['cache-control'], url).toBe('no-store');
+    }
+  });
+
+  it('statik rotalar hız sınırına girmez (aynı NAT arkasındaki kullanıcılar); /api sınırlı kalır', async () => {
+    for (let i = 0; i < 320; i++) {
+      const url = i % 2 ? '/sema' : '/assets/index-abc123.js';
+      const r = await t.app.inject({ method: 'GET', url, remoteAddress: '198.51.100.7' });
+      if (r.statusCode !== 200) throw new Error(`${i}. istek ${r.statusCode}`);
+      expect(r.headers['x-ratelimit-remaining']).toBeUndefined();
+    }
+    const api = await t.app.inject({ method: 'GET', url: '/api/health', remoteAddress: '198.51.100.7' });
+    expect(api.statusCode).toBe(200);
+    expect(api.headers['x-ratelimit-remaining']).toBeDefined();
+  });
+});
+
+describe('loadWebDist dosya türleri (fix round 1, M6)', () => {
+  it('yazı tipi, görsel ve manifest türleri tanınır', () => {
+    const d = mkdtempSync(join(tmpdir(), 'org-sema-dist-'));
+    try {
+      writeFileSync(join(d, 'index.html'), INDEX);
+      const want: Record<string, string> = {
+        'a.ttf': 'font/ttf', 'b.jpg': 'image/jpeg', 'c.jpeg': 'image/jpeg', 'd.gif': 'image/gif',
+        'e.avif': 'image/avif', 'site.webmanifest': 'application/manifest+json', 'F.PNG': 'image/png',
+      };
+      for (const f of Object.keys(want)) writeFileSync(join(d, f), 'x');
+      const files = loadWebDist(d);
+      for (const [f, type] of Object.entries(want)) expect(files.get(`/${f}`)?.type, f).toBe(type);
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  });
+
+  it('tanınmayan uzantı açılışı durdurur; ileti dosyayı ve eklenecek yeri söyler', () => {
+    const d = mkdtempSync(join(tmpdir(), 'org-sema-dist-'));
+    try {
+      writeFileSync(join(d, 'index.html'), INDEX);
+      mkdirSync(join(d, 'assets'));
+      writeFileSync(join(d, 'assets', 'video-1a2b.mp4'), 'x');
+      expect(() => loadWebDist(d)).toThrow('WEB_DIST_DIR: tanınmayan dosya türü (assets/video-1a2b.mp4); server/src/webDist.ts TYPES listesine ekleyin');
+    } finally { rmSync(d, { recursive: true, force: true }); }
+  });
+});

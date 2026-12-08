@@ -10,6 +10,7 @@
     "entraTenantId": { "value": "00000000-0000-0000-0000-000000000000" },
     "entraClientId": { "value": "00000000-0000-0000-0000-000000000000" },
     "dbAdminLogin": { "value": "orgsema_admin" },
-    "geoRedundantBackup": { "value": false }
+    "geoRedundantBackup": { "value": false },
+    "frontDoorBackendCidrs": { "value": ["<AzureFrontDoor.Backend IPv4 araligi, runbooks/kurulum.md 4. adim>"] }
   }
 }

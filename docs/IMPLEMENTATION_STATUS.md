@@ -2,25 +2,26 @@
 
 Neyin yapıldığı, nasıl doğrulandığı ve neyin doğrulanmadığı. Her görev kendi bölümünü ekler.
 
-## Genel durum (Task 16 sonu, 2026-12-08)
+## Genel durum (Task 16 düzeltme turu 1 sonu, 2026-12-08)
 
 Dürüst özet: uygulama yerelde yapıldı ve test edildi; bulutta **hiçbir şey dağıtılmadı**. Ayrıntı ve kanıt yolları aşağıdaki
 görev bölümlerinde; doğrulanmamış her şey "Doğrulanmamış" bölümünde, ertelenen küçük bulgular "Bilinen sınırlar" bölümünde.
 
-| Alan | Yapıldı | Otomatik test (T16 sonu) | Tarayıcı yürüyüşü | Doğrulanmadı |
+| Alan | Yapıldı | Otomatik test (T16 düzeltme turu 1) | Tarayıcı yürüyüşü | Doğrulanmadı |
 |---|---|---|---|---|
 | Maliyet motoru (`packages/cost`) | evet | 32 test / 2 dosya | — (ekranlar üzerinden) | gerçek bordro ile karşılaştırma |
 | Alan modeli (`packages/domain`) | evet | 75 test / 6 dosya | — | — |
 | Sunucu birim (`server/src/**/*.test.ts`) | evet | 46 test / 4 dosya | — | — |
-| API (`tests/*.test.ts`, test DB `org_sema_test`) | evet | 270 test / 9 dosya | — | gerçek Entra, Azure Blob |
+| API (`tests/*.test.ts`, test DB `org_sema_test`) | evet | 292 test / 11 dosya; aynı 292 test uygulama havuzu `org_sema_rw` rolüyle de | — | gerçek Entra, Azure Blob, Azure PostgreSQL |
 | Web (`web/src/**/*.test.ts`) | evet | 542 test / 42 dosya | T9–T15b görev ekranları (`task-*-screens`, `task-*-evidence`), T16 üretim paketiyle 11 rota | dokunmatik cihaz, Safari, Firefox |
 | Dağıtım (Dockerfile) | evet | — | üretim imajı yerelde çalıştı, giriş ekranı | Azure'da çalıştırma |
 | Altyapı (Bicep) | yazıldı | — | — | **derlenmedi (az yok), dağıtılmadı** |
 | Uçtan uca (Playwright e2e) | **yok** (T17) | — | — | hepsi |
 
-Toplam: 63 test dosyası, 965 test, çıkış 0 (`task-16-evidence/pnpm-test.txt`); T16 öncesi taban 62 dosya / 955 test
-(`pnpm-test-baseline-c9046b1.txt`), eski testler değiştirilmedi. Tür denetimi temiz (`typecheck.txt`). Web derlemesi
-başarılı, ana parça 1.065 kB (gzip 324 kB) ve Vite'ın 500 kB uyarısı (`web-build.txt`).
+Toplam: 65 test dosyası, 987 test, çıkış 0 (`task-16-evidence/round1-test.txt`); T16 sonu 63 dosya / 965 test
+(`pnpm-test.txt`), T16 öncesi taban 62 dosya / 955 test (`pnpm-test-baseline-c9046b1.txt`). Düzeltme turu 1'de üç eski
+testin yalnız örnek metni değişti (Z1, aşağıda nedeni); başka eski test değişmedi. Tür denetimi temiz (`round1-typecheck.txt`).
+Web derlemesi başarılı, Vite'ın 500 kB parça uyarısıyla (`round1-build.txt`).
 
 ## Organizasyon şeması: kare hızı (Task 10, 2026-12-08)
 
@@ -344,6 +345,31 @@ Ne çalıştırıldı ve görüldü:
 - `az bicep build` **çalıştırılmadı (az yok)**; kurulmadı. Bicep, `/Users/server/intranet/infra/azure/main.bicep`
   kalıbından (o depoda CI'da derlenen dosya) uyarlandı; bu dosya hiç derlenmedi, hiçbir aboneliğe dağıtılmadı.
 
+## Task 16 düzeltme turu 1 (2026-12-08)
+
+İnceleme "Needs fixes" verdi; bulgular ve kararlar `.superpowers/sdd/2026-12-07-organizasyon-semasi/task-16-fix-round-1.md`.
+Kanıtlar `task-16-evidence/round1-*.txt`. Bu turda da **hiçbir şey Azure'a dağıtılmadı, Bicep derlenmedi** (az yok).
+
+| Bulgu | Değişiklik | Test / kanıt |
+|---|---|---|
+| I1 kaynak kilidi | `FRONT_DOOR_ID` (isteğe bağlı GUID; verilmezse etkisiz). Verilirse `onRequest` kancası `X-Azure-FDID` yoksa ya da farklıysa 403 `forbidden` döner; yalnız `GET /api/health` muaf. Kanca hız sınırından önce: reddedilen istek kova harcamaz. Bicep: `FRONT_DOOR_ID = edge.properties.frontDoorId`, girişte `ipSecurityRestrictions` (AzureFrontDoor.Backend aralıkları, `frontDoorBackendCidrs`). `TRUST_PROXY_HOPS=2` gerekçesi Bicep'te. | `tests/front-door.test.ts` (7 test); gerçek süreç 127.0.0.1:4381 (4380 başka süreçte dolu): `round1-fdid-live.txt` |
+| I2 en az yetkili DB | `server/migrations/007_app_role.sql`: `org_sema_rw` (NOLOGIN; tablolarda S/I/U/D, `audit_log` yalnız S/I, `schema_migrations` yalnız S, dizilerde USAGE, varsayılan yetkiler). Migrate işi `APP_DB_PASSWORD` verilirse `org_sema_app` girişini açar/günceller (`ensureAppLogin`). Sırlar: `DATABASE-URL` (uygulama girişi, yalnız API) ve `DATABASE-URL-MIGRATE` (yönetici, yalnız migrate ve acil durum psql). İki kimlik: `app` ve `ops`, sır başına Key Vault rolü. | `tests/app-role.test.ts` (10 test; rol `SET ROLE` ile, giriş açma transaction içinde geri alınır); tüm API testleri `TEST_APP_ROLE=org_sema_rw` ile 292/292 + olumsuz kontrol: `round1-app-role-api-suite.txt` |
+| I3 erişim yolu | `docs/runbooks/erisim-yolu.md`: Key Vault (Bicep / ARM / geçici IP kuralı + tam geri alma), psql işi (Bicep'te elle tetiklenen iş; olağan kip `org_sema_app`, acil durum kipi yönetici), Blob, `exec`. Dört kılavuzdaki her veri düzlemi komutu bu yola çevrildi. | belge; **denenmedi** |
+| Z1 sağlık örneği | `person.specialCaseHint` ve Excel şablonu: "Ör. yarı zamanlı, stajyer. Sağlık bilgisi yazmayın."; tohumdaki "Engelli indirimli" → "Stajyer". Hukuki karar KVKK.md §3'te açık. | `tests/db.test.ts`, `web/src/chart/chartData.test.ts`, `web/src/admin/personForm.test.ts` — yalnız örnek metin değişti (neden: Z1 kararı; test edilen davranış aynı) |
+| Z2 statik önbellek | Web rotaları hız sınırı dışında (`rateLimit: false`); parmak izli `/assets/*` → `public, max-age=31536000, immutable`; `index.html` ve her `/api` yanıtı `no-store`. | `tests/web-dist.test.ts` (yeni testler: iki başlık, `/api` no-store, 320 statik istek sınırsız) |
+| M1 tanılama | Front Door (erişim, sağlık yoklaması, WAF) ve PostgreSQL günlükleri Log Analytics'e (`edgeDiag`, `pgDiag`). | Bicep; **derlenmedi** |
+| M3 CA deposu | "Doğrulanmamış" PostgreSQL TLS maddesi düzeltildi (Node yerleşik Mozilla deposu). | belge |
+| M4 m.11 | `docs/KVKK.md` §8: denetim ve senaryo işlemlerindeki ad/unvan kopyaları dışa aktarmada yok; tamamlayan iki SQL (ücret alanı çıkarılır). | SQL `org_sema_test`'te `org_sema_rw` rolüyle denendi: `round1-kvkk-sql.txt` |
+| M6 MIME | `.ttf .jpg .jpeg .gif .avif .webmanifest` eklendi; tanınmayan uzantı açılışta dosya yolunu ve düzeltme yerini söyleyen iletiyle düşer. | `tests/web-dist.test.ts` |
+
+Notlar:
+- I2 kırmızı koşusu: migration testlerden önce yazıldığı için `tests/app-role.test.ts` kırmızı koşuda zaten geçiyordu
+  (`round1-red.txt`); rolün gerçekten uygulandığı `TEST_APP_ROLE` koşusu ve olumsuz kontrolüyle gösterildi.
+- `org_sema_rw` varsayılan yetkileri sonraki migration'ların açacağı tabloları da kapsar; yalnız-ekleme bir tablo açan
+  migration UPDATE/DELETE'i kendisi geri almalıdır (`007_app_role.sql` yorumu).
+- Geliştirme veritabanı `org_sema` yeniden tohumlanmadı; eski "Engelli indirimli" örneği orada durabilir (`pnpm db:seed`).
+
+
 ## Doğrulanmamış
 
 CLAUDE.md'den taşındı (Task 16):
@@ -364,12 +390,28 @@ Task 16 sonunda da doğrulanmamış olanlar:
 - **Azure Blob:** yukarıdaki madde; Managed Identity ile erişim ve paylaşılan anahtar kapalıyken çalışma görülmedi.
 - **HTTPS arkasında üretim CSP'si:** CSP yerelde HTTP üzerinden kanıtlandı; Front Door + özel alan adı + HSTS ön yükleme
   davranışı görülmedi. `TRUST_PROXY_HOPS=2` (Front Door + Container Apps girişi) varsayım; gerçek `X-Forwarded-For` zinciri
-  görülmedi (hız sınırı IP'si buna bağlı).
-- **PostgreSQL TLS:** `sslmode=verify-full` Azure kök sertifikasıyla denenmedi (Node `pg` sistem CA deposunu kullanır).
+  görülmedi (hız sınırı IP'si buna bağlı). Gerekçe `infra/azure/main.bicep` `appEnv` yorumunda; yalnız kaynak kilidi
+  (aşağıda) çalışıyorsa geçerlidir.
+- **PostgreSQL TLS:** `sslmode=verify-full` Azure PostgreSQL sertifikasıyla denenmedi. Node `pg`, `sslrootcert` verilmedikçe
+  Node'un **yerleşik Mozilla kök deposunu** kullanır (işletim sisteminin deposunu değil; `NODE_EXTRA_CA_CERTS` ya da
+  `--use-system-ca` verilmedikçe). Azure PostgreSQL'in zincirlendiği kökler (DigiCert Global Root G2, Microsoft RSA Root
+  CA 2017) bu depodadır; bağlantı yine de Azure'da görülmedi.
+- **Kaynak kilidi (Front Door → Container Apps):** `FRONT_DOOR_ID` / `X-Azure-FDID` denetimi yerelde test edildi ve gerçek
+  süreçte (127.0.0.1:4381) denendi; Front Door'un başlığı gerçekten eklediği ve istemcinin gönderdiğini ezdiği **Microsoft
+  belgesine göredir, görülmedi**. `ipSecurityRestrictions` (AzureFrontDoor.Backend IPv4 aralıkları, `frontDoorBackendCidrs`)
+  hiç dağıtılmadı; kural sayısı sınırı ve aralık listesinin güncel tutulması (`kurulum.md` §4) denenmedi.
 - **WAF:** kural seti ve `authRateLimit` davranışı (yanlış pozitifler, özellikle Excel/fotoğraf yüklemeleri) görülmedi.
-  Container Apps girişi dışa açık; Front Door dışından doğrudan erişim engellenmiyor (`docs/THREAT_MODEL.md` açık riskler).
+- **En az yetkili DB rolü Azure'da:** `org_sema_rw` / `org_sema_app` yerel PostgreSQL 17'de test edildi; Azure Flexible
+  Server yöneticisinin (süper kullanıcı değil, `azure_pg_admin`) `create role … login` ve `grant` yetkisi, migrate işinin
+  `APP_DB_PASSWORD` ile girişi açması görülmedi.
+- **Erişim yolu (`docs/runbooks/erisim-yolu.md`):** psql işi, `az containerapp job start --image/--env-vars` geçersiz
+  kılmasında `secretref:` kabulü, `postgres:17-alpine` imajında `sslrootcert=system`, ARM `vaults/secrets` PUT'u, geçici IP
+  kuralı adımları ve Log Analytics sorgu sütun adları hiç denenmedi.
+- **Tanılama ayarları:** Front Door (`FrontDoorAccessLog`, `FrontDoorHealthProbeLog`, `FrontDoorWebApplicationFirewallLog`)
+  ve PostgreSQL (`PostgreSQLLogs`) kategorileri Bicep'te tanımlı; kategori adları ve günlüklerin Log Analytics'e düştüğü
+  görülmedi.
 - **Application Insights:** kaynak tanımlı ama uygulamada SDK yok; telemetri ve uyarı yok. Günlükler yalnız Log Analytics'e
-  kapsayıcı konsolundan gider.
+  kapsayıcı konsolundan, Front Door ve PostgreSQL tanılama ayarlarından gider (sonuncular denenmedi, yukarıda).
 - **Yedek / geri dönüş, anahtar rotasyonu, veri ihlali kılavuzları:** hiç tatbik edilmedi. `PAY-ENC-KEY` rotasyon aracı yok
   (`docs/runbooks/anahtar-rotasyonu.md`).
 - **Saklama zamanlayıcısı:** 24 saatlik tetik çalışan bir süreçte gözlemlenmedi.
@@ -378,7 +420,7 @@ Task 16 sonunda da doğrulanmamış olanlar:
 - **Uçtan uca testler:** Playwright e2e yok (T17). `docs/TRACEABILITY.csv`'deki e2e sütunu plandır.
 - **CI araçları yerelde:** semgrep ve gitleaks bu makinede çalıştırılmadı; yalnız `.github/workflows/ci.yml` tanımı var.
 - **Hukuk:** `docs/KVKK.md` hukuki dayanak sütunu "avukat onayı bekler"; aydınlatma metni yok; özel durum alanı (m.6 riski)
-  açık karar.
+  açık karar (ipucu ve şablondaki sağlık örneği kaldırıldı; alanın kendisi ve hukuki karar duruyor).
 
 ## Bilinen sınırlar / ertelenenler
 
@@ -561,15 +603,9 @@ Task 15b
 - 0 departmanda Birim seçicisi yine "Birimsiz (doğrudan departmana)" gösterir → "Birim yok"/devre dışı — son dal incelemesinde değerlendirilecek.
 
 Task 16 (bu görev)
-- Statik varlıklar da `Cache-Control: no-store` alır (API kancası her yanıta uygular); her sayfa açılışında 1 MB paket
-  yeniden iner. Varlıklar için `immutable` önbellek ayrı değerlendirilmeli — son dal incelemesinde değerlendirilecek.
 - Web ana parçası 1.065 kB (Vite 500 kB uyarısı); T10/T11'deki paket notlarıyla aynı — son dal incelemesinde değerlendirilecek.
-- `people.special_case` serbest metni ve şablondaki "engelli indirimi" örneği sağlık verisi (KVKK m.6) çağrıştırır; spec
-  "sağlık verisi işlenmez" der (`docs/KVKK.md` §3) — son dal incelemesinde değerlendirilecek.
 - `GET /api/excel/staff` (maaşlı toplu dışa aktarma) her oturumlu kullanıcıya açık, yalnız yöneticiye değil (spec'e uygun:
   `user` her şeyi görür; KVKK dar erişim notu §4) — son dal incelemesinde değerlendirilecek.
-- Uygulama veritabanına yönetici kullanıcıyla bağlanır; en az yetkili uygulama rolü yok — son dal incelemesinde değerlendirilecek.
-- Container Apps girişi dışa açık; Front Door kimliği (`X-Azure-FDID`) denetlenmiyor (WAF atlanabilir) — son dal incelemesinde değerlendirilecek.
 - `PAY-ENC-KEY` rotasyon aracı ve anahtar kimliği yok — son dal incelemesinde değerlendirilecek.
 - Spec "Cloud" maddesi SPA için Static Web Apps ya da Front Door + Blob, fotoğraf için kısa ömürlü SAS önerir; burada SPA ve
   fotoğraflar API kapsayıcısından sunulur (tek köken, CSP `'self'`, SAS yok; CLAUDE.md "API fotoğrafı kendi üzerinden
