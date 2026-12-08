@@ -25,6 +25,12 @@ describe('assertOrgDb', () => {
     expect(() => assertOrgDb('postgres://localhost/org_sema', { test: true })).toThrow(/org_sema_test/);
     expect(() => assertOrgDb('postgres://localhost/org_sema_test', { test: true })).not.toThrow();
   });
+  it('uçtan uca testlerin kendi veritabanı org_sema_e2e (Task 17 fix round 1 Z3): sunucu ve test korumasından geçer', () => {
+    expect(() => assertOrgDb('postgres://localhost:5432/org_sema_e2e')).not.toThrow();
+    expect(() => assertOrgDb('postgres://localhost:5432/org_sema_e2e', { test: true })).not.toThrow();
+    expect(() => assertOrgDb('postgres://localhost/org_sema_e2e_x')).toThrow(/Yanlış veritabanı/);
+    expect(() => assertOrgDb('postgres://localhost/org_sema', { test: true })).toThrow(/org_sema_e2e/);
+  });
 });
 
 describe('migrate', () => {

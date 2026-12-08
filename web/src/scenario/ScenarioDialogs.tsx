@@ -17,6 +17,8 @@ import { blankPerson, blankUnit, defaultsFor, validatePerson, validateUnit, type
 import { shortName } from './model.ts';
 import { Link } from 'react-router';
 import { hireBody, hireGap, istanbulDay, type HireBody } from '../admin/personForm.ts';
+import type { DragSource } from '../chart/dnd.ts';
+import { moveDefaults, moveFormChange, moveOptions, movePlace, moveVerdict, type MoveForm } from './moveModel.ts';
 
 const PAY_TYPES: readonly PayType[] = ['net', 'sgdp', 'gross', 'direct'];
 const collator = new Intl.Collator('tr');
@@ -362,6 +364,125 @@ export function AddUnitDialog({ open, onClose, view, selectedId, onAdd }: {
             {heads.map((p) => <option key={p.id} value={p.id}>{`${p.firstName} ${p.lastName}`}{p.title ? ` · ${p.title}` : ''}</option>)}
           </Select>
         </Field>
+      </form>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- Taşı… (sürüklemesiz taşıma)
+
+/**
+ * "Taşı…" (Task 17 fix round 1, R5b; WCAG 2.2 SC 2.5.7): sürükle-bırakın tek işaretçili karşılığı. Kişi için hedef
+ * departman, birim ve yönetici; birim için hedef departman. Karar ve işlem bırakmayla aynı (moveModel.ts → dropToOp);
+ * geçersiz seçimde sürüklemedeki Türkçe neden görünür ve "Taşı" kapalıdır. Sürükleme yerinde kalır.
+ */
+export function MoveDialog({ open, onClose, view, source, onMove }: {
+  open: boolean;
+  onClose: () => void;
+  view: OrgState;
+  /** Açılışta seçili kaynak (bilgi kartından ya da şemada seçili düğüm); yoksa kişi seçilir. */
+  source: DragSource | null;
+  onMove: (body: OpBody, name: string) => void;
+}) {
+  const uid = useId();
+  const [src, setSrc] = useState<DragSource | null>(source);
+  const [f, setF] = useState<MoveForm | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    setSrc(source);
+    setF(source ? moveDefaults(view, source) : null);
+    // yalnız açılışta (açıkken senaryo değişirse seçim korunur)
+  }, [open]);
+  const people = useMemo(() => view.people.filter((p) => p.active).sort(byName), [view]);
+  const opts = src && f ? moveOptions(view, src, f) : null;
+  const verdict = src && f ? moveVerdict(view, src, f) : null;
+  const deptName = (id: string | null | undefined) => view.departments.find((d) => d.id === id)?.name ?? t('change.unknown');
+  const unitName = (id: string | null | undefined) => view.units.find((u) => u.id === id)?.name ?? null;
+
+  let subject = '';
+  let name = '';
+  if (src?.kind === 'person') {
+    const p = view.people.find((x) => x.id === src.id);
+    name = p ? `${p.firstName} ${p.lastName}` : t('change.unknown');
+    const unit = unitName(p?.unitId);
+    subject = t('move.personNow', { name, place: unit ? `${deptName(p?.departmentId)} / ${unit}` : deptName(p?.departmentId) });
+  } else if (src?.kind === 'unit') {
+    const u = view.units.find((x) => x.id === src.id);
+    name = u?.name ?? t('change.unknown');
+    subject = t('move.unitNow', { unit: name, n: fmt.count(view.people.filter((p) => p.active && p.unitId === src.id).length), department: deptName(u?.departmentId) });
+  }
+  const place = verdict?.ok ? movePlace(view, verdict.body) : null;
+
+  const submit = () => { if (verdict?.ok) onMove(verdict.body, name); };
+  const change = (field: keyof MoveForm, value: string) => setF((o) => (o ? moveFormChange(o, field, value) : o));
+  const fid = (k: string) => `${uid}-${k}`;
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={t(src?.kind === 'unit' ? 'move.titleUnit' : 'move.titlePerson')}
+      size="sm"
+      actions={(
+        <>
+          <button type="button" className="button button--ghost" onClick={onClose}>{t('action.cancel')}</button>
+          <button type="submit" form={`${uid}-form`} className="button button--primary" disabled={!verdict?.ok}>
+            <Icon name="moveTo" size={16} />{t('move.submit')}
+          </button>
+        </>
+      )}
+    >
+      <form id={`${uid}-form`} className="form move" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        {src?.kind !== 'unit' && (
+          <Field id={fid('who')} label={t('move.who')}>
+            <Select
+              id={fid('who')}
+              value={src?.kind === 'person' ? src.id : ''}
+              onChange={(e) => {
+                const next: DragSource = { kind: 'person', id: e.target.value };
+                setSrc(next);
+                setF(moveDefaults(view, next));
+              }}
+            >
+              {!src && <option value="" disabled>{t('move.whoPick')}</option>}
+              {people.map((p) => <option key={p.id} value={p.id}>{`${p.firstName} ${p.lastName}`}{p.title ? ` · ${p.title}` : ''}</option>)}
+            </Select>
+          </Field>
+        )}
+        {subject && <p className="move__subject">{subject}</p>}
+        {opts && f && (
+          <>
+            <Field id={fid('departmentId')} label={t('move.department')}>
+              <Select id={fid('departmentId')} value={f.departmentId} onChange={(e) => change('departmentId', e.target.value)}>
+                {opts.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </Select>
+            </Field>
+            {src?.kind === 'person' && (
+              <>
+                <Field id={fid('unitId')} label={t('move.unit')}>
+                  <Select id={fid('unitId')} value={f.unitId} onChange={(e) => change('unitId', e.target.value)}>
+                    <option value="">{t('person.unitNone')}</option>
+                    {opts.units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                  </Select>
+                </Field>
+                <Field id={fid('managerId')} label={t('move.manager')}>
+                  <Select id={fid('managerId')} value={f.managerId} onChange={(e) => change('managerId', e.target.value)}>
+                    <option value="">{t('move.managerDefault')}</option>
+                    {opts.managers.map((p) => <option key={p.id} value={p.id}>{`${p.firstName} ${p.lastName}`}{p.title ? ` · ${p.title}` : ''}</option>)}
+                  </Select>
+                </Field>
+              </>
+            )}
+          </>
+        )}
+        {verdict && (
+          <p className={verdict.ok ? 'move__result' : 'move__result move__result--refused'} role="status">
+            {verdict.ok
+              ? (src?.kind === 'unit'
+                ? t('move.resultUnit', { department: place!.department })
+                : t('move.result', { place: place!.unit ? `${place!.department} / ${place!.unit}` : place!.department, manager: place!.manager ?? t('move.noManager') }))
+              : t(`dnd.reason.${verdict.reason}`)}
+          </p>
+        )}
       </form>
     </Dialog>
   );

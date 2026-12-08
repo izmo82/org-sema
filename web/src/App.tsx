@@ -18,7 +18,7 @@ import { RequireSession, useSession } from './session.tsx';
 function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
   const Lazy = lazy<ComponentType>(() => load().then(
     (m) => ({ default: m[name] }),
-    () => ({ default: () => <BootFailed retry={() => window.location.reload()} /> }),
+    () => ({ default: () => <BootFailed page retry={() => window.location.reload()} /> }),
   ));
   return function Page() {
     return <Suspense fallback={<Boot page />}><Lazy /></Suspense>;
@@ -46,9 +46,10 @@ function Boot({ page = false }: { page?: boolean }) {
   );
 }
 
-function BootFailed({ retry }: { retry: () => void }) {
+/** `page`: ana alanın içinde (ray ve başlık yerinde); tam ekran yüksekliği kullanılmaz (Task 17 fix round 1, M8). */
+function BootFailed({ retry, page = false }: { retry: () => void; page?: boolean }) {
   return (
-    <div className="boot">
+    <div className={page ? 'boot boot--page' : 'boot'}>
       <p className="boot__error" role="alert">{t('err.network')}</p>
       <button type="button" className="button button--secondary" onClick={retry}>{t('action.retry')}</button>
     </div>

@@ -343,3 +343,7 @@
 }
 .notice--neutral { background: var(--surface-sunken); color: var(--ink-2); }
 .notice--neutral p { color: var(--ink); }
+
+/* "Taşı…" (sürüklemesiz taşıma, Task 17 fix round 1 R5b): sonuç satırı; geçersiz seçimde sürüklemedeki neden */
+.move__result { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--ink-2); overflow-wrap: anywhere; }
+.move__result--refused { color: var(--danger); font-weight: var(--fw-medium); }

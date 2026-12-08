@@ -9,6 +9,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type 
 import { createPortal } from 'react-dom';
 import { springs } from '../motion.ts';
 import { scrollMovesTrigger } from './menuModel.ts';
+import { quietFocus } from './quietFocus.ts';
 
 export type Placement = 'top' | 'bottom' | 'left' | 'right';
 
@@ -114,6 +115,15 @@ const enterOffset: Record<Placement, { x: number; y: number }> = {
   top: { x: 0, y: 6 }, bottom: { x: 0, y: -6 }, left: { x: 6, y: 0 }, right: { x: -6, y: 0 },
 };
 
+/**
+ * Bağlı öğeden odak çıkınca kart kapanır mı. Odak kartın içine geçiyorsa (dokunmatik kartta düğme) açık kalır. Safari
+ * (macOS ve iOS) basılan düğmeye odak vermez: karttaki düğmeye basılırken odak gövdeye düşer (relatedTarget yok); kart o
+ * anda kapanırsa düğme kaybolur ve tıklaması hiç gelmez. Kartın içine basılırken kapanmaz (Task 17 fix round 1).
+ */
+export function closesOnBlur(s: { intoCard: boolean; pressingCard: boolean }): boolean {
+  return !s.intoCard && !s.pressingCard;
+}
+
 export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 'bottom', children, className, boundary, dismissOnTap = false, minSpace, topInset }: {
   /** Kartın bağlı olduğu öğe. Olaylar (üzerine gelme, odak, Esc) bu öğeden dinlenir. */
   anchor: RefObject<HTMLElement | null>;
@@ -138,6 +148,9 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
   const open = controlled ?? inner;
   const timer = useRef<number | undefined>(undefined);
   const card = useRef<HTMLDivElement>(null);
+  /** Kartın içine basılı (işaretçi kartta indi, tıklama henüz gelmedi). */
+  const pressing = useRef(false);
+  const pressTimer = useRef<number | undefined>(undefined);
   const [side, setSide] = useState<Placement>(placement);
 
   const setOpen = useCallback((v: boolean) => {
@@ -158,9 +171,12 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
     const enter = (e: PointerEvent) => { if (e.pointerType !== 'touch') schedule(true, OPEN_DELAY_MS); };
     // dokunmatikte parmak kalkınca gelen pointerleave kartı kapatmaz (dokunuşla açılan kart açık kalır)
     const leave = (e: PointerEvent) => { if (e.pointerType !== 'touch') schedule(false, CLOSE_DELAY_MS); };
-    const focus = () => { if (el.matches(':focus-visible')) setOpen(true); };
+    // koddan taşınan odak (iletişim kutusu kapanışı vb.) kartı açmaz; kullanıcının klavye hareketi hemen açar
+    const focus = () => { if (quietFocus().opensCard(el)) setOpen(true); };
     // odak kartın içine geçiyorsa (dokunmatik kartta düğme) kapanmaz
-    const blur = (e: FocusEvent) => { if (!card.current?.contains(e.relatedTarget as Node | null)) setOpen(false); };
+    const blur = (e: FocusEvent) => {
+      if (closesOnBlur({ intoCard: Boolean(card.current?.contains(e.relatedTarget as Node | null)), pressingCard: pressing.current })) setOpen(false);
+    };
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     el.addEventListener('pointerenter', enter);
     el.addEventListener('pointerleave', leave);
@@ -236,6 +252,14 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
           className={className ? `hovercard ${className}` : 'hovercard'}
           data-side={side}
           onPointerEnter={() => window.clearTimeout(timer.current)}
+          onPointerDownCapture={() => {
+            // dokunmada uyumluluk fare olayları (ve Safari'de odak kaybı) pointerup'tan sonra gelir: tıklamaya dek ya da
+            // en çok 1 sn basılı sayılır
+            pressing.current = true;
+            window.clearTimeout(pressTimer.current);
+            pressTimer.current = window.setTimeout(() => { pressing.current = false; }, 1000);
+          }}
+          onClickCapture={() => { window.setTimeout(() => { pressing.current = false; }, 0); }}
           onPointerLeave={() => { if (controlled === undefined) schedule(false, CLOSE_DELAY_MS); }}
           onClick={dismissOnTap ? () => setOpen(false) : undefined}
           initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.97, x: off.x, y: off.y }}

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { t } from '../i18n/tr.ts';
 import { Icon } from './Icon.tsx';
+import { quietFocus } from './quietFocus.ts';
 
 export function Dialog({ open, onClose, title, children, actions, size = 'md' }: {
   open: boolean;
@@ -20,7 +21,8 @@ export function Dialog({ open, onClose, title, children, actions, size = 'md' }:
     const d = ref.current;
     if (!d) return;
     if (open && !d.open) d.showModal();
-    if (!open && d.open) d.close();
+    // kapanınca tarayıcı odağı açan öğeye döndürür: bu kod odağıdır, bilgi kartı açmaz (quietFocus.ts)
+    if (!open && d.open) { quietFocus().quiet(); d.close(); }
   }, [open]);
 
   return (

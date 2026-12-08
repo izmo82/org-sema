@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computePosition } from './HoverCard.tsx';
+import { closesOnBlur, computePosition } from './HoverCard.tsx';
 
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height });
 const vp = { width: 1000, height: 800 };
@@ -109,5 +109,17 @@ describe('telefonda kart üst sekme çubuğunu örtmez (fix round 3 M1): çerçe
     expect(p.placement).toBe('top');
     expect(p.top + f.oy).toBeGreaterThanOrEqual(56 + 8);
     expect(p.maxHeight!).toBeGreaterThanOrEqual(PHONE_CARD_MIN);
+  });
+});
+
+describe('kart açıkken bağlı öğeden odak çıkınca (Task 17 fix round 1)', () => {
+  it('odak kartın içine geçerse açık kalır', () => {
+    expect(closesOnBlur({ intoCard: true, pressingCard: false })).toBe(false);
+  });
+  it('odak başka yere geçerse kapanır', () => {
+    expect(closesOnBlur({ intoCard: false, pressingCard: false })).toBe(true);
+  });
+  it('Safari: karttaki düğmeye basılırken odak gövdeye düşer (düğme odak almaz); kart kapanmaz, düğmenin tıklaması gelir', () => {
+    expect(closesOnBlur({ intoCard: false, pressingCard: true })).toBe(false);
   });
 });

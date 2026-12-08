@@ -322,6 +322,24 @@ export const tr = {
   'unit.err.nameDup': 'Bu departmanda aynı adlı bir birim var.',
   'unit.err.deptDup': 'Aynı adlı bir departman var.',
 
+  // "Taşı…": sürüklemeye tek işaretçili seçenek (senaryo, yönetici; Task 17 fix round 1 R5b)
+  'move.action': 'Taşı…',
+  'move.titlePerson': 'Kişiyi taşı',
+  'move.titleUnit': 'Birimi taşı',
+  'move.who': 'Taşınacak kişi',
+  'move.whoPick': 'Kişi seçin',
+  'move.personNow': '{name} · şu an {place}',
+  'move.unitNow': '{unit} birimi · {n} kişi · şu an {department}',
+  'move.department': 'Hedef departman',
+  'move.unit': 'Hedef birim',
+  'move.manager': 'Yönetici',
+  'move.managerDefault': 'Birim ya da departman sorumlusu',
+  'move.result': 'Yeni yer: {place} · yönetici: {manager}',
+  'move.resultUnit': 'Yeni yer: {department}; birimin kişileri onunla taşınır.',
+  'move.noManager': 'yok',
+  'move.submit': 'Taşı',
+  'move.done': '{name} taşındı; senaryoya eklendi.',
+
   // Sürükle-bırak (duyurular aria-live ile)
   'dnd.grip': 'Sürükleyerek taşıyın',
   'dnd.keyboardHelp': 'Senaryo düzenlemede Boşluk kartı kaldırır; oklar geçerli hedefler arasında gezer, Boşluk ya da Enter bırakır, Esc vazgeçer.',

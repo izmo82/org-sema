@@ -361,11 +361,12 @@ export function assertSeedAllowedEnv(env: Config['env']): void {
 
 /**
  * force: canlı geliştirme veritabanında (org_sema) kişi varken silmeye açık izin (--force / ALLOW_SEED=1).
- * Bağlı veritabanı org_sema / org_sema_test dışındaysa hiçbir şey yazılmaz.
+ * Bağlı veritabanı org_sema / org_sema_test / org_sema_e2e (uçtan uca testlerin kendi veritabanı) dışındaysa hiçbir şey
+ * yazılmaz.
  */
 export async function seed(db: Db, o: { size: 'large' | 'small'; payKey?: Buffer; force?: boolean }): Promise<void> {
   const name = (await db.query<{ n: string }>('select current_database() n')).rows[0]?.n ?? '';
-  if (name !== 'org_sema' && name !== 'org_sema_test') throw new Error(`Yanlış veritabanı: ${name}`);
+  if (name !== 'org_sema' && name !== 'org_sema_test' && name !== 'org_sema_e2e') throw new Error(`Yanlış veritabanı: ${name}`);
   if (name === 'org_sema' && !o.force) {
     const n = Number((await db.query<{ n: string }>('select count(*) n from people')).rows[0]!.n);
     if (n > 0) throw new Error('Veritabanında kişi var; silmek için --force (ya da ALLOW_SEED=1) gerekli');

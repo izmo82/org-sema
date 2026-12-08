@@ -528,9 +528,12 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     const n = byId.get(s.srcId);
     const m = dd.mvs.current?.get(s.srcId);
     if (n && m) {
-      // gerçek düğüm hedefine atlar ve gizli kalır; kopya oraya oturunca yer değiştirir
+      // gerçek düğüm hedefine atlar ve gizli kalır; kopya oraya oturunca yer değiştirir. Oturunca kamera en az kaydırmayla
+      // taşınan kartı görünür yapar: yeni yeri tuvalin dışına düşebilir (hedef kenardaysa bir alt satır), "Taşındı"
+      // etiketi görünsün (Task 17 fix round 1, R5a). Azaltılmış harekette kamera ≤120 ms (animateTo).
       m.x.jump(n.x); m.y.jump(n.y); m.k.jump(k); m.o.jump(1);
-      flyTo({ x: n.x, y: n.y, k }, finish);
+      const box = { x: n.x, y: n.y, w: n.w, h: n.h };
+      flyTo({ x: n.x, y: n.y, k }, () => { finish(); void dd.vp.focus(box); });
       return;
     }
     // yeni yerinde çizilmiyor (kapalı dal ya da üst ayrıntı düzeyi): en yakın görünen atasına süzülüp solar

@@ -39,6 +39,7 @@ import { Edges, type EdgeEnd } from './Edges.tsx';
 import { BASE, buildStructure, departmentColumnsFor, DETAIL_K, DETAIL_THRESHOLDS, GAP_LEVEL, layoutChart, nodeIds, peopleArrangementFor, shownEdges, type ChartLayout, type Detail, type LaidOutNode, type ChartNodeKind } from './layout.ts';
 import { Minimap, minimapBox } from './Minimap.tsx';
 import { NodeCard, type CardAction } from './NodeCard.tsx';
+import { quietFocus } from '../components/quietFocus.ts';
 import { departmentTones } from './tones.ts';
 import { useViewport } from './useViewport.ts';
 import {
@@ -58,8 +59,11 @@ export interface OrgChartHandle {
   zoomBy: (factor: number) => void;
   /** Kişiyi göster: ata dallarını açar, kişi düzeyine geçer, ortalar, seçer ve bilgi kartını açar. */
   goTo: (personId: Id) => void;
-  /** Herhangi bir düğümü göster (değişiklik listesi): kişi ise goTo gibi; birim/departmanda kart açılmaz. */
-  showNode: (nodeId: string) => void;
+  /**
+   * Herhangi bir düğümü göster (değişiklik listesi): kişi ise goTo gibi; birim/departmanda kart açılmaz. `card: false`
+   * (yeni eklenen düğüme gidiş, Task 17 fix round 1 R1): odak ve seçim gelir, bilgi kartı açılmaz.
+   */
+  showNode: (nodeId: string, opts?: { card?: boolean }) => void;
 }
 
 export interface OrgChartProps {
@@ -603,6 +607,7 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
     // odak artık çizilmeyen (çıkan ya da kaldırılan) bir düğümdeyse en yakın görünür ataya geçer
     const fid = focusIdRef.current;
     if (hasFocus.current && !nextById.has(fid)) {
+      quietFocus().quiet(); // koddan odak: kart açılmaz
       focusRequest.current = visibleFallback(fid, new Set(nextById.keys()), structure.parentOf);
       setFocusId(focusRequest.current);
     }
@@ -727,7 +732,7 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
     closeCard();
   }, [match, closeCard]);
 
-  const showNode = useCallback((target: string) => {
+  const showNode = useCallback((target: string, opts?: { card?: boolean }) => {
     if (!structure.byId.has(target)) return;
     closeCard();
     const ancestors: string[] = [];
@@ -741,10 +746,12 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
       const s = Math.min(MAX_SCALE, Math.max(view.s, 1));
       select(target);
       setFocusId(target);
+      // koddan odak: odak halkası gelir, kart yalnız istenirse (arama, değişiklik listesindeki "Göster") açılır
+      quietFocus().quiet();
       focusRequest.current = target;
       skipFollow.current = target;
       const p = vp.center({ x: n.x, y: n.y, w: n.w, h: n.h }, s);
-      if (target.startsWith('per:')) void p.then(() => openCard(target));
+      if (target.startsWith('per:') && opts?.card !== false) void p.then(() => openCard(target));
     };
     if (d === 'people' && !needsExpand) {
       finish(layoutRef.current, vp.get());
@@ -970,7 +977,8 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
       return;
     }
     const el = e.target as HTMLElement;
-    if (!el.matches(':focus-visible')) return;
+    // yalnız kullanıcının klavye odağı kartı açar; koddan taşınan odak sessiz (quietFocus.ts)
+    if (!quietFocus().opensCard(el)) return;
     const r = rectOf(id);
     openCardWhenSettled(id, r ? vp.focus(r) : Promise.resolve());
   };

@@ -32,7 +32,9 @@ import { DiffStrip } from '../scenario/DiffStrip.tsx';
 import { GHOST_SUFFIX } from '../scenario/model.ts';
 import { CreateScenarioDialog, RaiseDialog, ScenarioSwitcher } from '../scenario/ScenarioBar.tsx';
 import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
-import { AddPersonDialog, AddUnitDialog, ApproveDialog, ArchiveDialog } from '../scenario/ScenarioDialogs.tsx';
+import { AddPersonDialog, AddUnitDialog, ApproveDialog, ArchiveDialog, MoveDialog } from '../scenario/ScenarioDialogs.tsx';
+import { moveSourceFor } from '../scenario/moveModel.ts';
+import type { DragSource } from '../chart/dnd.ts';
 import { closedNotice } from '../scenario/closedNotice.ts';
 import type { CardAction } from '../chart/NodeCard.tsx';
 import type { ChartNodeKind } from '../chart/layout.ts';
@@ -67,7 +69,7 @@ const isTyping = (el: EventTarget | null) => el instanceof HTMLElement
 /** Değişiklik listesi paneli ≥1280 px'te varsayılan açık (şemayı iter); daha darda kapalı başlar (üstüne açılır). */
 const wideScreen = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1280px)').matches;
 
-type DialogName = 'person' | 'unit' | 'approve' | 'archive' | 'create' | 'raise' | null;
+type DialogName = 'person' | 'unit' | 'move' | 'approve' | 'archive' | 'create' | 'raise' | null;
 
 export function ChartPage() {
   return (
@@ -91,6 +93,9 @@ function ChartScreen() {
   const fillRef = useFillHeight();
   const [selected, setSelected] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogName>(null);
+  /** "Taşı…" kutusunun açılış kaynağı (bilgi kartından ya da şemada seçili düğüm). */
+  const [moveSource, setMoveSource] = useState<DragSource | null>(null);
+  const openMove = useCallback((src: DragSource | null) => { setMoveSource(src); setDialog('move'); }, []);
   const [busy, setBusy] = useState(false);
   const [changesOpen, setChangesOpen] = useState(wideScreen);
   const changesBtn = useRef<HTMLButtonElement>(null);
@@ -156,8 +161,16 @@ function ChartScreen() {
   // Canlı düzeltme (yönetici, senaryo kapalı): bilgi kartında "Düzenle" ve birim/departmanda "Kişi ekle" (işe giriş)
   const liveEdits = useLiveEdits();
   const openLive = liveEdits.open;
+  // Senaryo taslağında (yönetici): kişi ve birim kartında "Taşı…" (sürüklemesiz taşıma, Task 17 fix round 1 R5b)
+  const moveView = canEdit ? view ?? null : null;
   const nodeActions = useMemo(() => {
-    if (!liveEdits.enabled) return null;
+    if (!liveEdits.enabled) {
+      if (!moveView) return null;
+      return (n: { id: string }): CardAction[] | null => {
+        const src = moveSourceFor(moveView, n.id);
+        return src ? [{ key: 'move', label: t('move.action'), icon: 'moveTo', onActivate: () => openMove(src) }] : null;
+      };
+    }
     return (n: { id: string; kind: ChartNodeKind; refId: Id | null }): CardAction[] | null => {
       if (!n.refId || n.kind === 'root') return null;
       const id = n.refId;
@@ -167,11 +180,14 @@ function ChartScreen() {
         { key: 'hire', label: t('live.addPerson'), icon: 'plus', onActivate: () => openLive({ kind: 'hire', nodeId: n.id }) },
       ];
     };
-  }, [liveEdits.enabled, openLive]);
+  }, [liveEdits.enabled, openLive, moveView, openMove]);
 
-  /** Yeni eklenen düğüme git (iyimser ekleme bir sonraki çizimde yerleşir). */
+  /**
+   * Yeni eklenen (ya da taşınan) düğüme git (iyimser işlem bir sonraki çizimde yerleşir). Odak düğüme gelir, bilgi kartı
+   * açılmaz (Task 17 fix round 1 R1): telefonda kart fark şeridini ve komut satırını örtmesin.
+   */
   const showSoon = useCallback((nodeId: string) => {
-    requestAnimationFrame(() => requestAnimationFrame(() => chart.current?.showNode(nodeId)));
+    requestAnimationFrame(() => requestAnimationFrame(() => chart.current?.showNode(nodeId, { card: false })));
   }, []);
   const addFromDialog = useCallback((body: OpBody, name: string) => {
     setDialog(null);
@@ -180,6 +196,12 @@ function ChartScreen() {
       : body.kind === 'addUnit' ? nodeIds.unit(body.unit.id)
         : body.kind === 'addDepartment' ? nodeIds.department(body.department.id) : null;
     if (node) showSoon(node);
+  }, [sc.addOp, toast, showSoon]);
+  const moveFromDialog = useCallback((body: OpBody, name: string) => {
+    setDialog(null);
+    void sc.addOp(body).then((ok) => { if (ok) toast.show(t('move.done', { name }), 'success'); });
+    if (body.kind === 'movePerson') showSoon(nodeIds.person(body.personId));
+    else if (body.kind === 'moveUnit') showSoon(nodeIds.unit(body.unitId));
   }, [sc.addOp, toast, showSoon]);
 
   const undo = useCallback((opId: string) => { void sc.removeOp(opId); }, [sc.removeOp]);
@@ -219,6 +241,7 @@ function ChartScreen() {
         { key: 'raise', label: t('scenario.raiseValue', { pct: formatPercentTR(scenario.raisePct) }), onSelect: () => setDialog('raise') },
         { key: 'person', label: t('scenario.addPerson'), icon: 'plus', onSelect: () => setDialog('person') },
         { key: 'unit', label: t('scenario.addUnit'), icon: 'plus', onSelect: () => setDialog('unit') },
+        { key: 'move', label: t('move.action'), icon: 'moveTo', onSelect: () => openMove(view ? moveSourceFor(view, selected) : null) },
         { key: 'archive', label: t('scenario.archive'), onSelect: () => setDialog('archive') },
       );
     }
@@ -234,6 +257,9 @@ function ChartScreen() {
           </button>
           <button type="button" className="button button--secondary button--sm phone-fold" onClick={() => setDialog('unit')}>
             <Icon name="plus" size={16} />{t('scenario.addUnit')}
+          </button>
+          <button type="button" className="button button--secondary button--sm phone-fold" onClick={() => openMove(view ? moveSourceFor(view, selected) : null)}>
+            <Icon name="moveTo" size={16} />{t('move.action')}
           </button>
         </>
       )}
@@ -431,6 +457,7 @@ function ChartScreen() {
             onAdd={addFromDialog}
           />
           <AddUnitDialog open={dialog === 'unit'} onClose={() => setDialog(null)} view={view} selectedId={selected} onAdd={addFromDialog} />
+          <MoveDialog open={dialog === 'move'} onClose={() => setDialog(null)} view={view} source={moveSource} onMove={moveFromDialog} />
           <ApproveDialog
             open={dialog === 'approve'}
             onClose={() => setDialog(null)}

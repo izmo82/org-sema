@@ -31,6 +31,7 @@ export async function withTx<T>(db: Db, fn: (c: pg.PoolClient) => Promise<T>): P
 /** Güvenlik: yalnız bu projenin veritabanları; başka veritabanlarına asla bağlanılmaz. */
 export function assertOrgDb(url: string, opts: { test?: boolean } = {}): void {
   const name = /^[a-z]+:\/\/[^/]*\/([^/?]+)/.exec(url)?.[1] ?? '';
-  if (!/^org_sema(_test)?$/.test(name)) throw new Error(`Yanlış veritabanı: ${name}`);
-  if (opts.test && name !== 'org_sema_test') throw new Error('Testler yalnız org_sema_test kullanır');
+  // org_sema_e2e: uçtan uca testlerin kendi veritabanı (e2e yapılandırması açar ve siler; vitest org_sema_test ile çakışmaz)
+  if (!/^org_sema(_test|_e2e)?$/.test(name)) throw new Error(`Yanlış veritabanı: ${name}`);
+  if (opts.test && name !== 'org_sema_test' && name !== 'org_sema_e2e') throw new Error('Testler yalnız org_sema_test ya da org_sema_e2e kullanır');
 }
