@@ -1,3 +1,4 @@
+import './zodConfig.ts'; // ilk: paylaşılan şemalar kurulmadan önce zod eval'siz kipe alınır (katı CSP)
 import '@fontsource-variable/archivo/wdth.css';
 import './styles/tokens.css';
 import './styles/base.css';

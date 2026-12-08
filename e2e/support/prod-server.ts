@@ -47,10 +47,12 @@ const helper = createServer((req, res) => {
   const who = u.searchParams.get('who') === 'user' ? PROD_USERS.user : PROD_USERS.admin;
   const authUrl = u.searchParams.get('url');
   if (u.pathname !== '/authorize' || !authUrl) { res.writeHead(404).end(); return; }
-  const { code, state, params } = fake.authorize(authUrl, {
+  const redirect = URL.canParse(authUrl) ? new URL(authUrl).searchParams.get('redirect_uri') : null;
+  if (!redirect || !URL.canParse(redirect)) { res.writeHead(400).end(); return; } // yetkilendirme adresi değil
+  const { code, state } = fake.authorize(authUrl, {
     tid: fake.tenant, oid: who.oid, preferred_username: who.email, name: who.name,
   });
-  const back = new URL(params.get('redirect_uri') ?? '');
+  const back = new URL(redirect);
   back.searchParams.set('code', code);
   back.searchParams.set('state', state);
   res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ location: back.href }));
