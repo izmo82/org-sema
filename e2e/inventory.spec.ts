@@ -31,6 +31,12 @@ async function shot(page: Page, info: TestInfo, name: string, item: string, chec
   // Sayaçlar (CountUp) son değerine oturmuş olmalı: görünen metin ekran okuyucu metniyle (tam biçimli değer) aynı
   await expect.poll(() => page.evaluate(() => [...document.querySelectorAll('.count-up')].every((c) =>
     (c.querySelector('[aria-hidden="true"]')?.textContent ?? '') === (c.querySelector('.sr-only')?.textContent ?? ''))), { message: 'sayaçlar oturdu', timeout: 5000 }).toBe(true);
+  // Tam sayfa görüntü sayfanın başından alınır (Task 17 fix round 2 F5: kaydırılmışken alınan tam sayfa görüntüde yapışkan
+  // ray ortada, sayfa başlığı dışarıda, üstte boş bant kalıyordu)
+  if (full) {
+    await page.evaluate(() => window.scrollTo({ top: 0, left: 0, behavior: 'instant' }));
+    await page.waitForTimeout(300);
+  }
   await page.screenshot({ path: join(OUT, file), fullPage: full });
   steps.push({ item, file: `docs/evidence/envanter/${file}`, checked });
 }
@@ -44,17 +50,21 @@ test.afterAll(async ({}, info) => {
 
 /**
  * Kişi ayrıntısına iner, aramayı temizler ve departmanlar arası taşınabilir bir çifti tuvalde birlikte gösterir (fark
- * şeridinin "Departmana göre" kırılımında kaynakta −, hedefte +). Bulunamazsa aynı departmandan (not düşülür).
+ * şeridinin "Departmana göre" kırılımında kaynakta −, hedefte +). Departmanlar arası çift bulunamazsa yürüyüş düşer
+ * (Task 17 fix round 2 Z10: aynı departmana geri düşüp not düşmek 11b'nin departman kırılımı denetimini atlatıyordu).
  */
 async function crossMove(page: Page, info: TestInfo) {
   const o = await org(page);
   const byId = new Map(o.people.map((p) => [p.id, p]));
   await toDepartmentBoundary(page, info, o);
   const all = movePairs(o, await drawnPeople(page));
-  const fp = await framePair(page, info, [...all.filter((x) => x.cross), ...all.filter((x) => !x.cross)].map((x) => ({ a: x.src.pid, b: x.dst.pid })));
-  expect(fp, 'tuvalde taşınabilir kişi ve hedef').toBeTruthy();
+  const cross = all.filter((x) => x.cross).map((x) => ({ a: x.src.pid, b: x.dst.pid }));
+  // Önce iki kartı da tuvalde bütün görünen çift (Z5 sonrası 768'de antet 12 px uzadı, tuval kısaldı; kenarda yarım
+  // görünen kartlar arasındaki dokunmatik sürükleme bırakmaya varmıyordu); yoksa önceki gibi herhangi bir çift
+  const fp = (await framePair(page, info, cross, true)) ?? (await framePair(page, info, cross));
+  expect(fp, 'tuvalde departmanlar arası taşınabilir kişi ve hedef').toBeTruthy();
   const move = { src: fp!.a, dst: fp!.b, cross: byId.get(fp!.a.pid)!.departmentId !== byId.get(fp!.b.pid)!.departmentId };
-  if (!move.cross) test.info().annotations.push({ type: 'çift', description: 'aynı departman (başka departman birlikte çizilmedi)' });
+  expect(move.cross, 'çift departmanlar arası').toBe(true);
   return { o, byId, move };
 }
 
@@ -228,7 +238,7 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
       await toDepartmentBoundary(page, info, o);
       const pair = await edgePair(page, o);
       expect(pair, 'tuvalde kaynak, tuval dışında hedef').toBeTruthy();
-      if (!pair!.cross) test.info().annotations.push({ type: 'çift', description: 'aynı departman (başka departman çizilmedi)' });
+      expect(pair!.cross, 'çift departmanlar arası (Z10: aynı departmana düşmek yürüyüşü düşürür)').toBe(true);
       expect(await edgeDragTo(page, { x: pair!.src.cx, y: pair!.src.cy }, pair!.dst.id), 'kenar kaydırmasıyla hedefe ulaşıldı').toBe(true);
       [srcPid, dstPid] = [pair!.src.pid, pair!.dst.pid];
     } else {
@@ -252,10 +262,11 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
     await shot(page, info, '11-senaryo-degisiklik-listesi', 'Değişiklik listesi', 'değişiklik listesi 1 öğe');
     await closeChanges(page, info);
     await press(page, info, strip.getByRole('button', { name: 'Ayrıntı' }));
-    if (cross) await deptDeltas(page, deptName(src.departmentId), deptName(dst.departmentId));
-    else await expect(strip.locator('.diff-strip__group').filter({ hasText: 'Departmana göre' })).toBeVisible();
+    // 11b departman kırılımı her zaman denetlenir (Z10): çift yukarıda departmanlar arası olmak zorunda
+    expect(cross, 'taşıma departmanlar arası').toBe(true);
+    await deptDeltas(page, deptName(src.departmentId), deptName(dst.departmentId));
     await shot(page, info, '11b-senaryo-fark-ozeti', 'Özet revizyonu: fark şeridi ayrıntısı (departman kırılımı)',
-      cross ? `"Departmana göre": ${deptName(src.departmentId)} −, ${deptName(dst.departmentId)} +` : 'fark şeridi ayrıntısı "Departmana göre" (aynı departman)');
+      `"Departmana göre": ${deptName(src.departmentId)} −, ${deptName(dst.departmentId)} +`);
     await press(page, info, strip.getByRole('button', { name: 'Ayrıntı' }));
 
     // "Taşı…" (R5b): tek işaretçiyle taşıma; telefonda "Düzenle" → "Taşı…"

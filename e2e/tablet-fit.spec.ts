@@ -1,0 +1,228 @@
+// "Tablet genişliğinde tam" (CLAUDE.md; Task 17 fix round 2: F2, F3, F4, Z5, Z6). 768'de görünen her tutar ve metin
+// bütün: sütun kesilmez, hücre taşmaz, bilgi kartı içeriği kısılmaz; hiçbir sütun düşürülmez (sığdırılır, sarılır ya da
+// bütün sütunlar halinde kayar ve kaydırma ipucu görünür). F2 ve F4 375'te de, Z5 1280'de de koşar.
+import { join } from 'node:path';
+import type { Browser, Locator, Page, TestInfo } from '@playwright/test';
+import { openChart, searchPerson, showCard } from './support/chart.ts';
+import { BASE, ROOT } from './support/env.ts';
+import { api, expect, isPhone, press, seedEach, test } from './support/fixtures.ts';
+import { fullName, org } from './support/scenario.ts';
+
+const width = (info: TestInfo) => info.project.use.viewport?.width ?? 1280;
+const isTablet = (info: TestInfo) => width(info) > 720 && width(info) <= 1024;
+const SC_NAME = 'Envanter salt okunur';
+
+/** Öğe yatayda bütün: kendi içeriği taşmıyor; kırpan kabın görünen alanında ya tamamen ya hiç (kenarda kesik değil). */
+async function cutList(ls: Locator, clip?: Locator, own = true): Promise<string[]> {
+  const clipEl = clip ? await clip.elementHandle() : null;
+  return ls.evaluateAll((els, [c, own]) => {
+    const box = (c as Element | null)?.getBoundingClientRect() ?? { left: 0, right: innerWidth };
+    const bad: string[] = [];
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0) continue;
+      const overflow = own && el.scrollWidth > el.clientWidth + 1;
+      const visible = r.right > box.left + 1 && r.left < box.right - 1;
+      const cut = visible && (r.left < box.left - 1 || r.right > box.right + 1);
+      // tutarlar test çıktısına yazılmaz: yalnız sıra ve öğe türü
+      if (overflow || cut) bad.push(`${el.tagName.toLowerCase()}.${(el.className || '').toString().split(' ')[0]}#${els.indexOf(el)}${overflow ? ' içerik taşıyor' : ''}${cut ? ' kenarda kesik' : ''}`);
+    }
+    return bad;
+  }, [clipEl, own] as const);
+}
+
+async function noSideScroll(l: Locator): Promise<boolean> {
+  return l.evaluate((el) => el.scrollWidth <= el.clientWidth + 1);
+}
+
+/** Yönetici oturumuyla senaryo açar (kullanıcı rolü yazamaz). */
+async function adminScenario(browser: Browser, authFile: (r: 'admin') => Promise<string>, name: string): Promise<string> {
+  const ctx = await browser.newContext({ baseURL: BASE, storageState: await authFile('admin') });
+  const p = await ctx.newPage();
+  await p.goto('/');
+  const r = await api<{ id: string }>(p, 'POST', '/api/scenarios', { name, raisePct: 0, paramsYear: 2026 });
+  await ctx.close();
+  expect(r.status).toBe(201);
+  return r.body.id;
+}
+
+async function hospitalsWhole(page: Page, label: string): Promise<void> {
+  await page.locator('.hosp-col').first().waitFor();
+  const board = page.locator('.hosp-board');
+  if ((await page.locator('.hosp-col').count()) > 2) await expect(page.locator('.hosp-scroll-hint'), `${label}: kaydırma ipucu`).toBeVisible();
+  // sütun kutusu kabın görünen alanında ya bütün ya hiç; başlıktaki tutar ve kişi sayısı kendi kutusuna sığar
+  expect(await cutList(page.locator('.hosp-col'), board, false), `${label}: sütunlar bütün (başta)`).toEqual([]);
+  expect(await cutList(page.locator('.hosp-col .hosp-fig dd, .hosp-col .hosp-col__count'), board), `${label}: tutarlar kesilmez`).toEqual([]);
+  await board.evaluate((b) => b.scrollTo({ left: b.scrollWidth / 2, behavior: 'instant' }));
+  await page.waitForTimeout(800); // yakalama yerleşir
+  expect(await cutList(page.locator('.hosp-col'), board, false), `${label}: sütunlar bütün (ortada bırakınca)`).toEqual([]);
+}
+
+async function listFits(page: Page, label: string): Promise<void> {
+  const table = page.locator('.list-table');
+  await table.waitFor();
+  const heads = await table.locator('thead th').allInnerTexts();
+  for (const h of ['Kişi', 'Görev', 'Birim', 'Kadro hastanesi', 'Ücret tipi', 'Yıllık maliyet (12 ay)']) {
+    expect(heads.map((x) => x.replace(/\s+/g, ' ')).some((x) => x.includes(h)), `${label}: "${h}" sütunu var`).toBe(true);
+  }
+  expect(await noSideScroll(page.locator('.page--list .table-wrap')), `${label}: liste yana kaymadan sığar`).toBe(true);
+  expect(await cutList(table.locator('thead th')), `${label}: başlıklar bütün`).toEqual([]);
+  expect(await cutList(table.locator('tbody td.num, tfoot .num')), `${label}: tutarlar bütün`).toEqual([]);
+}
+
+async function scenariosFit(page: Page, label: string): Promise<void> {
+  await page.goto('/senaryolar');
+  await page.locator('.scenarios-table tbody tr').first().waitFor();
+  expect(await noSideScroll(page.locator('.scenarios-table').locator('xpath=ancestor::*[contains(@class,"table-wrap")][1]')), `${label}: senaryolar yana kaymadan sığar`).toBe(true);
+  expect(await cutList(page.locator('.scenarios-table thead th')), `${label}: başlıklar bütün (eylem sütunu örtmez)`).toEqual([]);
+}
+
+/**
+ * Antetteki senaryo adı: tamamı görünür ya da adın en az 12 karakteri görünür (ön ek "Senaryo: " sayılmaz; tek satırda
+ * "…" ile, tablette iki satırda kesilebilir) ve tam ad title'dadır. Görünen karakter: kutusu ad öğesinin kırpma kutusunun
+ * içinde kalan karakter; "…" ile değişebilecek son iki karakter sayılmaz.
+ */
+async function nameReadable(page: Page, label: string): Promise<void> {
+  const cell = page.locator('.title-cell--context.is-scenario');
+  await expect(cell).toBeVisible();
+  const nameEl = cell.locator('.title-cell__name');
+  // sayfa içeriği (eylem yuvaları, katlama) yerleşene dek yeniden ölçülür: son durum sayılır
+  await expect.poll(async () => (await nameEl.evaluate((el, name) => {
+    if (el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1) return name.length;
+    const box = el.getBoundingClientRect();
+    const node = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE) as Text | undefined;
+    if (!node) return 0;
+    const at = Math.max(0, (node.textContent ?? '').indexOf(name));
+    const r = document.createRange();
+    let n = 0;
+    for (let i = at; i < at + name.length; i++) {
+      r.setStart(node, i); r.setEnd(node, i + 1);
+      const c = r.getBoundingClientRect();
+      if (c.width > 0 && c.right <= box.right + 0.5 && c.bottom <= box.bottom + 0.5 && c.top >= box.top - 0.5) n++;
+      else break;
+    }
+    return Math.max(0, n - 2);
+  }, SC_NAME)) >= Math.min(12, SC_NAME.length), { message: `${label}: senaryo adının en az 12 karakteri görünür`, timeout: 5000 }).toBe(true);
+  expect(await cell.locator('.title-cell__value').getAttribute('title'), `${label}: tam ad title'da`).toContain(SC_NAME);
+}
+
+test.describe('tablet genişliğinde tam (yönetici)', () => {
+  seedEach('large');
+
+  test('F2: 4 hastaneli kişinin bilgi kartı tuvalde kalır, her efor satırı (gerekirse kaydırılarak) bütün görünür', async ({ page }, info) => {
+    test.skip(width(info) > 1024, 'tablet ve telefon');
+    await openChart(page);
+    const o = await org(page);
+    // envanter 05 ile aynı yol: departman müdürü (4 hastane) aranır, arama kapanır, fare kenara
+    const p = o.people.find((x) => x.active && x.title === 'Departman Müdürü' && x.effort.length >= 4);
+    expect(p, '4 hastaneli departman müdürü').toBeTruthy();
+    await searchPerson(page, info, fullName(p!), new RegExp(`^${fullName(p!)}`));
+    await page.keyboard.press('Escape');
+    if (!isPhone(info)) await page.mouse.move(1, 1);
+    const card = await showCard(page, info, page.locator(`.chart .node[data-node-id="per:${p!.id}"]`));
+    const rows = card.locator('.ncard__list li');
+    expect(await rows.count(), 'efor satırları').toBeGreaterThanOrEqual(4);
+    // Kart tuvalin içinde kalır: tuvalin üstündeki komut satırını ve sayfa başlığını örtmez (örtseydi dokunmatikte
+    // "Değişiklikler" gibi düğmelere ulaşmak için önce kartı kapatmak gerekirdi). Sığmıyorsa içi kayar, görünür kaydırma
+    // ipucu taşır ve her efor satırı kaydırılarak bütün görünür (kartın yapışkan alt bölümü örtmez).
+    const geo = await card.evaluate(async (c) => {
+      const cr = c.getBoundingClientRect();
+      const chart = document.querySelector('.chart')!.getBoundingClientRect();
+      const seen = (li: Element, x: number, y: number) => { const hit = document.elementFromPoint(x, y); return !!hit && (hit === li || li.contains(hit)); };
+      const whole = (li: Element) => {
+        const r = li.getBoundingClientRect();
+        const x = r.left + Math.min(20, r.width / 2);
+        return r.top >= cr.top - 0.5 && r.bottom <= cr.bottom + 0.5 && seen(li, x, r.top + 2) && seen(li, x, r.bottom - 2);
+      };
+      const scrolls = c.scrollHeight > c.clientHeight + 1;
+      const cueAtTop = !scrolls || c.classList.contains('hovercard--more');
+      const lis = [...c.querySelectorAll('.ncard__list li')];
+      const ok = new Set<Element>();
+      const max = c.scrollHeight - c.clientHeight;
+      for (let y = 0; ; y = Math.min(max, y + 12)) {
+        c.scrollTop = y;
+        await new Promise((r) => requestAnimationFrame(() => r(null)));
+        for (const li of lis) if (whole(li)) ok.add(li);
+        if (y >= max) break;
+      }
+      const cueGoneAtEnd = !scrolls || !c.classList.contains('hovercard--more');
+      c.scrollTop = 0;
+      return {
+        inside: ok.size === lis.length, scrolls, cueAtTop, cueGoneAtEnd,
+        inCanvas: cr.top >= chart.top - 0.5 && cr.bottom <= chart.bottom + 0.5,
+        inViewport: cr.top >= -0.5 && cr.bottom <= innerHeight + 0.5 && cr.left >= -0.5 && cr.right <= innerWidth + 0.5,
+      };
+    });
+    // telefonda tuval ≈256 px: kart tasarım gereği (önceki turlardan) rayın altında pencere çerçevesinde açılır
+    if (!isPhone(info)) expect(geo.inCanvas, 'kart tuvalin içinde (komut satırını örtmez)').toBe(true);
+    expect(geo.inside, 'her efor satırı kartın görünen alanında bütün görünür (gerekirse kartın içi kaydırılarak)').toBe(true);
+    expect(geo.cueAtTop, 'içi kayan kartta kaydırma ipucu').toBe(true);
+    expect(geo.cueGoneAtEnd, 'sona gelince ipucu kalkar').toBe(true);
+    expect(geo.inViewport, 'kart ekranda').toBe(true);
+  });
+
+  test('F3: hastaneler 768 (canlı ve senaryo): görünen sütunlar bütün, tutarlar kesilmez, kaydırma ipucu', async ({ page }, info) => {
+    test.skip(!isTablet(info), 'yalnız tablet');
+    await page.goto('/hastaneler');
+    await hospitalsWhole(page, 'canlı');
+    const r = await api<{ id: string }>(page, 'POST', '/api/scenarios', { name: SC_NAME, raisePct: 0, paramsYear: 2026 });
+    await page.goto(`/hastaneler?senaryo=${r.body.id}`);
+    await hospitalsWhole(page, 'senaryo');
+  });
+
+  test('Z6: liste 768: yana kaymadan sığar, sütun düşmez, Kadro hastanesi başlığı ve tutarlar bütün', async ({ page }, info) => {
+    test.skip(!isTablet(info), 'yalnız tablet');
+    await page.goto('/liste');
+    await listFits(page, 'yönetici');
+  });
+
+  test('Z6: senaryolar 768: eylem sütunu başlık örtmez', async ({ page }, info) => {
+    test.skip(!isTablet(info), 'yalnız tablet');
+    await page.goto('/senaryolar');
+    await api(page, 'POST', '/api/scenarios', { name: SC_NAME, raisePct: 0, paramsYear: 2026 });
+    await scenariosFit(page, 'yönetici');
+  });
+
+  test('Z5: antette senaryo adı okunur (768 ve 1280; Hastaneler, Şema, Liste)', async ({ page }, info) => {
+    test.skip(isPhone(info), 'telefonda ad iki satırda');
+    await page.goto('/');
+    const r = await api<{ id: string }>(page, 'POST', '/api/scenarios', { name: SC_NAME, raisePct: 0, paramsYear: 2026 });
+    for (const path of ['/hastaneler', '/sema', '/liste']) {
+      await page.goto(`${path}?senaryo=${r.body.id}`);
+      await nameReadable(page, `${path} ${width(info)}`);
+    }
+  });
+
+  test('F4: içe aktarma "Sorun" sütunundaki her hata metni bütün (768 ve 375)', async ({ page }, info) => {
+    test.skip(width(info) > 1024, 'tablet ve telefon');
+    await page.goto('/yonetim/ice-aktar');
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page, info, page.getByRole('button', { name: 'Dosya seç' }))]);
+    await chooser.setFiles(join(ROOT, 'tests/fixtures', 'import-errors.xlsx'));
+    await expect(page.getByText(/^Dosyada \d+ hata var$/)).toBeVisible();
+    const msgs = page.locator('.import-error-table .import-error-table__msg');
+    expect(await msgs.count()).toBeGreaterThan(0);
+    const wrap = page.locator('.import-error-table').locator('xpath=ancestor::*[contains(@class,"table-wrap")][1]');
+    expect(await cutList(msgs, (await wrap.count()) ? wrap : undefined), 'hata metinleri bütün').toEqual([]);
+  });
+});
+
+test.describe('tablet genişliğinde tam (kullanıcı)', () => {
+  test.use({ role: 'user' });
+  seedEach('large');
+
+  test('F3 + Z6 + Z5: kullanıcı 768: hastaneler, liste, senaryolar ve antet', async ({ page, browser, authFile }, info) => {
+    test.skip(isPhone(info), 'tablet ve masaüstü');
+    const id = await adminScenario(browser, authFile, SC_NAME);
+    if (isTablet(info)) {
+      await page.goto('/hastaneler');
+      await hospitalsWhole(page, 'kullanıcı');
+      await page.goto('/liste');
+      await listFits(page, 'kullanıcı');
+      await scenariosFit(page, 'kullanıcı');
+    }
+    for (const path of ['/hastaneler', '/sema', '/liste']) {
+      await page.goto(`${path}?senaryo=${id}`);
+      await nameReadable(page, `kullanıcı ${path} ${width(info)}`);
+    }
+  });
+});

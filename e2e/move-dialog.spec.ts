@@ -2,7 +2,7 @@
 // kişiyi (ya da birimi) iletişim kutusundan taşır: telefonda "Düzenle" → "Taşı…" (iki dokunuş) + seçim, genişte komut
 // satırındaki düğme ve bilgi kartındaki "Taşı…". İşlem sürükle-bırakla aynı (aynı API gövdesi), doğrulama aynı (kendi
 // astının sorumlu olduğu birime taşımak sürüklemedeki Türkçe nedenle reddedilir). Sürükleme yerinde kalır.
-import { frame, nodeById, openChart, searchPerson, settle, showCard } from './support/chart.ts';
+import { frame, nodeById, openChart, overlaysOver, searchPerson, settle, showCard } from './support/chart.ts';
 import { api, expect, isPhone, isTouch, press, seedEach, test } from './support/fixtures.ts';
 import { changesCount, closeChanges, createScenario, descendants, fullName, org, scenarioCommand, toPeopleLevel } from './support/scenario.ts';
 
@@ -51,6 +51,9 @@ test.describe('"Taşı…", büyük tohum (200 kişi)', () => {
     await expect(moved.locator('.node__diff--moved')).toBeVisible();
     await expect(moved).toBeInViewport();
     await expect(page.locator('[role="tooltip"]:visible')).toHaveCount(0);
+    // Task 17 fix round 2 Z4 (envanter 1280-10/10d: tuval üstü denetimler kartları örtüyordu): "Taşı…" sonrası gösterilen
+    // kart hiçbir tuval denetiminin altında değil; eklenen denetim, eski beklentiler aynen duruyor
+    expect(await overlaysOver(moved), 'taşınan kartın üstünde tuval denetimi yok').toEqual([]);
   });
 
   test('kendi astının sorumlu olduğu birime taşımak reddedilir (sürüklemedeki neden); "Taşı" kapalı', async ({ page }, info) => {
@@ -143,5 +146,31 @@ test.describe('"Taşı…", küçük tohum', () => {
       { kind: 'movePerson', personId: p.id, toDepartmentId: mgr.departmentId, toUnitId: mgr.unitId, toManagerId: mgr.id },
       { kind: 'moveUnit', unitId: unit.id, toDepartmentId: toDep.id },
     ]);
+  });
+
+  // Task 17 fix round 2 Z9: senaryo taslağında E tuşu odaktaki kartın "Taşı…" kutusunu açar ve bu, tuvalin klavye yardım
+  // metninde (aria-describedby) yazılıdır. Klavye yolu: yalnız fare/klavye projeleri.
+  test('E tuşu odaktaki kişinin "Taşı…" kutusunu açar; yardım metninde yazılı', async ({ page }, info) => {
+    test.skip(isTouch(info), 'klavye kısayolu; dokunmatik projelerde fiziksel klavye varsayılmaz');
+    await openChart(page);
+    const o = await org(page);
+    await createScenario(page, info, 'E2E E tuşu');
+    await closeChanges(page, info);
+    const p = o.people.find((x) => x.active && x.unitId && x.managerId && !o.units.some((u) => u.headPersonId === x.id))!;
+    await searchPerson(page, info, fullName(p), new RegExp(`^${fullName(p)}`));
+    const node = nodeById(page, `per:${p.id}`);
+    await node.focus();
+    await page.keyboard.press('Escape'); // açılan bilgi kartı kapanır, odak kartta kalır
+    await expect(node).toBeFocused();
+    // yardım, kartların kabına (ağaç) bağlı: odaktaki kartın en yakın aria-describedby'lı atası
+    const help = await node.evaluate((el) => {
+      const host = el.closest('[aria-describedby]');
+      return (host?.getAttribute('aria-describedby') ?? '').split(/\s+/).map((id) => document.getElementById(id)?.textContent ?? '').join(' ');
+    });
+    expect(help, 'yardım metni E tuşunu senaryo taslağı için de anlatır').toContain('senaryo taslağında "Taşı…"');
+    await page.keyboard.press('e');
+    const dlg = page.locator('dialog[open]');
+    await expect(dlg.getByRole('heading', { name: 'Kişiyi taşı' })).toBeVisible();
+    await expect(dlg.getByLabel('Taşınacak kişi', { exact: true })).toHaveValue(p.id);
   });
 });

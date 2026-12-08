@@ -246,3 +246,20 @@ export async function edgeDragTo(page: Page, from: { x: number; y: number }, tar
   await settle(page, 400);
   return reached;
 }
+
+/**
+ * Tuval üstü denetimlerden (görünüm çipi, gösterge, "Tüm bağları göster", tuval düğmeleri, mini harita) düğümün kutusuyla
+ * kesişenler (Task 17 fix round 2 Z4). Boş dizi: düğüm hiçbirinin altında değil.
+ */
+export async function overlaysOver(node: Locator): Promise<string[]> {
+  return node.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const hits: string[] = [];
+    for (const o of document.querySelectorAll<HTMLElement>('.chart__legend > *, .chart__controls, .minimap')) {
+      const b = o.getBoundingClientRect();
+      if (b.width === 0 || b.height === 0) continue;
+      if (b.left < r.right - 0.5 && b.right > r.left + 0.5 && b.top < r.bottom - 0.5 && b.bottom > r.top + 0.5) hits.push(o.className.toString().split(' ')[0] ?? o.tagName);
+    }
+    return hits;
+  });
+}

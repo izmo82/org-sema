@@ -2,7 +2,7 @@
 // (dokunma CDP ile; WebKit'te Playwright dokunma hareketi yok). Kaynak tuvalde, hedef tuvalin dışında (başka departman
 // tercih edilir): parmak kenara götürülür, tuval kenar kaydırmasıyla kayar, hedef görününce üstüne bırakılır. Sonunda
 // "Değişiklikler (1)", işlem sürükle-bırakın işlemi ve taşınan kişi "Taşındı" etiketiyle ekranda.
-import { edgeDragTo, nodeById, openChart, settle } from './support/chart.ts';
+import { edgeDragTo, nodeById, openChart, overlaysOver, settle } from './support/chart.ts';
 import { api, expect, seedEach, test } from './support/fixtures.ts';
 import { changesCount, clearSearch, closeChanges, createScenario, edgePair, fullName, org, toPeopleLevel } from './support/scenario.ts';
 
@@ -39,5 +39,8 @@ test.describe('telefon, büyük tohum: kenar kaydırmalı sürükleme', () => {
     const moved = nodeById(page, src.id);
     await expect(moved.locator('.node__diff--moved')).toBeVisible();
     await expect(moved).toBeInViewport();
+    // Task 17 fix round 2 Z4 (envanter 375-10b: görünüm çipi ve gösterge taşınan kartın avatarını ve unvanını örtüyordu):
+    // bırakma sonrası kamera tuval üstü denetimlerin payını gözetir; eklenen denetim, eski beklentiler aynen duruyor
+    expect(await overlaysOver(moved), 'taşınan kartın üstünde tuval denetimi yok').toEqual([]);
   });
 });

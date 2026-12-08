@@ -119,8 +119,9 @@ export async function drawnPeople(page: Page): Promise<(NodeBox & { pid: string 
 /**
  * Dar tuvalde (telefon) iki kart birlikte görünmeyebilir: `want` ile süzülen çiftlerden tuvale sığacak kadar yakın olanı
  * seçilir ve kamera (dokunarak kaydırma) ikisini ortalar. Döner: o çiftin güncel, sürüklenebilir kutuları ya da null.
+ * whole: iki kart da tuvalin içinde bütün olmalı (kenarda yarım kart değil; Task 17 fix round 2).
  */
-export async function framePair(page: Page, info: TestInfo, pairs: { a: string; b: string }[]): Promise<{ a: NodeBox & { pid: string }; b: NodeBox & { pid: string } } | null> {
+export async function framePair(page: Page, info: TestInfo, pairs: { a: string; b: string }[], whole = false): Promise<{ a: NodeBox & { pid: string }; b: NodeBox & { pid: string } } | null> {
   const c = (await page.locator('.chart').boundingBox())!;
   const drawn = new Map((await drawnPeople(page)).map((n) => [n.pid, n]));
   for (const pr of pairs) {
@@ -129,7 +130,7 @@ export async function framePair(page: Page, info: TestInfo, pairs: { a: string; 
     await frame(page, info, [a.id, b.id]);
     const now = new Map((await peopleInCanvas(page)).map((n) => [n.pid, n]));
     const [na, nb] = [now.get(pr.a), now.get(pr.b)];
-    if (na && nb) return { a: na, b: nb };
+    if (na && nb && (!whole || (na.inCanvas && nb.inCanvas))) return { a: na, b: nb };
   }
   return null;
 }
