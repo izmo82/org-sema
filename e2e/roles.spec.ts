@@ -18,6 +18,31 @@ test.describe('roller', () => {
       const r = await api<{ id: string }>(page, 'POST', '/api/scenarios', { name: 'Rol denemesi', raisePct: 0, paramsYear: 2026 });
       expect(r.status).toBe(201);
     });
+
+    // Final fix wave Z-C2: türetilmiş liste (tr.ts anahtarları; düğme, anahtar, metin kutusu, bağlantı) yöneticideki
+    // gerçek girişleri tanır; böylece kullanıcıda boş çıkması "giriş yok" demektir, "liste bakmıyor" değil. Yeni senaryo
+    // açılmaz (kullanıcı testi senaryo sayısını 1 bekler): ilk testin açtığı taslak kullanılır.
+    test('türetilmiş yazma denetimleri yöneticide bulunur (satır/sütun düzenleme, Yeni yıl, anahtar, ücret artışı, bağlantı)', async ({ page }, info) => {
+      test.skip(isPhone(info), 'telefonda girişler menülerde; masaüstü ve tablet');
+      const has = async (path: string, ready: string, want: RegExp, label: string) => {
+        await page.goto(path);
+        await page.locator(ready).first().waitFor();
+        await page.waitForLoadState('networkidle');
+        await expect.poll(async () => (await visibleWriteControls(page)).some((n) => want.test(n)), { message: `${path}: ${label}`, timeout: 10_000 }).toBe(true);
+      };
+      await has('/liste', '.list-table', /: düzenle$/, '"{ad}: düzenle"');
+      await has('/hastaneler', '.hosp-col', /: hastane işlemleri$/, '"{ad}: hastane işlemleri"');
+      await has('/yonetim/parametreler', 'main', /^Yeni yıl$/, '"Yeni yıl"');
+      await has('/sema', '.chart .node', /^İçe aktar$/, '"İçe aktar" bağlantısı');
+      // Tek başına çalışınca ilk test açmamış olabilir: yoksa açılır (kullanıcı testi yine tek taslak görür).
+      let sc = (await api<{ id: string }[]>(page, 'GET', '/api/scenarios')).body[0];
+      if (!sc) sc = (await api<{ id: string }>(page, 'POST', '/api/scenarios', { name: 'Rol denemesi', raisePct: 0, paramsYear: 2026 })).body;
+      await has(`/sema?senaryo=${sc.id}`, '.chart .node', /^Ücret artışı$/, 'senaryonun "Ücret artışı" kutusu');
+      await page.goto('/dagitim');
+      await page.locator('main').first().waitFor();
+      const sw = page.getByRole('switch', { name: /dağıtıcı hastane$/ });
+      if (await sw.count()) expect(await visibleWriteControls(page)).toEqual(expect.arrayContaining([expect.stringMatching(/dağıtıcı hastane$/)]));
+    });
   });
 
   test.describe('kullanıcı (user)', () => {
