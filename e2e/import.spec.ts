@@ -1,0 +1,66 @@
+// İçe aktarma: hatalı dosya → hata tablosu, "İçe al" kapalı; doğru dosya → önizleme (3 eklenecek) → İçe al → sonuç →
+// "Şemaya git": yeni kişiler şemada aranıp bulunur. Dosyalar tests/fixtures/ (makeImportFixtures.ts ile üretilmiş,
+// uydurma adlar; fotoğraf yok).
+import { join } from 'node:path';
+import type { Page, TestInfo } from '@playwright/test';
+import { nodeById, openChart, searchPerson } from './support/chart.ts';
+import { ROOT } from './support/env.ts';
+import { expect, press, seedEach, test } from './support/fixtures.ts';
+import { org } from './support/scenario.ts';
+
+const fixture = (name: string) => join(ROOT, 'tests/fixtures', name);
+
+async function choose(page: Page, info: TestInfo, button: string, file: string) {
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), press(page, info, page.getByRole('button', { name: button }))]);
+  await chooser.setFiles(fixture(file));
+}
+
+test.describe('içe aktarma, büyük tohum', () => {
+  seedEach('large');
+
+  test('hatalı dosya hata tablosu verir; doğru dosya içe alınır ve şemada görünür', async ({ page }, info) => {
+    await page.goto('/yonetim/ice-aktar');
+    const before = await org(page);
+    await expect(page.getByRole('button', { name: 'Şablonu indir' })).toBeVisible();
+
+    // 1) Hatalı dosya
+    await choose(page, info, 'Dosya seç', 'import-errors.xlsx');
+    await expect(page.getByText(/^Dosyada \d+ hata var$/)).toBeVisible();
+    const table = page.getByRole('table', { name: 'Hata satırları' }).or(page.getByRole('region', { name: 'Hata satırları' }).getByRole('table'));
+    await expect(table.first()).toBeVisible();
+    const rows = table.first().locator('tbody tr');
+    expect(await rows.count()).toBeGreaterThanOrEqual(7); // boş ad, tutar, hastane, yinelenen sicil, döngü, tarih, efor
+    await expect(table.first()).toContainText('Personel');
+    await expect(page.getByRole('button', { name: 'İçe al', exact: true })).toBeDisabled();
+    expect((await org(page)).version, 'hatalı önizleme canlıyı değiştirmez').toBe(before.version);
+
+    // 2) Doğru dosya ("Başka dosya seç")
+    await choose(page, info, 'Başka dosya seç', 'import-ok.xlsx');
+    await expect(page.getByText(/^Dosyada \d+ hata var$/)).toHaveCount(0);
+    const add = page.locator('.import-figure--add .import-figure__n');
+    await expect(add).toHaveText('3');
+    await expect(page.locator('.import-structure')).toContainText('Hastane: 1 yeni');
+    const commit = page.getByRole('button', { name: 'İçe al', exact: true });
+    await expect(commit).toBeEnabled();
+    await press(page, info, commit);
+    await expect(page.getByRole('heading', { name: 'İçe aktarma tamamlandı' })).toBeVisible();
+    await expect(page.locator('.import-result__body')).toContainText('3 yeni');
+
+    const after = await org(page);
+    expect(after.version).toBeGreaterThan(before.version);
+    const added = after.people.filter((p) => ['Deneme Birinci', 'Örnek İkinci', 'Sınama Üçüncü'].includes(`${p.firstName} ${p.lastName}`));
+    expect(added).toHaveLength(3);
+    expect(after.hospitals.some((h) => h.name === 'Deneme Polikliniği')).toBe(true);
+
+    // 3) Şemaya git: yeni kişiler aranır, kartı şemada
+    await press(page, info, page.getByRole('link', { name: 'Şemaya git' }));
+    await expect(page).toHaveURL(/\/sema/);
+    await openChart(page, '/sema');
+    const boss = added.find((p) => p.firstName === 'Deneme')!;
+    await searchPerson(page, info, 'Deneme Birinci', /^Deneme Birinci/);
+    await expect(nodeById(page, `per:${boss.id}`)).toBeVisible();
+    await expect(nodeById(page, `per:${boss.id}`)).toHaveAttribute('aria-label', /^Deneme Birinci, Birim Sorumlusu \(yıllık maliyet ₺/);
+    const dept = after.departments.find((d) => d.name === 'Deneme Departmanı');
+    expect(dept, 'yeni departman').toBeTruthy();
+  });
+});

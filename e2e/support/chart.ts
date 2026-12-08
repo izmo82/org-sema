@@ -39,7 +39,7 @@ export async function nodes(page: Page): Promise<NodeBox[]> {
         const label = e.getAttribute('aria-label') ?? '';
         const kind = [...e.classList].find((k) => k.startsWith('node--'))?.slice(6) ?? '';
         return {
-          id: e.dataset.nodeId!, label, name: label.split(',')[0]!.replace(/ (departmanı|birimi)$/, ''), kind,
+          id: e.dataset.nodeId!, label, name: label.split(',')[0]!.replace(/ \((departman|birim)\)$/, ''), kind,
           cx: r.x + r.width / 2, cy: r.y + r.height / 2,
           inCanvas: r.left >= c.left - 0.5 && r.right <= c.right + 0.5 && r.top >= c.top - 0.5 && r.bottom <= c.bottom + 0.5,
           inCanvasX: r.left >= c.left - 0.5 && r.right <= c.right + 0.5,

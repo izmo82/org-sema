@@ -10,7 +10,7 @@ import {
 interface ScenarioDetail { revision: number; raisePct: number; status: string; ops: { id: string; body: { kind: string; personId?: string } }[] }
 const detail = async (page: import('@playwright/test').Page, id: string) => (await api<ScenarioDetail>(page, 'GET', `/api/scenarios/${id}`)).body;
 const deptLabelCount = async (page: import('@playwright/test').Page, name: string) => {
-  const label = await page.locator(`.chart .node--department[aria-label^="${name} departmanı,"]`).getAttribute('aria-label');
+  const label = await page.locator(`.chart .node--department[aria-label^="${name} (departman),"]`).getAttribute('aria-label');
   return Number(/, (\d+) kişi,/.exec(label ?? '')?.[1] ?? NaN);
 };
 

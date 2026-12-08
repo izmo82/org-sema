@@ -78,7 +78,8 @@ test.describe('roller', () => {
       expect(sc.length).toBeGreaterThan(0);
       await openChart(page, `/sema?senaryo=${sc[0]!.id}`);
       expect(await visibleWriteControls(page)).toEqual([]);
-      await expect(page.locator('.chart [aria-label$="Sürükleyerek taşıyın"]')).toHaveCount(0);
+      await expect(page.locator('.chart .node')).not.toHaveCount(0);
+      await expect(page.locator('.chart [data-draggable="true"], .chart .node__grip')).toHaveCount(0);
 
       // Yönetici ekranı adresle açılınca "yalnız yöneticilere açık"
       await page.goto('/yonetim/kullanicilar');
