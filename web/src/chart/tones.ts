@@ -37,3 +37,10 @@ export function departmentTones(departments: readonly { id: Id; accent: string }
   });
   return out;
 }
+
+/** Yeni departmanın aksanı: mevcut departmanların kullanmadığı ilk tonun rengi (hepsi doluysa sırayla). */
+export function nextAccent(departments: readonly { id: Id; accent: string }[]): string {
+  const used = new Set(departmentTones(departments).values());
+  for (let i = 0; i < TONE_HEX.length; i++) if (!used.has((i + 1) as DeptTone)) return TONE_HEX[i]!;
+  return TONE_HEX[departments.length % TONE_HEX.length]!;
+}

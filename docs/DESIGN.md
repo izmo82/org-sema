@@ -346,7 +346,7 @@ alan adı 12 px, değer 17 px. Hücre sırası (soldan sağa):
 |---|---|---|
 | Çalışma bağlamı | kabuk | "■ Canlı yapı" (nötr) ya da "△ Senaryo: <ad> · Sürüm n" |
 | Kapsam | ekran (`<BarScope>`) | ekranın neyi gösterdiği, ör. `t('scenarioBar.scopeCount', { hospitals: 12, people: 214 })` → "12 hastane · 214 kişi"; 5–10 kişide de aynı biçim ("1 hastane · 7 kişi") |
-| Serbest alan | ekran (`<ScenarioBar>`) | varsayılan: bağlam ipucu (canlı/senaryo metni); ≤1024 gizlenir |
+| Serbest alan | ekran (`<ScenarioBar>`) | varsayılan: bağlam ipucu (canlı/senaryo metni); ≤1024 gizlenir; hücre 10 rem'den darsa (uzun senaryo adı) metin görsel olarak çekilir, ekran okuyucuda kalır |
 | Ekran eylemleri | ekran (`<BarActions>`) | ekranın düğmeleri (ayrı araç çubuğu icat edilmez); `role=group`, "Ekran eylemleri" |
 | Oturum | kabuk | rol (kullanıcıda "Salt okunur" notu); telefonda + baş harf rozeti + çıkış |
 
@@ -360,6 +360,9 @@ Yuva API'si (`web/src/components/Shell.tsx`; sayaç ve bağlam yığını `shell
   üçgeni, ipucu "Bu değişiklikler canlı yapıda değil; onaylanınca uygulanır.", tuval ızgarası `--grid-scenario`.
   Zorunlu renk kipinde bağlam hücresi çerçeveyle ayrışır.
 - Antet her genişlikte yapışkandır (telefonda ray şeridinin altında, `--rail-h-phone`).
+- Task 11: senaryo seçici (`ScenarioSwitcher`) serbest alana değil sayfa başlığına konur (antet hücresinde seçici ve
+  artış alanı sığmıyordu). 721–1024 px'te kapsam hücresi içeriğinden dar olmaz; uzun senaryo adı bağlam hücresinde
+  üç noktayla kısalır (hücreler üst üste binmez).
 
 ### Avatar
 
@@ -407,6 +410,9 @@ ya da panelini icat etmez. Metin her zaman `t()` ile.
 - **Yan panel (`<Panel>`, `.panel`)**: genişlik `--panel-w` (26–28 rem); başlık ve eylem satırı iletişim kutusuyla
   aynı (eylemler zeminde, birincil sağda); gövde kendi içinde kayar. ≥1280 px'te `.with-panel` ızgarasıyla içeriği
   iter ve yapışkan durur; daha darda sağdan içeriğin üstüne açılır (`--shadow-dialog`); telefonda tam genişlik.
+  Katman kipinde (<1280 px; `createPanelFocus`, `panelFocus.ts`, birim testli) açılınca odak gövdedeki ilk odaklanabilir
+  öğeye (yoksa panele) girer, Esc kapatır (açık `dialog[open]` varken ya da olay önceden işlendiyse değil), kapanınca
+  odak açan düğmeye döner. İten kipte odak yerinde kalır.
 - **Etiket (`<Tag tone>` → `.tag.tone-N`)**: departman açık tonu zemin, departman rengi yazı, %35 ton çerçeve;
   yazı her zaman departman adı.
 - **Seçim kutusu (`<Select>`)**: yerel `<select>`, ok ikonu ayrı öğe (CSP gereği `data:` görsel yok).
@@ -445,6 +451,61 @@ width/height canlanmaz); `will-change` yalnız sürüklenen düğümde; hedef 20
 
 **Azaltılmış hareket:** eğim yok (`--tilt-max: 0deg`, `tiltFromVelocity` → 0), büyüme yok (`--lift-scale: 1`,
 `liftScale(true)` → 1), yeniden düzen ≤120 ms düz geçiş (`reducedTransition`).
+
+### Senaryo düzenleme (Task 11) — uygulanan sınıflar
+
+Kaldırma ve oturma, kameranın içindeki kopya kartta (`DragCard`, `.drag-card__inner.is-lifted / .is-settling`) yapılır;
+gerçek düğüm yerinde kalır. Bu yüzden yukarıdaki `.is-lifted`/`.is-settling` kopya karttadır. Sınıflar
+`web/src/styles/canvas.css`, sözleşme `web/src/chart/dnd.ts` (birim testli), akış `useChartDrag.ts`.
+
+| Durum | Sınıf / öznitelik | Görünüm |
+|---|---|---|
+| Sürüklenebilir | `.node.is-draggable`, `.node__grip` | tutma imleci; tutamak üzerine gelince/odakta (dokunmada %70) |
+| Kaynak (kart elde) | `.node.is-drag-source` | yerinde %38 soluk, kesik çizgi iz |
+| Bırakıldı, kopya oturuyor | `.node.is-drag-hidden` | gerçek düğüm görünmez; kopya yeni yerine `springs.gentle` ile oturur |
+| Üzerinde durulan geçerli hedef | `.node[data-drop-over=valid]` | 2 px bordo çerçeve + `--shadow-pop` (diğer geçerli hedefler kesik bordo `.is-drop-valid`) |
+| Üzerinde durulan geçersiz hedef | `html[data-drop-over=invalid]` | `no-drop` imleci; hedef `.is-drop-invalid` (soluk); neden aria-live ile okunur |
+| Sürükleme sürüyor | `html[data-dragging]` | her yerde `grabbing`, metin seçimi yok |
+| Dokunmada uzun basış | `.node[data-pressing]` | 350 ms içinde 1,02 büyür + gölge (azaltılmış harekette büyüme yok) |
+| Taşındı (yeni yer) | `.diff-moved` + `.node__diff--moved` | bordo kenar + "Taşındı" sekmesi |
+| Fark etiketi | `.node__diff--{added,moved,removed,ghost}` | kartın üst kenarında küçük sekme: Yeni / Taşındı / Kaldırıldı / Eski yer |
+
+**Sapma (dnd-kit eklentileri kapalı):** `@dnd-kit/react` 0.5.3 eklentileri (`Feedback`, `Cursor`, `PreventSelection`,
+`Accessibility`, `AutoScroller`) satır içi `<style>` ekliyor (CSP `style-src 'self'` ihlali) ve treeitem düğümüne kendi
+`role`/`aria-*` özniteliklerini yazıyordu. Hepsi kapalı (`DRAG_PLUGINS = []`). Yerlerine: kopya kart (`DragCard`),
+`html[data-dragging]` CSS'i, kendi aria-live duyuruları (`dnd.*` metinleri) ve kenarda kamera kaydırma (56 px bant).
+Duyurular işaretçi hedefi değiştikçe 450 ms bekletilerek okunur (her geçişte konuşmaz).
+
+**Giriş modeli:** fare 6 px hareketten sonra başlar (tıklama seçer). Dokunma 350 ms uzun basışla başlar (6 px tolerans);
+kısa dokunuş ve kaydırma şemayı kaydırır, iki parmak yakınlaştırır (iki parmakta sürükleme başlamaz). Klavye: odaktaki
+kartta Boşluk kaldırır; ok tuşları geçerli hedefler arasında en yakın yöne gider (kamera hedefi gösterir); Enter ya da
+Boşluk bırakır; Esc ya da Tab iptal eder. Kaldırmadan Enter eskisi gibi dalı açar/kapatır. Bırakınca odak karta döner.
+Geçerlilik sürükleme başında bir kez hesaplanır (200 kişide sürükleme ≈60 fps, CPU ×4'te de).
+
+**Kamera:** programla gidilen yer (arama, ayrıntıya inme, dal açma, sürüklemede izleme) de "kamera oynatıldı" sayılır.
+Tuval boyutu değişince (değişiklik paneli, şerit) yalnız kullanıcı sığdırılmış görünümdeyse yeniden sığdırılır.
+
+### Senaryo ilkelleri (Task 11)
+
+Stiller `web/src/styles/scenario.css`; metin her zaman `t()`.
+
+- **Düğmeler:** `.button--ghost` (kenarsız, üzerine gelince zemin), `.button--sm` (36 px). Bordo yalnız eylem/senaryo
+  içindir (Onayla, Yeni senaryo); seçim mürekkep kalır.
+- **Fark değeri (`<DeltaValue>`, `.delta--up/down/same`):** artış bordo, azalış başarı yeşili, değişmeyen ikincil
+  mürekkep; her zaman ok simgesi + işaretli metin + ekran okuyucuya "artış/azalış" (renk tek başına anlam taşımaz).
+- **Fark şeridi (`<DiffStrip>`):** "Yıllık maliyet (12 ay)" ve kişi sayısı: canlı → senaryo (CountUp) + fark.
+  "Ayrıntı" düğmesinin etiketi sabittir (açılınca yerleşim kaymaz), chevron döner, durum `aria-expanded`. Kırılım
+  (departman, kadro hastanesi; yalnız değişen satırlar) şeridin altında `--z-pop` katmanı olarak açılır, şemayı itmez.
+  Esc ya da dışarı basmak kapatır, odak düğmeye döner.
+- **Değişiklik listesi (`<ChangeList>`, `.panel--changes`):** `<Panel>` üstüne kurulu; numaralı satır, metin düğmesi
+  (şemada gösterir), geri al simge düğmesi (yalnız yönetici), durum satırı (Çakışma / Uygulanamıyor + neden,
+  Kaydediliyor…). Çakışan satır tehlike açık zemin + sol tehlike çizgisi.
+- **Bölümlü seçim (`.segmented`):** ücret tipi gibi 2–4 seçenek; seçili mürekkep dolgu.
+- **Para girişi (`.money-input`):** ₺ öneki, sağa yaslı tablo rakamı; `parseMoneyTR` kuruşa çevirir. Maliyet
+  önizlemesi (`.cost-preview`) "Tahmini yıllık maliyet (12 ay)".
+- **Durum rozeti (`.status--draft/approved/archived`):** taslak bordo çerçeve, onaylı başarı, arşiv nötr.
+- **Telefon (≤720):** senaryo başlığı uzun olduğundan şema sayfası kayar; tuval yapışkan antetin altını tam dolduran
+  kendi satırındadır (`.page--chart:has(.scenario-head)`).
 
 ## Hareket
 

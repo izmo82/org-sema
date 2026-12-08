@@ -16,6 +16,11 @@ export interface ViewportOptions {
   onGestureStart?: () => void;
   limits: () => { min: number; max: number };
   pad: Pad;
+  /**
+   * Bu işaretçi kaydırma başlatabilir mi (Task 11: düzenlemede fare/kalem sürüklenebilir kartta kaydırmaz, kartı
+   * sürükler; dokunmada kaydırma sürer, uzun basış sürüklemeyi başlatır). Kıstırma her zaman çalışır.
+   */
+  canPan?: (e: PointerEvent) => boolean;
 }
 
 export interface Viewport {
@@ -38,6 +43,10 @@ export interface Viewport {
   /** Son kullanıcı hareketinden beri kamera kendiliğinden mi duruyor (ilk sığdırma, yeniden boyutlanınca sığdır). */
   userMoved: () => boolean;
   markFitted: () => void;
+  /** Süren kaydırma/kıstırmayı bırakır (sürükleme başlayınca: işaretçi artık sürüklemenin). */
+  cancelGesture: () => void;
+  /** Tuvalde basılı işaretçi sayısı (iki parmak = kıstırma; sürükleme başlatılmaz). */
+  pointerCount: () => number;
 }
 
 const WHEEL_STEP = 0.0015;
@@ -61,6 +70,7 @@ export function useViewport(opts: ViewportOptions): Viewport {
   const idle = useRef<number | undefined>(undefined);
   const reduceRef = useRef(reduce);
   reduceRef.current = reduce;
+  const gesture = useRef<{ cancel: () => void; count: () => number }>({ cancel: () => {}, count: () => 0 });
 
   const get = useCallback((): View => ({ x: mv.x.get(), y: mv.y.get(), s: mv.scale.get() }), [mv]);
   const stop = useCallback(() => {
@@ -152,7 +162,7 @@ export function useViewport(opts: ViewportOptions): Viewport {
       pointers.set(e.pointerId, local(e));
       if (pointers.size === 1) {
         const p = local(e);
-        drag = { start: p, last: p, active: false, id: e.pointerId };
+        drag = optsRef.current.canPan && !optsRef.current.canPan(e) ? null : { start: p, last: p, active: false, id: e.pointerId };
       } else if (pointers.size === 2) {
         const [a, b] = [...pointers.values()] as [Point, Point];
         pinch = { dist: Math.hypot(a.x - b.x, a.y - b.y), mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } };
@@ -204,6 +214,16 @@ export function useViewport(opts: ViewportOptions): Viewport {
       }
     };
 
+    gesture.current = {
+      cancel: () => {
+        pointers.clear();
+        pinch = null;
+        drag = null;
+        delete node.dataset.panning;
+      },
+      count: () => pointers.size,
+    };
+
     node.addEventListener('wheel', wheel, { passive: false });
     node.addEventListener('pointerdown', down);
     node.addEventListener('pointermove', move);
@@ -236,7 +256,9 @@ export function useViewport(opts: ViewportOptions): Viewport {
     bind: setNode,
     get,
     set,
-    animateTo,
+    // Programla gidilen yer (arama, ayrıntıya inme, açılan dal, sürüklemede izleme) de "kamera oynatıldı" sayılır: tuval
+    // boyutu değişince (panel, şerit) yeniden sığdırılıp kullanıcının bulduğu yer kaybolmaz. Sığdırma markFitted ile sıfırlar.
+    animateTo: (v, instant) => { moved.current = true; return animateTo(v, instant); },
     fit: (bounds, instant) => animateTo(fitView(bounds, sizeRef.current, optsRef.current.pad, 1), instant),
     focus: (r) => {
       // dolgu (başlık, gösterge) dışındaki alanda görünür olsun; kamera bir yere gidiyorsa oranın görünümüne göre
@@ -246,14 +268,17 @@ export function useViewport(opts: ViewportOptions): Viewport {
       const shifted = { ...v, x: v.x - p.left, y: v.y - p.top };
       const n = ensureVisible(shifted, r, { w: sz.w - p.left - p.right, h: sz.h - p.top - p.bottom }, 12);
       if (n === shifted) return dest.current?.done ?? Promise.resolve();
+      moved.current = true;
       return animateTo({ ...n, x: n.x + p.left, y: n.y + p.top });
     },
-    center: (r, s) => animateTo(centerOn(base(), r, sizeRef.current, s)),
+    center: (r, s) => { moved.current = true; return animateTo(centerOn(base(), r, sizeRef.current, s)); },
     zoomBy: (factor) => {
       moved.current = true;
       zoomRequest(factor, { x: sizeRef.current.w / 2, y: sizeRef.current.h / 2 }, true);
     },
     userMoved: () => moved.current,
     markFitted: () => { moved.current = false; },
+    cancelGesture: () => gesture.current.cancel(),
+    pointerCount: () => gesture.current.count(),
   }), [mv, size, get, base, set, animateTo, zoomRequest]);
 }

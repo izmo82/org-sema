@@ -1,0 +1,195 @@
+// Şema başlığının yanı (/sema): görünüm seçici (canlı ya da bir senaryo), "Yeni senaryo" (yönetici) ve ücret artışı.
+// Senaryo açıkken artış senaryonun kalıcı alanıdır (yönetici taslakta düzenler, kullanıcı yalnız okur); canlıdayken
+// "artışlı görünüm" anahtarı ve yüzdesi yalnız bellekte tutulur (URL'ye, depoya yazılmaz).
+import { useEffect, useId, useState } from 'react';
+import { Dialog } from '../components/Dialog.tsx';
+import { Select, Switch } from '../components/Data.tsx';
+import { Icon } from '../components/Icon.tsx';
+import { formatPercentTR, parsePercentTR } from '../format.ts';
+import { t } from '../i18n/tr.ts';
+import { pickPayrollParams, type ParamsRow } from '../chart/payrollYear.ts';
+import { useSession } from '../session.tsx';
+import { useScenario } from './ScenarioContext.tsx';
+import type { ScenarioListItem } from './data.ts';
+
+const LIVE = '';
+
+function optionLabel(s: ScenarioListItem): string {
+  return s.status === 'draft'
+    ? t('scenario.option', { name: s.name, n: s.revision })
+    : t('scenario.optionClosed', { name: s.name, status: t(`scenario.status.${s.status}`) });
+}
+
+/** Yüzde kutusu: yazarken serbest, Enter ya da odak çıkınca doğrulanıp bildirilir. */
+function PercentField({ label, value, onCommit, disabled, hint }: {
+  label: string; value: number; onCommit: (v: number) => void; disabled?: boolean; hint?: string;
+}) {
+  const id = useId();
+  const errId = useId();
+  const [text, setText] = useState(() => formatPercentTR(value));
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => { setText(formatPercentTR(value)); setInvalid(false); }, [value]);
+  const commit = () => {
+    const v = parsePercentTR(text);
+    if (v === null) { setInvalid(true); return; }
+    setInvalid(false);
+    if (v !== value) onCommit(v);
+    else setText(formatPercentTR(value));
+  };
+  return (
+    <span className="pct-field">
+      <label htmlFor={id} className="pct-field__label">{label}</label>
+      <span className="pct-field__box">
+        <span className="pct-field__unit" aria-hidden="true">{t('scenario.raiseUnit')}</span>
+        <input
+          id={id}
+          className="pct-field__input num"
+          inputMode="decimal"
+          autoComplete="off"
+          value={text}
+          disabled={disabled}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? errId : undefined}
+          title={hint}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') { e.preventDefault(); commit(); }
+            if (e.key === 'Escape') { setText(formatPercentTR(value)); setInvalid(false); }
+          }}
+        />
+      </span>
+      {invalid && <span id={errId} className="pct-field-error" role="alert">{t('scenario.raiseInvalid')}</span>}
+    </span>
+  );
+}
+
+export function CreateScenarioDialog({ open, onClose, paramsRows, create }: {
+  open: boolean;
+  onClose: () => void;
+  paramsRows: readonly ParamsRow[] | undefined;
+  create: (b: { name: string; raisePct: number; paramsYear: number }) => Promise<boolean>;
+}) {
+  const years = (paramsRows ?? []).map((r) => r.year).sort((a, b) => b - a);
+  const defaultYear = paramsRows ? pickPayrollParams(paramsRows)?.year ?? years[0] : years[0];
+  const [name, setName] = useState('');
+  const [year, setYear] = useState<number | undefined>(defaultYear);
+  const [raise, setRaise] = useState('0');
+  const [touched, setTouched] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const nameId = useId();
+  const yearId = useId();
+  const raiseId = useId();
+  useEffect(() => {
+    if (open) { setName(''); setRaise('0'); setTouched(false); setYear(defaultYear); }
+  }, [open, defaultYear]);
+  const nameErr = touched && name.trim() === '';
+  const pct = parsePercentTR(raise);
+  const raiseErr = touched && pct === null;
+  const submit = async () => {
+    setTouched(true);
+    if (name.trim() === '' || pct === null || year === undefined) return;
+    setBusy(true);
+    const ok = await create({ name: name.trim(), raisePct: pct, paramsYear: year });
+    setBusy(false);
+    if (ok) onClose();
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={t('scenario.createTitle')}
+      size="sm"
+      actions={(
+        <>
+          <button type="button" className="button button--ghost" onClick={onClose}>{t('action.cancel')}</button>
+          <button type="submit" form={`${nameId}-form`} className="button button--primary" disabled={busy || years.length === 0}>
+            {busy ? t('scenario.creating') : t('scenario.create')}
+          </button>
+        </>
+      )}
+    >
+      {years.length === 0 ? (
+        <p>{t('scenario.noParams')}</p>
+      ) : (
+        <form id={`${nameId}-form`} className="form" noValidate onSubmit={(e) => { e.preventDefault(); void submit(); }}>
+          <div className="field">
+            <label htmlFor={nameId} className="field__label">{t('scenario.name')}</label>
+            <input id={nameId} className="input" value={name} maxLength={120} autoComplete="off" aria-invalid={nameErr || undefined} onChange={(e) => setName(e.target.value)} />
+            {nameErr && <p className="field-error" role="alert">{t('scenario.nameRequired')}</p>}
+          </div>
+          <div className="field-row">
+            <div className="field">
+              <label htmlFor={yearId} className="field__label">{t('scenario.paramsYear')}</label>
+              <Select id={yearId} value={year ?? ''} onChange={(e) => setYear(Number(e.target.value))}>
+                {years.map((y) => <option key={y} value={y}>{y}</option>)}
+              </Select>
+            </div>
+            <div className="field">
+              <label htmlFor={raiseId} className="field__label">{t('scenario.raise')} ({t('scenario.raiseUnit')})</label>
+              <input id={raiseId} className="input num" inputMode="decimal" value={raise} aria-invalid={raiseErr || undefined} onChange={(e) => setRaise(e.target.value)} />
+              {raiseErr && <p className="field-error" role="alert">{t('scenario.raiseInvalid')}</p>}
+            </div>
+          </div>
+        </form>
+      )}
+    </Dialog>
+  );
+}
+
+export function ScenarioSwitcher() {
+  const { isAdmin } = useSession();
+  const { scenarios, scenario, requestedId, notFound, open, canEdit, setRaise, liveRaise, setLiveRaise, paramsRows, create } = useScenario();
+  const [creating, setCreating] = useState(false);
+  const selectId = useId();
+  const value = scenario?.id ?? (requestedId && !notFound ? requestedId : LIVE);
+  const drafts = scenarios.filter((s) => s.status === 'draft');
+  const closed = scenarios.filter((s) => s.status !== 'draft');
+  const listed = new Set(scenarios.map((s) => s.id));
+
+  return (
+    <div className="scenario-switch">
+      <span className="scenario-switch__pick">
+        <label htmlFor={selectId} className="scenario-switch__label">{t('scenario.selectLabel')}</label>
+        <Select id={selectId} className="select--compact" value={value} onChange={(e) => open(e.target.value || null)}>
+          <option value={LIVE}>{t('scenario.live')}</option>
+          {scenario && !listed.has(scenario.id) && <option value={scenario.id}>{scenario.name}</option>}
+          {drafts.map((s) => <option key={s.id} value={s.id}>{optionLabel(s)}</option>)}
+          {closed.map((s) => <option key={s.id} value={s.id}>{optionLabel(s)}</option>)}
+        </Select>
+      </span>
+      {isAdmin && (
+        <button type="button" className="button button--ghost button--sm" onClick={() => setCreating(true)}>
+          <Icon name="plus" size={16} />
+          {t('scenario.new')}
+        </button>
+      )}
+      {scenario ? (
+        canEdit ? (
+          <PercentField label={t('scenario.raise')} value={scenario.raisePct} onCommit={(v) => { void setRaise(v); }} />
+        ) : (
+          <span className="scenario-switch__raise">{t('scenario.raiseValue', { pct: formatPercentTR(scenario.raisePct) })}</span>
+        )
+      ) : (
+        <span className="scenario-switch__live-raise">
+          <Switch
+            label={t('scenario.raiseView')}
+            checked={liveRaise.on}
+            title={t('scenario.raiseViewHint')}
+            onChange={(e) => setLiveRaise({ ...liveRaise, on: e.target.checked })}
+          />
+          {liveRaise.on && (
+            <PercentField
+              label={t('scenario.raise')}
+              value={liveRaise.pct}
+              hint={t('scenario.raiseViewHint')}
+              onCommit={(v) => setLiveRaise({ on: true, pct: v })}
+            />
+          )}
+        </span>
+      )}
+      {isAdmin && <CreateScenarioDialog open={creating} onClose={() => setCreating(false)} paramsRows={paramsRows} create={create} />}
+    </div>
+  );
+}
+

@@ -53,3 +53,104 @@
   .is-selected { outline-color: Highlight; }
   .diff-moved-ghost { outline-color: GrayText; }
 }
+
+/* ---- Task 11: senaryo düzenleme (sürükle-bırak) ---- */
+
+/* Sürüklenebilir kart: tutma imleci; tutamak yalnız üzerine gelince ya da odakta (dokunmada hep soluk görünür) */
+.chart[data-edit] .node.is-draggable { cursor: grab; }
+.node__grip {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  translate: 0 -50%;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 26px;
+  border-radius: var(--r-control, 6px);
+  background: var(--surface);
+  color: var(--ink-3);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur-base) var(--ease-out);
+}
+.node.is-draggable:hover .node__grip,
+.node.is-draggable:focus-visible .node__grip { opacity: 1; }
+@media (pointer: coarse) { .node.is-draggable .node__grip { opacity: 0.7; } }
+
+/* Kaynak (kart elde): yerinde soluk iz kalır; bırakınca kopya yeni yere oturana dek gerçek düğüm gizli */
+.node.is-drag-source .node__body {
+  opacity: 0.38;
+  box-shadow: none;
+  outline: 1.5px dashed var(--line-strong);
+  outline-offset: -1.5px;
+}
+.node.is-drag-hidden { visibility: hidden; }
+
+/* İşaretçinin (ya da klavye hedefinin) üzerinde durduğu hedef: geçerliyse düz bordo çerçeve + kalkık gölge */
+.node .node__body { transition: opacity var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), outline-color var(--dur-base) var(--ease-out); }
+.node[data-drop-over='valid'] .node__body {
+  outline: 2px solid var(--bordo);
+  outline-offset: 2px;
+  box-shadow: var(--shadow-pop);
+}
+
+/* Dokunmada uzun basış ipucu: 350 ms içinde hafifçe kalkar, sonra sürükleme başlar */
+.node[data-pressing] .node__body {
+  scale: 1.02;
+  box-shadow: var(--shadow-pop);
+  transition: scale 350ms var(--ease-out), box-shadow 350ms var(--ease-out);
+}
+
+/* Taşınan düğüm yeni yerinde: bordo kenar (etiket "Taşındı" metinle) */
+.diff-moved { border-color: var(--bordo); }
+
+/* Fark etiketi: kartın üst kenarına oturan küçük sekme; renk tek başına anlam taşımaz */
+.node__diff {
+  position: absolute;
+  top: -9px;
+  right: 10px;
+  padding: 0 6px;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: var(--fw-label);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  white-space: nowrap;
+  pointer-events: none;
+}
+.node__diff--added, .node__diff--moved { color: var(--bordo); border-color: color-mix(in srgb, var(--bordo) 40%, var(--surface)); }
+.node__diff--removed, .node__diff--ghost { color: var(--ink-3); }
+.node--root .node__diff { display: none; }
+
+/* Kopya kart (dünya katmanında, kameranın içinde) */
+.drag-card { position: absolute; left: 0; top: 0; z-index: 10; pointer-events: none; }
+.drag-card__inner {
+  border-radius: var(--r-surface);
+  transition: scale var(--spring-snappy-dur) var(--spring-snappy), box-shadow var(--dur-base) var(--ease-out);
+}
+.drag-card__inner .node { position: relative; }
+.drag-card__inner .node__body { box-shadow: none; border-color: var(--line-strong); }
+.drag-card__inner .node__grip, .drag-card__inner .node__diff { display: none; }
+@starting-style {
+  .drag-card__inner.is-lifted { scale: 1; box-shadow: var(--shadow-1); }
+}
+.drag-card__inner.is-settling {
+  rotate: var(--tilt, 0deg);
+  transition: scale var(--spring-gentle-dur) var(--spring-gentle), box-shadow var(--spring-gentle-dur) var(--ease-out);
+}
+
+/* Sürükleme sürerken: her yerde tutma imleci, metin seçimi yok (dnd-kit Cursor/PreventSelection yerine; CSP) */
+html[data-dragging], html[data-dragging] * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }
+html[data-dragging][data-drop-over='invalid'], html[data-dragging][data-drop-over='invalid'] * { cursor: no-drop !important; }
+
+@media (prefers-reduced-motion: reduce) {
+  .node[data-pressing] .node__body { scale: none; }
+  .drag-card__inner, .drag-card__inner.is-settling { rotate: none; scale: none; }
+}
+@media (forced-colors: active) {
+  .node[data-drop-over='valid'] .node__body { outline-color: Highlight; }
+  .node.is-drag-source .node__body { outline-color: GrayText; }
+}

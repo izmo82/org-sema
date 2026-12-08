@@ -1,8 +1,9 @@
 // Yoğun veri ilkelleri (Task 12–15 kullanır; stiller styles/data.css, belge docs/DESIGN.md "Yoğun veri ilkelleri").
 // Metin çağırandan gelir (tr.ts); bileşen kendi metnini yalnız t() ile üretir.
-import { useId, type ReactNode, type SelectHTMLAttributes, type InputHTMLAttributes } from 'react';
+import { useId, useLayoutEffect, useRef, type ReactNode, type SelectHTMLAttributes, type InputHTMLAttributes } from 'react';
 import { t } from '../i18n/tr.ts';
 import { Icon } from './Icon.tsx';
+import { createPanelFocus } from './panelFocus.ts';
 import { ariaSort, nextSort, type SortDir, type SortState } from './sort.ts';
 
 /** Sıralanabilir tablo başlığı: <th aria-sort> içinde düğme. Sayısal sütunda align="end" ve first="desc". */
@@ -82,16 +83,61 @@ export function Skeleton({ rows = 3 }: { rows?: number }) {
   );
 }
 
+/** Panelin içeriğin üstüne açıldığı genişlik (data.css ile aynı kırılma). */
+const PANEL_OVERLAY_MQ = '(max-width: 1279px)';
+const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 /**
  * Yan panel (ayrıntı/düzenleme): yapışkan başlık ve eylem satırı, iletişim kutusuyla aynı düzen. ≥1280 px'te
- * içeriği iter (.with-panel ızgarası), daha darda üstüne açılır.
+ * içeriği iter (.with-panel ızgarası), daha darda üstüne açılır. Üstüne açıkken odak panele geçer, Esc kapatır ve
+ * kapanınca odak açan öğeye döner (odak kuralları panelFocus.ts'te, testli).
  */
-export function Panel({ title, onClose, actions, children }: {
-  title: string; onClose: () => void; actions?: ReactNode; children: ReactNode;
+export function Panel({ title, onClose, actions, children, className }: {
+  title: string; onClose: () => void; actions?: ReactNode; children: ReactNode; className?: string;
 }) {
   const id = useId();
+  const ref = useRef<HTMLElement>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  const focusRef = useRef<ReturnType<typeof createPanelFocus<HTMLElement>> | null>(null);
+  if (focusRef.current === null) {
+    focusRef.current = createPanelFocus<HTMLElement>({
+      isOverlay: () => typeof window !== 'undefined' && window.matchMedia(PANEL_OVERLAY_MQ).matches,
+      activeElement: () => (document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null),
+      inPanel: (el) => ref.current?.contains(el) ?? false,
+      focusPanel: () => {
+        const panel = ref.current;
+        if (!panel) return;
+        const body = panel.querySelector<HTMLElement>('.panel__body');
+        const first = body?.querySelector<HTMLElement>(FOCUSABLE) ?? panel.querySelector<HTMLElement>(FOCUSABLE);
+        (first ?? panel).focus({ preventScroll: true });
+      },
+      restore: (el) => el.focus({ preventScroll: true }),
+      isConnected: (el) => el.isConnected,
+    });
+  }
+
+  // Yerleşim etkisi: kapanırken temizlik, panel DOM'dan çıkmadan çalışır (odak hâlâ paneldeyken ölçülür).
+  useLayoutEffect(() => {
+    const f = focusRef.current!;
+    f.opened();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('dialog[open]')) return; // açık iletişim kutusu Esc'i kendi alır
+      if (f.escape()) {
+        e.preventDefault();
+        closeRef.current();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      f.closed();
+    };
+  }, []);
+
   return (
-    <aside className="panel" aria-labelledby={id}>
+    <aside ref={ref} className={className ? `panel ${className}` : 'panel'} aria-labelledby={id} tabIndex={-1}>
       <header className="panel__head">
         <h2 className="panel__title" id={id}>{title}</h2>
         <button type="button" className="icon-button" onClick={onClose} aria-label={t('action.close')}>

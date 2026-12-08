@@ -64,3 +64,43 @@ export const fmt = {
     return t('fmt.yearsMonths', { y, m });
   },
 };
+
+const MONEY_INPUT = /^(\d+|\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?$/;
+
+/**
+ * Türkçe tutar girişi → kuruş tamsayı. Binlik ayırıcı nokta (ya da boşluk), ondalık virgül, en çok 2 kuruş hanesi;
+ * baştaki ₺ yok sayılır. Negatif, biçimsiz ya da güvenli tamsayıyı aşan girişte null (değer hiçbir yere yazılmaz).
+ *   "12.345,67" → 1234567 · "12345" → 1234500 · "12,5" → 1250
+ */
+export function parseMoneyTR(input: string): number | null {
+  const s = input.trim().replace(/^₺\s*/, '').replace(/[\s  ]+/g, '.');
+  const m = MONEY_INPUT.exec(s);
+  if (!m) return null;
+  const whole = m[1]!.replace(/\./g, '').replace(/^0+(?=\d)/, '');
+  if (whole.length > 15) return null;
+  const frac = (m[2] ?? '').padEnd(2, '0');
+  const kurus = Number(whole) * 100 + Number(frac);
+  return Number.isSafeInteger(kurus) ? kurus : null;
+}
+
+const PCT_INPUT = /^([+-]?)(\d{1,3})(?:,(\d{1,2}))?$/;
+
+/**
+ * Senaryo ücret artışı girişi (Türkçe): "12,5" → 12.5, "%25" → 25, "−3" → -3. Aralık −100 … 999,99, en çok iki ondalık
+ * (sunucu kuralıyla aynı). Geçersizse null.
+ */
+export function parsePercentTR(input: string): number | null {
+  const s = input.trim().replace(/^%\s*/, '').replace(/\s*%$/, '').replace(/^−/, '-');
+  const m = PCT_INPUT.exec(s);
+  if (!m) return null;
+  const hundredths = Number(m[2]) * 100 + Number((m[3] ?? '').padEnd(2, '0') || '0');
+  const v = (m[1] === '-' ? -hundredths : hundredths) / 100;
+  if (v < -100 || v > 999.99) return null;
+  return v === 0 ? 0 : v;
+}
+
+/** Yüzde değeri giriş kutusu biçiminde: 12.5 → "12,5", -3 → "−3". */
+export function formatPercentTR(v: number): string {
+  const abs = String(Math.round(Math.abs(v) * 100) / 100).replace('.', ',');
+  return v < 0 ? `−${abs}` : abs;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmt } from './format.ts';
+import { fmt, formatPercentTR, parseMoneyTR, parsePercentTR } from './format.ts';
 import { t, tr } from './i18n/tr.ts';
 
 // Node ICU (tr-TR) çıktıları: sayı ile birim arasında bölünmez boşluk (U+00A0).
@@ -82,5 +82,56 @@ describe('t', () => {
     expect(tr).toHaveProperty('opWarn.effortKept');
     expect(t('err.employeeNoTaken')).toMatch(/ayrılmış/);
     expect(t('err.employeeNoTaken')).toMatch(/Excel/);
+  });
+});
+
+describe('parseMoneyTR: Türkçe tutar girişi → kuruş', () => {
+  it('binlik nokta, ondalık virgül', () => {
+    expect(parseMoneyTR('12.345,67')).toBe(1234567);
+    expect(parseMoneyTR('12345')).toBe(1234500);
+    expect(parseMoneyTR('12,5')).toBe(1250);
+    expect(parseMoneyTR('1.234.567')).toBe(123456700);
+    expect(parseMoneyTR('0,01')).toBe(1);
+    expect(parseMoneyTR('0')).toBe(0);
+  });
+  it('baştaki/sondaki boşluk ve TL işareti yok sayılır', () => {
+    expect(parseMoneyTR('  45.000 ')).toBe(4500000);
+    expect(parseMoneyTR('₺45.000,00')).toBe(4500000);
+    expect(parseMoneyTR('45 000')).toBe(4500000);
+  });
+  it('geçersiz girdi null', () => {
+    for (const bad of ['', ' ', 'abc', '12,345,6', '1.23', '12.34.5', ',5', '12,', '1e5', '12a', '--5', '1.2345,00']) {
+      expect(parseMoneyTR(bad), bad).toBeNull();
+    }
+  });
+  it('negatif ve iki haneden fazla kuruş reddedilir', () => {
+    expect(parseMoneyTR('-100')).toBeNull();
+    expect(parseMoneyTR('12,345')).toBeNull();
+  });
+  it('güvenli tamsayı sınırını aşan tutar null', () => {
+    expect(parseMoneyTR('99999999999999999')).toBeNull();
+  });
+});
+
+describe('parsePercentTR: senaryo ücret artışı girişi', () => {
+  it('virgüllü ondalık ve işaret', () => {
+    expect(parsePercentTR('12,5')).toBe(12.5);
+    expect(parsePercentTR('%25')).toBe(25);
+    expect(parsePercentTR('-3,25')).toBe(-3.25);
+    expect(parsePercentTR('−3')).toBe(-3);
+    expect(parsePercentTR(' 0 ')).toBe(0);
+    expect(parsePercentTR('999,99')).toBe(999.99);
+    expect(parsePercentTR('-100')).toBe(-100);
+  });
+  it('aralık dışı, ikiden çok ondalık ya da biçimsiz girdi null', () => {
+    for (const bad of ['', 'abc', '12,345', '1000', '-100,01', '12.5', '1,', ',5', '5%5']) {
+      expect(parsePercentTR(bad), bad).toBeNull();
+    }
+  });
+  it('formatPercentTR ters işlem: 12.5 → "12,5", -3 → "−3"', () => {
+    expect(formatPercentTR(12.5)).toBe('12,5');
+    expect(formatPercentTR(-3)).toBe('−3');
+    expect(formatPercentTR(0)).toBe('0');
+    expect(parsePercentTR(formatPercentTR(-3.25))).toBe(-3.25);
   });
 });

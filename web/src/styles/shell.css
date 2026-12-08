@@ -143,6 +143,20 @@
   border-left: 1px solid var(--line-strong);
 }
 .title-block__main[hidden] { display: none; }
+/* İpucu hücresi okunamayacak kadar daralınca (uzun senaryo adı) metin görsel olarak çekilir, ekran okuyucuda kalır:
+   "Bu / de" gibi kırık parça görünmez. */
+.title-block[data-main='hint'] .title-block__main { container-type: inline-size; }
+@container (max-width: 10rem) {
+  .title-block__hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
 .title-block__hint {
   align-self: center;
   padding: 0 var(--s-5);
@@ -207,8 +221,9 @@
   .title-block[data-main='hint'] .title-block__main { display: none; }
 }
 @media (min-width: 721px) and (max-width: 1024px) {
-  .title-block[data-main='hint'][data-scope='0'] .title-cell--context,
-  .title-block[data-main='hint'][data-scope='1'] .title-cell--scope { flex: 1; }
+  .title-block[data-main='hint'][data-scope='0'] .title-cell--context { flex: 1; }
+  /* kapsam kısa: içeriğinden dar olmaz; uzun senaryo adı bağlam hücresinde üç noktayla kısalır (üst üste binmez) */
+  .title-block[data-main='hint'][data-scope='1'] .title-cell--scope { flex: 1 0 auto; }
 }
 
 /* --- Telefon (≤720, yalnız okuma): ray üstte yatay şerit; tüm girişler kaydırarak erişilir --- */

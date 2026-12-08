@@ -1,0 +1,372 @@
+// Senaryo iletişim kutuları: kişi ekle (canlı maliyet önizlemesi), birim/departman ekle, onayla, arşivle.
+// Tutar girişi parseMoneyTR ile kuruşa çevrilir; değer yalnız bellekte (form durumu), günlüğe/URL'ye yazılmaz.
+import { annualCost, type PayType } from '@os/cost';
+import type { OpBody, OrgState, Person, SummaryDiff } from '@os/domain';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { Checkbox, Select } from '../components/Data.tsx';
+import { Dialog } from '../components/Dialog.tsx';
+import { Icon } from '../components/Icon.tsx';
+import { fmt, formatPercentTR, parseMoneyTR } from '../format.ts';
+import { t, type TrKey } from '../i18n/tr.ts';
+import { nextAccent } from '../chart/tones.ts';
+import type { PayrollParams } from '@os/cost';
+import { DeltaValue } from './DiffStrip.tsx';
+import { blankPerson, blankUnit, defaultsFor, validatePerson, validateUnit, type FormErrors, type PersonForm, type UnitForm } from './forms.ts';
+import { shortName } from './model.ts';
+
+const PAY_TYPES: readonly PayType[] = ['net', 'sgdp', 'gross', 'direct'];
+const collator = new Intl.Collator('tr');
+const byName = (a: Person, b: Person) => collator.compare(`${a.firstName} ${a.lastName}`, `${b.firstName} ${b.lastName}`);
+const today = () => new Date().toISOString().slice(0, 10);
+
+function Field({ id, label, error, hint, children, wide }: {
+  id: string; label: string; error?: TrKey; hint?: string; children: ReactNode; wide?: boolean;
+}) {
+  return (
+    <div className={wide ? 'field field--wide' : 'field'}>
+      <label htmlFor={id} className="field__label">{label}</label>
+      {children}
+      {hint && !error && <p className="field-hint" id={`${id}-hint`}>{hint}</p>}
+      {error && <p className="field-error" id={`${id}-err`} role="alert">{t(error)}</p>}
+    </div>
+  );
+}
+
+const inputProps = (id: string, error?: TrKey, hint?: boolean) => ({
+  id,
+  'aria-invalid': error ? true : undefined,
+  'aria-describedby': error ? `${id}-err` : hint ? `${id}-hint` : undefined,
+});
+
+// ---------------------------------------------------------------- Kişi ekle
+
+export function AddPersonDialog({ open, onClose, view, live, params, raisePct, selectedId, onAdd }: {
+  open: boolean;
+  onClose: () => void;
+  view: OrgState;
+  live: OrgState;
+  params: PayrollParams | null;
+  raisePct: number;
+  /** Ön doldurma: şemada seçili düğüm. */
+  selectedId: string | null;
+  onAdd: (body: OpBody, name: string) => void;
+}) {
+  const uid = useId();
+  const [f, setF] = useState<PersonForm>(() => blankPerson(today()));
+  const [errors, setErrors] = useState<FormErrors<PersonForm>>({});
+  const [personId, setPersonId] = useState(() => crypto.randomUUID());
+  useEffect(() => {
+    if (!open) return;
+    setF({ ...blankPerson(today()), ...defaultsFor(view, selectedId) });
+    setErrors({});
+    setPersonId(crypto.randomUUID());
+    // yalnız açılışta doldurulur (açıkken senaryo değişirse form korunur)
+  }, [open]);
+  const set = <K extends keyof PersonForm>(k: K, v: PersonForm[K]) => {
+    setF((o) => ({ ...o, [k]: v }));
+    if (errors[k]) setErrors((e) => ({ ...e, [k]: undefined }));
+  };
+
+  const depts = view.departments;
+  const units = useMemo(() => view.units.filter((u) => u.departmentId === f.departmentId), [view, f.departmentId]);
+  const managers = useMemo(() => {
+    const act = view.people.filter((p) => p.active);
+    const inDept = act.filter((p) => p.departmentId === f.departmentId).sort(byName);
+    const current = f.managerId && !inDept.some((p) => p.id === f.managerId) ? act.filter((p) => p.id === f.managerId) : [];
+    return [...current, ...inDept];
+  }, [view, f.departmentId, f.managerId]);
+  const hospitals = useMemo(() => [...view.hospitals].sort((a, b) => a.sortOrder - b.sortOrder), [view]);
+
+  const amount = parseMoneyTR(f.amount);
+  const preview = useMemo(() => {
+    if (amount === null || !params) return null;
+    try {
+      return annualCost({ payType: f.payType, amount, incentive: f.sgk }, params, raisePct || undefined);
+    } catch {
+      return null; // tutar hata iletisine yazılmaz
+    }
+  }, [amount, params, f.payType, f.sgk, raisePct]);
+
+  const submit = () => {
+    const r = validatePerson(f, view, live, personId);
+    setErrors(r.errors);
+    if (!r.body) {
+      const first = Object.keys(r.errors)[0];
+      if (first) document.getElementById(`${uid}-${first}`)?.focus();
+      return;
+    }
+    onAdd(r.body, shortName({ firstName: f.firstName, lastName: f.lastName }));
+  };
+
+  const fid = (k: keyof PersonForm) => `${uid}-${k}`;
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={t('person.addTitle')}
+      size="lg"
+      actions={(
+        <>
+          <button type="button" className="button button--ghost" onClick={onClose}>{t('action.cancel')}</button>
+          <button type="submit" form={`${uid}-form`} className="button button--primary">{t('person.add')}</button>
+        </>
+      )}
+    >
+      <form id={`${uid}-form`} className="form form--grid" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <Field id={fid('firstName')} label={t('person.firstName')} error={errors.firstName}>
+          <input className="input" autoComplete="off" value={f.firstName} onChange={(e) => set('firstName', e.target.value)} {...inputProps(fid('firstName'), errors.firstName)} />
+        </Field>
+        <Field id={fid('lastName')} label={t('person.lastName')} error={errors.lastName}>
+          <input className="input" autoComplete="off" value={f.lastName} onChange={(e) => set('lastName', e.target.value)} {...inputProps(fid('lastName'), errors.lastName)} />
+        </Field>
+        <Field id={fid('title')} label={t('person.title')} error={errors.title}>
+          <input className="input" autoComplete="off" value={f.title} onChange={(e) => set('title', e.target.value)} {...inputProps(fid('title'), errors.title)} />
+        </Field>
+        <Field id={fid('employeeNo')} label={t('person.employeeNo')} error={errors.employeeNo}>
+          <input className="input num" autoComplete="off" value={f.employeeNo} onChange={(e) => set('employeeNo', e.target.value)} {...inputProps(fid('employeeNo'), errors.employeeNo)} />
+        </Field>
+
+        <Field id={fid('departmentId')} label={t('person.department')} error={errors.departmentId}>
+          <Select
+            value={f.departmentId}
+            onChange={(e) => {
+              const d = view.departments.find((x) => x.id === e.target.value);
+              const head = d?.headPersonId && view.people.some((p) => p.id === d.headPersonId && p.active) ? d.headPersonId : '';
+              setF((o) => ({ ...o, departmentId: e.target.value, unitId: '', managerId: head }));
+            }}
+            {...inputProps(fid('departmentId'), errors.departmentId)}
+          >
+            {depts.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </Select>
+        </Field>
+        <Field id={fid('unitId')} label={t('person.unit')}>
+          <Select
+            value={f.unitId}
+            onChange={(e) => {
+              const u = view.units.find((x) => x.id === e.target.value);
+              const head = u?.headPersonId && view.people.some((p) => p.id === u.headPersonId && p.active) ? u.headPersonId : f.managerId;
+              setF((o) => ({ ...o, unitId: e.target.value, managerId: head }));
+            }}
+            id={fid('unitId')}
+          >
+            <option value="">{t('person.unitNone')}</option>
+            {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+          </Select>
+        </Field>
+        <Field id={fid('managerId')} label={t('person.manager')}>
+          <Select value={f.managerId} onChange={(e) => set('managerId', e.target.value)} id={fid('managerId')}>
+            <option value="">{t('person.managerNone')}</option>
+            {managers.map((p) => <option key={p.id} value={p.id}>{`${p.firstName} ${p.lastName}`}{p.title ? ` · ${p.title}` : ''}</option>)}
+          </Select>
+        </Field>
+        <Field id={fid('payrollHospitalId')} label={t('person.payrollHospital')} error={errors.payrollHospitalId}>
+          <Select value={f.payrollHospitalId} onChange={(e) => set('payrollHospitalId', e.target.value)} {...inputProps(fid('payrollHospitalId'), errors.payrollHospitalId)}>
+            {hospitals.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+          </Select>
+        </Field>
+        <Field id={fid('startDate')} label={t('person.startDate')} error={errors.startDate}>
+          <input type="date" className="input" value={f.startDate} onChange={(e) => set('startDate', e.target.value)} {...inputProps(fid('startDate'), errors.startDate)} />
+        </Field>
+
+        <fieldset className="form__group field--wide">
+          <legend className="field__label">{t('person.payType')}</legend>
+          <div className="segmented" role="radiogroup" aria-label={t('person.payType')}>
+            {PAY_TYPES.map((pt) => (
+              <label key={pt} className={f.payType === pt ? 'segmented__item is-on' : 'segmented__item'}>
+                <input type="radio" name={`${uid}-payType`} value={pt} checked={f.payType === pt} onChange={() => set('payType', pt)} />
+                <span>{t(`person.payType.${pt}`)}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <Field id={fid('amount')} label={t(`person.amount.${f.payType}`)} error={errors.amount} hint={t('person.amountHint')}>
+          <span className="money-input">
+            <span className="money-input__unit" aria-hidden="true">₺</span>
+            <input className="input num" inputMode="decimal" autoComplete="off" value={f.amount} onChange={(e) => set('amount', e.target.value)} {...inputProps(fid('amount'), errors.amount, true)} />
+          </span>
+        </Field>
+        <div className="field field--check">
+          <Checkbox label={t('person.sgk')} checked={f.sgk} disabled={f.payType === 'direct'} onChange={(e) => set('sgk', e.target.checked)} />
+        </div>
+        <Field id={fid('specialCase')} label={t('person.specialCase')} hint={t('person.specialCaseHint')} wide>
+          <input className="input" autoComplete="off" value={f.specialCase} onChange={(e) => set('specialCase', e.target.value)} {...inputProps(fid('specialCase'), undefined, true)} />
+        </Field>
+
+        <output className="cost-preview field--wide" htmlFor={fid('amount')} aria-live="polite">
+          <span className="cost-preview__label">{t('person.preview')}</span>
+          {preview ? (
+            <>
+              <span className="cost-preview__value num">{fmt.money(preview.annual)}</span>
+              <span className="cost-preview__meta">
+                {t('person.previewMonthly', { v: fmt.money(preview.monthlyAvg) })}
+                {raisePct !== 0 && ` · ${t('person.previewRaise', { pct: formatPercentTR(raisePct) })}`}
+              </span>
+            </>
+          ) : (
+            <span className="cost-preview__meta">{t('person.previewNone')}</span>
+          )}
+        </output>
+      </form>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- Birim / departman ekle
+
+export function AddUnitDialog({ open, onClose, view, selectedId, onAdd }: {
+  open: boolean;
+  onClose: () => void;
+  view: OrgState;
+  selectedId: string | null;
+  onAdd: (body: OpBody, name: string) => void;
+}) {
+  const uid = useId();
+  const [f, setF] = useState<UnitForm>(blankUnit);
+  const [errors, setErrors] = useState<FormErrors<UnitForm>>({});
+  const [newId, setNewId] = useState(() => crypto.randomUUID());
+  useEffect(() => {
+    if (!open) return;
+    setF({ ...blankUnit(), departmentId: defaultsFor(view, selectedId).departmentId });
+    setErrors({});
+    setNewId(crypto.randomUUID());
+  }, [open]);
+  const set = <K extends keyof UnitForm>(k: K, v: UnitForm[K]) => {
+    setF((o) => ({ ...o, [k]: v }));
+    if (errors[k]) setErrors((e) => ({ ...e, [k]: undefined }));
+  };
+  const heads = useMemo(() => {
+    const act = view.people.filter((p) => p.active);
+    return (f.kind === 'unit' ? act.filter((p) => p.departmentId === f.departmentId) : act).sort(byName);
+  }, [view, f.kind, f.departmentId]);
+
+  const submit = () => {
+    const r = validateUnit(f, view, newId, nextAccent(view.departments));
+    setErrors(r.errors);
+    if (!r.body) {
+      const first = Object.keys(r.errors)[0];
+      if (first) document.getElementById(`${uid}-${first}`)?.focus();
+      return;
+    }
+    onAdd(r.body, f.name.trim());
+  };
+  const fid = (k: keyof UnitForm) => `${uid}-${k}`;
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={t('unit.addTitle')}
+      size="md"
+      actions={(
+        <>
+          <button type="button" className="button button--ghost" onClick={onClose}>{t('action.cancel')}</button>
+          <button type="submit" form={`${uid}-form`} className="button button--primary">{t('unit.add')}</button>
+        </>
+      )}
+    >
+      <form id={`${uid}-form`} className="form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <fieldset className="form__group">
+          <legend className="field__label">{t('unit.kind')}</legend>
+          <div className="segmented" role="radiogroup" aria-label={t('unit.kind')}>
+            {(['unit', 'department'] as const).map((k) => (
+              <label key={k} className={f.kind === k ? 'segmented__item is-on' : 'segmented__item'}>
+                <input type="radio" name={`${uid}-kind`} value={k} checked={f.kind === k} onChange={() => { set('kind', k); set('headPersonId', ''); }} />
+                <span>{t(`unit.kind.${k}`)}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <Field id={fid('name')} label={t('unit.name')} error={errors.name}>
+          <input className="input" autoComplete="off" maxLength={120} value={f.name} onChange={(e) => set('name', e.target.value)} {...inputProps(fid('name'), errors.name)} />
+        </Field>
+        {f.kind === 'unit' && (
+          <Field id={fid('departmentId')} label={t('unit.department')} error={errors.departmentId}>
+            <Select value={f.departmentId} onChange={(e) => { set('departmentId', e.target.value); set('headPersonId', ''); }} {...inputProps(fid('departmentId'), errors.departmentId)}>
+              {view.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </Select>
+          </Field>
+        )}
+        <Field id={fid('description')} label={t('unit.description')}>
+          <input className="input" autoComplete="off" value={f.description} onChange={(e) => set('description', e.target.value)} id={fid('description')} />
+        </Field>
+        <Field id={fid('headPersonId')} label={t('unit.head')}>
+          <Select value={f.headPersonId} onChange={(e) => set('headPersonId', e.target.value)} id={fid('headPersonId')}>
+            <option value="">{t('unit.headNone')}</option>
+            {heads.map((p) => <option key={p.id} value={p.id}>{`${p.firstName} ${p.lastName}`}{p.title ? ` · ${p.title}` : ''}</option>)}
+          </Select>
+        </Field>
+      </form>
+    </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------- Onayla / arşivle
+
+export function ApproveDialog({ open, onClose, name, diff, opCount, failing, busy, onConfirm }: {
+  open: boolean;
+  onClose: () => void;
+  name: string;
+  diff: SummaryDiff | null;
+  opCount: number;
+  failing: number;
+  busy: boolean;
+  onConfirm: () => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={t('approve.title')}
+      size="sm"
+      actions={(
+        <>
+          <button type="button" className="button button--ghost" onClick={onClose} disabled={busy}>{t('action.cancel')}</button>
+          <button type="button" className="button button--primary" onClick={onConfirm} disabled={busy || opCount === 0}>
+            {busy ? t('approve.working') : t('approve.confirm')}
+          </button>
+        </>
+      )}
+    >
+      <p>{t('approve.lead', { name })}</p>
+      {opCount === 0 ? (
+        <p className="field-hint">{t('approve.empty')}</p>
+      ) : (
+        <dl className="approve-sum">
+          <div><dt>{t('approve.ops')}</dt><dd className="num">{opCount}</dd></div>
+          {diff && (
+            <>
+              <div><dt>{t('approve.total')}</dt><dd className="num"><DeltaValue value={diff.total.diff} /></dd></div>
+              <div><dt>{t('approve.headcount')}</dt><dd className="num"><DeltaValue value={diff.headcount.diff} money={false} /></dd></div>
+            </>
+          )}
+        </dl>
+      )}
+      {failing > 0 && (
+        <div className="notice notice--warning" role="status">
+          <Icon name="alert" className="notice__icon" />
+          <p>{t('approve.failing', { n: failing })}</p>
+        </div>
+      )}
+    </Dialog>
+  );
+}
+
+export function ArchiveDialog({ open, onClose, name, busy, onConfirm }: {
+  open: boolean; onClose: () => void; name: string; busy: boolean; onConfirm: () => void;
+}) {
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={t('archive.title')}
+      size="sm"
+      actions={(
+        <>
+          <button type="button" className="button button--ghost" onClick={onClose} disabled={busy}>{t('action.cancel')}</button>
+          <button type="button" className="button button--secondary" onClick={onConfirm} disabled={busy}>{t('archive.confirm')}</button>
+        </>
+      )}
+    >
+      <p>{t('archive.body', { name })}</p>
+    </Dialog>
+  );
+}

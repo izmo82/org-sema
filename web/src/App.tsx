@@ -3,8 +3,10 @@ import { Navigate, Route, Routes } from 'react-router';
 import { Shell } from './components/Shell.tsx';
 import { t } from './i18n/tr.ts';
 import { ChartPage } from './pages/ChartPage.tsx';
+import { ComparePage } from './pages/ComparePage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
 import { NotFound, Placeholder } from './pages/Placeholder.tsx';
+import { ScenariosPage } from './pages/ScenariosPage.tsx';
 import { RequireSession } from './session.tsx';
 
 function Boot() {
@@ -41,8 +43,8 @@ export function App() {
         <Route path="liste" element={<Placeholder title="page.liste" />} />
         <Route path="hastaneler" element={<Placeholder title="page.hastaneler" />} />
         <Route path="dagitim" element={<Placeholder title="page.dagitim" />} />
-        <Route path="senaryolar" element={<Placeholder title="page.senaryolar" />} />
-        <Route path="senaryolar/karsilastir" element={<Placeholder title="page.karsilastir" />} />
+        <Route path="senaryolar" element={<ScenariosPage />} />
+        <Route path="senaryolar/karsilastir" element={<ComparePage />} />
         <Route path="yonetim">
           <Route index element={<Navigate to="/yonetim/kullanicilar" replace />} />
           <Route path="kullanicilar" element={<Placeholder title="page.kullanicilar" />} />

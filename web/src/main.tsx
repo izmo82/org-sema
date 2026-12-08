@@ -5,6 +5,7 @@ import './styles/components.css';
 import './styles/data.css';
 import './styles/canvas.css';
 import './styles/chart.css';
+import './styles/scenario.css';
 import './styles/shell.css';
 import './styles/login.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';

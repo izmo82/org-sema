@@ -94,6 +94,10 @@ describe('senaryo oluşturma ve işlem günlüğü', () => {
     expect(s.revision).toBe(3);
     expect(s.ops.map((o) => o.id)).toEqual(ids);
     expect(s.ops.map((o) => o.body)).toEqual(bodies);
+    // Liste her senaryonun işlem sayısını da verir (Senaryolar tablosu; işlem gövdesi listede yok)
+    const list = (await get('/api/scenarios')).json() as (Meta & { opCount: number; ops?: unknown })[];
+    expect(list.find((x) => x.id === m.id)).toMatchObject({ opCount: 3 });
+    expect(list.find((x) => x.id === m.id)!.ops).toBeUndefined();
     // Senaryodaki ücret de veritabanında şifreli (people.pay_amount_enc gibi): düz metin tutar yok.
     const stored = (await db.query('select body::text b from scenario_ops where scenario_id = $1', [m.id])).rows.map((x) => x.b as string);
     expect(stored).toHaveLength(3);

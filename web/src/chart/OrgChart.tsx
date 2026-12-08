@@ -12,7 +12,11 @@
 //
 // Erişilebilirlik: role=tree, düğümler treeitem (aria-level/setsize/posinset/expanded), dolaşan tabindex; ok tuşları,
 // Home/End, Enter/boşluk dalı açar-kapatır. Odak alan düğüm görünür alana getirilir ve bilgi kartı açılır.
-import type { CostMap, Id, OrgState, Person, Summary } from '@os/domain';
+//
+// Senaryo (Task 11): `diff` düğümlere fark durumunu (eklendi / taşındı + eski yer hayaleti / kaldırıldı) verir;
+// `edit` verilince kişi ve birim kartları sürüklenir (useChartDrag; dnd-kit işaretçi + klavye algılayıcıları).
+import { DragDropProvider } from '@dnd-kit/react';
+import type { CostMap, Id, OpBody, OrgState, Person, Summary } from '@os/domain';
 import { animate, motion, motionValue, useReducedMotion, type Transition } from 'motion/react';
 import { useCallback, useEffect, useId, useSyncExternalStore, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type Ref, type RefObject } from 'react';
 import { flushSync } from 'react-dom';
@@ -25,6 +29,10 @@ import { reducedTransition, springs } from '../motion.ts';
 import { nodeCardData, type CardData } from './cardData.ts';
 import { badgeAction, branchButtonLabel, navTarget, NAV_KEYS, nextDetail, toggleAction, treeInfo, visibleFallback, type NodeAction } from './chartNav.ts';
 import { ChartNode, type NodeMV } from './ChartNode.tsx';
+import { DragCard } from './DragCard.tsx';
+import { sourceOfNode } from './dnd.ts';
+import { DRAG_PLUGINS, DRAG_SENSORS, LONG_PRESS_MS, useChartDrag } from './useChartDrag.ts';
+import { describeOps, GHOST_SUFFIX, type DiffMark } from '../scenario/model.ts';
 import { Edges, type EdgeEnd } from './Edges.tsx';
 import { BASE, buildStructure, departmentColumnsFor, DETAIL_K, DETAIL_THRESHOLDS, GAP_LEVEL, layoutChart, nodeIds, peopleArrangementFor, shownEdges, type ChartLayout, type Detail, type LaidOutNode } from './layout.ts';
 import { Minimap, minimapBox } from './Minimap.tsx';
@@ -43,6 +51,8 @@ export interface OrgChartHandle {
   zoomBy: (factor: number) => void;
   /** Kişiyi göster: ata dallarını açar, kişi düzeyine geçer, ortalar, seçer ve bilgi kartını açar. */
   goTo: (personId: Id) => void;
+  /** Herhangi bir düğümü göster (değişiklik listesi): kişi ise goTo gibi; birim/departmanda kart açılmaz. */
+  showNode: (nodeId: string) => void;
 }
 
 export interface OrgChartProps {
@@ -60,6 +70,13 @@ export interface OrgChartProps {
   onSelectedChange?: (id: string | null) => void;
   /** Ayrıntı düzeyi değişince (ekranın göstergesi için). */
   onDetailChange?: (detail: Detail) => void;
+  /** Senaryo farkı: düğüm kimliği → durum (eklendi / taşındı / kaldırıldı / eski yer hayaleti). */
+  diff?: ReadonlyMap<string, DiffMark> | null;
+  /**
+   * Senaryo düzenleme (yönetici, taslak senaryo): kartlar sürüklenir. `view` kuralların uygulandığı gerçek senaryo
+   * durumu (çizilen durum hayaletleri de içerir), `onDrop` işlemi iyimser ekler.
+   */
+  edit?: { view: OrgState; onDrop: (body: OpBody) => void } | null;
 }
 
 /** Ayrıntı geçişi ya da daraltma sonrası bekleyen kamera/düğüm taşıma işi (yerleşim işlenince uygulanır). */
@@ -131,7 +148,7 @@ function srLabel(card: CardData | null): string {
   return t(`chart.sr.${card.kind}`, { name: card.name, count: card.headcount, cost });
 }
 
-export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMinimap, handleRef, selectedId: selectedProp, onSelectedChange, onDetailChange }: OrgChartProps) {
+export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMinimap, handleRef, selectedId: selectedProp, onSelectedChange, onDetailChange, diff, edit }: OrgChartProps) {
   const reduce = useReducedMotion() ?? false;
   const helpId = useId();
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
@@ -233,8 +250,12 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
     controlsH: overlayRef.current.showControls ? CONTROLS_H : 0,
   }), []);
   const fitOpts = useCallback(() => (overlayRef.current.isPhone ? { departmentsFloor: PHONE_DEPT_FLOOR } : {}), []);
+  const editRef = useRef(edit);
+  editRef.current = edit;
   const vp = useViewport({
     pad: padFor(sizeRef.current),
+    // düzenlemede fare/kalem sürüklenebilir kartta kaydırmaz (kartı sürükler); dokunmada kaydırma, uzun basış sürükler
+    canPan: (e) => !(editRef.current && e.pointerType !== 'touch' && (e.target as Element | null)?.closest?.('[data-draggable="true"]')),
     limits: () => {
       if (!lockedRef.current) return { min: 0.06, max: MAX_SCALE };
       const f = fitScale(boundsRefs.current.people, sizeRef.current, padFor(sizeRef.current, true), 1);
@@ -317,6 +338,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
     const cur = detailRef.current;
     if (c.detail === cur) {
       void vp.animateTo(c.view, instant);
+      vp.markFitted();
       return;
     }
     const v = vp.get();
@@ -325,7 +347,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
       s: (v.s * DETAIL_K[cur]) / DETAIL_K[c.detail],
       anchor: { id: nodeIds.root },
       instant,
-      after: () => { void vp.animateTo(c.view, instant); },
+      after: () => { void vp.animateTo(c.view, instant); vp.markFitted(); },
     };
     setDetail(c.detail);
   }, [vp, closeCard, padFor, fitOpts]);
@@ -360,7 +382,10 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
     const k = DETAIL_K[detailRef.current];
     // yeni düğüm: en yakın mevcut atanın yerinden, görünmez başlar (hareketsiz geçişte doğrudan hedefte)
     let start: { x: number; y: number; k: number; o: number } = { x: n.x, y: n.y, k, o: 1 };
-    if (!pending.current?.instant && prevLayout.current) {
+    if (n.id.endsWith(GHOST_SUFFIX) && prevLayout.current) {
+      // eski yer hayaleti yerinde belirir (kart oradan yeni yerine akarken)
+      start = { x: n.x, y: n.y, k, o: 0 };
+    } else if (!pending.current?.instant && prevLayout.current) {
       let a = structure.parentOf.get(n.id) ?? n.parentId;
       while (a) {
         const am = mvs.current.get(a);
@@ -526,6 +551,21 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
     for (const [id, n] of leaving) {
       const m = mvs.current.get(id);
       if (!m) { ghosts.current.delete(id); continue; }
+      if (id.endsWith(GHOST_SUFFIX) && !instant && intersects(curRect(m, n.kind), w)) {
+        // eski yer hayaleti (geri alınınca) yerinde söner
+        ghosts.current.set(id, n);
+        const c = go(m, { x: m.x.get(), y: m.y.get(), k: m.k.get(), o: 0 }, true);
+        const done = () => {
+          if (ghosts.current.get(id) === n && !layoutRef.current.nodes.some((x) => x.id === id)) {
+            ghosts.current.delete(id);
+            dropMV(id);
+            setGhostTick((x) => x + 1);
+          }
+        };
+        if (c) void c.finished.then(done, () => {});
+        else done();
+        continue;
+      }
       let a: string | null = structure.parentOf.get(id) ?? n.parentId;
       while (a && !nextById.has(a)) a = structure.parentOf.get(a) ?? prevById.get(a)?.parentId ?? null;
       const target = a ? nextById.get(a) : undefined;
@@ -552,6 +592,9 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
       focusRequest.current = visibleFallback(fid, new Set(nextById.keys()), structure.parentOf);
       setFocusId(focusRequest.current);
     }
+
+    // bırakınca oturma: taşınan düğüm yeni yerine atlar (gizli), kopya kart oraya yaylanır
+    dragRef.current.afterLayout(layout, nextById);
 
     prevLayout.current = layout;
     setGhostTick((x) => x + 1);
@@ -665,8 +708,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
     closeCard();
   }, [match, closeCard]);
 
-  const goTo = useCallback((personId: Id) => {
-    const target = nodeIds.person(personId);
+  const showNode = useCallback((target: string) => {
     if (!structure.byId.has(target)) return;
     closeCard();
     const ancestors: string[] = [];
@@ -683,7 +725,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
       focusRequest.current = target;
       skipFollow.current = target;
       const p = vp.center({ x: n.x, y: n.y, w: n.w, h: n.h }, s);
-      void p.then(() => openCard(target));
+      if (target.startsWith('per:')) void p.then(() => openCard(target));
     };
     if (d === 'people' && !needsExpand) {
       finish(layoutRef.current, vp.get());
@@ -700,12 +742,70 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
     if (needsExpand) setCollapsed((c) => new Set([...c].filter((x) => !ancestors.includes(x))));
     if (d !== 'people') setDetail('people');
   }, [structure, collapsed, closeCard, select, vp, openCard]);
+  const goTo = useCallback((personId: Id) => showNode(nodeIds.person(personId)), [showNode]);
 
   useImperativeHandle(handleRef, () => ({
     fit: () => fit(false),
     zoomBy: (f) => { closeCard(); vp.zoomBy(f); },
     goTo,
-  }), [fit, vp, goTo, closeCard]);
+    showNode,
+  }), [fit, vp, goTo, showNode, closeCard]);
+
+  // ---- Sürükle-bırak (senaryo düzenleme) ----
+  const chartEl = useRef<HTMLDivElement | null>(null);
+  const liveRef = useRef<HTMLParagraphElement>(null);
+  /** aria-live duyurusu: aynı metin art arda da okunsun diye önce boşaltılır. */
+  const announce = useCallback((msg: string) => {
+    const el = liveRef.current;
+    if (!el) return;
+    el.textContent = '';
+    requestAnimationFrame(() => { el.textContent = msg; });
+  }, []);
+  const nameOf = useCallback((id: string) => {
+    const n = structure.byId.get(id);
+    return (n ? cardOf({ id, kind: n.kind, refId: n.refId }).card?.name : null) ?? '';
+  }, [structure, cardOf]);
+  const describe = useCallback((body: OpBody) => {
+    const e = editRef.current;
+    return e ? describeOps(e.view, [{ id: 'drop', createdAt: '', createdBy: '', body }])[0]!.text : '';
+  }, []);
+  const expand = useCallback((id: string) => setCollapsed((c) => {
+    if (!c.has(id)) return c;
+    const next = new Set(c);
+    next.delete(id);
+    return next;
+  }), []);
+  const onDragBegin = useCallback(() => { closeCard(); setHoverId(null); }, [closeCard]);
+  const detailK = useCallback(() => DETAIL_K[detailRef.current], []);
+  const drag = useChartDrag({
+    enabled: Boolean(edit),
+    view: edit?.view ?? null,
+    onDrop: edit?.onDrop ?? null,
+    layoutRef, mvs, els, chartEl, vp, structure, reduce, detailK, nameOf, describe, onStart: onDragBegin, expand, announce,
+  });
+  const dragRef = useRef(drag);
+  dragRef.current = drag;
+
+  // Dokunmada uzun basış: basılı tutulan kart hafifçe kalkar (sürükleme 350 ms'de başlar); hareket ya da bırakma iptal
+  const pressCue = (e: ReactPointerEvent) => {
+    if (!editRef.current || e.pointerType !== 'touch') return;
+    const el = (e.target as HTMLElement).closest?.('[data-draggable="true"]') as HTMLElement | null;
+    if (!el) return;
+    el.dataset.pressing = '1';
+    const start = { x: e.clientX, y: e.clientY };
+    const stop = () => {
+      delete el.dataset.pressing;
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', stop, true);
+      window.removeEventListener('pointercancel', stop, true);
+      window.clearTimeout(timer);
+    };
+    const move = (ev: PointerEvent) => { if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) > 6) stop(); };
+    const timer = window.setTimeout(stop, LONG_PRESS_MS + 120);
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', stop, true);
+    window.addEventListener('pointercancel', stop, true);
+  };
 
   // ---- Olaylar (temsilci) ----
   const nodeIdOf = (target: EventTarget | null): string | null => {
@@ -719,7 +819,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
   }, []);
 
   const onPointerOver = (e: ReactPointerEvent) => {
-    if (e.pointerType === 'touch') return;
+    if (e.pointerType === 'touch' || drag.isDragging()) return;
     const id = nodeIdOf(e.target);
     setHoverId(id);
     window.clearTimeout(hoverTimer.current);
@@ -781,7 +881,8 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
   };
   const onKeyDown = (e: ReactKeyboardEvent) => {
     const id = nodeIdOf(e.target);
-    if (!id || e.altKey || e.ctrlKey || e.metaKey) return;
+    // sürüklemenin klavye algılayıcısı tuşu işlediyse (bırak / iptal) ağaç gezinmesi yapılmaz
+    if (!id || e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || drag.isDragging()) return;
     if (NAV_KEYS.includes(e.key)) {
       e.preventDefault();
       const to = navTarget(layoutRef.current.nodes, id, e.key);
@@ -801,6 +902,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
     if (!ready) return [] as { node: LaidOutNode; exiting: boolean }[];
     const keep = new Set(vis.nodes);
     keep.add(effectiveFocus);
+    if (drag.session) keep.add(drag.session.srcId);
     if (selectedId) keep.add(selectedId);
     if (card) keep.add(card.id);
     const out: { node: LaidOutNode; exiting: boolean }[] = [];
@@ -809,7 +911,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
     return out;
     // ghostTick: hayalet listesi ref'te
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, layout, byId, vis, effectiveFocus, selectedId, card, ghostTick]);
+  }, [ready, layout, byId, vis, effectiveFocus, selectedId, card, ghostTick, drag.session]);
   const renderedIds = useMemo(() => new Set(rendered.map((r) => r.node.id)), [rendered]);
   // Kesikli (kap dışı yönetici) bağı yalnız etkin düğümde: üzerine gelinen, odaktaki, seçili, kartı açık
   const activeIds = useMemo(() => {
@@ -831,7 +933,6 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
     const id = card?.id;
     return { get current() { return id ? els.current.get(id) ?? null : null; }, set current(_v) { /* salt okunur */ } };
   }, [card?.id]);
-  const chartEl = useRef<HTMLDivElement | null>(null);
   const vpBind = vp.bind; // useState ayarlayıcısı: kararlı
   const bindChart = useCallback((el: HTMLDivElement | null) => { chartEl.current = el; vpBind(el); }, [vpBind]);
   // dokunmatikte bilgi kartında "Dalı aç / kapat" düğmesi (çift tık ve Enter aynen çalışır)
@@ -850,13 +951,14 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
   const anyDashed = useMemo(() => layout.edges.some((e) => e.style === 'dashed'), [layout]);
 
   return (
-    <div className="chart" ref={bindChart} data-detail={detail}>
+    <DragDropProvider sensors={DRAG_SENSORS} plugins={DRAG_PLUGINS} {...drag.handlers}>
+    <div className="chart" ref={bindChart} data-detail={detail} data-edit={edit ? 'true' : undefined}>
       <div
         className="chart__tree"
         role="tree"
         aria-label={t('chart.treeLabel', { root: state.rootName })}
         aria-describedby={helpId}
-        onPointerDown={(e) => { lastPointer.current = e.pointerType; }}
+        onPointerDown={(e) => { lastPointer.current = e.pointerType; pressCue(e); }}
         onPointerOver={onPointerOver}
         onPointerLeave={onPointerLeave}
         onClick={onClick}
@@ -870,6 +972,9 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
           {rendered.map(({ node, exiting }) => {
             const m = mvs.current.get(node.id)!;
             const c = cardOf(node);
+            const mark = diff?.get(node.id);
+            const canDrag = Boolean(edit) && !exiting && sourceOfNode(node.id) !== null && mark !== 'removed' && mark !== 'ghost';
+            const dragRole = drag.session?.srcId === node.id ? drag.session.role : null;
             return (
               <ChartNode
                 key={node.id}
@@ -883,12 +988,18 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
                 selected={!exiting && node.id === selectedId}
                 exiting={exiting}
                 registerEl={registerEl}
+                draggable={canDrag}
+                dropState={drag.session?.validity.get(node.id) ?? null}
+                dragRole={dragRole}
+                diff={mark}
               />
             );
           })}
+          {drag.overlay && <DragCard overlay={drag.overlay} mv={drag.mv} />}
         </motion.div>
       </div>
-      <p id={helpId} className="sr-only">{t('chart.keyboardHelp')}</p>
+      <p id={helpId} className="sr-only">{t('chart.keyboardHelp')}{edit ? ` ${t('dnd.keyboardHelp')}` : ''}</p>
+      <p className="sr-only" aria-live="polite" aria-atomic="true" ref={liveRef} />
 
       <div className="chart__legend">
         <span className="chart__detail" role="status">
@@ -964,5 +1075,6 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
         </HoverCard>
       )}
     </div>
+    </DragDropProvider>
   );
 }

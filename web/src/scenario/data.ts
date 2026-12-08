@@ -1,0 +1,92 @@
+// Senaryo ekranlarının ortak veri katmanı: canlı yapı, bordro parametreleri, senaryo listesi/ayrıntısı ve bir tarafın
+// (canlı ya da senaryo) maliyet özeti. Maliyetler istemcide, ortak önbellekle hesaplanır; hiçbir değer tarayıcı
+// deposuna, URL'ye ya da günlüğe yazılmaz (react-query önbelleği yalnız bellekte).
+import type { PayrollParams } from '@os/cost';
+import { applyOps, summarize, type CostMap, type OpResult, type OrgState, type ScenarioOp, type Summary } from '@os/domain';
+import { useQuery } from '@tanstack/react-query';
+import { api } from '../api.ts';
+import { pickPayrollParams, type ParamsRow } from '../chart/payrollYear.ts';
+import { createCostCache } from './costCache.ts';
+
+export type ScenarioStatus = 'draft' | 'approved' | 'archived';
+export interface ScenarioMeta {
+  id: string;
+  name: string;
+  status: ScenarioStatus;
+  baseVersion: number;
+  liveVersion: number;
+  raisePct: number;
+  paramsYear: number;
+  revision: number;
+  createdBy: string | null;
+  createdAt: string;
+  approvedBy: string | null;
+  approvedAt: string | null;
+}
+export interface ScenarioListItem extends ScenarioMeta { opCount: number }
+export interface ScenarioDetail extends ScenarioMeta { ops: ScenarioOp[] }
+
+export const keys = {
+  org: ['org'] as const,
+  params: ['payroll-params'] as const,
+  scenarios: ['scenarios'] as const,
+  scenario: (id: string) => ['scenario', id] as const,
+};
+
+export const fetchScenario = (id: string) => api.get<ScenarioDetail>(`/api/scenarios/${encodeURIComponent(id)}`);
+
+export function useLiveOrg() {
+  return useQuery({ queryKey: keys.org, queryFn: () => api.get<OrgState>('/api/org') });
+}
+export function usePayrollParams() {
+  return useQuery({ queryKey: keys.params, queryFn: () => api.get<ParamsRow[]>('/api/payroll-params') });
+}
+export function useScenarioList() {
+  return useQuery({ queryKey: keys.scenarios, queryFn: () => api.get<ScenarioListItem[]>('/api/scenarios') });
+}
+export function useScenarioDetail(id: string | null) {
+  return useQuery({
+    queryKey: keys.scenario(id ?? ''),
+    queryFn: () => fetchScenario(id!),
+    enabled: id !== null,
+    retry: (n, e) => (e as { status?: number }).status !== 404 && n < 2,
+  });
+}
+
+/** Uygulama boyu tek maliyet önbelleği (bellekte). */
+export const costCache = createCostCache();
+
+export function paramsForYear(rows: readonly ParamsRow[] | undefined, year: number): PayrollParams | null {
+  return rows?.find((r) => r.year === year)?.params ?? null;
+}
+
+/** Bir tarafın (canlı ya da senaryo) durumu, işlem sonuçları ve maliyet özeti. Parametre yoksa maliyetler null. */
+export interface Side {
+  state: OrgState;
+  results: OpResult[];
+  costs: CostMap | null;
+  summary: Summary | null;
+  paramsYear: number | null;
+  raisePct: number;
+}
+
+export function liveSide(live: OrgState, rows: readonly ParamsRow[] | undefined, raisePct = 0): Side {
+  const picked = rows ? pickPayrollParams(rows) : null;
+  return withCosts(live, [], picked?.params ?? null, picked?.year ?? null, raisePct);
+}
+
+export function scenarioSide(live: OrgState, rows: readonly ParamsRow[] | undefined, meta: Pick<ScenarioMeta, 'paramsYear' | 'raisePct'>, ops: ScenarioOp[]): Side {
+  const { state, results } = applyOps(live, ops);
+  return withCosts(state, results, paramsForYear(rows, meta.paramsYear), meta.paramsYear, meta.raisePct);
+}
+
+export function withCosts(state: OrgState, results: OpResult[], params: PayrollParams | null, paramsYear: number | null, raisePct: number): Side {
+  if (!params) return { state, results, costs: null, summary: null, paramsYear, raisePct };
+  try {
+    const costs = costCache(state, params, raisePct || undefined);
+    return { state, results, costs, summary: summarize(state, costs), paramsYear, raisePct };
+  } catch {
+    // tutar ya da kişi bilgisi hata metnine/günlüğe yazılmaz
+    return { state, results, costs: null, summary: null, paramsYear, raisePct };
+  }
+}

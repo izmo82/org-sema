@@ -104,6 +104,7 @@ const paths = {
     </>
   ),
   arrowLeft: <path d="M16 10H4M8.5 5.5L4 10l4.5 4.5" />,
+  arrowRight: <path d="M4 10h12M11.5 5.5L16 10l-4.5 4.5" />,
   chevronDown: <path d="M5.5 8l4.5 4.5L14.5 8" />,
   // Sıralama: sırasız (iki ok), artan (yukarı), azalan (aşağı)
   sort: <path d="M7 8l3-3.5L13 8M7 12l3 3.5 3-3.5" />,
@@ -120,6 +121,19 @@ const paths = {
   minus: <path d="M4 10h12" />,
   // Ekrana sığdır: dört köşe işareti
   fit: <path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" />,
+  // Sürükleme tutamağı: iki sütun üç nokta
+  grip: (
+    <>
+      <circle cx="7.5" cy="5" r="0.9" /><circle cx="12.5" cy="5" r="0.9" />
+      <circle cx="7.5" cy="10" r="0.9" /><circle cx="12.5" cy="10" r="0.9" />
+      <circle cx="7.5" cy="15" r="0.9" /><circle cx="12.5" cy="15" r="0.9" />
+    </>
+  ),
+  // Değişiklik listesi: geri al
+  undo: <path d="M7.5 5L4 8.5 7.5 12M4.5 8.5h7a4 4 0 0 1 0 8H9" />,
+  // Artış / azalış okları (renk yanında yön)
+  arrowUp: <path d="M10 15.5v-11M5.5 9L10 4.5 14.5 9" />,
+  arrowDown: <path d="M10 4.5v11M5.5 11l4.5 4.5 4.5-4.5" />,
   // Mini harita: çerçeve içinde küçük çerçeve
   minimap: (
     <>

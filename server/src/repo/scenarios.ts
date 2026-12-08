@@ -35,9 +35,12 @@ const toMeta = (r: Row): ScenarioMeta => ({
   approvedBy: r.approved_by, approvedAt: r.approved_at?.toISOString() ?? null,
 });
 
-export async function listScenarios(q: Queryable): Promise<ScenarioMeta[]> {
-  const { rows } = await q.query<Row>(`select ${COLS} from scenarios s cross join org_meta m order by s.created_at desc, s.id`);
-  return rows.map(toMeta);
+/** Liste: her senaryo için işlem sayısı da (Senaryolar tablosu). İşlem gövdeleri listede yok. */
+export async function listScenarios(q: Queryable): Promise<(ScenarioMeta & { opCount: number })[]> {
+  const { rows } = await q.query<Row & { op_count: number }>(
+    `select ${COLS}, (select count(*)::int from scenario_ops o where o.scenario_id = s.id) as op_count
+     from scenarios s cross join org_meta m order by s.created_at desc, s.id`);
+  return rows.map((r) => ({ ...toMeta(r), opCount: r.op_count }));
 }
 
 export async function getScenario(q: Queryable, id: string): Promise<ScenarioMeta | null> {

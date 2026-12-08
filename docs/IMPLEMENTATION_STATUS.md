@@ -32,3 +32,36 @@ Tüm senaryolar hedefin (≥55 fps) üstünde. Şemadaki toplam düğüm sayıs�
 Sınırlar:
 - Ölçüm geliştirme derlemesinde ve başsız Chromium'da yapıldı. Üretim derlemesi daha hızlı olmalı. Gerçek GPU/ekran yenileme hızı ve Safari/Firefox ölçülmedi.
 - Dokunmatik (iki parmakla yakınlaştırma) kare hızı ölçülmedi. Yalnız fare tekerleği ve sürükleme ölçüldü.
+
+## Senaryo düzenleme: sürükle-bırak kare hızı ve doğrulama (Task 11, 2026-12-08)
+
+Hedef: 200 kişilik şemada bir kartı sürüklerken ortalama ≥55 fps (CPU ×1 ve ×4).
+
+Yöntem: `tests/perf/chart-fps.ts` 5. ölçümü. Aynı rAF örnekleyicisi kullanılır. Betik geçici bir senaryo ("Kare hızı ölçümü") açar ve kişi ayrıntısına iner. Ekranın ortasına en yakın kişi kartını fareyle tutar, sonra kartı şu yol boyunca 300 adımda (≈5 sn) sürükler:
+- sol kenar
+- sağ kenar (kenar otomatik kaydırması devreye girer)
+- alt
+- başlangıç
+
+Ardından Esc ile iptal eder; senaryoya işlem yazılmaz. Senaryo sonunda arşivlenir. Hedef geçerliliği sürükleme başında bir kez hesaplanır. Karede yalnız kart konumu, hedef sınıfı ve kenarda kamera değişir.
+
+| Senaryo | ort. fps | p95 kare | >33 ms kare | ort. fps (CPU ×4) | p95 (CPU ×4) | >33 ms kare (CPU ×4) | en çok düğüm / çizgi |
+|---|---|---|---|---|---|---|---|
+| Senaryoda kart sürükleme (200 kişi, kişi ayrıntısı) | 60 | 16,8 ms | 0 | 59,9 | 16,7 ms | 0 | 19 / 22 |
+
+Aynı çalıştırmada Task 10 ölçümleri de yinelendi. CPU ×1 sonuçları: 60 / 59,4 / 60 / 60 fps. CPU ×4 sonuçları: 60 / 57,5 / 60 / 59,3 fps. Hepsi hedefin üstünde; senaryo özelliklerinden sonra gerileme yok.
+
+Tarayıcıyla doğrulanan (Playwright Chromium, yönetici ve kullanıcı, 1280×800, 1366×768, 768×1024 dokunmatik, 375×812 dokunmatik; büyük ve küçük tohum):
+- Fareyle sürükleme ve geçerli/geçersiz hedefler. Geçersiz bırakmada (döngü) kart yerine yaylanır ve neden okunur.
+- Klavyeyle sürükleme: Boşluk ile kaldırma, ok tuşlarıyla geçerli hedefler arasında gezinme, Enter ile bırakma, Esc ile iptal. Her adım aria-live ile duyurulur; bırakınca odak karta döner.
+- Dokunmatik: uzun basışla (350 ms) sürükleme; kısa dokunuş ve kaydırma şemayı kaydırır; kaydırmadan sonra uzun basış yine sürükler.
+- Fark şeridi CountUp ile güncellenir. Ayrıntı kırılımı katman olarak açılır, şemayı itmez.
+- Değişiklik listesi: ≥1280'de içeriği iter, altında katman olarak açılır. Odak panele girer, Esc ile kapanır, odak açan düğmeye döner.
+- Geri alma, kişi ekleme (maliyet önizlemeli) ve birim ekleme.
+- Onay: çakışmada kırmızı adım satırları ve "sicil ayrılmış çalışana ait" açıklaması görünür; başarılı onayda URL'den senaryo düşer, bildirim çıkar, canlı yapı yenilenir.
+- Senaryolar sayfası: oluşturma, açma, arşivleme ve karşılaştırma. Karşılaştırma sayfası da doğrulandı.
+- Kullanıcı rolünde sürükleme, ekleme, onay, arşiv ve geri alma denetimleri yok. Yazma uçları 403 döner.
+
+Doğrulanmayan / sınırlar:
+- Gerçek dokunmatik cihaz (iPad, telefon) denenmedi. Dokunma CDP `Input.dispatchTouchEvent` ile benzetildi. İki parmakla yakınlaştırma sürükleme sırasında denenmedi; sürükleme iki parmak algılanınca başlamaz.
+- Sürükleme kare hızı yalnız fareyle ölçüldü (dokunmatik sürükleme ölçülmedi). Safari/Firefox ölçülmedi.

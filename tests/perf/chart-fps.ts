@@ -5,6 +5,10 @@
 //
 //   node tests/perf/chart-fps.ts [http://localhost:5380]
 //
+// 5. ölçüm (Task 11) senaryoda kart sürüklemedir: ölçüm için geçici bir senaryo açılır, kişi kartı şemanın üzerinde geniş
+// bir yol boyunca (kenara yaklaşıp otomatik kaydırmayı da tetikleyerek) sürüklenir, Esc ile iptal edilir (işlem
+// yazılmaz) ve senaryo sonunda arşivlenir.
+//
 // Çıktı: senaryo başına ortalama fps (1000 / ortalama kare aralığı), p95 kare süresi, 33 ms'yi aşan kare sayısı,
 // ölçüm sırasında aynı anda çizilen en çok düğüm/çizgi, bitişteki ayrıntı düzeyi ve kamera ölçeği.
 // Maaş/maliyet değeri yazdırılmaz.
@@ -130,6 +134,75 @@ async function main() {
   await wheel(page, mid, 30, 25, 1200);
   await page.waitForTimeout(300);
   results.push(await stopSampling(page, 'tekerlek yakınlaştırma (kişi ayrıntısından)'));
+
+  // 5. Senaryoda kart sürükleme (200 kişi): hedef geçerliliği sürükleme başında bir kez hesaplanır; karede yalnız kart
+  // konumu, hedef sınıfı ve (kenarda) kamera değişir
+  if (CPU > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 1 });
+  const scenarioId = await page.evaluate(async () => {
+    const s = (await (await fetch('/api/auth/me')).json()) as { csrf: string };
+    const years = (await (await fetch('/api/payroll-params')).json()) as { year: number }[];
+    const year = Math.max(...years.map((y) => y.year));
+    const r = await fetch('/api/scenarios', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': s.csrf },
+      body: JSON.stringify({ name: 'Kare hızı ölçümü', raisePct: 0, paramsYear: year }),
+    });
+    return ((await r.json()) as { id: string }).id;
+  });
+  await page.goto(`${BASE}/sema?senaryo=${encodeURIComponent(scenarioId)}`);
+  await page.waitForSelector('.scenario-head .diff-strip');
+  await page.waitForSelector('.node');
+  await page.waitForTimeout(800);
+  await page.keyboard.press('/');
+  await page.keyboard.type('koordinatör');
+  await page.waitForTimeout(400);
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(1500);
+  await page.fill('.chart-search__input', '');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.waitForTimeout(600);
+  if (CPU > 1) await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: CPU });
+  const cbox = (await page.locator('.chart').boundingBox())!;
+  const src = await page.evaluate((c) => {
+    const els = [...document.querySelectorAll('[data-node-id^="per:"].is-draggable')] as HTMLElement[];
+    const pts = els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })
+      .filter((p) => p.x > c.x + 80 && p.x < c.x + c.width - 80 && p.y > c.y + 80 && p.y < c.y + c.height - 80);
+    pts.sort((a, b) => Math.hypot(a.x - c.x - c.width / 2, a.y - c.y - c.height / 2) - Math.hypot(b.x - c.x - c.width / 2, b.y - c.y - c.height / 2));
+    return pts[0] ?? null;
+  }, cbox);
+  if (src) {
+    await startSampling(page);
+    await page.mouse.move(src.x, src.y);
+    await page.mouse.down();
+    // eşiği geç, sonra şema boyunca: sola, sağ kenara (otomatik kaydırma), aşağı ve geri
+    const path = [
+      { x: src.x + 12, y: src.y + 8 },
+      { x: cbox.x + 120, y: src.y + 40 },
+      { x: cbox.x + cbox.width - 20, y: src.y - 60 },
+      { x: cbox.x + cbox.width / 2, y: cbox.y + cbox.height - 120 },
+      { x: src.x, y: src.y },
+    ];
+    let cur = { x: src.x, y: src.y };
+    for (const p of path) {
+      const steps = 60;
+      for (let i = 1; i <= steps; i++) {
+        await page.mouse.move(cur.x + ((p.x - cur.x) * i) / steps, cur.y + ((p.y - cur.y) * i) / steps);
+        await page.waitForTimeout(16);
+      }
+      cur = p;
+    }
+    const dragged = await page.evaluate(() => document.documentElement.dataset.dragging === '1');
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await page.waitForTimeout(600);
+    const r = await stopSampling(page, 'senaryoda kart sürükleme (200 kişi)');
+    results.push(dragged ? r : { ...r, scenario: `${r.scenario} — SÜRÜKLEME BAŞLAMADI` });
+  }
+  await page.evaluate(async (id) => {
+    const s = (await (await fetch('/api/auth/me')).json()) as { csrf: string };
+    await fetch(`/api/scenarios/${encodeURIComponent(id)}/archive`, { method: 'POST', headers: { 'x-csrf-token': s.csrf } });
+  }, scenarioId);
 
   await browser.close();
   console.log(JSON.stringify({ viewport: '1280x800', people: 200, cpuThrottle: CPU, results }, null, 2));

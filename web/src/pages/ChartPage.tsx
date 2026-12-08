@@ -1,21 +1,31 @@
-// /sema: canlı yapının organizasyon şeması. Veriyi bu ekran alır (canlı yapı + bordro parametreleri), maliyeti
-// istemcide hesaplar (costPeople → summarize; liste ve tablolarla aynı kaynak) ve şemaya prop olarak verir.
+// /sema: organizasyon şeması; canlı yapı ya da açık senaryo (`?senaryo=<id>`). Veriyi senaryo bağlamı alır (canlı yapı +
+// bordro parametreleri + senaryo işlemleri), maliyeti istemcide hesaplar ve şemaya prop olarak verir.
 // Kapsam antetin "Kapsam" hücresinde, düğmeler "Ekran eylemleri" hücresinde (≤1024 px'te yakınlaştırma, sığdırma ve mini
-// harita düğmeleri tuvalin sağ altındaki gruba geçer). Kısayollar: 0 sığdır, / ara, + / − yakınlaştır.
-import { costPeople, summarize, type Id, type OrgState } from '@os/domain';
-import { useQuery } from '@tanstack/react-query';
+// harita düğmeleri tuvalin sağ altındaki gruba geçer). Görünüm seçici ve ücret artışı başlığın yanında.
+// Senaryo açıkken: fark şeridi, komutlar (kişi/birim ekle, değişiklikler, arşivle, onayla) ve değişiklik listesi paneli;
+// yönetici taslakta kartları sürükleyip bırakır. Kısayollar: 0 sığdır, / ara, + / − yakınlaştır.
+import type { CostMap, Id, OpBody } from '@os/domain';
 import { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { api, describeError } from '../api.ts';
+import { describeError } from '../api.ts';
 import { Empty, Skeleton } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { BarActions, BarScope } from '../components/Shell.tsx';
+import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
+import { useToast } from '../components/Toast.tsx';
 import { t } from '../i18n/tr.ts';
 import { ChartSearch } from '../chart/ChartSearch.tsx';
+import { nodeIds } from '../chart/layout.ts';
 import { OrgChart, type OrgChartHandle } from '../chart/OrgChart.tsx';
-import { istanbulYear, pickPayrollParams, type ParamsRow } from '../chart/payrollYear.ts';
+import { istanbulYear, pickPayrollParams } from '../chart/payrollYear.ts';
 import { personMatcher } from '../chart/search.ts';
 import { useSession } from '../session.tsx';
+import { ChangeList } from '../scenario/ChangeList.tsx';
+import { paramsForYear } from '../scenario/data.ts';
+import { DiffStrip } from '../scenario/DiffStrip.tsx';
+import { GHOST_SUFFIX } from '../scenario/model.ts';
+import { ScenarioSwitcher } from '../scenario/ScenarioBar.tsx';
+import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
+import { AddPersonDialog, AddUnitDialog, ApproveDialog, ArchiveDialog } from '../scenario/ScenarioDialogs.tsx';
 
 /** Tuval, antetin altından ekranın sonuna kadar: üst kenar ölçülür (antet telefonda iki satıra sarar). */
 function useFillHeight() {
@@ -41,34 +51,62 @@ function useFillHeight() {
 }
 
 const isTyping = (el: EventTarget | null) => el instanceof HTMLElement
-  && Boolean(el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"]'));
+  && Boolean(el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="dialog"], dialog[open]'));
+
+/** Değişiklik listesi paneli ≥1280 px'te varsayılan açık (şemayı iter); daha darda kapalı başlar (üstüne açılır). */
+const wideScreen = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1280px)').matches;
+
+type DialogName = 'person' | 'unit' | 'approve' | 'archive' | null;
 
 export function ChartPage() {
+  return (
+    <ScenarioProvider>
+      <ChartScreen />
+    </ScenarioProvider>
+  );
+}
+
+function ChartScreen() {
   const { isAdmin } = useSession();
-  const org = useQuery({ queryKey: ['org'], queryFn: () => api.get<OrgState>('/api/org') });
-  const params = useQuery({ queryKey: ['payroll-params'], queryFn: () => api.get<ParamsRow[]>('/api/payroll-params') });
+  const toast = useToast();
+  const sc = useScenario();
   const chart = useRef<OrgChartHandle>(null);
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [showMinimap, setShowMinimap] = useState(true);
   const fillRef = useFillHeight();
+  const [selected, setSelected] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<DialogName>(null);
+  const [busy, setBusy] = useState(false);
+  const [changesOpen, setChangesOpen] = useState(wideScreen);
+  const changesBtn = useRef<HTMLButtonElement>(null);
 
-  const picked = useMemo(() => (params.data ? pickPayrollParams(params.data) : null), [params.data]);
-  const money = useMemo(() => {
-    if (!org.data || !picked) return { costs: null, summary: null, failed: false };
-    try {
-      const costs = costPeople(org.data, picked.params);
-      return { costs, summary: summarize(org.data, costs), failed: false };
-    } catch {
-      // tutar ya da kişi bilgisi hata metnine/günlüğe yazılmaz
-      return { costs: null, summary: null, failed: true };
-    }
-  }, [org.data, picked]);
-  const match = useMemo(() => personMatcher(deferredQuery), [deferredQuery]);
+  const { live, paramsRows, scenario, shown, liveBase, display, diff, canEdit } = sc;
+  const picked = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows) : null), [paramsRows]);
   const thisYear = istanbulYear();
+  const scenarioParams = scenario ? paramsForYear(paramsRows, scenario.paramsYear) : null;
+  const moneyFailed = Boolean(picked && liveBase && liveBase.costs === null);
 
-  const activePeople = useMemo(() => org.data?.people.filter((p) => p.active).length ?? 0, [org.data]);
+  // Çizilen durum: senaryoda hayaletler ve kaldırılanlar dahil; kaldırılanın/hayaletin maliyeti canlıdan
+  const state = display?.state ?? shown?.state ?? live;
+  const costs = useMemo((): CostMap | null => {
+    const base = shown?.costs ?? null;
+    if (!display || !base) return base;
+    const liveCosts = liveBase?.costs;
+    const out: CostMap = new Map(base);
+    for (const p of display.state.people) {
+      if (out.has(p.id)) continue;
+      const src = p.id.endsWith(GHOST_SUFFIX) ? p.id.slice(0, -GHOST_SUFFIX.length) : p.id;
+      const c = base.get(src) ?? liveCosts?.get(src);
+      if (c) out.set(p.id, c);
+    }
+    return out;
+  }, [shown, display, liveBase]);
+  const match = useMemo(() => personMatcher(deferredQuery), [deferredQuery]);
+  const view = sc.view;
+  const scopeState = view ?? shown?.state ?? live;
+  const activePeople = useMemo(() => scopeState?.people.filter((p) => p.active).length ?? 0, [scopeState]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -93,40 +131,138 @@ export function ChartPage() {
 
   const goTo = useCallback((id: Id) => chart.current?.goTo(id), []);
   const toggleMinimap = useCallback(() => setShowMinimap((v) => !v), []);
+  const onDrop = useCallback((body: OpBody) => { void sc.addOp(body); }, [sc.addOp]);
+  const edit = useMemo(() => (canEdit && view ? { view, onDrop } : null), [canEdit, view, onDrop]);
 
-  const s = org.data;
-  const loadError = org.error ?? params.error;
+  /** Yeni eklenen düğüme git (iyimser ekleme bir sonraki çizimde yerleşir). */
+  const showSoon = useCallback((nodeId: string) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => chart.current?.showNode(nodeId)));
+  }, []);
+  const addFromDialog = useCallback((body: OpBody, name: string) => {
+    setDialog(null);
+    void sc.addOp(body).then((ok) => { if (ok) toast.show(body.kind === 'addPerson' ? t('person.added', { name }) : t('unit.added', { name }), 'success'); });
+    const node = body.kind === 'addPerson' ? nodeIds.person(body.person.id)
+      : body.kind === 'addUnit' ? nodeIds.unit(body.unit.id)
+        : body.kind === 'addDepartment' ? nodeIds.department(body.department.id) : null;
+    if (node) showSoon(node);
+  }, [sc.addOp, toast, showSoon]);
+
+  const undo = useCallback((opId: string) => { void sc.removeOp(opId); }, [sc.removeOp]);
+  const approve = async () => {
+    setBusy(true);
+    const r = await sc.approve();
+    setBusy(false);
+    setDialog(null);
+    if (r === 'conflicts') setChangesOpen(true);
+  };
+  const archive = async () => {
+    setBusy(true);
+    await sc.archive();
+    setBusy(false);
+    setDialog(null);
+  };
+
+  const failing = sc.results.filter((r) => !r.ok).length;
+  const s = state;
+  const loadError = sc.error;
+  const ready = s && !sc.loading;
+  const showChanges = Boolean(scenario && changesOpen && live);
 
   return (
     <div className="page page--canvas page--chart" ref={fillRef}>
       <div className="chart-page__head">
         <h1 className="chart-page__title">{t('page.sema')}</h1>
-        {picked === null && params.isSuccess && (
+        {live && <ScenarioSwitcher />}
+        {picked === null && paramsRows !== undefined && (
           <div className="notice notice--warning" role="status">
             <Icon name="alert" className="notice__icon" />
             <p>{t('err.noPayrollParams')}</p>
           </div>
         )}
-        {picked !== null && picked.year !== thisYear && (
+        {!scenario && picked !== null && picked.year !== thisYear && (
           <div className="notice notice--warning" role="status">
             <Icon name="info" className="notice__icon" />
             <p>{t('chart.paramsFallback', { year: thisYear, used: picked.year })}</p>
           </div>
         )}
-        {money.failed && (
+        {scenario && paramsRows !== undefined && scenarioParams === null && (
+          <div className="notice notice--warning" role="status">
+            <Icon name="alert" className="notice__icon" />
+            <p>{t('scenario.paramsMissing', { year: scenario.paramsYear })}</p>
+          </div>
+        )}
+        {moneyFailed && (
           <div className="notice notice--danger" role="alert">
             <Icon name="alert" className="notice__icon" />
             <p>{t('err.generic')}</p>
           </div>
         )}
+        {sc.notFound && (
+          <div className="notice notice--warning" role="status">
+            <Icon name="info" className="notice__icon" />
+            <p>{t('scenario.notFound')}</p>
+          </div>
+        )}
+        {scenario && scenario.status !== 'draft' && (
+          <div className="notice" role="status">
+            <Icon name="info" className="notice__icon" />
+            <p>{t(`scenario.closed.${scenario.status}`)}</p>
+          </div>
+        )}
+        {(diff || scenario) && live && (
+          <div className="scenario-head">
+            {diff && view !== undefined && (
+              <DiffStrip
+                diff={diff}
+                live={live}
+                view={view ?? shown?.state ?? live}
+                raisePct={scenario ? scenario.raisePct : sc.liveRaise.pct}
+                label={scenario ? t('diff.scenario') : t('scenario.raiseView')}
+              />
+            )}
+            {scenario && (
+              <div className="scenario-cmds" role="group" aria-label={scenario.name}>
+                {canEdit && (
+                  <>
+                    <button type="button" className="button button--secondary button--sm" onClick={() => setDialog('person')}>
+                      <Icon name="plus" size={16} />{t('scenario.addPerson')}
+                    </button>
+                    <button type="button" className="button button--secondary button--sm" onClick={() => setDialog('unit')}>
+                      <Icon name="plus" size={16} />{t('scenario.addUnit')}
+                    </button>
+                  </>
+                )}
+                <button
+                  ref={changesBtn}
+                  type="button"
+                  className="button button--ghost button--sm"
+                  aria-expanded={changesOpen}
+                  onClick={() => setChangesOpen((v) => !v)}
+                >
+                  <Icon name="list" size={16} />{t('scenario.changesCount', { n: sc.ops.length })}
+                </button>
+                {canEdit && (
+                  <>
+                    <button type="button" className="button button--ghost button--sm" onClick={() => setDialog('archive')}>{t('scenario.archive')}</button>
+                    <button type="button" className="button button--primary button--sm" onClick={() => setDialog('approve')}>
+                      <Icon name="check" size={16} />{t('scenario.approve')}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </div>
+
+      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} />}
 
       {s && (
         <>
-          <BarScope>{t('chart.scope', { departments: s.departments.length, people: activePeople })}</BarScope>
+          <BarScope>{t('chart.scope', { departments: scopeState?.departments.length ?? 0, people: activePeople })}</BarScope>
           {s.departments.length > 0 && (
             <BarActions>
-              <ChartSearch state={s} query={query} onQueryChange={setQuery} onPick={goTo} inputRef={search} />
+              <ChartSearch state={scopeState ?? s} query={query} onQueryChange={setQuery} onPick={goTo} inputRef={search} />
               <span className="chart-actions">
                 <button type="button" className="icon-button chart-action--wide" aria-label={t('chart.zoomOut')} title={`${t('chart.zoomOut')} (−)`} onClick={() => chart.current?.zoomBy(0.8)}>
                   <Icon name="minus" size={18} />
@@ -158,11 +294,11 @@ export function ChartPage() {
             <Icon name="alert" className="notice__icon" />
             <p>{describeError(loadError)}</p>
           </div>
-          <button type="button" className="button button--secondary" onClick={() => { void org.refetch(); void params.refetch(); }}>
+          <button type="button" className="button button--secondary" onClick={sc.retry}>
             {t('action.retry')}
           </button>
         </div>
-      ) : !s || params.isPending ? (
+      ) : !ready || (sc.requestedId && !scenario && !sc.notFound) ? (
         <div className="chart-page__state"><Skeleton rows={4} /></div>
       ) : s.departments.length === 0 ? (
         <div className="chart-page__state">
@@ -174,15 +310,61 @@ export function ChartPage() {
           </Empty>
         </div>
       ) : (
-        <OrgChart
-          handleRef={chart}
-          state={s}
-          costs={money.costs}
-          summary={money.summary}
-          match={match}
-          showMinimap={showMinimap}
-          onToggleMinimap={toggleMinimap}
-        />
+        <div className={showChanges ? 'chart-page__body with-panel' : 'chart-page__body'}>
+          <OrgChart
+            key={scenario ? `s:${scenario.id}` : 'live'}
+            handleRef={chart}
+            state={s}
+            costs={costs}
+            summary={shown?.summary ?? null}
+            match={match}
+            showMinimap={showMinimap}
+            onToggleMinimap={toggleMinimap}
+            onSelectedChange={setSelected}
+            diff={display?.diff ?? null}
+            edit={edit}
+          />
+          {showChanges && live && scenario && (
+            <ChangeList
+              live={live}
+              ops={sc.ops}
+              results={sc.results}
+              conflicts={sc.conflicts}
+              pending={sc.pending}
+              canEdit={canEdit}
+              onUndo={undo}
+              onShow={(id) => chart.current?.showNode(id)}
+              onClose={() => setChangesOpen(false)}
+            />
+          )}
+        </div>
+      )}
+
+      {canEdit && view && live && scenario && (
+        <>
+          <AddPersonDialog
+            open={dialog === 'person'}
+            onClose={() => setDialog(null)}
+            view={view}
+            live={live}
+            params={scenarioParams}
+            raisePct={scenario.raisePct}
+            selectedId={selected}
+            onAdd={addFromDialog}
+          />
+          <AddUnitDialog open={dialog === 'unit'} onClose={() => setDialog(null)} view={view} selectedId={selected} onAdd={addFromDialog} />
+          <ApproveDialog
+            open={dialog === 'approve'}
+            onClose={() => setDialog(null)}
+            name={scenario.name}
+            diff={diff}
+            opCount={sc.ops.length}
+            failing={failing}
+            busy={busy}
+            onConfirm={() => { void approve(); }}
+          />
+          <ArchiveDialog open={dialog === 'archive'} onClose={() => setDialog(null)} name={scenario.name} busy={busy} onConfirm={() => { void archive(); }} />
+        </>
       )}
     </div>
   );

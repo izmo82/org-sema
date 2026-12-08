@@ -31,6 +31,15 @@
   color: var(--ink-2);
 }
 .table td { border-bottom: 1px solid var(--line); }
+/* Satır başlığı (th scope=row): hücre gibi, yapışkan değil */
+.table tbody th {
+  position: static;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-md);
+  font-weight: var(--fw-medium);
+  font-stretch: var(--wdth-text);
+  color: var(--ink);
+}
 .table .num { text-align: right; font-variant-numeric: tabular-nums lining-nums; }
 .table tbody tr { transition: background-color var(--dur-fast) var(--ease-out); }
 .table tbody tr:hover { background: var(--ground); }
