@@ -97,6 +97,18 @@ test.describe('içe aktarma hata raporu (F-C1)', () => {
     expect(rows.slice(1).every((r) => r[0] === 'Personel' && typeof r[1] === 'number' && typeof r[3] === 'string' && (r[3] as string).length > 0), 'her satır dolu').toBe(true);
   });
 
+  // Final fix wave (F-A2'nin yan etkisi, envanter yeniden çekiminde görüldü): tutar iletisi tavanı da söyleyince uzadı;
+  // masaüstünde "Sorun" hücresi sarmadığı için tablo kartın sağından taşıyordu. Tablo hata kutusunun genişliğinde kalır.
+  test('hata tablosu kartın içinde kalır; uzun ileti sarar', async ({ page }, info) => {
+    await page.goto('/yonetim/ice-aktar');
+    await choose(page, info, 'Dosya seç', 'import-errors.xlsx');
+    const table = page.getByRole('table', { name: 'Hata satırları' });
+    await expect(table.locator('tbody tr').first()).toBeVisible();
+    await expect(table).toContainText('en çok 1.000.000.000,00');
+    const [t, box] = await Promise.all([table.boundingBox(), page.locator('.import-errors').boundingBox()]);
+    expect(t!.x + t!.width, 'tablo hata kutusunun sağından taşmaz').toBeLessThanOrEqual(box!.x + box!.width + 1);
+  });
+
   test('az hatalı dosyada da rapor ekrandaki satırların aynısı', async ({ page }, info) => {
     await page.goto('/yonetim/ice-aktar');
     await choose(page, info, 'Dosya seç', 'import-errors.xlsx');

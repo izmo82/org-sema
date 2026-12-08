@@ -470,6 +470,9 @@
 .import-errors__report { display: flex; justify-content: flex-start; }
 .import-error-table { min-width: 36rem; }
 .import-error-table__msg { overflow-wrap: anywhere; }
+/* Masaüstünde de "Sorun" sözcük sınırında sarar: uzun ileti (ör. tutar biçimi + tavan, final fix wave F-A2) tabloyu
+   kartın dışına taşırmaz */
+.table.table.import-error-table td.import-error-table__msg { white-space: normal; }
 .import-error-table__label { display: none; }
 /* Tablet (721–1024; Task 17 fix round 2 F4): tablo kabına sığar, "Sorun" ve "Sütun" sözcük sınırında sarar; hata metni
    kenarda kesilmez, yatay kaydırma gerekmez */
