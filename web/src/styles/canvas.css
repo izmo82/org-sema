@@ -82,6 +82,10 @@
   outline-offset: -1.5px;
 }
 .node.is-drag-hidden { visibility: hidden; }
+/* Klavye sürüklemesinde odak kaynakta kalır: bordo halka yerine mürekkep halka (bordo çerçeve yalnız hedefte)
+   (kartın kendisi de genel :focus-visible halkasını alır; o da kapatılır). */
+.node.is-drag-source:focus-visible { box-shadow: none; }
+.node.is-drag-source:focus-visible .node__body { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--ink); }
 
 /* İşaretçinin (ya da klavye hedefinin) üzerinde durduğu hedef: geçerliyse düz bordo çerçeve + kalkık gölge */
 .node .node__body { transition: opacity var(--dur-base) var(--ease-out), border-color var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out), outline-color var(--dur-base) var(--ease-out); }

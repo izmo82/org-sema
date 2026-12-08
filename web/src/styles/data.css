@@ -258,6 +258,21 @@ th[aria-sort='ascending'], th[aria-sort='descending'] { color: var(--ink); }
   }
   .table-scroll[data-more-end]::after { opacity: 1; }
 }
+/* Tablet: eylem sütunu sağa yapışır (dinlenme durumunda kenar düğmeyi kesmez); gölge sütunun sol kenarında */
+@media (min-width: 721px) and (max-width: 1024px) {
+  .table-scroll--sticky-end .table tr > :last-child {
+    position: sticky;
+    right: 0;
+    z-index: 1;
+    background: var(--surface);
+    transition: box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .table-scroll--sticky-end .table thead tr > :last-child { z-index: 2; }
+  .table-scroll--sticky-end .table tbody tr > :last-child { top: auto; }
+  .table-scroll--sticky-end .table tbody tr:hover > :last-child { background: var(--ground); }
+  .table-scroll--sticky-end[data-more-end] .table tr > :last-child { box-shadow: -6px 0 6px -4px var(--shadow-edge); }
+  .table-scroll--sticky-end::after { display: none; }
+}
 /* Telefon: panel tam yükseklikte sayfa (antetin de üstünde); kendi başlığı ve kapat düğmesi var, odak kuralları aynı */
 @media (max-width: 720px) {
   .panel { width: 100vw; top: 0; border-left: 0; }

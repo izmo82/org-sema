@@ -192,6 +192,38 @@ export function nextTarget(points: TargetPoint[], from: { cx: number; cy: number
   return best;
 }
 
+export interface CopySpot { x: number; y: number; side: 'right' | 'left' | 'below' }
+
+/**
+ * Klavye sürüklemesinde kopyanın yeri: hedefin kutusunun yanında, hedefi ve adını örtmeden. Sıra masaüstünde
+ * sağ → sol → alt, telefonda alt → sağ → sol; başka bir kartla çakışmayan ilk yer seçilir (hedef ve `ignore`
+ * engel değil). Yanlarda üst kenarla hizalı; altta kopyanın üstündeki etiket (`chip`) hedefe
+ * binmesin diye etiket payı kadar aşağıda. Hiçbiri boş değilse ilk tercih. Ölçüler dünya biriminde.
+ */
+export function keyboardCopySpot(
+  target: HitRect,
+  copy: { w: number; h: number },
+  nodes: readonly HitRect[],
+  opts: { gap: number; chip: number; phone?: boolean; ignore?: string },
+): CopySpot {
+  const { gap, chip } = opts;
+  const spots: Record<CopySpot['side'], CopySpot> = {
+    right: { x: target.x + target.w + gap, y: target.y, side: 'right' },
+    left: { x: target.x - gap - copy.w, y: target.y, side: 'left' },
+    below: { x: target.x, y: target.y + target.h + gap + chip, side: 'below' },
+  };
+  const order: CopySpot['side'][] = opts.phone ? ['below', 'right', 'left'] : ['right', 'left', 'below'];
+  const free = (s: CopySpot) => {
+    // etiket kopyanın üstünde durduğu için onun payı da boş olmalı
+    const top = s.y - chip;
+    const bottom = s.y + copy.h;
+    return !nodes.some((n) => n.id !== target.id && n.id !== opts.ignore
+      && s.x < n.x + n.w && n.x < s.x + copy.w && top < n.y + n.h && n.y < bottom);
+  };
+  for (const side of order) if (free(spots[side])) return spots[side];
+  return spots[order[0]!];
+}
+
 // ---- İşaretçi altındaki düğüm ----
 
 export interface HitRect { id: string; x: number; y: number; w: number; h: number }

@@ -286,7 +286,8 @@ Sayılar her yerde `tabular-nums lining-nums` (`.num`, `.count-up`, tablo hücre
 - İçerik: `--s-6` iç boşluk, en çok 90rem; şema tuvali tam genişlik.
 - Boşluk ölçeği 4 px tabanlı: 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64. Başlığın üstü altından geniş.
 - **Tablet (721–1024):** antet ipucu gizlenmez, antetin ikinci satırına iner (tam genişlik, üstünde 1 px çizgi); ilk
-  satırda bağlam hücresi kalan yeri alır. `--sticky-top` antetin ölçülen alt kenarıdır (`Shell.tsx`, ResizeObserver).
+  satırda bağlam hücresi kalan yeri alır. İlk satırın hücreleri ve eylemleri en az `--bar-h` (56 px): ipucu satırı
+  yükseklik ekler, ilk satırı ezmez (antet 56 + ~34 px). `--sticky-top` antetin ölçülen alt kenarıdır (`Shell.tsx`, ResizeObserver).
   Ray aynı kalır (88 px).
 - **Kısa ekran (yükseklik ≤780, ör. 1366×768):** ray bağlantıları 44 px, aralık 3 px, ikon 20 px, grup aralığı dar;
   alt kısım (rozet + çıkış) dahil ray her zaman sığar (640 px yükseklikte de ölçüldü).
@@ -424,7 +425,8 @@ ya da panelini icat etmez. Metin her zaman `t()` ile.
   başlayabilir). Taşıyıcı `<TableWrap label>` (`.table-scroll > .table-wrap`): ≤1024 px'te yatay kayar, ilk (ad)
   sütunu sola yapışır, kaydırılacak içerik varken kenarda gölge (`--shadow-edge`; `data-more-start/end`); taşma varken
   bölge klavyeyle odaklanır (`role=region`). Bu genişlikte başlık taşıyıcıya göre durur (`top: 0`; dikeyde kaymaz).
-  Daha genişte taşmaz, başlık sayfaya yapışır. Satır eylemleri sabit yuvalarda (`.action-slot`): olmayan eylemin
+  Daha genişte taşmaz, başlık sayfaya yapışır. `<TableWrap stickyEnd>`: tablette (721–1024) son (eylem) sütunu da sağa
+  yapışır; kenar gölgesi bu sütunun sol kenarına düşer, düğmeyi kesmez (telefonda sütun kayar). Satır eylemleri sabit yuvalarda (`.action-slot`): olmayan eylemin
   yuvası boş kalır, düğmeler satırdan satıra kaymaz. Karşılaştırma/kırılım/onay tabloları tam lira gösterir
   (`fmt.moneyWhole`: Intl tr-TR TRY, kuruş hanesi yok); kuruşlu tam tutar `title`'da.
 - **Yan panel (`<Panel>`, `.panel`)**: genişlik `--panel-w` (26–28 rem); başlık ve eylem satırı iletişim kutusuyla
@@ -482,13 +484,13 @@ gerçek düğüm yerinde kalır. Bu yüzden yukarıdaki `.is-lifted`/`.is-settli
 | Durum | Sınıf / öznitelik | Görünüm |
 |---|---|---|
 | Sürüklenebilir | `.node.is-draggable`, `.node__grip` | tutma imleci; tutamak üzerine gelince/odakta (dokunmada %70) |
-| Kaynak (kart elde) | `.node.is-drag-source` | yerinde %38 soluk, kesik çizgi iz |
+| Kaynak (kart elde) | `.node.is-drag-source` | yerinde %38 soluk, kesik çizgi iz; bordo çerçeve almaz. Klavyede odak kaynakta kalır: halka mürekkep (bordo yalnız hedefte) |
 | Bırakıldı, kopya oturuyor | `.node.is-drag-hidden` | gerçek düğüm görünmez; kopya yeni yerine `springs.gentle` ile oturur |
 | Üzerinde durulan geçerli hedef | `.node[data-drop-over=valid]` | 2 px bordo çerçeve + `--shadow-pop` (diğer geçerli hedefler sessiz) |
 | Üzerinde durulan geçersiz hedef | `html[data-drop-over=invalid]` | `no-drop` imleci; hedef `.is-drop-invalid` (soluk); neden aria-live ile okunur |
 | Kopya, geçersiz hedefte | `.drag-card[data-over=invalid]` | içerik soluk (doygunluk 0,15) + 1,5 px kesik tehlike çerçeve (dokunmada imleç yok) |
 | İniş/neden etiketi | `.drag-card__chip` | kopyanın üstünde koyu hap: ok + "<ad> altına" (`dnd.chip.valid`) ya da kırmızı hap: kısa neden (`dnd.chip.*`); ekranda sabit boyut (`--chip-scale`) |
-| Kopyanın yeri | `COPY_OFFSET` | işaretçinin sağ üstü (fare 14/14 px, dokunma 22/48 px): hedef ve çerçevesi görünür; bırakınca kayma da yayla söner. Klavyede kopya hedefin sağ altına iner |
+| Kopyanın yeri | `COPY_OFFSET` | işaretçinin sağ üstü (fare 14/14 px, dokunma 22/48 px): hedef ve çerçevesi görünür; bırakınca kayma da yayla söner. Klavyede kopya hedefin kutusunun yanına oturur (`keyboardCopySpot`, birim testli): sağ, başka kart varsa sol, o da doluysa alt (telefonda önce alt); boşluk 16 px, altta etiket payı 32 px. Kopya ve etiketi hedefi ve adını örtmez |
 | Sürükleme sürüyor | `html[data-dragging]` | her yerde `grabbing`, metin seçimi yok |
 | Dokunmada uzun basış | `.node[data-pressing]` | 350 ms içinde 1,02 büyür + gölge (azaltılmış harekette büyüme yok) |
 | Taşındı (yeni yer) | `.diff-moved` + `.node__diff--moved` | bordo kenar + "Taşındı" sekmesi |

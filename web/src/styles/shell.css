@@ -221,7 +221,12 @@
 
 /* --- Tablet (721–1024): ipucu gizlenmez, antedin ikinci satırına iner; ilk satırda bağlam hücresi kalan yeri doldurur --- */
 @media (min-width: 721px) and (max-width: 1024px) {
-  .title-block { flex-wrap: wrap; }
+  .title-block { flex-wrap: wrap; align-content: flex-start; }
+  /* ilk satır en az --bar-h: ipucu satırı yükseklik EKLER, ilk satırı ezmez (etiketler kesilmez) */
+  .title-block > .title-cell,
+  .title-block__slot > *,
+  .title-block[data-main='screen'] .title-block__main,
+  .title-block__actions { min-height: var(--bar-h); }
   .title-block[data-main='hint'] .title-cell--context { flex: 1 1 0; }
   .title-block[data-main='hint'] .title-block__main {
     order: 1;

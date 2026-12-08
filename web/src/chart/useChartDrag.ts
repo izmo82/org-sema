@@ -23,7 +23,7 @@ import { tiltFromVelocity } from '../canvasMotion.ts';
 import { t } from '../i18n/tr.ts';
 import { reducedTransition, springs } from '../motion.ts';
 import type { NodeMV } from './ChartNode.tsx';
-import { createDropJudge, hitTest, nextTarget, sourceOfNode, targetOfNode, type DropReason, type DropVerdict } from './dnd.ts';
+import { createDropJudge, hitTest, keyboardCopySpot, nextTarget, sourceOfNode, targetOfNode, type DropReason, type DropVerdict } from './dnd.ts';
 import { BASE, type ChartLayout, type ChartStructure, type LaidOutNode } from './layout.ts';
 import type { Viewport } from './useViewport.ts';
 
@@ -56,6 +56,9 @@ const TILT_IDLE_MS = 80;
 const POINTER_ANNOUNCE_MS = 450;
 /** Kopyanın işaretçiye göre kayması (ekran pikseli): sol alt köşesi işaretçinin bu kadar sağ üstünde. */
 export const COPY_OFFSET = { mouse: { x: 14, y: 14 }, touch: { x: 22, y: 48 } } as const;
+/** Klavye sürüklemesinde kopya ile hedef arası boşluk ve kopyanın üstündeki etiketin payı (ekran pikseli). */
+export const KEY_COPY_GAP = 16;
+export const KEY_COPY_CHIP = 32;
 
 export interface DragOverlayState {
   srcId: string;
@@ -296,17 +299,21 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     const n = L.nodes.find((x) => x.id === next)!;
     setOver(next, true);
     const k = deps.current.detailK();
-    // kopya hedefin sağ altına biner: hedefin adı, çerçevesi ve kopyanın üstündeki iniş etiketi görünür kalır
-    const to = { x: n.x + n.w * 0.55, y: n.y + n.h * 0.8 };
+    const src = L.nodes.find((x) => x.id === a.srcId);
+    const w = (src ? BASE[src.kind].w : n.w) * k;
+    const h = (src ? BASE[src.kind].h : n.h) * k;
+    // kopya hedefin kutusunun yanına oturur (sağ, yer yoksa sol; telefonda alt): hedef, adı ve çerçevesi açık kalır,
+    // iniş etiketi kopyanın üstünde. Kaynağın izi ("eski yer") de engel sayılır, örtülmez. Boşluk ve etiket payı
+    // ekranda sabit (kamera ölçeğine bölünür).
+    const cam = deps.current.vp.get().s || 1;
+    const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 720px)').matches;
+    const to = keyboardCopySpot(n, { w, h }, L.nodes, { gap: KEY_COPY_GAP / cam, chip: KEY_COPY_CHIP / cam, phone });
     const tr = deps.current.reduce ? reducedTransition : springs.snappy;
     animate(mv.x, to.x, tr);
     animate(mv.y, to.y, tr);
     animate(mv.k, k, tr);
-    const src = L.nodes.find((x) => x.id === a.srcId);
-    const w = (src ? BASE[src.kind].w : n.w) * k;
-    const h = (src ? BASE[src.kind].h : n.h) * k;
     const x0 = Math.min(n.x, to.x);
-    const y0 = Math.min(n.y, to.y);
+    const y0 = Math.min(n.y, to.y - KEY_COPY_CHIP / cam);
     void deps.current.vp.focus({ x: x0, y: y0, w: Math.max(n.x + n.w, to.x + w) - x0, h: Math.max(n.y + n.h, to.y + h) - y0 });
   }, [mv, setOver]);
 

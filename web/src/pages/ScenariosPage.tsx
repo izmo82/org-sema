@@ -145,7 +145,7 @@ export function ScenariosPage() {
           <p>{isAdmin ? t('scenarios.emptyBody') : t('scenarios.emptyBodyUser')}</p>
         </Empty>
       ) : (
-        <TableWrap label={t('scenarios.tableLabel')}>
+        <TableWrap label={t('scenarios.tableLabel')} stickyEnd>
           <table className="table scenarios-table" aria-label={t('scenarios.tableLabel')}>
             <thead>
               <tr>

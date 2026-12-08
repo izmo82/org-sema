@@ -1,6 +1,6 @@
 import { applyOps, wouldCycle, type OrgState } from '@os/domain';
 import { describe, expect, it } from 'vitest';
-import { createDropJudge, dropToOp, hitTest, nextTarget, sourceOfNode, targetOfNode, type DropTarget } from './dnd.ts';
+import { createDropJudge, dropToOp, hitTest, keyboardCopySpot, nextTarget, sourceOfNode, targetOfNode, type DropTarget } from './dnd.ts';
 import { nodeIds } from './layout.ts';
 import { largeOrg, smallOrg } from './testFixtures.ts';
 
@@ -176,5 +176,49 @@ describe('işaretçi altındaki düğüm', () => {
     expect(hitTest(nodes, { x: 299, y: 49 })).toBe('y');
     expect(hitTest(nodes, { x: 150, y: 10 })).toBeNull();
     expect(hitTest(nodes, { x: 10, y: 10 }, (id) => id !== 'x')).toBeNull();
+  });
+});
+
+describe('keyboardCopySpot: klavye sürüklemesinde kopya hedefin yanında (fix 2, R3)', () => {
+  const target = { id: 't', x: 100, y: 100, w: 200, h: 60 };
+  const copy = { w: 180, h: 60 };
+  const opts = { gap: 16, chip: 30 };
+  const overlaps = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+  it('yer varsa sağda, üst kenarla hizalı; hedefi örtmez', () => {
+    const s = keyboardCopySpot(target, copy, [target], opts);
+    expect(s).toEqual({ x: 316, y: 100, side: 'right' });
+    expect(overlaps({ ...s, ...copy }, target)).toBe(false);
+  });
+
+  it('sağda başka kart varsa solda', () => {
+    const right = { id: 'r', x: 330, y: 90, w: 200, h: 60 };
+    const s = keyboardCopySpot(target, copy, [target, right], opts);
+    expect(s.side).toBe('left');
+    expect(s).toMatchObject({ x: 100 - 16 - 180, y: 100 });
+  });
+
+  it('iki yan da doluysa altta; etiket payı kadar aşağıda (etiket hedefin adına binmez)', () => {
+    const right = { id: 'r', x: 330, y: 90, w: 200, h: 60 };
+    const left = { id: 'l', x: -120, y: 90, w: 200, h: 60 };
+    const s = keyboardCopySpot(target, copy, [target, right, left], opts);
+    expect(s).toEqual({ x: 100, y: 100 + 60 + 16 + 30, side: 'below' });
+  });
+
+  it('telefonda önce altta', () => {
+    const s = keyboardCopySpot(target, copy, [target], { ...opts, phone: true });
+    expect(s.side).toBe('below');
+  });
+
+  it('kaynak kart (yalnız iz) ve hedefin kendisi engel sayılmaz', () => {
+    const ghost = { id: 'src', x: 330, y: 100, w: 200, h: 60 };
+    const s = keyboardCopySpot(target, copy, [target, ghost], { ...opts, ignore: 'src' });
+    expect(s.side).toBe('right');
+  });
+
+  it('her yer doluysa ilk tercih (masaüstünde sağ)', () => {
+    const all = [target, { id: 'r', x: 330, y: 90, w: 200, h: 60 }, { id: 'l', x: -120, y: 90, w: 200, h: 60 }, { id: 'b', x: 100, y: 200, w: 200, h: 60 }];
+    expect(keyboardCopySpot(target, copy, all, opts).side).toBe('right');
   });
 });

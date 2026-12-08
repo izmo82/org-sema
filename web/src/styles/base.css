@@ -74,7 +74,8 @@ input, textarea { caret-color: var(--bordo); }
   color: var(--bordo);
   font-weight: var(--fw-label);
   border-radius: var(--r-control);
-  box-shadow: var(--shadow-pop);
+  /* gizliyken gölge yok: gölgesi ekranın üst kenarından ince gri şerit olarak sızıyordu */
+  box-shadow: none;
   transform: translateY(-200%);
 }
 .skip-link:focus-visible { transform: none; box-shadow: var(--focus-ring), var(--shadow-pop); }

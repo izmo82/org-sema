@@ -96,9 +96,10 @@ export function DayInput({ value, onChange, ...rest }: {
 /**
  * Tablo taşıyıcısı. ≤1024 px'te yatay kayar: ilk (ad) sütunu sola yapışır, kaydırılacak içerik varken kenarda gölge
  * görünür (data-more-start / data-more-end). Taşma varken bölge klavyeyle odaklanıp ok tuşlarıyla kaydırılabilir.
- * Daha genişte taşmaz; başlık satırı sayfaya yapışır.
+ * Daha genişte taşmaz; başlık satırı sayfaya yapışır. `stickyEnd`: son (eylem) sütunu tablette (721–1024) sağa yapışır;
+ * kenar gölgesi bu sütunun sol kenarına düşer, düğmeleri kesmez (telefonda sütun kayar, sona kaydırarak erişilir).
  */
-export function TableWrap({ label, children }: { label: string; children: ReactNode }) {
+export function TableWrap({ label, stickyEnd = false, children }: { label: string; stickyEnd?: boolean; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ start: false, end: false });
   useLayoutEffect(() => {
@@ -122,7 +123,7 @@ export function TableWrap({ label, children }: { label: string; children: ReactN
   }, []);
   const scrolls = edge.start || edge.end;
   return (
-    <div className="table-scroll" data-more-start={edge.start ? '' : undefined} data-more-end={edge.end ? '' : undefined}>
+    <div className={stickyEnd ? 'table-scroll table-scroll--sticky-end' : 'table-scroll'} data-more-start={edge.start ? '' : undefined} data-more-end={edge.end ? '' : undefined}>
       <div
         ref={ref}
         className="table-wrap"
