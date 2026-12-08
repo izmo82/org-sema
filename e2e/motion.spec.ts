@@ -11,11 +11,10 @@ import { createScenario, org, peopleInCanvas, pickMove } from './support/scenari
 
 const LIMIT_MS = 120;
 /**
- * Örnekleme payı: değerler requestAnimationFrame karelerinde okunur (60 Hz'de ~16,7 ms). Ölçülen süre ilk değişen kare
- * ile son değişen kare arasıdır; gerçek geçişin başı ilk kareden önceki kare aralığındadır, sonu son karede ya da ondan
- * bir kare önce yazılmıştır. 120 ms'lik bir geçiş bu yüzden ölçümde bir kare uzun görünebilir. Pay tek kare.
+ * Sınır kısıtın kendisidir: ölçülen en uzun hareket ≤ 120 ms (Task 17 fix round 1 Z2; önceki sürüm bir kare payı ekleyip
+ * 137 ms'ye izin veriyordu). Değerler requestAnimationFrame karelerinde okunur; ölçülen süre ilk değişen kare ile son
+ * değişen kare arasıdır. Kare payı sınıra eklenmez: 120 ms'yi aşan ölçüm, payı ne olursa olsun düşer.
  */
-const FRAME_MS = 17;
 
 async function startProbe(page: Page): Promise<void> {
   await page.evaluate(() => {
@@ -137,7 +136,7 @@ test.describe('azaltılmış hareket, küçük tohum', () => {
     await settle(page);
     const reduced = await raiseRun(page);
     test.info().annotations.push({ type: 'azaltılmış', description: `en uzun hareket ${reduced.longestMs} ms (${reduced.worst}), değişen kare ${reduced.changedFrames}` });
-    expect(reduced.longestMs, `en uzun hareket: ${reduced.worst}`).toBeLessThanOrEqual(LIMIT_MS + FRAME_MS);
+    expect(reduced.longestMs, `en uzun hareket: ${reduced.worst}`).toBeLessThanOrEqual(LIMIT_MS);
     expect(reduced.exact, 'sayaç metni tam biçimli son değer').toBe(true);
 
     // Denetim: aynı senaryo (artış sıfırlanır), hareket tercihi yok
@@ -160,7 +159,7 @@ test.describe('azaltılmış hareket, küçük tohum', () => {
     await createScenario(page, info, 'Bırakma ölçümü');
     const reduced = await dropRun(page, info);
     test.info().annotations.push({ type: 'azaltılmış', description: `en uzun hareket ${reduced.longestMs} ms (${reduced.worst}), değişen kare ${reduced.changedFrames}` });
-    expect(reduced.longestMs, `en uzun hareket: ${reduced.worst}`).toBeLessThanOrEqual(LIMIT_MS + FRAME_MS);
+    expect(reduced.longestMs, `en uzun hareket: ${reduced.worst}`).toBeLessThanOrEqual(LIMIT_MS);
 
     const ctx = await controlContext(browser, page, info);
     const p2 = await ctx.newPage();

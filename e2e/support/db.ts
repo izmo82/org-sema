@@ -1,4 +1,4 @@
-// Test veritabanı yardımcıları: göç, e2e kullanıcıları, tohum. Yalnız org_sema_test (assertOrgDb).
+// Test veritabanı yardımcıları: göç, e2e kullanıcıları, tohum. Yalnız test veritabanları (assertOrgDb; e2e: org_sema_e2e).
 import { execFileSync } from 'node:child_process';
 import { assertOrgDb, createDb } from '../../server/src/db.ts';
 import { migrate } from '../../server/src/migrate.ts';

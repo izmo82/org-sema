@@ -1,20 +1,11 @@
 // Roller: `user` her şeyi görür, hiçbir yazma denetimi görmez; doğrudan API'ye yazma denemesi 403 (CSRF geçerliyken:
 // ret rolden gelir). Karşılaştırma için aynı ekranlarda yöneticinin yazma denetimleri görünür.
-import type { Page } from '@playwright/test';
 import { nodeById, nodes, openChart } from './support/chart.ts';
 import { BASE } from './support/env.ts';
 import { api, expect, isPhone, isTouch, seedOnce, test } from './support/fixtures.ts';
 import { org } from './support/scenario.ts';
-
-/** Ekranda görünen yazma denetimleri (yalnız yöneticide olması gerekenler). */
-const WRITE = /^(Yeni senaryo|Kişi ekle|Birim ekle|Onayla|Arşivle|Düzenle|Hastane ekle|İşe giriş|Kaydet|Kullanıcı ekle|Dosya seç|Geri al.*|Başka hastaneye taşı…|Eforu düzenle…|Fotoğraf.*|Ayrılış.*)$/;
-
-async function visibleWriteControls(page: Page): Promise<string[]> {
-  const names = await page.getByRole('button').evaluateAll((els) => els
-    .filter((e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden'; })
-    .map((e) => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim()));
-  return names.filter((n) => WRITE.test(n));
-}
+// Yazma denetimleri listesi ortak modülde (fix round 1 Z1: "Yeni kişi (işe giriş)" ve "Taşı…" eklendi)
+import { visibleWriteControls } from './support/write-controls.ts';
 
 test.describe('roller', () => {
   seedOnce('large');

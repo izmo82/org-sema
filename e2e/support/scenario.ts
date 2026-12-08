@@ -1,6 +1,6 @@
 // Senaryo yardımcıları: oluşturma, telefonda "Düzenle" menüsüne düşen komutlar, değişiklik listesi, sürüklenecek çift seçimi.
 import { expect, type Page, type TestInfo } from '@playwright/test';
-import { frame, nodes, openChart, settle, type NodeBox } from './chart.ts';
+import { frame, nodes, openChart, searchPerson, settle, type NodeBox } from './chart.ts';
 import { api, isPhone, press } from './fixtures.ts';
 
 export interface OrgLite {
@@ -135,3 +135,65 @@ export async function framePair(page: Page, info: TestInfo, pairs: { a: string; 
 }
 
 export { openChart };
+
+/** Arama kutusunu temizler (eşleşmeyenler soluk kalmasın; ekran görüntüsünde eski arama görünmesin). */
+export async function clearSearch(page: Page): Promise<void> {
+  await page.getByRole('combobox', { name: 'Kişi ara' }).fill('');
+  await page.keyboard.press('Escape');
+  await settle(page);
+}
+
+/**
+ * Kenar kaydırmalı sürükleme için çift (Task 17 fix round 1, R5a): kaynak tuvalde, hedef çizilmiş ama tuvalin dışında
+ * (kaynağın astı ya da şimdiki yöneticisi değil); başka departmandan hedef tercih edilir. Dar tuvalde (≈250 px) çoğu zaman
+ * yalnız bir kart görünür: o kart kaynak olur (yöneticisiz departman sorumlusu da başka birinin altına taşınabilir).
+ * Çizilen kartlar görünüm çevresiyle sınırlı (uzak kartlar çizilmez): başka departman çizilmemişse aynı departmandan.
+ */
+export async function edgePair(page: Page, o: OrgLite) {
+  const byId = new Map(o.people.map((p) => [p.id, p]));
+  const inCanvas = await peopleInCanvas(page);
+  const visible = new Set(inCanvas.map((n) => n.pid));
+  const drawn = await drawnPeople(page);
+  const c = (await page.locator('.chart').boundingBox())!;
+  const dist = (n: { cx: number; cy: number }) => Math.hypot(Math.max(0, c.x - n.cx, n.cx - (c.x + c.width)), Math.max(0, c.y - n.cy, n.cy - (c.y + c.height)));
+  let pair: { src: (typeof inCanvas)[number]; dst: (typeof drawn)[number]; cross: boolean; dist: number } | null = null;
+  for (const s of inCanvas) {
+    const sp = byId.get(s.pid)!;
+    const below = descendants(o, sp.id);
+    const options = drawn
+      .filter((d) => !visible.has(d.pid) && d.pid !== s.pid && !below.has(d.pid) && d.pid !== sp.managerId && byId.get(d.pid)!.active && dist(d) > 40 && dist(d) < 3000)
+      .map((d) => ({ src: s, dst: d, cross: byId.get(d.pid)!.departmentId !== sp.departmentId, dist: dist(d) }))
+      .sort((a, b) => Number(b.cross) - Number(a.cross) || a.dist - b.dist);
+    if (options[0] && (!pair || (options[0].cross && !pair.cross))) pair = options[0];
+    if (pair?.cross) break;
+  }
+  return pair;
+}
+
+/**
+ * Kişi ayrıntısında iki departmanın sınırına gider (departmanlar arası taşıma için; R2): ilk departmanın sorumlusundan
+ * başlar, o departmanın en kenardaki çizilmiş kişisini arayarak (kamera ona gider) ilerler; başka departmandan kişi
+ * çizilince durur. Kenar değişmezse yön değişir. Arama kutusu sonunda temizlenir. Başka departman çizildiyse true.
+ */
+export async function toDepartmentBoundary(page: Page, info: TestInfo, o: OrgLite): Promise<boolean> {
+  const byId = new Map(o.people.map((p) => [p.id, p]));
+  const first = o.departments[0]!;
+  await toPeopleLevel(page, info, fullName(byId.get(first.headPersonId!)!));
+  let dir = 1;
+  let last = '';
+  for (let i = 0; i < 12; i++) {
+    const drawn = await drawnPeople(page);
+    if (drawn.some((d) => byId.get(d.pid)?.departmentId !== first.id)) { await clearSearch(page); return true; }
+    const edge = drawn.filter((d) => byId.get(d.pid)?.departmentId === first.id).sort((a, b) => dir * (b.cx - a.cx))[0];
+    if (!edge) break;
+    if (edge.pid === last) { dir = -dir; continue; }
+    last = edge.pid;
+    const p = byId.get(edge.pid)!;
+    await searchPerson(page, info, fullName(p), new RegExp(`^${fullName(p)}`));
+    await page.keyboard.press('Escape');
+    await page.mouse.move(1, 1);
+    await settle(page);
+  }
+  await clearSearch(page);
+  return false;
+}

@@ -164,3 +164,85 @@ export async function frame(page: Page, info: TestInfo, ids: string[]): Promise<
     await panBy(page, info, dx, dy);
   }
 }
+
+/**
+ * Dokunarak (CDP, yalnız Chromium) sürükleyip tuvalin dışındaki bir karta kenar kaydırmasıyla ulaşır (Task 17 fix round 1,
+ * R5a): uzun bas → parmak hedefin yönündeki tuval kenarına (kenar payı 56 px; tuval o yöne kayar) → hedef kart tuvalin
+ * içine (kenar payının dışına) gelince parmak kartın üstüne → bırak. Hedefe ulaşıldıysa true; süre dolarsa bırakır, false.
+ */
+export async function edgeDragTo(page: Page, from: { x: number; y: number }, targetId: string, during?: () => Promise<void>): Promise<boolean> {
+  const cdp = await page.context().newCDPSession(page);
+  const pt = (x: number, y: number) => [{ x, y, id: 1, radiusX: 4, radiusY: 4, force: 1 }];
+  const move = (x: number, y: number) => cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: pt(x, y) }).then(() => undefined);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt(from.x, from.y) });
+  await page.waitForTimeout(450);
+  const SAFE = 56 + 16;
+  let cur = { ...from };
+  let reached = false;
+  for (let i = 0; i < 200 && !reached; i++) {
+    const geo = await page.evaluate((id) => {
+      const c = document.querySelector('.chart')!.getBoundingClientRect();
+      const e = document.querySelector<HTMLElement>(`.chart .node[data-node-id="${id}"]`);
+      const r = e?.getBoundingClientRect();
+      const t = r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+      // kartın ortası açık mı (yakınlaştırma düğmeleri, görünüm denetimi örtmüyor)
+      const open = t ? document.elementFromPoint(t.x, t.y)?.closest('.node')?.getAttribute('data-node-id') === id : false;
+      return { c: { left: c.left, top: Math.max(0, c.top), right: c.right, bottom: Math.min(innerHeight, c.bottom) }, t, open };
+    }, targetId);
+    if (!geo.t) break;
+    const { c, t, open } = geo;
+    const within = t.x > c.left + SAFE && t.x < c.right - SAFE && t.y > c.top + SAFE && t.y < c.bottom - SAFE;
+    const inside = within && open;
+    if (inside) {
+      // parmak karta götürülür; yol kenar payından geçerken tuval biraz daha kayabilir: kart yerinde durana dek düzeltilir
+      let at = t;
+      await steps(page, cur, at, 12, 300, move);
+      for (let k = 0; k < 6; k++) {
+        await page.waitForTimeout(150);
+        const now = await page.evaluate((id) => {
+          const r = document.querySelector<HTMLElement>(`.chart .node[data-node-id="${id}"]`)?.getBoundingClientRect();
+          return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null;
+        }, targetId);
+        if (!now) break;
+        if (Math.hypot(now.x - at.x, now.y - at.y) < 3) break;
+        await steps(page, at, now, 4, 100, move);
+        at = now;
+      }
+      await page.waitForTimeout(300);
+      // Parmak gerçekten hedef kartın üstünde mi (düzeltme sırasında tuval yine kayıp kartı kenar payına ya da bir
+      // denetimin altına götürmüş olabilir; sürükleme kartı işaretçi olaylarını almaz). Değilse döngü sürer.
+      const onTarget = await page.evaluate(({ id, x, y }) => {
+        const c = document.querySelector('.chart')!.getBoundingClientRect();
+        const safe = 56 + 16;
+        const inside = x > c.left + safe && x < c.right - safe && y > Math.max(0, c.top) + safe && y < Math.min(innerHeight, c.bottom) - safe;
+        const hit = document.elementFromPoint(x, y)?.closest('.node');
+        return inside && hit?.getAttribute('data-node-id') === id;
+      }, { id: targetId, x: at.x, y: at.y });
+      cur = at;
+      if (!onTarget) continue;
+      if (during) await during();
+      reached = true;
+      break;
+    }
+    // hedefin yönündeki kenar (kenardan 8 px içeride); o eksende hedef zaten içerideyse parmak o eksende yerinde
+    // kart payın içinde ama bir denetimin altındaysa yakın olduğu dikey kenara gidilir (tuval kartı ortaya doğru kaydırır)
+    const covered = within && !open;
+    const edge = {
+      x: t.x < c.left + SAFE ? c.left + 8 : t.x > c.right - SAFE ? c.right - 8 : Math.min(Math.max(cur.x, c.left + SAFE), c.right - SAFE),
+      y: covered ? (t.y > (c.top + c.bottom) / 2 ? c.bottom - 8 : c.top + 8)
+        : t.y < c.top + SAFE ? c.top + 8 : t.y > c.bottom - SAFE ? c.bottom - 8 : Math.min(Math.max(cur.y, c.top + SAFE), c.bottom - SAFE),
+    };
+    if (Math.hypot(edge.x - cur.x, edge.y - cur.y) > 2) {
+      await steps(page, cur, edge, 8, 200, move);
+      cur = edge;
+    } else {
+      // yerinde tut (kenar kaydırması kare başına sürer); küçük titreşimle dokunuş canlı kalır
+      await move(cur.x + (i % 2 ? 0.5 : -0.5), cur.y);
+      await page.waitForTimeout(50);
+    }
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+  await settle(page, 400);
+  return reached;
+}

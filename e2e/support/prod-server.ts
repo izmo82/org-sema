@@ -36,7 +36,7 @@ const memoryStore: BlobStore = {
   delete: async (k) => { photos.delete(k); },
 };
 
-assertOrgDb(config.databaseUrl);
+assertOrgDb(config.databaseUrl, { test: true });
 const db = createDb(config.databaseUrl);
 const app = await buildApp(db, config, { oidcFetch: fake.fetch, blobStore: memoryStore });
 await app.listen({ port: PROD_PORT, host: '127.0.0.1' });

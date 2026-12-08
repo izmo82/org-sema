@@ -6,12 +6,14 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
-import { dragTo, nodeById, nodes, openChart, searchPerson, settle, showCard } from './support/chart.ts';
-import { query, seed } from './support/db.ts';
+import { dragTo, edgeDragTo, nodeById, nodes, openChart, searchPerson, settle, showCard } from './support/chart.ts';
+import { query } from './support/db.ts';
 import { ROOT } from './support/env.ts';
-import { expect, isPhone, press, seedEach, test } from './support/fixtures.ts';
+import { WRITE, visibleWriteControls } from './support/write-controls.ts';
+import { BASE } from './support/env.ts';
+import { expect, isPhone, isTouch, press, seedEach, test } from './support/fixtures.ts';
 import {
-  changesCount, closeChanges, createScenario, drawnPeople, framePair, fullName, movePairs, openChanges, org, peopleInCanvas, pickMove, scenarioCommand, toPeopleLevel,
+  changesCount, closeChanges, createScenario, drawnPeople, edgePair, framePair, fullName, movePairs, openChanges, org, scenarioCommand, toDepartmentBoundary,
 } from './support/scenario.ts';
 
 const OUT = join(ROOT, 'docs/evidence/envanter');
@@ -40,26 +42,40 @@ test.afterAll(async ({}, info) => {
   writeFileSync(join(EVIDENCE, `envanter-${info.project.name}.json`), JSON.stringify(steps, null, 2));
 });
 
-/** Kişi ayrıntısına iner ve tuvalde taşınabilir bir çift bulur (telefonda kamera dokunarak kaydırılır). */
-async function findMove(page: Page, info: TestInfo) {
+/**
+ * Kişi ayrıntısına iner, aramayı temizler ve departmanlar arası taşınabilir bir çifti tuvalde birlikte gösterir (fark
+ * şeridinin "Departmana göre" kırılımında kaynakta −, hedefte +). Bulunamazsa aynı departmandan (not düşülür).
+ */
+async function crossMove(page: Page, info: TestInfo) {
   const o = await org(page);
   const byId = new Map(o.people.map((p) => [p.id, p]));
-  const head = byId.get(o.departments[0]!.headPersonId!)!;
-  await toPeopleLevel(page, info, fullName(head));
-  let move = pickMove(o, await peopleInCanvas(page));
-  if (!move) {
-    const fp = await framePair(page, info, movePairs(o, await drawnPeople(page)).map((x) => ({ a: x.src.pid, b: x.dst.pid })));
-    if (fp) move = { src: fp.a, dst: fp.b, cross: false };
-  }
-  expect(move, 'tuvalde taşınabilir kişi ve hedef').toBeTruthy();
-  return { o, byId, move: move! };
+  await toDepartmentBoundary(page, info, o);
+  const all = movePairs(o, await drawnPeople(page));
+  const fp = await framePair(page, info, [...all.filter((x) => x.cross), ...all.filter((x) => !x.cross)].map((x) => ({ a: x.src.pid, b: x.dst.pid })));
+  expect(fp, 'tuvalde taşınabilir kişi ve hedef').toBeTruthy();
+  const move = { src: fp!.a, dst: fp!.b, cross: byId.get(fp!.a.pid)!.departmentId !== byId.get(fp!.b.pid)!.departmentId };
+  if (!move.cross) test.info().annotations.push({ type: 'çift', description: 'aynı departman (başka departman birlikte çizilmedi)' });
+  return { o, byId, move };
 }
 
-/** Odakla açılan bilgi kartını kapatır (iletişim kutusu kapanınca odak düğüme döner; telefonda kart komutların üstünde). */
-async function dismissCard(page: Page): Promise<void> {
-  await page.keyboard.press('Escape');
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await expect(page.locator('.hovercard--node')).toHaveCount(0);
+/** Bilgi kartı açık değil (koddan gelen odak kart açmaz, R1; kapatmak için Escape gerekmez). */
+async function noCard(page: Page): Promise<void> {
+  await settle(page, 400);
+  await expect(page.locator('[role="tooltip"]').filter({ visible: true })).toHaveCount(0);
+}
+
+/** Bildirim kendiliğinden kapanana dek bekler (ekran görüntüsünde kalan bildirim olmasın). */
+async function toastGone(page: Page): Promise<void> {
+  await expect(page.locator('.toast')).toHaveCount(0, { timeout: 15_000 });
+}
+
+/** Fark şeridi ayrıntısı: "Departmana göre" tablosunda kaynak departman azalır, hedef artar. */
+async function deptDeltas(page: Page, from: string, to: string): Promise<void> {
+  const g = page.getByRole('region', { name: 'Senaryo farkı' }).locator('.diff-strip__group').filter({ hasText: 'Departmana göre' });
+  await expect(g).toBeVisible();
+  const row = (name: string) => g.locator('tbody tr').filter({ has: page.locator('th', { hasText: new RegExp(`^${name}$`) }) });
+  await expect(row(from).locator('.delta--down')).toBeVisible();
+  await expect(row(to).locator('.delta--up')).toBeVisible();
 }
 
 /** Telefonda "İşlemler" menüsündeki, genişte görünür düğme. */
@@ -188,30 +204,78 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
     await shot(page, info, '08-liste-birim-filtresi', 'Birim filtresiyle liste', `filtre çipi; ${n} kişi`);
   });
 
-  test('senaryo: sürükle-bırak taşıma, kişi ekleme (net → yıllık maliyet önizlemesi), özet, ücret artışı, onay', async ({ page }, info) => {
-    // Telefonda (375×256 tuval) büyük tohumda birlikte görünen taşınabilir çift bulunamadı: küçük tohumla yürünür
-    // (scenario.spec.ts ile aynı). 200 kişide sürükleme 1280 ve 768 dokunmatikte yürünür; kare hızı tests/perf/chart-fps.ts.
-    if (isPhone(info)) { seed('small'); test.info().annotations.push({ type: 'telefon', description: 'küçük tohum (8 kişi)' }); }
+  test('senaryo: sürükle-bırak taşıma, "Taşı…", kişi ekleme (net → yıllık maliyet önizlemesi), özet, ücret artışı, onay', async ({ page }, info) => {
+    // Her genişlikte büyük tohum (200 kişi). Telefonda (375×256 tuval) kaynak ve hedef birlikte görünmez: hedef tuvalin
+    // dışında, parmak kenara götürülüp kenar kaydırmasıyla ulaşılır (R5a, 10b). Sürükleme kare hızı tests/perf/chart-fps.ts.
     await openChart(page);
     const id = await createScenario(page, info, 'Envanter senaryosu');
     await expect(changesCount(page)).toHaveAccessibleName('Değişiklikler (0)');
     await shot(page, info, '09-senaryo-taslak', 'Senaryo modu: taslak açıldı', 'adreste senaryo; Değişiklikler (0)');
-    await closeChanges(page, info);
+    // 1280'de değişiklik paneli yan panel: taşımadan önce kapatılır (10 taşıma, 11 panel açık: iki ayrı görüntü, M9)
+    const changesBtn = changesCount(page);
+    if ((await changesBtn.getAttribute('aria-expanded')) === 'true') await closeChanges(page, info);
+    if ((await changesBtn.getAttribute('aria-expanded')) === 'true') await press(page, info, changesBtn);
+    await expect(changesBtn).toHaveAttribute('aria-expanded', 'false');
+    await settle(page);
 
-    const { byId, move } = await findMove(page, info);
     const strip = page.getByRole('region', { name: 'Senaryo farkı' });
     const before = await strip.innerText();
-    await dragTo(page, info, { x: move.src.cx, y: move.src.cy }, { x: move.dst.cx, y: move.dst.cy });
+    const o = await org(page);
+    const byId = new Map(o.people.map((p) => [p.id, p]));
+    let srcPid: string;
+    let dstPid: string;
+    if (isPhone(info)) {
+      await toDepartmentBoundary(page, info, o);
+      const pair = await edgePair(page, o);
+      expect(pair, 'tuvalde kaynak, tuval dışında hedef').toBeTruthy();
+      if (!pair!.cross) test.info().annotations.push({ type: 'çift', description: 'aynı departman (başka departman çizilmedi)' });
+      expect(await edgeDragTo(page, { x: pair!.src.cx, y: pair!.src.cy }, pair!.dst.id), 'kenar kaydırmasıyla hedefe ulaşıldı').toBe(true);
+      [srcPid, dstPid] = [pair!.src.pid, pair!.dst.pid];
+    } else {
+      const m = await crossMove(page, info);
+      await dragTo(page, info, { x: m.move.src.cx, y: m.move.src.cy }, { x: m.move.dst.cx, y: m.move.dst.cy });
+      [srcPid, dstPid] = [m.move.src.pid, m.move.dst.pid];
+    }
     await expect(changesCount(page)).toHaveAccessibleName('Değişiklikler (1)');
-    await shot(page, info, '10-senaryo-surukle-birak-tasima', 'Sürükle-bırak ile taşıma; özet yeniden hesaplandı', `${fullName(byId.get(move.src.pid)!)} → ${fullName(byId.get(move.dst.pid)!)} altına; Değişiklikler (1)`);
+    const [src, dst] = [byId.get(srcPid)!, byId.get(dstPid)!];
+    const deptName = (d: string) => o.departments.find((x) => x.id === d)!.name;
+    const cross = src.departmentId !== dst.departmentId;
+    // taşınan kişi yeni yerinde "Taşındı" etiketiyle ekranda (bırakınca kamera gösterir)
+    await settle(page, 600);
+    await expect(nodeById(page, `per:${srcPid}`).locator('.node__diff--moved')).toBeInViewport();
+    await noCard(page);
+    const moveText = `${fullName(src)} → ${fullName(dst)} altına (${deptName(src.departmentId)} → ${deptName(dst.departmentId)}); Değişiklikler (1); "Taşındı" ekranda`;
+    if (isPhone(info)) await shot(page, info, '10b-buyuk-tohum-kenar-kaydirma', 'Telefonda 200 kişi: tuval dışındaki karta kenar kaydırmasıyla sürükle-bırak', moveText);
+    else await shot(page, info, '10-senaryo-surukle-birak-tasima', 'Sürükle-bırak ile taşıma; özet yeniden hesaplandı', moveText);
     await openChanges(page, info);
     await expect(page.getByRole('list', { name: 'Senaryodaki değişiklikler, sırayla' })).toBeVisible();
     await shot(page, info, '11-senaryo-degisiklik-listesi', 'Değişiklik listesi', 'değişiklik listesi 1 öğe');
     await closeChanges(page, info);
     await press(page, info, strip.getByRole('button', { name: 'Ayrıntı' }));
-    await expect(strip.locator('.diff-strip__group').filter({ hasText: 'Departmana göre' })).toBeVisible();
-    await shot(page, info, '11b-senaryo-fark-ozeti', 'Özet revizyonu: fark şeridi ayrıntısı (departman kırılımı)', 'fark şeridi ayrıntısı "Departmana göre"');
+    if (cross) await deptDeltas(page, deptName(src.departmentId), deptName(dst.departmentId));
+    else await expect(strip.locator('.diff-strip__group').filter({ hasText: 'Departmana göre' })).toBeVisible();
+    await shot(page, info, '11b-senaryo-fark-ozeti', 'Özet revizyonu: fark şeridi ayrıntısı (departman kırılımı)',
+      cross ? `"Departmana göre": ${deptName(src.departmentId)} −, ${deptName(dst.departmentId)} +` : 'fark şeridi ayrıntısı "Departmana göre" (aynı departman)');
     await press(page, info, strip.getByRole('button', { name: 'Ayrıntı' }));
+
+    // "Taşı…" (R5b): tek işaretçiyle taşıma; telefonda "Düzenle" → "Taşı…"
+    const heads = new Set([...o.departments.map((d) => d.headPersonId), ...o.units.map((u) => u.headPersonId)]);
+    const p2 = o.people.find((x) => x.active && x.unitId && x.managerId && !heads.has(x.id) && x.id !== srcPid && x.id !== dstPid && !o.people.some((y) => y.managerId === x.id))!;
+    const to2 = o.departments.find((d) => d.id !== p2.departmentId && d.headPersonId)!;
+    await scenarioCommand(page, info, 'Taşı…');
+    const mdlg = page.locator('dialog[open]');
+    await expect(mdlg.getByRole('heading', { name: 'Kişiyi taşı' })).toBeVisible();
+    await mdlg.getByLabel('Taşınacak kişi', { exact: true }).selectOption({ label: `${fullName(p2)} · ${p2.title}` });
+    await mdlg.getByLabel('Hedef departman', { exact: true }).selectOption({ label: to2.name });
+    await expect(mdlg.locator('.move__result')).toHaveText(`Yeni yer: ${to2.name} · yönetici: ${fullName(byId.get(to2.headPersonId!)!)}`);
+    await shot(page, info, '10c-senaryo-tasi-iletisim', '"Taşı…": sürüklemeye tek işaretçili seçenek (kişi, hedef departman/birim/yönetici)', `${fullName(p2)} → ${to2.name}; sonuç satırı`);
+    const submit = mdlg.getByRole('button', { name: 'Taşı', exact: true });
+    if (isTouch(info)) await submit.tap(); else { await submit.focus(); await page.keyboard.press('Enter'); }
+    await expect(changesCount(page)).toHaveAccessibleName('Değişiklikler (2)');
+    await toastGone(page);
+    await expect(nodeById(page, `per:${p2.id}`).locator('.node__diff--moved')).toBeInViewport();
+    await noCard(page);
+    await shot(page, info, '10d-senaryo-tasi-sonuc', '"Taşı…" sonucu: kişi yeni yerinde "Taşındı"', `${fullName(p2)} "Taşındı"; Değişiklikler (2)`);
 
     // Kişi ekleme: net ücret girilince "Tahmini yıllık maliyet (12 ay)" (işveren maliyeti ×12) önizlemesi
     await scenarioCommand(page, info, 'Kişi ekle');
@@ -230,12 +294,18 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
     await expect(preview).toContainText('Aylık ortalama');
     await preview.scrollIntoViewIfNeeded();
     await shot(page, info, '12-senaryo-kisi-ekle-net-maliyet', 'Net ücret → işveren maliyeti ×12 önizlemesi', 'Tahmini yıllık maliyet (12 ay) ve aylık ortalama görünür');
-    await press(page, info, dlg.getByRole('button', { name: 'Senaryoya ekle' }));
-    await expect(changesCount(page)).toHaveAccessibleName('Değişiklikler (2)');
-    await shot(page, info, '13-senaryo-kisi-eklendi', 'Kişi ekleme; özet yeniden hesaplandı', 'Değişiklikler (2)');
+    // masaüstünde klavyeyle gönderilir (imleç şemada kalırsa üzerine gelme kartı haklı olarak açar)
+    const addBtn = dlg.getByRole('button', { name: 'Senaryoya ekle' });
+    if (isTouch(info)) await addBtn.tap(); else { await addBtn.focus(); await page.keyboard.press('Enter'); }
+    await expect(changesCount(page)).toHaveAccessibleName('Değişiklikler (3)');
     expect(await strip.innerText(), 'fark şeridi değişti').not.toBe(before);
-    // eklenen kişiye odak döner ve bilgi kartı açılır: kapatılır (telefonda kart komut menüsünün üstünde kalır)
-    await dismissCard(page);
+    // odak eklenen kişide, bilgi kartı kendiliğinden açılmaz (R1); fark şeridi ve Onayla ekranda
+    await expect.poll(() => page.evaluate(() => ((document.activeElement as HTMLElement | null)?.getAttribute('aria-label') ?? '').split(',')[0])).toBe('Envanter Denemesi');
+    await noCard(page);
+    await toastGone(page);
+    await expect(strip).toBeInViewport();
+    await expect(page.locator('.scenario-cmds').getByRole('button', { name: 'Onayla', exact: true })).toBeInViewport();
+    await shot(page, info, '13-senaryo-kisi-eklendi', 'Kişi ekleme; özet yeniden hesaplandı; odak yeni kişide, bilgi kartı kapalı', 'Değişiklikler (3); kart yok; şerit ve Onayla görünür');
 
     // Yıllık ücret artışı
     if (isPhone(info)) {
@@ -253,7 +323,7 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
     await shot(page, info, '14-senaryo-ucret-artisi', 'Yıllık ücret artışı senaryoya dahil', '"Ücret artışı %10 dahil"');
 
     // Onay
-    await dismissCard(page);
+    await noCard(page);
     await scenarioCommand(page, info, 'Onayla');
     const ok = page.locator('dialog[open]');
     await expect(ok).toContainText('Senaryoyu onayla');
@@ -262,7 +332,8 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
     await expect(page).not.toHaveURL(/senaryo=/);
     await expect(page.locator('.toast').filter({ hasText: 'onaylandı; canlı yapı güncellendi.' })).toBeVisible();
     const live = await org(page);
-    expect(live.people.find((p) => p.id === move.src.pid)!.managerId).toBe(move.dst.pid);
+    expect(live.people.find((p) => p.id === srcPid)!.managerId).toBe(dstPid);
+    expect(live.people.find((p) => p.id === p2.id)!.departmentId).toBe(to2.id);
     expect(live.people.some((p) => p.firstName === 'Envanter' && p.lastName === 'Denemesi')).toBe(true);
     await shot(page, info, '16-senaryo-onaylandi-canli', 'Onaydan sonra canlı şema', 'adreste senaryo yok; taşınan kişinin yöneticisi hedef; eklenen kişi canlıda');
     expect(id).toBeTruthy();
@@ -292,7 +363,13 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
     await shot(page, info, '18-hastane-tasima-iletisim', 'Hastaneler arası taşıma', `"Başka hastaneye taşı" → ${to.name}`);
     await press(page, info, mv.getByRole('button', { name: 'Taşı' }));
     await expect(page.locator('.toast').first()).toBeVisible();
-    await shot(page, info, '19-hastane-tasindi', 'Taşıma sonrası sütun sayıları ve maliyetler', 'senaryo işlemi yazıldı (bildirim)');
+    // hedef hastanenin sütunu (telefonda sekmesi) seçilir; taşınan kişi orada "Taşındı" rozetiyle, üstünde bildirim yok (R3)
+    await toastGone(page);
+    const movedRow = await rosterRow(page, info, o, { ...p, payrollHospitalId: to.id });
+    await expect(movedRow.locator('.roster-badge--moved')).toHaveText('Taşındı');
+    await movedRow.scrollIntoViewIfNeeded();
+    await expect(movedRow).toBeInViewport();
+    await shot(page, info, '19-hastane-tasindi', 'Taşıma sonrası sütun sayıları ve maliyetler', `${to.name}: ${fullName(p)} "Taşındı"; bildirim kapandı`);
 
     const q = o.people.find((x) => x.active && x.id !== p.id && x.effort.length === 3)!;
     await page.waitForLoadState('networkidle');
@@ -398,20 +475,29 @@ test.describe('envanter, küçük tohum (8 kişi), yönetici', () => {
   });
 });
 
-/** Kullanıcı ekranında görünen yazma denetimleri (roles.spec.ts ile aynı liste). */
-const WRITE = /^(Yeni senaryo|Kişi ekle|Birim ekle|Onayla|Arşivle|Düzenle|Hastane ekle|İşe giriş|Kaydet|Kullanıcı ekle|Dosya seç|Geri al.*|Başka hastaneye taşı…|Eforu düzenle…|Fotoğraf.*|Ayrılış.*|Yeni kişi \(işe giriş\))$/;
-async function writeControls(page: Page): Promise<string[]> {
-  const names = await page.getByRole('button').evaluateAll((els) => els
-    .filter((e) => { const r = e.getBoundingClientRect(); const s = getComputedStyle(e); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden'; })
-    .map((e) => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim()));
-  return names.filter((n) => WRITE.test(n));
-}
+/** Kullanıcı ekranında görünen yazma denetimleri (roles.spec.ts ile ortak liste: support/write-controls.ts). */
+const writeControls = visibleWriteControls;
 
 test.describe('envanter, kullanıcı rolü', () => {
   test.use({ role: 'user' });
   test.describe('büyük tohum', () => {
     seedEach('large');
-    test('her şeyi görür, hiçbir şeyi değiştiremez', async ({ page }, info) => {
+    test('her şeyi görür, hiçbir şeyi değiştiremez', async ({ page, playwright, authFile }, info) => {
+      // Kullanıcının salt okunur göreceği senaryo (R4): tohumdan sonra yönetici oturumuyla bir taslak ve bir taşıma işlemi
+      const req = await playwright.request.newContext({ baseURL: BASE, storageState: await authFile('admin') });
+      const me = await (await req.get('/api/auth/me')).json() as { csrf: string };
+      const headers = { origin: BASE, 'x-csrf-token': me.csrf };
+      const cr = await req.post('/api/scenarios', { data: { name: 'Envanter salt okunur', raisePct: 0, paramsYear: 2026 }, headers });
+      expect(cr.status()).toBe(201);
+      const sc = await cr.json() as { id: string; revision: number };
+      const lo = await (await req.get('/api/org')).json() as Awaited<ReturnType<typeof org>>;
+      const lheads = new Set([...lo.departments.map((d) => d.headPersonId), ...lo.units.map((u) => u.headPersonId)]);
+      const mp = lo.people.find((x) => x.active && x.unitId && x.managerId && !lheads.has(x.id))!;
+      const md = lo.departments.find((d) => d.id !== mp.departmentId && d.headPersonId)!;
+      const op = await req.post(`/api/scenarios/${sc.id}/ops`, { data: { revision: sc.revision, body: { kind: 'movePerson', personId: mp.id, toDepartmentId: md.id, toUnitId: null, toManagerId: md.headPersonId } }, headers });
+      expect(op.status(), 'senaryo işlemi yazıldı').toBeLessThan(300);
+      await req.dispose();
+
       await openChart(page);
       const dept = (await nodes(page)).find((n) => n.kind === 'department' && n.hit)!;
       const card = await showCard(page, info, nodeById(page, dept.id));
@@ -432,8 +518,40 @@ test.describe('envanter, kullanıcı rolü', () => {
         await page.locator(ready).first().waitFor();
         await page.waitForLoadState('networkidle');
         expect(await writeControls(page), `${path}: yazma denetimi`).toEqual([]);
+        if (path === '/senaryolar') {
+          // yöneticinin açtığı taslak listede; satırda yazma eylemi yok
+          await expect(page.getByText('Envanter salt okunur').first()).toBeVisible();
+          await expect(page.getByRole('menuitem')).toHaveCount(0);
+          await shot(page, info, name, item, 'taslak satırı görünür; satırda yazma eylemi yok');
+          continue;
+        }
+        if (path === '/hastaneler' && isPhone(info)) {
+          // telefonda "İşlemler" menüsü açık: yalnız görüntüleme öğeleri (R4)
+          const menu = page.getByRole('button', { name: 'İşlemler', exact: true });
+          await expect(menu).toBeVisible();
+          await press(page, info, menu);
+          const items = page.getByRole('menuitem');
+          await expect(items.first()).toBeVisible();
+          const names = (await items.allInnerTexts()).map((x) => x.trim());
+          expect(names.filter((n) => WRITE.test(n)), 'menüde yazma öğesi').toEqual([]);
+          await shot(page, info, name, `${item}; "İşlemler" menüsü açık`, `menü: ${names.join(', ')}; yazma öğesi yok`);
+          await page.keyboard.press('Escape');
+          continue;
+        }
         await shot(page, info, name, item, 'yazma denetimi yok');
       }
+      // Aynı taslak şemada: fark şeridi var; Kişi ekle, Birim ekle, Taşı…, Onayla, Arşivle yok; tutma (⠿) yok; ücret artışı
+      // düzenlenemez (R4)
+      await page.goto(`/sema?senaryo=${sc.id}`);
+      await page.locator('.chart .node').first().waitFor();
+      await settle(page);
+      await expect(page.getByRole('region', { name: 'Senaryo farkı' })).toBeVisible();
+      expect(await writeControls(page), 'senaryo şemasında yazma denetimi').toEqual([]);
+      await expect(page.locator('.chart [data-draggable="true"]')).toHaveCount(0);
+      await expect(page.locator('.chart .node__grip')).toHaveCount(0);
+      const raise = page.getByRole('textbox', { name: 'Ücret artışı' });
+      if (await raise.count()) await expect(raise).not.toBeEditable();
+      await shot(page, info, '34b-senaryo-salt-okunur', 'Kullanıcı: senaryo şemada salt okunur', 'fark şeridi var; Kişi ekle/Birim ekle/Taşı…/Onayla/Arşivle yok; tutma yok; ücret artışı düzenlenemez');
       await page.goto('/yonetim/kullanicilar');
       await expect(page.getByText('Bu ekran yalnız yöneticilere açık')).toBeVisible();
       await shot(page, info, '36-yonetim-ret', 'Kullanıcı: yönetici ekranı reddedilir', '"Bu ekran yalnız yöneticilere açık"');

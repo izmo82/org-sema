@@ -2,8 +2,10 @@
 // bozulmaz):
 //   - API geliştirme kipinde 127.0.0.1:4390 (dev-login açık), Vite 5390 (/api → 4390),
 //   - API üretim kipinde 127.0.0.1:4391: derlenmiş web/dist, gerçek CSP, giriş yalnız Entra (sahte sağlayıcı).
-// Veritabanı org_sema_test (paylaşılan): tek işçi, testler sırayla. Her spec dosyası gereken tohumu (`small` 8 kişi,
-// `large` 200 kişi) kendisi yükler; e2e/support/global-setup.ts göç + kullanıcıları hazırlar.
+// Veritabanı org_sema_e2e (e2e'nin kendi veritabanı; vitest org_sema_test'i kullanır, ikisi aynı anda koşabilir): sunucular
+// açılmadan önce bu yapılandırma onu açar ve göç uygular (e2e/support/e2e-db.ts), koşu bitip sunucular durunca siler
+// (E2E_REUSE=1 iken korunur). Tek işçi, testler sırayla. Her spec dosyası gereken tohumu (`small` 8 kişi, `large` 200 kişi) kendisi yükler;
+// e2e/support/global-setup.ts kullanıcıları hazırlar.
 // Projeler: masaüstü Chromium 1280; Chromium 768 ve 375 dokunmatik; WebKit 1280 ve 768 dokunmatik; Firefox 1280;
 // azaltılmış hareket (Chromium); üretim paketi + CSP (Chromium).
 // Envanter yürüyüşü (ekran görüntüleri docs/evidence/envanter/) yalnız ENVANTER=1 ile: `ENVANTER=1 pnpm e2e --project 'envanter-*'`.
@@ -32,10 +34,23 @@ function probeFirefox(): string {
   }
 }
 process.env.E2E_FIREFOX_BROKEN = probeFirefox();
+
+/**
+ * e2e veritabanı (org_sema_e2e) sunucular açılmadan önce hazır olmalı: Playwright webServer'ları globalSetup'tan önce
+ * başlatır, API açılışta veritabanına bağlanır. Yalnız ana süreçte bir kez (işçiler yapılandırmayı yeniden yükler; ortam
+ * değişkeni onlara geçer).
+ */
+if (process.env.E2E_DB_READY !== '1') {
+  const r = spawnSync(process.execPath, ['e2e/support/e2e-db.ts', 'create', ...(reuse ? ['--keep'] : [])], { cwd: ROOT, encoding: 'utf8' });
+  if (r.status !== 0) throw new Error(`e2e veritabanı açılamadı: ${(r.stderr || r.error?.message || '').slice(0, 400)}`);
+  process.env.E2E_DB_READY = '1';
+  // Koşu bitince (sunucular durduktan sonra; global-teardown'da sunucular hâlâ bağlıdır) silinir. E2E_REUSE=1 iken korunur.
+  if (!reuse) process.on('exit', () => { spawnSync(process.execPath, ['e2e/support/e2e-db.ts', 'drop'], { cwd: ROOT, stdio: 'ignore' }); });
+}
 const common = { locale: 'tr-TR', timezoneId: 'Europe/Istanbul', baseURL: BASE, deviceScaleFactor: 1 } as const;
 
 /** Her tarayıcı projesinde koşan çekirdek: şema, senaryo (fare/dokunma + klavye), hastaneler, roller. */
-const CORE = ['chart.spec.ts', 'scenario.spec.ts', 'hospitals.spec.ts', 'roles.spec.ts'];
+const CORE = ['chart.spec.ts', 'scenario.spec.ts', 'hospitals.spec.ts', 'roles.spec.ts', 'quiet-focus.spec.ts', 'move-dialog.spec.ts', 'drop-reveal.spec.ts'];
 /**
  * Dağıtım (Excel indirme) ve içe aktarma (dosya yükleme) tarayıcıdan bağımsız sunucu yollarını sınar: masaüstü Chromium,
  * WebKit ve Firefox 1280. Dokunmatik projelerde koşmaz (aynı akış; düzen 15b yürüyüşlerinde 768/375'te görüldü).
@@ -55,9 +70,9 @@ export default defineConfig({
   globalSetup: './support/global-setup.ts',
   use: { ...common, trace: 'retain-on-failure', screenshot: 'only-on-failure', acceptDownloads: true },
   projects: [
-    { name: 'chromium-1280', testMatch: [...DESKTOP, 'a11y.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 } } },
+    { name: 'chromium-1280', testMatch: [...DESKTOP, 'a11y.spec.ts', 'lazy-route.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 } } },
     { name: 'chromium-768-touch', testMatch: CORE, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true } },
-    { name: 'chromium-375-touch', testMatch: [...CORE, 'a11y.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },
+    { name: 'chromium-375-touch', testMatch: [...CORE, 'a11y.spec.ts', 'lazy-route.spec.ts', 'edge-scroll.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },
     { name: 'webkit-1280', testMatch: DESKTOP, use: { ...devices['Desktop Safari'], ...common, viewport: { width: 1280, height: 800 } } },
     { name: 'webkit-768-touch', testMatch: CORE, use: { ...devices['Desktop Safari'], ...common, viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true } },
     { name: 'firefox-1280', testMatch: DESKTOP, use: { ...devices['Desktop Firefox'], ...common, viewport: { width: 1280, height: 800 } } },
@@ -65,9 +80,9 @@ export default defineConfig({
     { name: 'prod-dist', testMatch: ['csp.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, baseURL: PROD_BASE, viewport: { width: 1280, height: 800 } } },
     ...(process.env.ENVANTER === '1'
       ? [
-        { name: 'envanter-1280', testMatch: ['inventory.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 } } },
+        { name: 'envanter-1280', testMatch: ['inventory.spec.ts', 'lazy-route.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 } } },
         { name: 'envanter-768-touch', testMatch: ['inventory.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true } },
-        { name: 'envanter-375-touch', testMatch: ['inventory.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },
+        { name: 'envanter-375-touch', testMatch: ['inventory.spec.ts', 'lazy-route.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },
       ]
       : []),
   ],
