@@ -2,6 +2,7 @@
 import { Navigate, Route, Routes } from 'react-router';
 import { Shell } from './components/Shell.tsx';
 import { t } from './i18n/tr.ts';
+import { AllocationPage } from './pages/AllocationPage.tsx';
 import { ChartPage } from './pages/ChartPage.tsx';
 import { ComparePage } from './pages/ComparePage.tsx';
 import { HospitalsPage } from './pages/HospitalsPage.tsx';
@@ -44,7 +45,7 @@ export function App() {
         <Route path="sema" element={<ChartPage />} />
         <Route path="liste" element={<ListPage />} />
         <Route path="hastaneler" element={<HospitalsPage />} />
-        <Route path="dagitim" element={<Placeholder title="page.dagitim" />} />
+        <Route path="dagitim" element={<AllocationPage />} />
         <Route path="senaryolar" element={<ScenariosPage />} />
         <Route path="senaryolar/karsilastir" element={<ComparePage />} />
         <Route path="yonetim">

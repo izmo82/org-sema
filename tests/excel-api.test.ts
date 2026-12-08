@@ -396,4 +396,45 @@ describe('GET /api/excel/allocation', () => {
     expect((await get('/api/excel/allocation')).statusCode).toBe(400);
     expect((await get('/api/excel/allocation?hospitalId=7c1d2e3f-0000-4000-8000-000000000999')).statusCode).toBe(404);
   });
+
+  it('birim filtresi (Task 14): yalnız o birimin satırları; birim departmanda değilse ya da yoksa 404; biçimsiz 400', async () => {
+    await post(`/api/excel/import/${(await previewOk()).batchId}/commit`);
+    const org: OrgState = await getOrg(t.app, admin);
+    const gm = org.hospitals.find((h) => h.code === 'GM')!;
+    const mrk = org.hospitals.find((h) => h.code === 'MRK')!;
+    const it = org.departments.find((d) => d.name === 'Bilgi Teknolojileri')!;
+    const hr = org.departments.find((d) => d.name === 'İnsan Kaynakları')!;
+    const support = org.units.find((u) => u.name === 'Kullanıcı Destek')!;
+    const infra = org.units.find((u) => u.name === 'Altyapı ve Sistemler')!;
+    const hrUnit = org.units.find((u) => u.departmentId === hr.id)!;
+    // Taslak senaryoda Altyapı ve Sistemler'den bir kişi de iki hastaneye hizmet verir: departman matrisinde iki birim
+    // satırı olur (canlı efor yalnız senaryo onayıyla değişir; dışa aktarma taslağı canlı + işlemler olarak hesaplar)
+    const infraPerson = org.people.find((p) => p.unitId === infra.id && p.payrollHospitalId === gm.id && p.active)!;
+    const s = await t.app.inject({ method: 'POST', url: '/api/scenarios', headers: admin.headers, payload: { name: 'Dağıtım', raisePct: 0, paramsYear: 2026 } });
+    const sid = s.json().id as string;
+    const op = await t.app.inject({ method: 'POST', url: `/api/scenarios/${sid}/ops`, headers: admin.headers, payload: { body: { kind: 'setEffort', personId: infraPerson.id, effort: [{ hospitalId: gm.id, bp: 5000 }, { hospitalId: mrk.id, bp: 5000 }] }, revision: 0 } });
+    expect(op.statusCode, op.body).toBe(201);
+
+    /** Matris satırlarının birim sütunu (başlık satırı ile "Toplam" arası). */
+    const unitsIn = async (url: string) => {
+      const r = await get(url);
+      expect(r.statusCode, r.body).toBe(200);
+      const rows = sheetRows(await readBook(r.rawPayload), 'Dağıtım');
+      const head = rows.findIndex((x) => x[0] === 'Departman' && x[1] === 'Birim');
+      const end = rows.findIndex((x, i) => i > head && x[0] === 'Toplam');
+      return { units: rows.slice(head + 1, end).map((x) => x[1]), filterRows: rows.slice(0, head) };
+    };
+    const base = `/api/excel/allocation?hospitalId=${gm.id}&scenarioId=${sid}`;
+    expect((await unitsIn(`${base}&departmentId=${it.id}`)).units.sort()).toEqual(['Altyapı ve Sistemler', 'Kullanıcı Destek']);
+
+    const one = await unitsIn(`${base}&departmentId=${it.id}&unitId=${support.id}`);
+    expect(one.units).toEqual(['Kullanıcı Destek']);
+    expect(one.filterRows).toContainEqual(expect.arrayContaining(['Birim', 'Kullanıcı Destek']));
+    // departman verilmeden de birim tek başına süzer
+    expect((await unitsIn(`${base}&unitId=${infra.id}`)).units).toEqual(['Altyapı ve Sistemler']);
+
+    expect((await get(`${base}&departmentId=${it.id}&unitId=${hrUnit.id}`)).statusCode).toBe(404);
+    expect((await get(`${base}&unitId=7c1d2e3f-0000-4000-8000-000000000999`)).statusCode).toBe(404);
+    expect((await get(`${base}&unitId=abc`)).statusCode).toBe(400);
+  });
 });

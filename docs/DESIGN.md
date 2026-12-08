@@ -702,6 +702,59 @@ Stiller `web/src/styles/hospitals.css`; ekran `web/src/pages/HospitalsPage.tsx`;
   "Tümünü aç/daralt". Sürüklerken tutunma kapalı. Değişiklik listesi paneli ≥1600'de açık
   başlar (dört sütun panelle sığsın), daha darda kapalı.
 
+### Maliyet dağıtıcı (Task 14)
+
+Stiller `web/src/styles/allocation.css`; ekran `web/src/pages/AllocationPage.tsx`; bileşenler `web/src/allocation/`
+(`AllocationSetup`, `AllocationFigures`, `AllocationFlow`, `AllocationMatrix`, `DistributorToggle`); saf mantık
+`model.ts` (görünüm modeli: rakamlar, akışlar, matris, kapsam temizliği) ve `exportScope.ts` (Excel kapsamı ve notu),
+ikisi birim testli. Hesap istemcide `allocate()` ile, ekranın gösterdiği tarafta (canlı, canlıda artışlı görünüm, açık
+senaryo + ücret artışı). Metin her zaman `t()`, tutar `fmt.money` (kuruş tamsayı).
+
+- **Girdiler (`.alloc-setup`, tek yüzey):** solda "Kaynak hastane": ≤6 hastanede kart radyoları (`.alloc-card`; radyo
+  kartın tamamını kaplar, seçim mürekkep kenar + iç çizgi, odak halkası kartta), fazlasında gruplu `<Select>`
+  ("Dağıtıcı hastaneler" / "Diğer hastaneler"). Dağıtıcılar önce ve `<Tag>` "Dağıtıcı" taşır; kartta "n kişi kadroda".
+  Yöneticide altında seçili kaynağın dağıtıcı anahtarı (`Switch`, canlı ana veri notu). Sağda (≥1025 ince çizgiyle
+  ayrık) "Kapsam": Departman ve Birim seçimleri (departman yokken birimler departmana göre gruplu; birim seçilince
+  departmanı da gelir; departman değişince ona ait olmayan birim düşer) ve birincil "Dağıt" (bordo, tek tık) + kısa
+  açıklama. Bordro parametresi yoksa "Dağıt" `aria-disabled` ve neden yazılı.
+- **Dağıt'tan önce (`.alloc-ready`):** kesik çerçeveli davet: "Dağıtıma hazır", seçili kaynak + kapsam + kişi sayısı,
+  "Hesaplamak için Dağıt'a basın"; yanında sonucun soluk taslağı (kaynak çubuğu ve üç kademeli şerit).
+- **Açılış hareketi (yalnız ilk Dağıt):** rakamlar 0'dan sayar (`CountUp from=0`), kaynak çubuğu soldan açılır
+  (`springs.snappy`, `scaleX`), şeritler kendi dilimlerinden sırayla büyür (70 ms arayla), matris satırları sırayla
+  belirir (ilk 14 satır 25 ms arayla, sonrası birlikte). Sonra kaynak/kapsam/senaryo değişince yeniden oynamaz:
+  rakamlar eski değerden yeniye sayar, şerit ve dilimler yeni konumlarına CSS geçişiyle kayar (`--dur-base`), yeni
+  matris satırları anında gelir; düzen zıplamaz. Dağıt'a yeniden basmak açılışı bilerek tekrarlar. Azaltılmış harekette
+  hepsi anlık. Sonuç ekranın altında kalıyorsa görünür alana kaydırılır; canlı bölge dört rakamı okur.
+- **Üst rakamlar (`.alloc-figures`):** bir yüzeyde üç hücre (ince ayırıcı): "Kaynak toplam", "Dağıtılan" (hedef sayısı
+  ve kaynak payı), "Kaynakta kalan" (birden çok hastaneye hizmet verenlerin kaynağa ayırdığı pay); ayrı, kesik
+  çerçeveli yüzeyde "Dağıtılamayan (efor girilmemiş)" + kişi sayısı ve ne yapılacağı. Her etiketin önündeki işaret
+  akış çubuğundaki dilimle aynıdır (renk tek başına anlam taşımaz). Kaynak toplam = kalan + dağıtılamayan + Σ matris
+  (görünüm modeli testi).
+- **Akış şeritleri (`.alloc-flow`, grafik kitaplığı yok):** üstte kaynak çubuğu (bütün = kaynak toplamı; dilimler:
+  hedefler azalan, kaynakta kalan, dağıtılamayan), altında her biri için bir satır: ad | şerit | tutar + "kaynağın
+  %x". Şerit kaynak toplamına oranlıdır ve kaynak çubuğundaki diliminin tam altında başlar (konum CSSOM `--x`/`--w`,
+  baz puandan; dilim payları `splitByBp` ile toplamı tam %100). Hedef koyu mürekkep, kaynakta kalan çizgi grisi,
+  dağıtılamayan taralı. Fareyle satırın üstüne gelince satır ve dilimi öne çıkar, diğerleri geri çekilir (dokunmada
+  yok). Satırlar alt ızgarayla aynı sütunlarda; ≤720 şerit adın ve tutarın altında tam genişlik.
+- **Matris (`.alloc-matrix`, `TableWrap`):** satırlar departman (etiket + ara toplam, kalın) → birim (girintili;
+  birimsizler "Doğrudan departmana bağlı"); sütunlar kaynak dışındaki bütün hastaneler (hastane sırası, Excel ile
+  aynı), son sütun "Toplam" (ince sol çizgi), altta muhasebe cetveli toplam satırı (= Dağıtılan). Sıfır hücre soluk
+  "—" (ekran okuyucuya ₺0,00). Hedeflere dağıtımı olmayan gruplar gösterilmez; kaç tane olduğu tablonun altında yazılır
+  (tutarları kalan/dağıtılamayan rakamlarındadır). ≤1024 yatay kayar, ilk sütun yapışık.
+- **Excel'e aktar:** antetin eylem hücresinde (telefonda "İşlemler" menüsünde), yalnız sonuç varken. Aynı kapsamı ister
+  (`/api/excel/allocation?hospitalId&departmentId&unitId&scenarioId`). Canlı artışlı görünümde dosya artışsızdır:
+  etiket "Excel'e aktar (artışsız)", görünür not ve bildirim söyler (Task 12 deseni); arşivlenmiş senaryoda düğme
+  `aria-disabled` + not.
+- **Dağıtıcı işareti (yalnız yönetici):** burada anahtar, `/hastaneler`'de sütun başlığının sağında "…" menüsü
+  ("Hastane işlemleri": "Dağıtıcı olarak işaretle…" / "Dağıtıcı işaretini kaldır…"). İkisi aynı onay penceresini açar
+  (`DistributorToggle`: soru + "canlı ana veri, senaryoya değişiklik olarak eklenmez" + etkisi). Onayla
+  `PATCH /api/hospitals/:id`; rozet yalnız kaydedilmiş değeri gösterir (iyimser çizim yok: kayıttan sonra canlı yapı
+  yeniden çekilir, sonra bildirim). Hata: hiçbir şey değişmez, neden bildirilir. Senaryo görünümü hastaneleri canlıdan
+  aldığı için etki canlıda da senaryoda da hemen görünür. Kullanıcı rozetleri görür, anahtarı ve menüyü görmez.
+- **Yerleşim:** ≥1025 girdiler iki sütun, rakamlar 3 + 1. 721–1024 girdiler alt alta, rakamlar üç hücre + altında
+  dağıtılamayan, matris kayar. ≤720 kartlar ikişer, Dağıt tam genişlik, rakamlar alt alta (etiket solda, tutar sağda),
+  şeritler tam genişlik, matris kayar; antette yalnız "İşlemler" (Excel'e aktar + senaryo komutları).
+
 ## Hareket
 
 | Token | CSS | Motion (`web/src/motion.ts`) | Süre | Aşma | Kullanım |

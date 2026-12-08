@@ -12,16 +12,18 @@ export const COUNT_TRANSITION = { ...springs.count, restDelta: 0.001 } as const;
 /** İlerleme `p` (0 → 1) için ekrandaki tamsayı değer. */
 export const countFrame = (from: number, to: number, p: number) => (p >= 1 ? to : Math.round(from + (to - from) * p));
 
-export function CountUp({ value, format, className }: {
+export function CountUp({ value, format, className, from: initial }: {
   /** Tamsayı (ör. kuruş). Ara değerler tamsayıya yuvarlanır. */
   value: number;
   format: (n: number) => string;
   className?: string;
+  /** İlk çizimde bu değerden sayarak açılır (ör. dağıtım sonucu 0'dan); verilmezse ilk değer anında yazılır. */
+  from?: number;
 }) {
   const reduce = useReducedMotion();
   const visual = useRef<HTMLSpanElement>(null);
   /** Ekranda o an görünen değer: yarıda kesilen animasyon buradan devam eder. */
-  const shown = useRef<number | null>(null);
+  const shown = useRef<number | null>(initial ?? null);
 
   useLayoutEffect(() => {
     const el = visual.current;

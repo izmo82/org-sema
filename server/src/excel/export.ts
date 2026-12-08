@@ -91,7 +91,7 @@ export async function staffWorkbook(s: OrgState, costs: CostMap, ctx: ExportCont
 
 /** Dağıtım matrisi: satır departman/birim, sütun hedef hastane, son sütun toplam; altta kaynak özeti. */
 export async function allocationWorkbook(
-  s: OrgState, a: Allocation, ctx: ExportContext, filter: { departmentName: string | null },
+  s: OrgState, a: Allocation, ctx: ExportContext, filter: { departmentName: string | null; unitName?: string | null },
 ): Promise<{ buf: Buffer; rows: number }> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Organizasyon Şeması';
@@ -101,7 +101,9 @@ export async function allocationWorkbook(
   const dept = new Map(s.departments.map((d) => [d.id, d.name]));
   const unit = new Map(s.units.map((u) => [u.id, u.name]));
 
-  for (const [k, v] of [['Kaynak hastane', `${source.name} (${source.code})`], ['Departman', filter.departmentName ?? 'Tümü']] as const) {
+  for (const [k, v] of [
+    ['Kaynak hastane', `${source.name} (${source.code})`], ['Departman', filter.departmentName ?? 'Tümü'], ['Birim', filter.unitName ?? 'Tümü'],
+  ] as const) {
     const r = ws.addRow([safeCell(k), safeCell(v)]);
     r.getCell(1).font = { bold: true };
   }

@@ -27,7 +27,8 @@ const batchParams = z.strictObject({ batchId: idSchema });
 /** Onay/vazgeç gövdesi yok ya da boş nesne. */
 const emptyBody = z.union([z.undefined(), z.null(), z.strictObject({})]);
 const staffQuery = z.strictObject({ scenarioId: idSchema.optional() });
-const allocationQuery = z.strictObject({ hospitalId: idSchema, departmentId: idSchema.optional(), scenarioId: idSchema.optional() });
+/** Dağıtım kapsamı ekranla aynı: departman ve/veya birim (birim verilen departmana ait olmalı, yoksa 404). */
+const allocationQuery = z.strictObject({ hospitalId: idSchema, departmentId: idSchema.optional(), unitId: idSchema.optional(), scenarioId: idSchema.optional() });
 
 const isUniqueViolation = (e: unknown) => (e as { code?: unknown }).code === '23505';
 
@@ -188,10 +189,13 @@ export async function excelRoutes(app: FastifyInstance, ctx: AppCtx): Promise<vo
     if (!src.state.hospitals.some((h) => h.id === q.hospitalId)) throw notFound();
     const dept = q.departmentId === undefined ? null : src.state.departments.find((d) => d.id === q.departmentId);
     if (dept === undefined) throw notFound();
+    const unit = q.unitId === undefined ? null : src.state.units.find((u) => u.id === q.unitId);
+    if (unit === undefined || (unit && dept && unit.departmentId !== dept.id)) throw notFound();
+    const filter = dept || unit ? { ...(dept ? { departmentId: dept.id } : {}), ...(unit ? { unitId: unit.id } : {}) } : undefined;
     const costs = costPeople(src.state, src.params, src.info.raisePct);
-    const a = allocate(src.state, costs, q.hospitalId, dept ? { departmentId: dept.id } : undefined);
+    const a = allocate(src.state, costs, q.hospitalId, filter);
     const date = today();
-    const { buf, rows } = await allocationWorkbook(src.state, a, { ...src.info, date }, { departmentName: dept?.name ?? null });
+    const { buf, rows } = await allocationWorkbook(src.state, a, { ...src.info, date }, { departmentName: dept?.name ?? null, unitName: unit?.name ?? null });
     await audit(ctx.db, { actorId: actor.id, action: 'excel.export', resourceType: 'excel', detail: { kind: 'allocation', rows } });
     return sendXlsx(reply, `dagitim-${date}.xlsx`, buf);
   });

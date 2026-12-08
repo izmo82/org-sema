@@ -2,12 +2,14 @@
 // Başlık hep görünür (gövde kendi içinde kayar); sürüklemede kopya ve iniş etiketi başlığın altında kalır. Bırakma hedefi
 // sütunun tamamıdır; üzerinde durulan sütun [data-drop-over] ile işaretlenir (useHospitalDrag DOM'a yazar).
 // Başlıklar panoda aynı yükseklikte (pano ızgarası, alt ızgara: gövdeler aynı çizgiden başlar); dar sütunda iki tutar
-// birlikte alt alta dizilir (kapsayıcı sorgusu, hospitals.css).
-import type { Id } from '@os/domain';
+// birlikte alt alta dizilir (kapsayıcı sorgusu, hospitals.css). Yöneticide başlığın sağında hastane işlemleri menüsü
+// (dağıtıcı işareti; onaylı akış allocation/DistributorToggle). Kullanıcı yalnız rozeti görür.
+import type { Hospital, Id } from '@os/domain';
 import { motion } from 'motion/react';
 import { memo, useEffect, useRef } from 'react';
 import { Tag } from '../components/Data.tsx';
 import { CountUp } from '../components/CountUp.tsx';
+import { MenuButton } from '../components/Menu.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import type { BoardColumn, BoardDepartment } from './board.ts';
@@ -16,7 +18,7 @@ import { RosterGroup, type RosterCtx } from './RosterGroup.tsx';
 
 const money = (n: number) => fmt.money(n);
 
-export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onToggle, ctx, dragKey, current }: {
+export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onToggle, ctx, dragKey, current, onDistributor, distributorPending = false }: {
   column: BoardColumn;
   isOpen: (hospitalId: Id, groupKey: string) => boolean;
   onToggle: (hospitalId: Id, groupKey: string) => void;
@@ -24,6 +26,10 @@ export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onT
   dragKey: string | null;
   /** Telefonda gösterilen sütun (diğerleri ekran okuyucudan gizlenmez; yalnız kaydırma konumu). */
   current: boolean;
+  /** Yöneticide: dağıtıcı işaretini değiştirme isteği (onay kutusunu açar). Yoksa menü çizilmez. */
+  onDistributor?: (h: Hospital) => void;
+  /** Bu hastanenin işareti kaydediliyor (menü öğesi kapalı). */
+  distributorPending?: boolean;
 }) {
   const h = column.hospital;
   const headId = `hosp-${h.id}`;
@@ -42,6 +48,22 @@ export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onT
             )}
           </span>
           <span className="hosp-col__count num">{t('hospitals.people', { n: fmt.count(column.headcount) })}</span>
+          {onDistributor && (
+            <MenuButton
+              className="hosp-col__menu"
+              variant="icon"
+              float
+              icon="more"
+              label={t('distributor.columnActions', { name: h.name })}
+              items={[{
+                key: 'distributor',
+                icon: 'distribute',
+                label: t(h.isDistributor ? 'distributor.unmark' : 'distributor.mark'),
+                disabled: distributorPending,
+                onSelect: () => { if (!distributorPending) onDistributor(h); },
+              }]}
+            />
+          )}
         </div>
         <dl className="hosp-col__figures">
           <div className="hosp-fig" title={t('hospitals.payrollCostHint')}>

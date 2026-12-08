@@ -175,3 +175,24 @@ Doğrulanmayan / sınırlar:
 - Değişiklik listesinden birime gitme (`unit:` odağı): birimin üyelerinin bulunduğu her hastanede grup açılır; ilk
   hastanenin sütunu gösterilir (telefonda ona geçilir) ve oradaki grup başlığı ile bütün üyeler vurgulanır. Diğer
   hastanelerdeki üyeler açık ama vurgusuz.
+
+## Maliyet dağıtıcı (Task 14, 2026-12-08)
+
+`/dagitim`: kaynak hastane (dağıtıcılar önce, rozetli), departman/birim kapsamı ve tek tık "Dağıt". Kaynağın
+kadrosundaki kişilerin yıllık maliyeti (12 ay) eforlarına göre hedef hastanelere bölünür; hesap istemcide
+`allocate()` ile ekranın gösterdiği tarafta (canlı, canlıda artışlı görünüm, açık senaryo + ücret artışı). Üst rakamlar
+(kaynak toplam, dağıtılan, kaynakta kalan, ayrıca dağıtılamayan), akış şeritleri ve departman/birim × hedef hastane
+matrisi. "Excel'e aktar" aynı kapsamı sunucudan ister; `/api/excel/allocation` artık isteğe bağlı `unitId` alır
+(birim verilen departmana ait değilse ya da yoksa 404). Dağıtıcı işareti (yönetici) burada anahtar, `/hastaneler`
+sütun başlığında menü; ikisi de onaylı `PATCH /api/hospitals/:id`. Tasarım: docs/DESIGN.md "Maliyet dağıtıcı (Task 14)".
+
+Ekran = alan modeli = Excel (büyük tohum, Genel Müdürlük + Bilgi Teknolojileri, 2026 parametreleri, canlı):
+kaynak toplam ₺21.843.009,30; dağıtılan ₺4.307.290,67 (Merkez ₺1.035.062,44, Kuzey ₺2.237.165,79, Güney
+₺1.035.062,44); kaynakta kalan ₺3.082.290,86; dağıtılamayan ₺14.453.427,77. Betik: `.superpowers/walk/t14step2.ts`.
+
+Doğrulanmayan / sınırlar:
+- Canlı artışlı görünümde dosya artışsızdır (sunucu canlı artışı hesaplamaz); ekran bunu etiket, not ve bildirimle
+  söyler. Onaylanmış senaryoda ekran canlı + işlemleri gösterir, dosya canlıyı (Task 12'den gelen davranış).
+- Sunucu dışa aktarmada bu yılın parametresi yoksa en son yılı, ekran bu yıldan önceki en son yılı kullanır; ikisi
+  yalnız gelecek yıl parametresi girilmiş ve bu yılınki yokken ayrışır.
+- Gerçek dokunmatik cihaz, Safari ve Firefox denenmedi; dokunma CDP ile benzetildi.

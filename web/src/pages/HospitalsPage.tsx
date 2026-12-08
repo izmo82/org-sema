@@ -41,6 +41,7 @@ import type { RosterCtx } from '../hospitals/RosterGroup.tsx';
 import { esc } from '../hospitals/dragDom.ts';
 import { enterTransition } from '../hospitals/entry.ts';
 import { useHospitalDrag } from '../hospitals/useHospitalDrag.ts';
+import { useDistributorToggle } from '../allocation/DistributorToggle.tsx';
 
 /** Sayfa antetin altından ekranın sonuna kadar: üst kenar ölçülür (antet telefonda iki satıra sarar). */
 function useFillHeight() {
@@ -95,6 +96,7 @@ function HospitalsScreen() {
   /** Pano ilk kez çizildi mi: ondan sonra doğan satır/grup/bölüm açılarak girer (entry.ts), ilk yüklemede girmez. */
   const ready = useRef(false);
   const phoneCmds = useScenarioPhoneCommands();
+  const distributor = useDistributorToggle();
   const { live, paramsRows, scenario, shown, view, canEdit, diff } = sc;
   const state = shown?.state ?? live;
   const picked = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows) : null), [paramsRows]);
@@ -415,6 +417,8 @@ function HospitalsScreen() {
                       ctx={ctxs.get(c.hospital.id)!}
                       dragKey={drag.session?.key ?? null}
                       current={phone && i === current}
+                      onDistributor={isAdmin ? distributor.request : undefined}
+                      distributorPending={distributor.pendingId === c.hospital.id}
                     />
                   ))}
                 </motion.div>
@@ -448,6 +452,7 @@ function HospitalsScreen() {
         </>
       )}
       {phoneCmds.dialogs}
+      {distributor.dialog}
       {canEdit && scenario && (
         <>
           <ApproveDialog

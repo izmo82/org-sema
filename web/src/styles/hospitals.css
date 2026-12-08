@@ -76,6 +76,9 @@
 }
 /* Başlık satırı: ad hücresi (ad + Dağıtıcı) esner, kişi sayısı sağda tek satır */
 .hosp-col__title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: var(--s-1) var(--s-2); }
+/* Yöneticide üçüncü hücre: hastane işlemleri menüsü (dağıtıcı işareti); başlığın ilk satırına hizalı */
+.hosp-col__title:has(> .hosp-col__menu) { grid-template-columns: minmax(0, 1fr) auto auto; }
+.hosp-col__menu { align-self: center; margin: calc(-1 * var(--s-1)) calc(-1 * var(--s-2)) calc(-1 * var(--s-1)) 0; }
 .hosp-col__name-cell { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); min-width: 0; }
 .hosp-col__name { font-size: var(--fs-lg); font-weight: var(--fw-heading); line-height: var(--lh-snug); overflow-wrap: anywhere; }
 .hosp-col__dist { align-self: center; display: inline-flex; }
