@@ -11,7 +11,7 @@ export interface MenuItem {
   label: string;
   /** Öğenin altında ikinci satır (ör. dosyanın neyi içerdiği); ekran okuyucuya açıklama olarak bağlanır. */
   note?: string;
-  /** Seçilemez öğe: görünür, odaklanır, notu okunur; seçince bir şey olmaz. */
+  /** Devre dışı görünen öğe (`aria-disabled`, soluk): odaklanır, notu okunur; seçilince menü kapanır ve `onSelect` nedenini bildirir. */
   disabled?: boolean;
   icon?: IconName;
   onSelect: () => void;
