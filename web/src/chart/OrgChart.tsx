@@ -985,7 +985,8 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       toggle(id);
-    } else if ((e.key === 'e' || e.key === 'E') && !e.shiftKey && nodeActions) {
+    } else if ((e.key === 'e' || e.key === 'E') && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && nodeActions) {
+      // E: ilk eylem (Düzenle). Ctrl/Cmd/Alt+E tarayıcıya kalır (yukarıdaki erken dönüş; burada da açık).
       const n = byId.get(id);
       const first = n ? nodeActions({ id, kind: n.kind, refId: n.refId })?.[0] : undefined;
       if (first) {

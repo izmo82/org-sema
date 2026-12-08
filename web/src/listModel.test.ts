@@ -104,3 +104,15 @@ describe('kadro hastanesi kısa kodu (dar sütun; tam ad başlıkta)', () => {
     expect(row.payrollHospital).toBe(h.name);
   });
 });
+
+describe('listBarCommands (fix round 1 Z1): boş kuruluş çıkmaz sokak değildir', async () => {
+  const { listBarCommands } = await import('./listModel.ts');
+  it('hiç çalışan yokken yöneticide "Yeni kişi (işe giriş)" yine görünür; daralt/dışa aktar gizli', () => {
+    expect(listBarCommands(0, true)).toEqual({ bar: true, toggle: false, exportFile: false, hire: true });
+    expect(listBarCommands(0, false)).toEqual({ bar: false, toggle: false, exportFile: false, hire: false });
+  });
+  it('çalışan varken önceki eylemler değişmez', () => {
+    expect(listBarCommands(5, false)).toEqual({ bar: true, toggle: true, exportFile: true, hire: false });
+    expect(listBarCommands(5, true)).toEqual({ bar: true, toggle: true, exportFile: true, hire: true });
+  });
+});

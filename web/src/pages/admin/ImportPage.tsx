@@ -3,15 +3,16 @@
 // "İçe al" kapalı) → içe al → sonuç. Durum makinesi admin/importModel.ts'te (testli).
 // Önizleme yalnız bileşen belleğinde: URL'ye, localStorage/IndexedDB'ye, günlüğe yazılmaz. Önizleme açıkken çıkılırsa
 // (Vazgeç, başka dosya, başka ekran, sekme kapanması) sunucudaki önizleme iptal edilir (discard); başka ekrana geçişte
-// önce onay sorulur. Süresi dolan önizleme (batchExpired) dosya adımına döner; canlı bu arada değiştiyse (stale) "İçe al"
+// önce onay sorulur. Açık önizleme yalnız sihirbaz durumundan türetilir (openBatchOf): içe alma sürerken iptal
+// gönderilmez; sayfadan çıkıldıktan sonra gelen önizleme yanıtı sahiplenilmez, iptal edilir (adoptsPreview). Süresi dolan önizleme (batchExpired) dosya adımına döner; canlı bu arada değiştiyse (stale) "İçe al"
 // kapanır ve aynı dosya yeniden önizlenir.
 import { useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useId, useReducer, useRef, useState, type DragEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useReducer, useRef, useState, type DragEvent, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { api, ApiError, describeError } from '../../api.ts';
 import {
-  canCommit, errorText, fileProblem, importReducer, initialImport, previewCards, problemText, stepOf, structureCounts,
-  type Counts, type ImportErrorRow, type ImportPreview, type WizardStep,
+  acceptsFile, adoptsPreview, canCommit, errorText, fileProblem, importReducer, initialImport, openBatchOf, previewCards, problemText,
+  stepOf, structureCounts, type Counts, type ImportErrorRow, type ImportPreview, type ImportState, type WizardStep,
 } from '../../admin/importModel.ts';
 import { TableWrap } from '../../components/Data.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
@@ -43,26 +44,34 @@ export function ImportPage() {
   const previewHead = useRef<HTMLHeadingElement>(null);
   /** Yeniden önizleme (stale) için seçilen dosya; yalnız bellekte. */
   const fileRef = useRef<File | null>(null);
-  /** Sunucuda açık (içe alınmamış) önizleme; çıkışta iptal edilir. */
-  const openBatch = useRef<string | null>(null);
+  /** Olay işleyicileri ve çıkış için güncel sihirbaz durumu (açık önizleme bundan türetilir; elle tutulmaz). */
+  const state = useRef<ImportState>(s);
+  useLayoutEffect(() => { state.current = s; }, [s]);
+  /** İptali gönderilmiş önizleme: çıkışta ikinci kez gönderilmez. */
+  const discarded = useRef<string | null>(null);
+  const mounted = useRef(true);
 
   const preview: ImportPreview | null = s.step === 'preview' || s.step === 'committing' ? s.preview : null;
-  useEffect(() => { openBatch.current = preview && s.step !== 'result' ? preview.batchId : null; });
 
-  // sayfa kapanırken ya da ekrandan çıkılırken açık önizleme iptal edilir (yanıt beklenmez)
+  // sayfa kapanırken ya da ekrandan çıkılırken açık önizleme iptal edilir (yanıt beklenmez; içe alınırken gönderilmez)
   useEffect(() => {
-    const onHide = () => { if (openBatch.current) api.sendKeepalive(discardPath(openBatch.current)); };
+    mounted.current = true;
+    const onHide = () => {
+      const id = openBatchOf(state.current);
+      if (id && id !== discarded.current) { discarded.current = id; api.sendKeepalive(discardPath(id)); }
+    };
     window.addEventListener('pagehide', onHide);
     return () => {
+      mounted.current = false;
       window.removeEventListener('pagehide', onHide);
       onHide();
     };
   }, []);
 
   const discard = useCallback(async () => {
-    const id = openBatch.current;
-    openBatch.current = null;
-    if (!id) return;
+    const id = openBatchOf(state.current);
+    if (!id || id === discarded.current) return;
+    discarded.current = id;
     try { await api.send('POST', discardPath(id)); } catch { /* zaten kapanmış ya da süresi dolmuş: sorun değil */ }
   }, []);
 
@@ -76,14 +85,21 @@ export function ImportPage() {
       dispatch({ type: 'failed', code: problem });
       return;
     }
+    // önceki önizleme sessizce iptal edilir (Başka dosya seç, Önizlemeyi yenile)
     await discard();
     fileRef.current = file;
     dispatch({ type: 'upload', fileName: file.name });
+    state.current = { step: 'uploading', fileName: file.name };
     const fd = new FormData();
     fd.append('file', file, file.name);
     try {
       const p = await api.send<ImportPreview>('POST', '/api/excel/import/preview', fd);
-      openBatch.current = p.batchId;
+      if (!adoptsPreview(state.current, mounted.current)) {
+        // sayfadan çıkıldı ya da sihirbaz sıfırlandı: sunucuda açık kalmasın
+        discarded.current = p.batchId;
+        api.sendKeepalive(discardPath(p.batchId));
+        return;
+      }
       dispatch({ type: 'previewed', preview: p });
       requestAnimationFrame(() => previewHead.current?.focus());
     } catch (e) {
@@ -97,7 +113,6 @@ export function ImportPage() {
     dispatch({ type: 'commit' });
     try {
       const r = await api.send<{ applied: Counts }>('POST', `/api/excel/import/${encodeURIComponent(batchId)}/commit`);
-      openBatch.current = null;
       fileRef.current = null;
       // tüm ekranlar (şema, liste, hastaneler, dağıtım) canlıyı yeniden çeker
       await qc.invalidateQueries({ queryKey: keys.org });
@@ -105,11 +120,12 @@ export function ImportPage() {
       requestAnimationFrame(() => resultHead.current?.focus());
     } catch (e) {
       const code = e instanceof ApiError ? e.code : 'generic';
-      if (code === 'batchExpired' || code === 'batchClosed') openBatch.current = null;
+      // süresi dolan/kapanan önizleme reducer'da dosya adımına döner (açık önizleme kalmaz; iptal sessiz)
       dispatch({ type: 'failed', code });
     }
   };
 
+  /** Vazgeç: önizleme iptal edilir ve bildirilir (bildirim yalnız Vazgeç ile çıkış onayında). */
   const reset = async () => {
     await discard();
     fileRef.current = null;
@@ -117,6 +133,11 @@ export function ImportPage() {
     toast.show(t('import.discarded'), 'success');
     requestAnimationFrame(() => dropBtn.current?.focus());
   };
+  /**
+   * Başka dosya seç: dosya seçici kullanıcı etkileşimi içinde, eşzamanlı açılır (girdi sayfa düzeyinde hep çizili).
+   * Önceki önizleme yeni dosya yüklenirken sessizce iptal edilir; seçici kapatılırsa önizleme olduğu gibi kalır.
+   */
+  const chooseFile = () => { input.current?.click(); };
   const refresh = () => { if (fileRef.current) void upload(fileRef.current); };
 
   const downloadTemplate = async () => {
@@ -162,6 +183,21 @@ export function ImportPage() {
         })}
       </ol>
 
+      {/* dosya girdisi adımdan bağımsız hep çizili: önizlemede "Başka dosya seç" seçiciyi doğrudan açar */}
+      <input
+        ref={input}
+        type="file"
+        className="sr-only import-input"
+        tabIndex={-1}
+        aria-hidden="true"
+        accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file && acceptsFile(state.current)) void upload(file);
+        }}
+      />
+
       {step === 'file' && (
         <section className="import-panel" aria-labelledby={`${uid}-file`}>
           <h2 id={`${uid}-file`} className="sr-only">{t('import.step.file')}</h2>
@@ -178,7 +214,7 @@ export function ImportPage() {
             onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver(false); }}
             onDrop={onDrop}
-            onClick={(e) => { if (e.target === e.currentTarget && !busyUpload) input.current?.click(); }}
+            onClick={(e) => { if (e.target === e.currentTarget && !busyUpload) chooseFile(); }}
             aria-busy={busyUpload || undefined}
           >
             <Icon name="file" size={32} className="dropzone__icon" />
@@ -186,12 +222,16 @@ export function ImportPage() {
               <p className="dropzone__title" role="status">{t('import.uploading', { file: s.fileName })}</p>
             ) : (
               <>
-                <p className="dropzone__title">{t('import.drop')}</p>
+                {/* dokunmatikte "bırakın" denmez (pointer: coarse); başlık ikisinden biri görünür */}
+                <p className="dropzone__title">
+                  <span className="dropzone__fine">{t('import.dropFine')}</span>
+                  <span className="dropzone__coarse">{t('import.dropCoarse')}</span>
+                </p>
                 <button
                   ref={dropBtn}
                   type="button"
                   className="button button--primary"
-                  onClick={() => input.current?.click()}
+                  onClick={chooseFile}
                   aria-describedby={`${uid}-drop-hint${s.step === 'file' && s.problem ? ` ${uid}-problem` : ''}`}
                 >
                   <Icon name="upload" size={16} />{t('import.choose')}
@@ -199,19 +239,6 @@ export function ImportPage() {
               </>
             )}
             <p id={`${uid}-drop-hint`} className="field-hint">{t('import.dropHint')}</p>
-            <input
-              ref={input}
-              type="file"
-              className="sr-only"
-              tabIndex={-1}
-              aria-hidden="true"
-              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file) void upload(file);
-              }}
-            />
           </div>
           {s.step === 'file' && s.problem && (
             <div className="notice notice--danger" role="alert" id={`${uid}-problem`}>
@@ -234,7 +261,7 @@ export function ImportPage() {
           committable={canCommit(s)}
           onCommit={() => { void commit(); }}
           onCancel={() => { void reset(); }}
-          onAnother={() => { void reset().then(() => input.current?.click()); }}
+          onAnother={chooseFile}
           onRefresh={refresh}
         />
       )}
@@ -270,7 +297,10 @@ export function ImportPage() {
               onClick={() => {
                 const go = leave?.go;
                 setLeave(null);
-                void discard().then(() => go?.());
+                void discard().then(() => {
+                  toast.show(t('import.discarded'), 'success');
+                  go?.();
+                });
               }}
             >
               {t('import.leaveConfirm')}
@@ -309,12 +339,13 @@ function PreviewPanel({ uid, headRef, fileName, preview, committing, stale, prob
         <Icon name="file" size={18} /><span>{t('import.previewOf', { file: fileName })}</span>
       </h2>
 
-      <ul className="import-cards">
+      {/* özet şeridi: dört hücre, ince çizgilerle ayrılır; ton yalnız küçük nokta (eklenecek, dosyada yok) */}
+      <ul className="import-figures">
         {previewCards(sum).map((c) => (
-          <li key={c.key} className={`import-card import-card--${c.key}`}>
-            <span className="import-card__n num">{fmt.count(c.n)}</span>
-            <span className="import-card__label">{t(`import.card.${c.key}` as TrKey)}</span>
-            <span className="import-card__hint">{t(`import.card.${c.key}Hint` as TrKey)}</span>
+          <li key={c.key} className={`import-figure import-figure--${c.key}`}>
+            <span className="import-figure__n num">{fmt.count(c.n)}</span>
+            <span className="import-figure__label">{t(`import.card.${c.key}` as TrKey)}</span>
+            <span className="import-figure__hint">{t(`import.card.${c.key}Hint` as TrKey)}</span>
           </li>
         ))}
       </ul>
@@ -375,12 +406,9 @@ function PreviewPanel({ uid, headRef, fileName, preview, committing, stale, prob
         <button type="button" className="button button--secondary" onClick={onAnother} disabled={committing}>
           <Icon name="upload" size={16} />{t('import.another')}
         </button>
-        {stale && (
-          <button type="button" className="button button--secondary" onClick={onRefresh}>{t('import.refresh')}</button>
-        )}
         <button
           type="button"
-          className="button button--primary"
+          className={stale ? 'button button--secondary' : 'button button--primary'}
           onClick={onCommit}
           disabled={!committable}
           aria-busy={committing || undefined}
@@ -388,9 +416,13 @@ function PreviewPanel({ uid, headRef, fileName, preview, committing, stale, prob
         >
           <Icon name="import" size={16} />{committing ? t('import.committing') : t('import.commit')}
         </button>
+        {/* canlı değişti: birincil eylem önizlemeyi yenilemek; İçe al ikincil ve kapalı */}
+        {stale && (
+          <button type="button" className="button button--primary" onClick={onRefresh}>{t('import.refresh')}</button>
+        )}
       </div>
-      {!committable && !committing && (
-        <p id={reasonId} className="field-hint import-actions__reason">{hasErrors ? t('import.commitBlocked') : stale ? t('err.stale') : ''}</p>
+      {!committable && !committing && (hasErrors || stale) && (
+        <p id={reasonId} className="field-hint import-actions__reason">{hasErrors ? t('import.commitBlocked') : t('import.staleReason')}</p>
       )}
     </section>
   );

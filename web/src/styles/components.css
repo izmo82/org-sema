@@ -44,7 +44,7 @@
 .icon-button--sm { width: 1.75rem; height: 1.75rem; }
 
 /* --- Alanlar --- */
-.field { display: grid; gap: var(--s-1); }
+.field { display: grid; gap: var(--s-1); align-content: start; }
 .field__label { font-size: var(--fs-sm); font-weight: var(--fw-label); font-stretch: var(--wdth-label); color: var(--ink); }
 .field-hint { font-size: var(--fs-sm); color: var(--ink-3); line-height: var(--lh-snug); }
 .field-error { font-size: var(--fs-sm); color: var(--danger); font-weight: var(--fw-medium); }

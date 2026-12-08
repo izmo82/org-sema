@@ -1,6 +1,9 @@
 // Bilgi kartı: bağlı öğenin üzerine gelince 120 ms sonra, klavye odağıyla hemen açılır; Esc kapatır.
-// Kenara sığmazsa karşı tarafa çevrilir, çapraz eksende ekrana sıkıştırılır. Etkileşimsiz içerik içindir
-// (role=tooltip, bağlı öğeye aria-describedby).
+// Kenara sığmazsa karşı tarafa çevrilir, çapraz eksende ekrana sıkıştırılır. İçerik düğme de taşıyabilir
+// (şema kartındaki yönetici eylemleri: Düzenle, Kişi ekle); kartın içine gelinince açık kalır, içi kaydırılabilir.
+// Rol hâlâ role=tooltip + bağlı öğeye aria-describedby: düğmeler ekran okuyucuda kartın açıklaması olarak gelir;
+// aynı eylemler klavyeyle E kısayolundan ve /liste, /hastaneler ekranlarından da erişilir. Açıklama/iletişim kutusu
+// rolüne geçiş ayrı iş olarak izlenir.
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';

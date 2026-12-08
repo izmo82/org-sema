@@ -164,3 +164,12 @@ export function exportScope(o: { filtered: boolean; liveRaise: boolean; scenario
   const differs = o.filtered || d.raiseDiffers;
   return { label: differs ? 'list.exportAllStaff' : 'list.export', notes, allStaffToast: differs, disabled: false };
 }
+
+/**
+ * Personel listesi antet eylemleri. Daralt ve dışa aktar yalnız çalışan varken; "Yeni kişi (işe giriş)" yöneticide
+ * her zaman (boş kuruluşta ilk kişi buradan eklenir: çıkmaz sokak olmaz).
+ */
+export function listBarCommands(activeTotal: number, canHire: boolean): { bar: boolean; toggle: boolean; exportFile: boolean; hire: boolean } {
+  const some = activeTotal > 0;
+  return { bar: some || canHire, toggle: some, exportFile: some, hire: canHire };
+}

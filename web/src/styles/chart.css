@@ -432,3 +432,6 @@
 }
 /* Canlı düzeltme (Task 15b; yönetici): kart eylemleri */
 .ncard__actions { display: flex; flex-wrap: wrap; gap: var(--s-2); padding-top: var(--s-3); border-top: 1px solid var(--line); }
+/* kısılmış (içi kayan) kartta altlık kartın alt kenarına yapışır; alt boşluğu kartın iç boşluğunu karşılar (kaymayan kartta görünüm aynı) */
+.ncard__foot { display: grid; gap: var(--s-3); }
+.hovercard .ncard__foot { position: sticky; bottom: calc(-1 * var(--s-4)); z-index: 1; margin-bottom: calc(-1 * var(--s-4)); padding-bottom: var(--s-4); background: var(--surface); }

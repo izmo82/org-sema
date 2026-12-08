@@ -76,3 +76,37 @@ describe('önizleme kartları ve hata satırları', () => {
     expect(errorText({ sheet: 'Personel', row: 3, column: 'Ad', code: 'required', message: '' })).toBe('Zorunlu alan boş.');
   });
 });
+
+describe('açık önizlemenin sahipliği (fix round 1 Z3): yalnız sihirbaz durumundan türetilir', async () => {
+  const { openBatchOf, adoptsPreview } = await import('./importModel.ts');
+  it('yalnız önizleme adımında açık önizleme var; içe alınırken iptal edilecek önizleme yok', () => {
+    expect(openBatchOf(initialImport)).toBeNull();
+    expect(openBatchOf({ step: 'uploading', fileName: 'a.xlsx' })).toBeNull();
+    expect(openBatchOf({ step: 'preview', fileName: 'a.xlsx', preview: preview() })).toBe('b1');
+    expect(openBatchOf({ step: 'preview', fileName: 'a.xlsx', preview: preview(), stale: true, problem: { code: 'stale' } })).toBe('b1');
+    // içe alma sürerken çıkışta iptal (keepalive) gönderilmez: aksi hâlde içe alma batchClosed ile düşebilir
+    expect(openBatchOf({ step: 'committing', fileName: 'a.xlsx', preview: preview() })).toBeNull();
+    expect(openBatchOf({ step: 'result', fileName: 'a.xlsx', applied: { add: 1, update: 0, unchanged: 0 } })).toBeNull();
+  });
+  it('önizleme yanıtı yalnız yükleme sürüyorsa sahiplenilir; sonra gelen (sıfırlanmış ya da ayrılmış) yanıt iptal edilir', () => {
+    expect(adoptsPreview({ step: 'uploading', fileName: 'a.xlsx' }, true)).toBe(true);
+    expect(adoptsPreview({ step: 'uploading', fileName: 'a.xlsx' }, false)).toBe(false);
+    expect(adoptsPreview(initialImport, true)).toBe(false);
+    expect(adoptsPreview({ step: 'preview', fileName: 'a.xlsx', preview: preview() }, true)).toBe(false);
+    // reducer da yükleme dışında gelen önizlemeyi yok sayar
+    expect(importReducer(initialImport, { type: 'previewed', preview: preview() })).toBe(initialImport);
+  });
+});
+
+describe('sayfa düzeyindeki dosya girdisi (fix round 1 C1): her adımda çizili, seçim yalnız iş sürmüyorken kabul', async () => {
+  const { acceptsFile } = await import('./importModel.ts');
+  it('dosya, önizleme (Başka dosya seç) ve sonuç adımında seçilen dosya yüklenir; yükleme ve içe alma sürerken yok sayılır', () => {
+    expect(acceptsFile(initialImport)).toBe(true);
+    expect(acceptsFile({ step: 'file', problem: { code: 'batchExpired' } })).toBe(true);
+    expect(acceptsFile({ step: 'preview', fileName: 'a.xlsx', preview: preview() })).toBe(true);
+    expect(acceptsFile({ step: 'preview', fileName: 'a.xlsx', preview: preview(), stale: true, problem: { code: 'stale' } })).toBe(true);
+    expect(acceptsFile({ step: 'result', fileName: 'a.xlsx', applied: { add: 1, update: 0, unchanged: 0 } })).toBe(true);
+    expect(acceptsFile({ step: 'uploading', fileName: 'a.xlsx' })).toBe(false);
+    expect(acceptsFile({ step: 'committing', fileName: 'a.xlsx', preview: preview() })).toBe(false);
+  });
+});

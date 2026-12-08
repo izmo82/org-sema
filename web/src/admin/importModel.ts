@@ -61,6 +61,24 @@ export function importReducer(s: ImportState, a: ImportAction): ImportState {
   }
 }
 
+/**
+ * Sunucuda açık (içe alınmamış) önizleme: yalnız önizleme adımında. İçe alma sürerken null: çıkışta iptal (keepalive)
+ * gönderilmez, yoksa sunucuda iptal içe almadan önce kilidi alıp içe almayı batchClosed ile düşürebilirdi.
+ */
+export function openBatchOf(s: ImportState): string | null {
+  return s.step === 'preview' ? s.preview.batchId : null;
+}
+
+/** Gelen önizleme yanıtı sahiplenilir mi: yalnız yükleme sürüyorsa ve sayfa açıksa; değilse sunucuda iptal edilir. */
+export function adoptsPreview(s: ImportState, mounted: boolean): boolean {
+  return mounted && s.step === 'uploading';
+}
+
+/** Sayfa düzeyindeki (her adımda çizili) dosya girdisinin seçimi kabul edilir mi: yükleme ya da içe alma sürmüyorsa. */
+export function acceptsFile(s: ImportState): boolean {
+  return s.step !== 'uploading' && s.step !== 'committing';
+}
+
 export function canCommit(s: ImportState): boolean {
   return s.step === 'preview' && s.preview.summary.errorCount === 0 && !s.stale;
 }

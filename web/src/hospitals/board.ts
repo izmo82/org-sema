@@ -72,3 +72,9 @@ export function effortKeptPeople(view: OrgState, ops: readonly ScenarioOp[], res
   }
   return out;
 }
+
+/** Hastane kadroları antet eylemleri: aç/daralt yalnız çalışan varken; "Hastane ekle" yöneticide her zaman (boş kuruluş). */
+export function hospitalBarCommands(activePeople: number, canAdd: boolean): { bar: boolean; toggle: boolean; addHospital: boolean } {
+  const some = activePeople > 0;
+  return { bar: some || canAdd, toggle: some, addHospital: canAdd };
+}

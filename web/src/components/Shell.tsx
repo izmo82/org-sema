@@ -396,12 +396,13 @@ export function Shell({ children }: { children?: ReactNode }) {
           ref={setBarEl}
           className="title-block"
           aria-label={t('scenarioBar.label')}
-          data-main={counts.main > 0 ? 'screen' : 'hint'}
+          data-main={counts.main > 0 ? 'screen' : hint !== '' ? 'hint' : 'none'}
           data-scope={counts.scope > 0 ? '1' : '0'}
         >
           <ContextCell scenario={scenario} />
           <div className="title-block__slot" ref={setScopeEl} />
-          {counts.main === 0 && (
+          {/* ipucu boşsa (ör. içe aktarma) boş öğe çizilmez: tablette ikinci satırda boş şerit ve çift çizgi kalmazdı */}
+          {counts.main === 0 && hint !== '' && (
             <div className="title-block__main"><p className="title-block__hint">{hint}</p></div>
           )}
           <div className="title-block__main" ref={setMainEl} hidden={counts.main === 0} />

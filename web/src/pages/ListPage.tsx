@@ -22,7 +22,7 @@ import { EMPTY_FILTER, isEmptyFilter, matchPerson } from '../filter.ts';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { exportNoteVisible } from '../exportDisclosure.ts';
-import { buildList, exportScope, type ListRow } from '../listModel.ts';
+import { buildList, exportScope, listBarCommands, type ListRow } from '../listModel.ts';
 import { pickPayrollParams } from '../chart/payrollYear.ts';
 import { departmentTones } from '../chart/tones.ts';
 import { useSession } from '../session.tsx';
@@ -75,6 +75,8 @@ function ListScreen() {
   // Telefonda senaryodayken katlanan "Yeni senaryo" ve ücret artışı İşlemler menüsünde (şemanın Düzenle sırasıyla)
   const phoneCmds = useScenarioPhoneCommands();
   const liveEdits = useLiveEdits();
+  /** Yöneticide sağda düzenle sütunu (satır başı başlığı ve toplamlar buna göre yayılır). */
+  const cols = liveEdits.enabled ? COLS + 1 : COLS;
   const [filter, setFilter] = useUrlFilter();
   const shownFilter = useDeferredValue(filter);
   const [sort, setSort] = useState<SortState | null>({ key: 'name', dir: 'asc' });
@@ -137,10 +139,11 @@ function ListScreen() {
   }, [scope.disabled, scope.allStaffToast, scenario, toast]);
 
   // Telefonda (≤720) görünür eylem en çok iki: "Filtre" (sayfada) ve bu menü; genişte düğmeler ayrı
+  const bar = listBarCommands(activeTotal, liveEdits.enabled);
   const menuItems: MenuItem[] = [
-    { key: 'export', label: exportLabel, note: exportNotes || undefined, disabled: scope.disabled, icon: 'download', onSelect: () => { if (!exporting) void runExport(); } },
-    { key: 'toggle', label: allCollapsed ? t('list.expandAll') : t('list.collapseAll'), onSelect: toggleAll },
-    ...(liveEdits.enabled ? [{ key: 'hire', label: t('hire.action'), icon: 'plus' as const, onSelect: () => liveEdits.open({ kind: 'hire', nodeId: null }) }] : []),
+    ...(bar.exportFile ? [{ key: 'export', label: exportLabel, note: exportNotes || undefined, disabled: scope.disabled, icon: 'download' as const, onSelect: () => { if (!exporting) void runExport(); } }] : []),
+    ...(bar.toggle ? [{ key: 'toggle', label: allCollapsed ? t('list.expandAll') : t('list.collapseAll'), onSelect: toggleAll }] : []),
+    ...(bar.hire ? [{ key: 'hire', label: t('hire.action'), icon: 'plus' as const, onSelect: () => liveEdits.open({ kind: 'hire', nodeId: null }) }] : []),
     ...phoneCmds.items,
   ];
 
@@ -187,12 +190,15 @@ function ListScreen() {
               ? t('list.scope', { shown: fmt.count(matching), total: fmt.count(activeTotal) })
               : t('chart.scope', { departments: fmt.count(state.departments.length), people: fmt.count(activeTotal) })}
           </BarScope>
-          {activeTotal > 0 && (
+          {bar.bar && (
             <BarActions>
               <span className="list-actions">
+                {bar.toggle && (
                 <button type="button" className="button button--ghost button--sm phone-fold" aria-pressed={allCollapsed} onClick={toggleAll}>
                   {allCollapsed ? t('list.expandAll') : t('list.collapseAll')}
                 </button>
+                )}
+                {bar.exportFile && (
                 <button
                   type="button"
                   className="button button--secondary button--sm phone-fold"
@@ -205,8 +211,9 @@ function ListScreen() {
                   <Icon name="download" size={16} />
                   {exportLabel}
                 </button>
-                {!showExportNote && <span id={exportNoteId} className="sr-only">{exportNotes}</span>}
-                {liveEdits.enabled && (
+                )}
+                {bar.exportFile && !showExportNote && <span id={exportNoteId} className="sr-only">{exportNotes}</span>}
+                {bar.hire && (
                   <button type="button" className="button button--secondary button--sm phone-fold" onClick={() => liveEdits.open({ kind: 'hire', nodeId: null })}>
                     <Icon name="plus" size={16} />
                     {t('hire.action')}
@@ -254,7 +261,7 @@ function ListScreen() {
             </Empty>
           ) : (
             <TableWrap label={t('list.tableLabel')}>
-              <table className="table list-table" aria-label={t('list.tableLabel')}>
+              <table className={liveEdits.enabled ? 'table list-table list-table--edit' : 'table list-table'} aria-label={t('list.tableLabel')}>
                 {/* sabit sütun genişlikleri (≥1025): filtre değişince sütunlar zıplamaz */}
                 <colgroup>
                   <col className="list-col--person" />
@@ -265,6 +272,7 @@ function ListScreen() {
                   <col className="list-col--pay" />
                   <col className="list-col--money" />
                   <col className="list-col--annual" />
+                  {liveEdits.enabled && <col className="list-col--act" />}
                 </colgroup>
                 <thead>
                   <tr>
@@ -276,6 +284,7 @@ function ListScreen() {
                     <SortHeader label={t('list.col.payType')} sortKey="payType" sort={sort} onSort={setSort} />
                     <SortHeader label={t('list.col.monthly')} sortKey="monthly" sort={sort} onSort={setSort} align="end" first="desc" />
                     <SortHeader label={t('fmt.annualCost')} sortKey="annual" sort={sort} onSort={setSort} align="end" first="desc" />
+                    {liveEdits.enabled && <th scope="col" className="list-act"><span className="sr-only">{t('list.col.actions')}</span></th>}
                   </tr>
                 </thead>
                 {groups.map((g) => {
@@ -284,7 +293,7 @@ function ListScreen() {
                   return (
                     <tbody key={g.key} className={open ? 'list-group' : 'list-group is-collapsed'}>
                       <tr className="list-group__head">
-                        <th scope="colgroup" colSpan={COLS}>
+                        <th scope="colgroup" colSpan={cols}>
                           {(() => {
                             const toggle = (
                               <button type="button" className="list-group__toggle" aria-expanded={open} onClick={() => toggleGroup(g.key)}>
@@ -322,35 +331,16 @@ function ListScreen() {
                         return (
                           <tr key={p.id} aria-selected={isSel} onClick={() => setSelected(isSel ? null : p.id)}>
                             <th scope="row" className="list-person">
-                              {(() => {
-                                const select = (
-                                  <button
-                                    type="button"
-                                    className="list-person__button"
-                                    aria-pressed={isSel}
-                                    aria-label={t('list.select', { name: full })}
-                                    onClick={(e) => { e.stopPropagation(); setSelected(isSel ? null : p.id); }}
-                                  >
-                                    <Avatar person={p} size="sm" tone={tones.get(p.departmentId)} />
-                                    <span className="list-person__name">{full}</span>
-                                  </button>
-                                );
-                                if (!liveEdits.enabled) return select;
-                                return (
-                                  <span className="list-person__cell">
-                                    {select}
-                                    <button
-                                      type="button"
-                                      className="icon-button icon-button--sm list-person__edit"
-                                      aria-label={t('personEdit.rowEdit', { name: full })}
-                                      title={t('personEdit.rowEdit', { name: full })}
-                                      onClick={(e) => { e.stopPropagation(); liveEdits.open({ kind: 'person', id: p.id }); }}
-                                    >
-                                      <Icon name="edit" size={16} />
-                                    </button>
-                                  </span>
-                                );
-                              })()}
+                              <button
+                                type="button"
+                                className="list-person__button"
+                                aria-pressed={isSel}
+                                aria-label={t('list.select', { name: full })}
+                                onClick={(e) => { e.stopPropagation(); setSelected(isSel ? null : p.id); }}
+                              >
+                                <Avatar person={p} size="sm" tone={tones.get(p.departmentId)} />
+                                <span className="list-person__name">{full}</span>
+                              </button>
                             </th>
                             <td className="list-wrap">{p.title}</td>
                             <td className="list-wrap">{r.unitName ?? t('fmt.empty')}</td>
@@ -362,6 +352,20 @@ function ListScreen() {
                             <td className="list-wrap">{payTypeLabel(p)}</td>
                             <td className="num">{money(r.monthlyAvg)}</td>
                             <td className="num">{money(r.annual)}</td>
+                            {/* yönetici: düzenle ayrı, sağa yapışık son sütunda (ad hücresini daraltmaz) */}
+                            {liveEdits.enabled && (
+                              <td className="list-act">
+                                <button
+                                  type="button"
+                                  className="icon-button icon-button--sm list-person__edit"
+                                  aria-label={t('personEdit.rowEdit', { name: full })}
+                                  title={t('personEdit.rowEdit', { name: full })}
+                                  onClick={(e) => { e.stopPropagation(); liveEdits.open({ kind: 'person', id: p.id }); }}
+                                >
+                                  <Icon name="edit" size={16} />
+                                </button>
+                              </td>
+                            )}
                           </tr>
                         );
                       })}
@@ -374,6 +378,7 @@ function ListScreen() {
                         </th>
                         <td className="num">{money(g.monthlyAvg)}</td>
                         <td className="num">{money(g.annual)}</td>
+                        {liveEdits.enabled && <td className="list-act" />}
                       </tr>
                     </tbody>
                   );
@@ -388,6 +393,7 @@ function ListScreen() {
                     </th>
                     <td className="num">{money(list.total.monthlyAvg)}</td>
                     <td className="num">{money(list.total.annual)}</td>
+                    {liveEdits.enabled && <td className="list-act" />}
                   </tr>
                 </tfoot>
               </table>

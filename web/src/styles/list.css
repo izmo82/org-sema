@@ -301,16 +301,31 @@
   .filter-count { border: 1px solid CanvasText; }
 }
 
-/* Canlı düzeltme (Task 15b; yönetici, senaryo kapalı): satırda kişiyi, grup başlığında birimi/departmanı düzelt */
-.list-person__cell { display: flex; align-items: center; min-width: 0; padding-right: var(--s-1); }
-.list-person__cell .list-person__button { flex: 1 1 auto; min-width: 0; }
-.list-person__edit { flex: none; color: var(--ink-3); }
+/* Canlı düzeltme (Task 15b; yönetici, senaryo kapalı): kişiyi satırın sağa yapışık son sütunundan (ad hücresi kullanıcıdaki
+   gibi kalır, kesilmez), birimi/departmanı grup başlığından düzelt. Dokunmatikte hedef en az 44 px. */
+.list-table .list-act { width: 2.25rem; padding: 0; text-align: center; }
+.list-table tbody tr > td.list-act,
+.list-table thead tr > th.list-act { position: sticky; right: 0; z-index: 1; background: var(--surface); }
+.list-table tbody tr:hover > td.list-act { background: var(--ground); }
+.list-table tbody tr[aria-selected='true'] > td.list-act { background: var(--surface-sunken); }
+.list-table tfoot .list-total > .list-act { padding: 0; }
+.list-person__edit { color: var(--ink-3); vertical-align: middle; }
 .list-person__edit:focus-visible, .list-group__edit:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+/* sabit yerleşimde (≥1025) eylem sütununun genişliği Birim'den alınır: Görev kullanıcıdaki genişliğini korur (sözcük ortasından kırılmaz) */
+@media (min-width: 1025px) {
+  .list-col--act { width: 2.25rem; }
+  .list-table--edit .list-col--unit { width: 9.5rem; }
+}
+@media (min-width: 1025px) and (pointer: coarse) { .list-table--edit .list-col--unit { width: 9rem; } }
+@media (pointer: coarse) {
+  .list-table .list-act { width: 2.75rem; }
+  .list-col--act { width: 2.75rem; }
+  .list-person__edit, .list-group__edit { width: 2.75rem; height: 2.75rem; }
+}
 .list-group__bar { position: sticky; left: var(--s-3); display: inline-flex; align-items: center; gap: var(--s-1); }
 .list-group__bar .list-group__toggle { position: static; }
-.list-group__edit { color: var(--ink-3); }
+.list-group__edit { flex: none; color: var(--ink-3); }
 @media (max-width: 720px) {
-  .list-person__cell .list-person__button { max-width: calc(40vw - 2rem); }
   .list-group__bar { max-width: calc(100vw - 3.5rem); }
   .list-group__bar .list-group__toggle { max-width: none; }
 }

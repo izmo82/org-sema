@@ -33,7 +33,7 @@ import { describeOps } from '../scenario/model.ts';
 import { ScenarioSwitcher, useScenarioPhoneCommands } from '../scenario/ScenarioBar.tsx';
 import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
 import { ApproveDialog, ArchiveDialog } from '../scenario/ScenarioDialogs.tsx';
-import { buildBoard, effortKeptPeople, groupsOpenByDefault } from '../hospitals/board.ts';
+import { buildBoard, effortKeptPeople, groupsOpenByDefault, hospitalBarCommands } from '../hospitals/board.ts';
 import { EffortEditor } from '../hospitals/EffortEditor.tsx';
 import { HospitalColumn } from '../hospitals/HospitalColumn.tsx';
 import { dragPersonIds, type HospitalDrag } from '../hospitals/hospitalDnd.ts';
@@ -300,8 +300,9 @@ function HospitalsScreen() {
   const loading = sc.loading || (sc.requestedId && !scenario && !sc.notFound);
   const showChanges = Boolean(scenario && changesOpen && live);
   const editPerson = effortOf && view ? view.people.find((p) => p.id === effortOf) ?? null : null;
-  const phoneItems: MenuItem[] = [{ key: 'toggle', label: anyOpen ? t('list.collapseAll') : t('list.expandAll'), onSelect: toggleAll }];
-  if (liveEdits.hospitals) phoneItems.push({ key: 'addHospital', label: t('entity.hospitalAdd'), icon: 'plus', onSelect: () => liveEdits.open({ kind: 'hospital', id: null }) });
+  const bar = hospitalBarCommands(activePeople, liveEdits.hospitals);
+  const phoneItems: MenuItem[] = bar.toggle ? [{ key: 'toggle', label: anyOpen ? t('list.collapseAll') : t('list.expandAll'), onSelect: toggleAll }] : [];
+  if (bar.addHospital) phoneItems.push({ key: 'addHospital', label: t('entity.hospitalAdd'), icon: 'plus', onSelect: () => liveEdits.open({ kind: 'hospital', id: null }) });
   // Telefonda senaryo yazma komutları şemadaki gibi tek "Düzenle" menüsünde (Yeni senaryo, Ücret artışı, Arşivle)
   const editItems: MenuItem[] = [...phoneCmds.items];
   if (canEdit) editItems.push({ key: 'archive', label: t('scenario.archive'), onSelect: () => setDialog('archive') });
@@ -363,13 +364,15 @@ function HospitalsScreen() {
       {state && (
         <>
           <BarScope>{t('scenarioBar.scopeCount', { hospitals: fmt.count(state.hospitals.length), people: fmt.count(activePeople) })}</BarScope>
-          {activePeople > 0 && (
+          {bar.bar && (
             <BarActions>
               <span className="list-actions">
-                <button type="button" className="button button--ghost button--sm phone-fold" aria-pressed={!anyOpen} onClick={toggleAll}>
-                  {anyOpen ? t('list.collapseAll') : t('list.expandAll')}
-                </button>
-                {liveEdits.hospitals && (
+                {bar.toggle && (
+                  <button type="button" className="button button--ghost button--sm phone-fold" aria-pressed={!anyOpen} onClick={toggleAll}>
+                    {anyOpen ? t('list.collapseAll') : t('list.expandAll')}
+                  </button>
+                )}
+                {bar.addHospital && (
                   <button type="button" className="button button--secondary button--sm phone-fold" onClick={() => liveEdits.open({ kind: 'hospital', id: null })}>
                     <Icon name="plus" size={16} />
                     {t('entity.hospitalAdd')}

@@ -15,7 +15,7 @@ import type { PayrollParams } from '@os/cost';
 import { DeltaValue } from './DiffStrip.tsx';
 import { blankPerson, blankUnit, defaultsFor, validatePerson, validateUnit, type FormErrors, type PersonForm, type UnitForm } from './forms.ts';
 import { shortName } from './model.ts';
-import { hireBody, type HireBody } from '../admin/personForm.ts';
+import { hireBody, istanbulDay, type HireBody } from '../admin/personForm.ts';
 
 const PAY_TYPES: readonly PayType[] = ['net', 'sgdp', 'gross', 'direct'];
 const collator = new Intl.Collator('tr');
@@ -62,12 +62,14 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
 }) {
   const uid = useId();
   const [busy, setBusy] = useState(false);
-  const [f, setF] = useState<PersonForm>(() => blankPerson(today()));
+  // canlı işe giriş: başlangıç günü İstanbul günü (00:00-03:00 arası UTC günü dündür)
+  const startDay = () => (hire ? istanbulDay() : today());
+  const [f, setF] = useState<PersonForm>(() => blankPerson(startDay()));
   const [errors, setErrors] = useState<FormErrors<PersonForm>>({});
   const [personId, setPersonId] = useState(() => crypto.randomUUID());
   useEffect(() => {
     if (!open) return;
-    setF({ ...blankPerson(today()), ...defaultsFor(view, selectedId) });
+    setF({ ...blankPerson(startDay()), ...defaultsFor(view, selectedId) });
     setErrors({});
     setPersonId(crypto.randomUUID());
     // yalnız açılışta doldurulur (açıkken senaryo değişirse form korunur)

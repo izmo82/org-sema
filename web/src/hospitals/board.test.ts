@@ -89,3 +89,15 @@ describe('effortKeptPeople', () => {
     expect([...effortKeptPeople(s, [ops[0]!], results)]).toEqual([]);
   });
 });
+
+describe('hospitalBarCommands (fix round 1 Z1): boş kuruluşta hastane eklenebilir', async () => {
+  const { hospitalBarCommands } = await import('./board.ts');
+  it('çalışan yokken yöneticide "Hastane ekle" görünür; aç/daralt gizli', () => {
+    expect(hospitalBarCommands(0, true)).toEqual({ bar: true, toggle: false, addHospital: true });
+    expect(hospitalBarCommands(0, false)).toEqual({ bar: false, toggle: false, addHospital: false });
+  });
+  it('çalışan varken önceki eylemler değişmez', () => {
+    expect(hospitalBarCommands(3, false)).toEqual({ bar: true, toggle: true, addHospital: false });
+    expect(hospitalBarCommands(3, true)).toEqual({ bar: true, toggle: true, addHospital: true });
+  });
+});

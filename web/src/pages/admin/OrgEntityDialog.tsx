@@ -204,13 +204,6 @@ export function OrgEntityDialog({ target, live, onClose }: {
                         <span className="swatch swatch--auto" aria-hidden="true" />
                         <span className="swatch-opt__label">{t('entity.accentAuto')}</span>
                       </label>
-                      {legacyAccent && (
-                        <label className={f.accent === legacyAccent ? 'swatch-opt is-on' : 'swatch-opt'}>
-                          <input type="radio" name={`${uid}-accent`} value={legacyAccent} checked={f.accent === legacyAccent} onChange={() => set('accent', legacyAccent)} />
-                          <span className={`swatch tone-${tones.get(dept.id) ?? 1}`} aria-hidden="true" />
-                          <span className="swatch-opt__label">{t('entity.accentKept')}</span>
-                        </label>
-                      )}
                       {ACCENTS.map((hex, i) => (
                         <label key={hex} className={f.accent === hex ? 'swatch-opt is-on' : 'swatch-opt'}>
                           <input type="radio" name={`${uid}-accent`} value={hex} checked={f.accent === hex} onChange={() => set('accent', hex)} />
@@ -218,8 +211,19 @@ export function OrgEntityDialog({ target, live, onClose }: {
                           <span className="swatch-opt__label">{t(`entity.tone.${i + 1}` as TrKey)}</span>
                         </label>
                       ))}
+                      {/* palet dışı eski renk: sekiz tondan sonra, ince çizgiyle ayrık */}
+                      {legacyAccent && (
+                        <>
+                          <span className="swatches__rule" aria-hidden="true" />
+                          <label className={f.accent === legacyAccent ? 'swatch-opt is-on' : 'swatch-opt'}>
+                            <input type="radio" name={`${uid}-accent`} value={legacyAccent} checked={f.accent === legacyAccent} onChange={() => set('accent', legacyAccent)} />
+                            <span className={`swatch tone-${tones.get(dept.id) ?? 1}`} aria-hidden="true" />
+                            <span className="swatch-opt__label">{t('entity.accentKept')}</span>
+                          </label>
+                        </>
+                      )}
                     </div>
-                    <p className="field-hint" id={`${uid}-accent-hint`}>{t('entity.accentHint')}</p>
+                    <p className="field-hint" id={`${uid}-accent-hint`}>{t('entity.accentHint')}{legacyAccent ? ` ${t('entity.accentKeptHint')}` : ''}</p>
                     {errors.accent && <p className="field-error" role="alert">{t(errors.accent)}</p>}
                     {impact && impact.changed.length > 0 && (
                       <p className="entity-impact" role="status">
@@ -232,16 +236,28 @@ export function OrgEntityDialog({ target, live, onClose }: {
 
                 <div className="field">
                   <label htmlFor={headSearchId} className="field__label">{t('entity.headSearch')}</label>
-                  <input
-                    id={headSearchId}
-                    className="input"
-                    type="search"
-                    autoComplete="off"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    aria-describedby={`${headSearchId}-hint ${headSearchId}-count`}
-                    aria-controls={fid('headPersonId')}
-                  />
+                  <div className="entity-search">
+                    <input
+                      id={headSearchId}
+                      className="input entity-search__input"
+                      type="search"
+                      autoComplete="off"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                      aria-describedby={`${headSearchId}-hint ${headSearchId}-count`}
+                      aria-controls={fid('headPersonId')}
+                    />
+                    {query !== '' && (
+                      <button
+                        type="button"
+                        className="icon-button icon-button--sm entity-search__clear"
+                        aria-label={t('filter.qClear')}
+                        onClick={() => { setQuery(''); document.getElementById(headSearchId)?.focus(); }}
+                      >
+                        <Icon name="close" size={14} />
+                      </button>
+                    )}
+                  </div>
                   <p className="field-hint" id={`${headSearchId}-hint`}>
                     {t('entity.headSearchHint')} <span id={`${headSearchId}-count`} aria-live="polite">{t('entity.headMatches', { n: totalMatches })}</span>
                   </p>
