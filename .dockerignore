@@ -1,0 +1,18 @@
+# docker build -f deploy/Dockerfile . bağlamı: yalnız kaynak ve manifestler. Sır, yerel veri ve derleme çıktısı girmez.
+**/node_modules
+.git
+.github
+.env
+.env.*
+!.env.example
+data
+web/dist
+.superpowers
+playwright-report
+test-results
+tests
+e2e
+docs
+infra
+**/*.test.ts
+**/.DS_Store

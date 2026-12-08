@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "env": { "value": "staging" },
+    "location": { "value": "westeurope" },
+    "namePrefix": { "value": "orgsema" },
+    "acrName": { "value": "<acr-adi>" },
+    "apiImage": { "value": "<acr-adi>.azurecr.io/org-sema:<surum>" },
+    "entraTenantId": { "value": "00000000-0000-0000-0000-000000000000" },
+    "entraClientId": { "value": "00000000-0000-0000-0000-000000000000" },
+    "dbAdminLogin": { "value": "orgsema_admin" },
+    "geoRedundantBackup": { "value": false }
+  }
+}

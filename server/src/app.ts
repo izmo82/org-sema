@@ -18,6 +18,7 @@ import { scenarioRoutes } from './routes/scenarios.ts';
 import { userRoutes } from './routes/users.ts';
 import { lazyBlobStore, type BlobStore } from './storage/blob.ts';
 import { BODY_LIMIT, IMPORT_BODY_LIMIT, loggerOptions, registerSecurity, trustProxyOption } from './security.ts';
+import { registerWebDist } from './webDist.ts';
 
 export type { FastifyInstance };
 
@@ -55,7 +56,7 @@ export async function buildApp(
   // Oturum + CSRF. Hız sınırından (onRequest) sonra çalışır: sınırı aşan istek veritabanına uğramaz.
   app.addHook('preValidation', async (req) => {
     req.auth = null;
-    if (req.is404) return;
+    if (req.is404 || req.routeOptions.config.webStatic) return;
     const token = req.cookies[COOKIE];
     if (token) req.auth = await loadSession(db, token);
     // Durum değiştiren her istek (uygulama yalnız /api sunar): Origin = publicUrl kökeni; oturum varsa
@@ -76,5 +77,7 @@ export async function buildApp(
   await userRoutes(app, ctx);
   await auditRoutes(app, ctx);
   await excelRoutes(app, ctx);
+  // Üretim kapsayıcısı: derlenmiş web aynı köken ve aynı başlıklarla (CSP, no-store). Yalnız GET/HEAD.
+  if (config.webDistDir) registerWebDist(app, config.webDistDir);
   return app;
 }

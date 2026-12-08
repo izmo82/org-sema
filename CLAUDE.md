@@ -18,7 +18,6 @@
 - Senaryo değişikliği canlı tablolara yalnız `approve` işleminde, tek transaction içinde yazılır.
 - `prefers-reduced-motion: reduce` iken yay animasyonları ≤120 ms ya da anlık.
 
-## Doğrulanmamış (Task 16 `docs/IMPLEMENTATION_STATUS.md`'ye taşır)
+## Doğrulanmamış
 
-- `server/src/storage/azure.ts` (Azure Blob fotoğraf deposu, `@azure/storage-blob` + `DefaultAzureCredential`): gerçek Azure hesabında ya da Azurite'ta **denenmedi**; testler yalnız yerel depoyu kullanır. Kapsayıcı özel olmalı; API fotoğrafı kendi üzerinden sunar.
-- Saklama işi (`purgeLeavers`, `server/src/main.ts`'te açılışta + 24 saatte bir): testte doğrudan çağrılarak sınandı; zamanlayıcı yalnız elle gözlemlenmeli. Ayrılış tarihi (`left_at`) olmayan pasif kişiler silinmez. Denetim kaydı ve senaryo işlemlerindeki ad/unvan geçmişi bu işin kapsamı dışında.
+Doğrulanmamış işler ve ertelenen bulgular `docs/IMPLEMENTATION_STATUS.md` içinde ("Doğrulanmamış", "Bilinen sınırlar / ertelenenler").

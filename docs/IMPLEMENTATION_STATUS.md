@@ -2,6 +2,26 @@
 
 Neyin yapıldığı, nasıl doğrulandığı ve neyin doğrulanmadığı. Her görev kendi bölümünü ekler.
 
+## Genel durum (Task 16 sonu, 2026-12-08)
+
+Dürüst özet: uygulama yerelde yapıldı ve test edildi; bulutta **hiçbir şey dağıtılmadı**. Ayrıntı ve kanıt yolları aşağıdaki
+görev bölümlerinde; doğrulanmamış her şey "Doğrulanmamış" bölümünde, ertelenen küçük bulgular "Bilinen sınırlar" bölümünde.
+
+| Alan | Yapıldı | Otomatik test (T16 sonu) | Tarayıcı yürüyüşü | Doğrulanmadı |
+|---|---|---|---|---|
+| Maliyet motoru (`packages/cost`) | evet | 32 test / 2 dosya | — (ekranlar üzerinden) | gerçek bordro ile karşılaştırma |
+| Alan modeli (`packages/domain`) | evet | 75 test / 6 dosya | — | — |
+| Sunucu birim (`server/src/**/*.test.ts`) | evet | 46 test / 4 dosya | — | — |
+| API (`tests/*.test.ts`, test DB `org_sema_test`) | evet | 270 test / 9 dosya | — | gerçek Entra, Azure Blob |
+| Web (`web/src/**/*.test.ts`) | evet | 542 test / 42 dosya | T9–T15b görev ekranları (`task-*-screens`, `task-*-evidence`), T16 üretim paketiyle 11 rota | dokunmatik cihaz, Safari, Firefox |
+| Dağıtım (Dockerfile) | evet | — | üretim imajı yerelde çalıştı, giriş ekranı | Azure'da çalıştırma |
+| Altyapı (Bicep) | yazıldı | — | — | **derlenmedi (az yok), dağıtılmadı** |
+| Uçtan uca (Playwright e2e) | **yok** (T17) | — | — | hepsi |
+
+Toplam: 63 test dosyası, 965 test, çıkış 0 (`task-16-evidence/pnpm-test.txt`); T16 öncesi taban 62 dosya / 955 test
+(`pnpm-test-baseline-c9046b1.txt`), eski testler değiştirilmedi. Tür denetimi temiz (`typecheck.txt`). Web derlemesi
+başarılı, ana parça 1.065 kB (gzip 324 kB) ve Vite'ın 500 kB uyarısı (`web-build.txt`).
+
 ## Organizasyon şeması: kare hızı (Task 10, 2026-12-08)
 
 Hedef: 200 kişilik yapıda kaydırma ve yakınlaştırma sırasında ortalama ≥55 fps.
@@ -299,3 +319,258 @@ Doğrulanmayan / sınırlar:
 - Telefonda (≤720 px) dilim tablosunda türetilen "Alt sınır" sütunu gizli (her dilim bir öncekinin üst sınırından
   başlar; açıklama metni söyler).
 - Gerçek dokunmatik cihaz, Safari ve Firefox denenmedi; dokunma CDP ile benzetildi.
+
+## Dağıtım tanımları ve uyum belgeleri (Task 16, 2026-12-08)
+
+Yeni: `deploy/Dockerfile`, `.dockerignore`, `infra/azure/main.bicep` + `main.parameters.example.json`, `docs/KVKK.md`,
+`docs/THREAT_MODEL.md`, `docs/TRACEABILITY.csv`, `docs/SURUM_NOTLARI.md`, `docs/runbooks/{kurulum,yedek-geri-donus,
+veri-ihlali-72-saat,anahtar-rotasyonu}.md`. Kod: API derlenmiş web'i sunar (`server/src/webDist.ts`, `WEB_DIST_DIR`;
+ayarlanmazsa davranış öncekiyle aynı), 10 yeni test (`tests/web-dist.test.ts`). Kanıtlar:
+`.superpowers/sdd/2026-12-07-organizasyon-semasi/task-16-evidence/`.
+
+Ne çalıştırıldı ve görüldü:
+- `docker build -f deploy/Dockerfile .` (arm64, bu Mac): başarılı (`docker-build.txt`). Web derleme aşaması `harness`
+  içeren bir paket çıkarsa derleme durur; çıkmadı.
+- `docker buildx build --platform linux/amd64` (Azure Container Apps mimarisi): başarılı; imaj içinde `uname -m` =
+  `x86_64`, kullanıcı kimliği `1000` (`node`, root değil), `sharp` yüklendi (`docker-build-amd64.txt`). Yalnız derlendi;
+  amd64 imaj sunucu olarak çalıştırılmadı.
+- arm64 imaj yerelde `NODE_ENV=production` ile bir kez çalıştırıldı (127.0.0.1:4381; 4380 bu depodan önceden açık bir
+  geliştirme API'siyle doluydu, ona dokunulmadı): Docker sağlık denetimi `healthy`, `/api/health` 200, HSTS ve CSP
+  başlıkları var, `/`, `/sema`, `/yonetim/kullanicilar` → `index.html` 200, `/api/yok` JSON 404, oturumsuz `/api/org` 401,
+  günlükte hata satırı 0 (`prod-container-run.txt`, `prod-container-logs.txt`). Kapsayıcı kaldırıldı.
+- Üretim CSP'si altında derlenmiş paket tarayıcıda: üretim imajında giriş ekranı; aynı `web/dist` + aynı CSP ile oturumlu
+  11 rota ve 404 sayfası: **0 CSP ihlali**, yeni konsol hatası yok; olumlu kontrol (enjekte `<style>`/`<script>`) engellendi
+  ve raporlandı. Üretim paketinde Harness sayfası ve geliştirme giriş formu yok (`prod-csp-browser.md`, ekranlar `01`–`05`).
+- `az bicep build` **çalıştırılmadı (az yok)**; kurulmadı. Bicep, `/Users/server/intranet/infra/azure/main.bicep`
+  kalıbından (o depoda CI'da derlenen dosya) uyarlandı; bu dosya hiç derlenmedi, hiçbir aboneliğe dağıtılmadı.
+
+## Doğrulanmamış
+
+CLAUDE.md'den taşındı (Task 16):
+- `server/src/storage/azure.ts` (Azure Blob fotoğraf deposu, `@azure/storage-blob` + `DefaultAzureCredential`): gerçek Azure
+  hesabında ya da Azurite'ta **denenmedi**; testler yalnız yerel depoyu kullanır. Kapsayıcı özel olmalı; API fotoğrafı kendi
+  üzerinden sunar.
+- Saklama işi (`purgeLeavers`, `server/src/main.ts`'te açılışta + 24 saatte bir): testte doğrudan çağrılarak sınandı;
+  zamanlayıcı yalnız elle gözlemlenmeli. Ayrılış tarihi (`left_at`) olmayan pasif kişiler silinmez. Denetim kaydı ve senaryo
+  işlemlerindeki ad/unvan geçmişi bu işin kapsamı dışında (`docs/KVKK.md` §7).
+
+Task 16 sonunda da doğrulanmamış olanlar:
+- **Bicep:** derlenmedi (az yok), `what-if` yapılmadı, dağıtılmadı. API sürümleri, kaynak adı kuralları, Front Door + WAF
+  kuralları, Key Vault başvurulu Container Apps sırları, PG ayarlarının sırası hiç Azure'a sunulmadı.
+- **Docker imajı Azure'da:** amd64 imaj yalnız derlendi; ACR'ye itilmedi, Container Apps'te çalıştırılmadı. Migrate işi
+  (`node server/src/migrate.ts`) kapsayıcıda çalıştırılmadı (yerelde `pnpm migrate` testlerle sınanıyor).
+- **Gerçek Entra kiracısı:** OIDC akışı yalnız sahte sağlayıcıyla (`tests/helpers/fakeoidc.ts`) test edildi. `acct` isteğe
+  bağlı talebi, misafir reddi, bekleyen kullanıcının `preferred_username`/e-posta ile bağlanması gerçek kiracıda görülmedi.
+- **Azure Blob:** yukarıdaki madde; Managed Identity ile erişim ve paylaşılan anahtar kapalıyken çalışma görülmedi.
+- **HTTPS arkasında üretim CSP'si:** CSP yerelde HTTP üzerinden kanıtlandı; Front Door + özel alan adı + HSTS ön yükleme
+  davranışı görülmedi. `TRUST_PROXY_HOPS=2` (Front Door + Container Apps girişi) varsayım; gerçek `X-Forwarded-For` zinciri
+  görülmedi (hız sınırı IP'si buna bağlı).
+- **PostgreSQL TLS:** `sslmode=verify-full` Azure kök sertifikasıyla denenmedi (Node `pg` sistem CA deposunu kullanır).
+- **WAF:** kural seti ve `authRateLimit` davranışı (yanlış pozitifler, özellikle Excel/fotoğraf yüklemeleri) görülmedi.
+  Container Apps girişi dışa açık; Front Door dışından doğrudan erişim engellenmiyor (`docs/THREAT_MODEL.md` açık riskler).
+- **Application Insights:** kaynak tanımlı ama uygulamada SDK yok; telemetri ve uyarı yok. Günlükler yalnız Log Analytics'e
+  kapsayıcı konsolundan gider.
+- **Yedek / geri dönüş, anahtar rotasyonu, veri ihlali kılavuzları:** hiç tatbik edilmedi. `PAY-ENC-KEY` rotasyon aracı yok
+  (`docs/runbooks/anahtar-rotasyonu.md`).
+- **Saklama zamanlayıcısı:** 24 saatlik tetik çalışan bir süreçte gözlemlenmedi.
+- **Cihaz / tarayıcı:** gerçek dokunmatik cihaz, Safari ve Firefox denenmedi (tüm yürüyüşler Chromium; dokunma CDP ile
+  benzetildi).
+- **Uçtan uca testler:** Playwright e2e yok (T17). `docs/TRACEABILITY.csv`'deki e2e sütunu plandır.
+- **CI araçları yerelde:** semgrep ve gitleaks bu makinede çalıştırılmadı; yalnız `.github/workflows/ci.yml` tanımı var.
+- **Hukuk:** `docs/KVKK.md` hukuki dayanak sütunu "avukat onayı bekler"; aydınlatma metni yok; özel durum alanı (m.6 riski)
+  açık karar.
+
+## Bilinen sınırlar / ertelenenler
+
+Görev incelemelerinde "minor (deferred)" olarak işaretlenen bulgular, görev başına bir satır. Hiçbiri bu dalda düzeltilmedi
+(aksi yazılmadıkça); her biri **son dal incelemesinde değerlendirilecek**.
+
+Task 1
+- semgrep kuralları genişletilecek (çok satırlı/büyük-küçük harf duyarsız `console.*`; `window`/`globalThis` üzerinden
+  `localStorage` ve `sessionStorage`); `ci.yml` üst düzey `permissions: contents: read`; gitleaks `[[allowlists]]` — son dal incelemesinde değerlendirilecek.
+
+Task 2
+- Alt sınırın altında `cMin` içeren parametreleri reddet (tarama sınırı 2000); yorumdaki sınır 3→2; doğrudan yolda parametre
+  doğrulaması; monotonluk testinde her örnek için taze durum — son dal incelemesinde değerlendirilecek.
+
+Task 3
+- `validateState` takvim bilen tarih denetimi; `removePerson` pasif yöneticiye yeniden bağlama kenar durumu; test boşlukları
+  (aynı hastanede `effortKept` yokluğu, pasif `addPerson`, boş `personIds`, sorumlu taşınması) — son dal incelemesinde değerlendirilecek.
+
+Task 4
+- `effortSplit` boş/sıfır eforda doğrulama; dağıtım sıralamasında bilinmeyen kimlikler; boş `byUnit`/`byPayrollHospital`
+  ve tam artış değeri testleri — son dal incelemesinde değerlendirilecek.
+
+Task 5
+- Sıkı base64 anahtar denetimi; `COOKIE_SECURE` için `true` kabulü / üretimde zorlama; DB denetimleri (`pay_amount_enc`
+  uzunluğu, parametre yılı aralığı); migrate geri almada hata maskeleme; ortak test DB yarışları; bigint ayrıştırıcı koruması — son dal incelemesinde değerlendirilecek.
+
+Task 6
+- OIDC olumsuz testleri (nonce/aud/iss/exp/imza, misafir+bekleyen); geçersiz oturum çerezini temizleme; günlük maskeleme
+  derinliği. (T16 notları — `acct` isteğe bağlı talebi zorunlu, bağlama kiracı içinde `preferred_username`/e-postaya
+  güvenir — `docs/runbooks/kurulum.md` §2'ye yazıldı.) — son dal incelemesinde değerlendirilecek.
+
+Task 7
+- (1) `GET /api/org` + dışa aktarmada yırtık okuma → repeatable read işlem; (2) eski çalışanın sicilini yeniden kullanan
+  `addPerson` onayında işlem başına çakışma; (3) fotoğraf yüklemede kilit altında etkinlik denetimi; (4) `leftAt`/silme
+  tarihleri Europe/Istanbul; (5) senaryo `addPerson` `hasPhoto:false` zorla; (6) son yönetici sayımı yalnız bağlı
+  yöneticiler; (7) eşzamanlı iki oturum revizyon testi, etkin kişiyi atlayan silme testi; (8) sıfır işlemli onay sürüm
+  artırır, `params.update` denetiminde önce/sonra, `leftAt ≥ startDate` — son dal incelemesinde değerlendirilecek.
+
+Task 8
+- `validate.ts:287` güvenlik ağı hataları hep Personel sayfasına yazılıyor ve iletide ham kod — son dal incelemesinde değerlendirilecek.
+- `zip.ts:74` `inflateRawSync` 64 MB'a kadar olay döngüsünü bloklar — son dal incelemesinde değerlendirilecek.
+- `parse.ts:112` sayısal sicil baştaki sıfırları kaybeder (şablonda metin biçimi yalnız 2–501. satırlar) — son dal incelemesinde değerlendirilecek.
+- `export.ts:64` personel dışa aktarması maliyet kaydı olmayan kişileri sessizce atlar — son dal incelemesinde değerlendirilecek.
+- `routes/excel.ts:77` onaylı senaryo dışa aktarma etiketi canlı veri + artışla çelişebilir; Bilgi sayfasında açıklanmalı — son dal incelemesinde değerlendirilecek.
+- `validate.ts:67` tr-TR katlama Latin kodlarda "IST"/"ist" uyuşmazlığı yapar (ı/i); kodlar için tr+root katlama — son dal incelemesinde değerlendirilecek.
+- Yinelenen `isUniqueViolation` (4 rota) ve `effortKey` (`validate.ts`, `repo/org.ts`) — son dal incelemesinde değerlendirilecek.
+- `import_batches.summary` sicil listeleri süresiz kalır; saklamaya eklenmeli (`docs/KVKK.md` §7) — son dal incelemesinde değerlendirilecek.
+- exceljs'in kullanımdan kalkmış geçişli bağımlılıkları; 1 orta düzey `pnpm audit` uyarısı — son dal incelemesinde değerlendirilecek.
+- Fotoğraf değişikliği ve saklama silmesi canlı sürüm numarasını artırmaz — son dal incelemesinde değerlendirilecek.
+- `tr.ts` için `employeeNoTaken`, `batchExpired`, `stale` (içe aktarma) Türkçe iletileri (T9/T11/T15'e taşınmıştı; kapanışı
+  son incelemede doğrulanmalı) — son dal incelemesinde değerlendirilecek.
+
+Task 9
+- `auth.ts` geri çağrıda `startSession`/denetim hatası → ham 500 JSON (`?hata=giris`'e sarılmalı) — son dal incelemesinde değerlendirilecek.
+- `fmt.tenure` ay sonu (31→29 Şubat) ve UTC varsayılan "şimdi" TR 00–03 arası gecikmesi — son dal incelemesinde değerlendirilecek.
+- `useLogout` hata olsa da yönlendirir (sunucu oturumu yaşar) → hata bildirimi — son dal incelemesinde değerlendirilecek.
+- 401 → `/giris` `session.expired` iletisi olmadan (`?hata=oturum`) — son dal incelemesinde değerlendirilecek.
+- HoverCard `aria-describedby`'ı ezer; belge Esc'i Dialog'u da kapatır; çevirmeden sonra giriş yönü; çapa yeniden bağlanmaz — son dal incelemesinde değerlendirilecek.
+- Toast zamanlayıcısı odakta durmaz; aynı ileti yeniden duyurulmaz — son dal incelemesinde değerlendirilecek.
+- Sabit `<title>`; rota başına başlık/odak/duyuru yok (WCAG 2.4.2) — son dal incelemesinde değerlendirilecek.
+- `base.css:45` her odaklı öğede köşe yuvarlama; `format.ts` `EMPTY` `tr['fmt.empty']`'yi atlar — son dal incelemesinde değerlendirilecek.
+- Tablo seçili satırı bordo ton, "Seçim mürekkeptir" ile çelişir (T12 için karar verilmişti) — son dal incelemesinde değerlendirilecek.
+- `.panel` örtüsü <1280'de odak taşıma, Esc, odağı geri verme; telefonda sarılan antet ile üst boşluk (T12/T13'e taşınmıştı) — son dal incelemesinde değerlendirilecek.
+- 1280'de toast panel alt eylemlerini örter; senaryo ipucu kesik/gizli; sıralanmamış sütun simgesi ~2,3:1, hayalet/geçersiz
+  opaklık karşıtlığı; kabuk yuvası bağlantısı için bileşen testi yok — son dal incelemesinde değerlendirilecek.
+- Zorlanmış renk kipinde etkin ray bağlantısının 2 px kenarı içeriği 1–2 px kaydırır — son dal incelemesinde değerlendirilecek.
+
+Task 10
+- Web paketi (o gün 602 kB) `@os/domain` dizininin zod'u çekmesi → alt yol/derin içe aktarma; dokunmatik kıstırma, Safari,
+  Firefox → T17. İnceleyicilere: küçük örgütte mini harita düğmesi etkisiz; ≤1024'te yakınlaştırma düğmeleri gizli; her özel
+  durumda "maliyet yaklaşık" etiketi; uzun kesikli çizgiler, mini harita/lejant kart üstünde, kökteki "+223" rozeti — son dal incelemesinde değerlendirilecek.
+- Ok tuşları WAI-ARIA ağaç kalıbı değil, yazarak arama yok; sürüklemeden sonra kıstırma `data-panning` bırakır; mini harita
+  çerçevesi yeniden boyutta bayat; parametre yükleme hatası şemayı gizler; `hoverTimer` temizlenmez; sabit `#b4b8bf`;
+  kullanılmayan `chart.tenure` anahtarı; Edges yorumu; daraltılmış küme ile çakışma testi — son dal incelemesinde değerlendirilecek.
+- `dismissOnTap` iç tıklamada kartı kapatır; küçük tohumda 1 özel durumlu kişi var — son dal incelemesinde değerlendirilecek.
+- HoverCard dokunmatikte düğmeli `role=tooltip`, eylemden sonra odak gövdeye düşer, focusout ile kapanmaz → `role=dialog`;
+  telefonda dal düğmesi katlanmanın altında; 375'te lejant 3 satır; anahtar yana kayar ve yalnız kişi düzeyinde; `' · '`
+  sabit ayırıcı; ilgisiz kartlardan geçen uzun kesikli eğriler; sığınca mini harita düğmesi etkisiz; klavye odağı kamerası üst
+  kartı yok sayar — son dal incelemesinde değerlendirilecek.
+- Girintili listede ara kartın üstünden geçen kesikli eğri (doğrulanmadı) — son dal incelemesinde değerlendirilecek.
+- Orta boy örgütlerde (10–30) yığılmış düzene geçiş test edilmedi; sınırlanmış yakınlaştırma ayrıntıyı tutar — son dal incelemesinde değerlendirilecek.
+
+Task 11
+- Ekle pencereleri `ScenarioDialogs.tsx`'te birleşik (bildirilmemiş); HoverCard'da Esc <1280'de ChangeList örtüsünü de
+  kapatır; programatik her hareket kamera "moved" bayrağını koyar; `DiffStrip` artış yüzdesi ve kişi sayıları `String` ile
+  (tr-TR olmalı); `ScenarioDialogs` `today()` UTC → İstanbul; reddedilen artış metni sıfırlanmaz; yerleşme sırasında ok
+  tuşları ≤900 ms bloklu; klavye sürüklemede Tab yutulur; ComparePage başarısız işlem notunu gizler; kare hızı betiği her
+  çalışmada `org_sema`'da arşivli senaryo bırakır; Panel/ScenarioContext geri alma/onay eşlemesi için React testi yok;
+  `OrgChart.tsx`/`useChartDrag` büyüklüğü; paket boyutu → ScenariosPage/ComparePage tembel yükleme — son dal incelemesinde değerlendirilecek.
+- URL'de bilinmeyen kimlikle ComparePage yanıltıcı `noPayrollParams` uyarısı (eskiden 404); 721–1024'te başlık sayfaya
+  yapışmaz (kabul edilen ödünleşim); klavye sürükleme kopyası hedefi kısmen örter; senaryo listesinde Fark tam kuruş; C1/D5/D6
+  için bileşen testi yok; ipucu 2 satır sınırı doğrulanmadı; paket 812 kB — son dal incelemesinde değerlendirilecek.
+- Telefon değişiklik sayfasının sol üstünde gri şerit — son dal incelemesinde değerlendirilecek.
+- Tablette senaryo listesi Tarih sütunu durağanken yapışkan eylem sütununun altında; klavye kopyası bağlantı çizgilerini yok
+  sayar; `keyboardCopySpot` yedeği boş yer yoksa komşu kartla çakışabilir — son dal incelemesinde değerlendirilecek.
+- `user` rolünde 768'de senaryo bağlamı "Senary… · Sürüm 2" (ad kayboluyor; seçici gösteriyor) — son dal incelemesinde değerlendirilecek.
+- Aynı kart üzerindeyken kenar otomatik kaydırması olursa yapışan kopya sınırı yok sayar; 375'te sona kaydırılmış eylemler
+  görünür satır adı olmadan (aria-label'lar taşıyor); karşılaştırma tablosu bu turda 375'te ölçülmedi — son dal incelemesinde değerlendirilecek.
+- Yarı saydam sürükleme kopyası komşu karta yapışınca alttaki kartı gösterir (375/768 geçersiz) — son dal incelemesinde değerlendirilecek.
+- Boş yer yoksa kopya başka kartın üstüne düşer; 1366'da geçersiz en yakın kart eşitliği (16 px); çip 2 satır sınırı görünüm
+  alanına bağlı; en uzun metin denetimi enjekte; 375 dokunmatik geçerli sürükleme ekranı 3. tur dosyası — son dal incelemesinde değerlendirilecek.
+- Çip 2 satır sınırı yalnız tarayıcı betiğiyle korunuyor, test takımında değil — son dal incelemesinde değerlendirilecek.
+- Geçersiz sürüklemede iki kesikli kırmızı kutu; 768'de geçerli kopya yedeği kaynağın boş yuvasında mürekkep halkasını gizler — son dal incelemesinde değerlendirilecek.
+
+Task 12
+- "Kişi ara" listesi süzgeç dışındaki kişileri de gösterir; boş arama∩süzgeç durumunda kamera ve "n kişi eşleşiyor" tutarsız;
+  süzgeç soluklaşması (0,32) sürüklemede bırakma opaklığını ezer; `filter.ts` `search.ts` samanlığını yineler; bilinmeyen
+  kimlikli çipler kategorisiz "Kayıt bulunamadı"; `departmentId`'si eksik kişiler liste toplamından düşer; `useUrlFilter` ve
+  OrgChart odak geri yükleme için otomatik test yok; `OrgChart` büyüklüğü — son dal incelemesinde değerlendirilecek.
+- `/sema` 1025–1100 px'te sayfa ~1098 px genişlik; başlık bloğu oturum hücresi taşar (T12 öncesinden) — son dal incelemesinde değerlendirilecek.
+- `useViewportClamp` / Menu notu+devre dışı için DOM testi yok; bayat `fix1-red-chips.txt`; süzgeçli dışa aktarma sunucu
+  değişikliği ister (yalnız `scenarioId`) — son dal incelemesinde değerlendirilecek.
+- Hizmet verilen hastane hücreleri yığılınca sarkan "·"; "n kişi eşleşiyor" etkin "Kişi ara"yı yok sayar — son dal incelemesinde değerlendirilecek.
+- `:has()` desteklemeyen tarayıcılar uzun telefon senaryo başlığına düşer (denetimler korunur); `nearFit` boşluğu → 0,7'nin
+  ~%10 altına ölçek (375'te 0,61) — son dal incelemesinde değerlendirilecek.
+- Odak kutusu dışındayken Kalite departman kartı tuval kenarında kırpılır; telefonda üst kısım 812 px'in ~%63'ü — son dal incelemesinde değerlendirilecek.
+- Geç web yazı tipi değişiminde başlık katlaması yeniden hesaplanmaz; ekran kendi ana yuvasını verince katlama atlanır — son dal incelemesinde değerlendirilecek.
+- 375'te geçmiş ok başı kalın; `/liste` 375'te huniyi tutar, `/sema` tutmaz; ≥1200'de çok uzun senaryo adları tabloyu
+  genişletebilir; gerçek 10,2" iPad yatay Safari'de katlama doğrulanmalı (T17) — son dal incelemesinde değerlendirilecek.
+
+Task 13
+- EffortEditor'da iki `role=status` bölgesi; 10000'de `validateEffort` hatası için 'sum' nedeni; kullanılmayan
+  `hospitals.effortKeptToggle`; yorumsuz zorlanmış yeniden çizim; kullanılmayan `HospitalDragSession.hospitalId` — son dal incelemesinde değerlendirilecek.
+- Tasarım tavanı: grup sürükleme kopyası "4 kişi" yığını; başlık rakamları altında sütun başına canlıya fark; EffortEditor
+  kaydırıcısı yanında ₺ payı; efor değişen kişi için satır işareti — son dal incelemesinde değerlendirilecek.
+- Tablette kenar otomatik kaydırmalı bırakmadan sonra yakınlık yapışması yeniden hesaplanmaz; 120 ms'de yarı solmuş toast
+  metni gösterir; telefonda `/hastaneler` tek öğeli İşlemler; senaryo komutları `/liste`'de İşlemler, `/sema` ve
+  `/hastaneler`'de Düzenle altında; `useChartDrag.ts` 559 satır; maliyeti boş satırın aria-label'ı `fmt.empty` okur;
+  EffortEditor sıfırlama yalnız yardımcılarla test edildi; elle grup açma 200 ms animasyon — son dal incelemesinde değerlendirilecek.
+- Taşımadan sonra girişin başında ~40 ms kare duraklaması; iniş kopyasında değişimden önce "Taşındı" rozeti yok — son dal incelemesinde değerlendirilecek.
+
+Task 14
+- **Önce ele alınmalı (T8/T12/T14 ortak):** onaylı senaryo ekranı = canlı + işlemler, sunucu dışa aktarması = canlı; "Dosya
+  açık senaryonun görünümünü içerir" notu canlı değiştikten sonra sessizce yanlış olur → sunucu onaylılarda da işlemleri
+  yeniden oynatsın ya da görünür fark notu — son dal incelemesinde değerlendirilecek.
+- Bordro parametre yılı seçimi istemci (≤ bugün en son) ile sunucu (bu yıl, yoksa son; gelecek olabilir) farklı →
+  birleştir; `allocationExport` `listModel.exportScope` dallarını yineler; kullanılmayan `allocation.flowRow`; dağıtılamaz
+  ipucu iki cümle; a11y adlandırma (kaynak bölüm etiketi, departman satır adı iki kez okunur); `useDistributorToggle` ve
+  açığa çıkma testleri yok; seçili kaynak kartı kendi bayrağı değişince yeniden sıralanır — son dal incelemesinde değerlendirilecek.
+- 375'te yapışkan başlık ~228 px (kabuk geneli); tasarım tavanı (boş durum akış silüeti, satır içi etiketler, matris↔şerit
+  vurgusu, toplam sayacı, telefonda departman kartları, yeniden hesap vurgusu); a11y adlandırma; `useDistributorToggle`
+  testleri; parametre yılı birleştirme — son dal incelemesinde değerlendirilecek.
+- Onaylı geçmişte `describeOps` "önceki" değerleri onay sonrası canlıdan; onaylı senaryo bordo senaryo çerçevesini korur;
+  "Tümü" / "Tüm departmanlar" metin farkı; D4 yapışkan CSS `data.css`'ten yinelenmiş — son dal incelemesinde değerlendirilecek.
+- Şerit dağıtıcı anahtarı "Dağıt" simgesini paylaşır (dokunmatikte belirsiz); %10 bildirim cümlesinde yüklem eksik; kabuk
+  ipucu ve bildirim "Onaylandı; değişiklikler canlı veride"yi yineler; `/sema` 1280'de senaryo adı kesilir; dağıtıcı anahtarı
+  salt okunur onaylı/arşivli senaryolarda sunuluyor (canlı ana veri); fix2 kırpımları tam ekran değil; B açığa çıkma kanıtı
+  yalnız Playwright betiği; `approvedCostDiffers` `pickPayrollParams` kuralına bağlı — son dal incelemesinde değerlendirilecek.
+
+Task 15a
+- ~~Çalıştırma kılavuzu CLI iletileri `addAdmin` çıktısıyla uyuşmuyor~~ → T16'da çözüldü: `docs/runbooks/kurulum.md` §6
+  iletileri `server/src/cli/addAdmin.ts`'ten birebir alır. Kalanlar: `loadConfig` try dışında ve uzun ad ZodError'ı DB hatası
+  olarak raporlanır; `components.css`'te yinelenen blok; UsersPage son yönetici tespiti çevrilmiş metinle (→ `ApiError.code`);
+  DESIGN.md "Dokuz girişin hepsi şeritte" bayat; ParamsEditor yeniden yüklemede anahtar yeniden bağlanır (kaydedilmemiş
+  düzenlemeler sessizce kaybolur) ve ray gezinmesinde kaydedilmemiş uyarısı yok — son dal incelemesinde değerlendirilecek.
+- Telefonda bant tek satıra katlanabilir; ParamsPage 768 kart yerleşimi; denetimde girişler varsayılan gizlensin — son dal incelemesinde değerlendirilecek.
+- Data.tsx JSDoc sırası; `syncFromServer` benimsemede `fresh` sıfırlanmaz; `ownSave` invalidate'ten önce (yarış);
+  `useLeaveGuard`/RailLink bileşen testi yok; `display:block` tablo anlamı — son dal incelemesinde değerlendirilecek.
+- Tarayıcı geri tuşu koruması; bordro parametreleri PUT'unda sunucu sürüm denetimi — son dal incelemesinde değerlendirilecek.
+- Telefonda yığılmış satırlarda yan dolgu sıfır (375'te kullanıcılar + denetim) — son dal incelemesinde değerlendirilecek.
+- `URLSearchParams.size` Safari 17+ (yedek var); çakışma bağlantısında `aria-controls`; `useGuardedLogout` birim testi yok — son dal incelemesinde değerlendirilecek.
+
+Task 15b
+- `scenario/` ↔ `admin/` karşılıklı içe aktarma → ortak `forms/Field.tsx` — son dal incelemesinde değerlendirilecek.
+- ListPage IIFE'leri → GroupHead/PersonCell — son dal incelemesinde değerlendirilecek.
+- `OrgChart.tsx` 1194 satır — son dal incelemesinde değerlendirilecek.
+- Kullanılmayan Placeholder bileşeni — son dal incelemesinde değerlendirilecek.
+- Hover kartı `role=tooltip` içinde düğmeler (rol değişmeli) — son dal incelemesinde değerlendirilecek.
+- Fieldset başlıkları 2 px kayık; telefonda hover kartı → alt sayfa; kart üst satırı ve şemada kısa para işareti yönü (önceden) — son dal incelemesinde değerlendirilecek.
+- ImportPage: "Başka dosya seç" ile geçersiz dosya seçilince `discard()` çağrılmadan sıfırlanır (eski önizleme süresi
+  dolana kadar kalır) — son dal incelemesinde değerlendirilecek.
+- "Sorumlu ara" temizle düğmesi 1,75rem (<44 px dokunma hedefi) — son dal incelemesinde değerlendirilecek.
+- Boş örgütte `/liste` boş örgüt iletisi yerine "Filtreye uyan kişi yok" gösterir (önceden) — son dal incelemesinde değerlendirilecek.
+- ≥1025'te ✎ sütunuyla Birim sözcük sözcük sarılır (kabul); yapışkan ✎ kenar solması yalnız ≤1024 grup başlıklarında — son dal incelemesinde değerlendirilecek.
+- Çok kısa görünüm alanında (yatay telefon) kart <240 px'e sınırlanabilir; kaydırma dalı yalnız saf testlerle — son dal incelemesinde değerlendirilecek.
+- Ortak `.empty` CSS değişikliği; ScenariosPage/ParamsPage/ChartPage boş durumları son incelemede bakılmalı — son dal incelemesinde değerlendirilecek.
+- 768'de şema kartı mini harita/yakınlaştırma ile çakışır; 375'te Sorumlu seçici değeri kesik (önceden); boş durumlarda
+  yinelenen üst çubuk komutları (kabul) — son dal incelemesinde değerlendirilecek.
+- Telefonda sınırlı kart "Dalı aç"ı kaydırma ipucu olmadan katlamanın altında gizler — son dal incelemesinde değerlendirilecek.
+- 0 departmanda Birim seçicisi yine "Birimsiz (doğrudan departmana)" gösterir → "Birim yok"/devre dışı — son dal incelemesinde değerlendirilecek.
+
+Task 16 (bu görev)
+- Statik varlıklar da `Cache-Control: no-store` alır (API kancası her yanıta uygular); her sayfa açılışında 1 MB paket
+  yeniden iner. Varlıklar için `immutable` önbellek ayrı değerlendirilmeli — son dal incelemesinde değerlendirilecek.
+- Web ana parçası 1.065 kB (Vite 500 kB uyarısı); T10/T11'deki paket notlarıyla aynı — son dal incelemesinde değerlendirilecek.
+- `people.special_case` serbest metni ve şablondaki "engelli indirimi" örneği sağlık verisi (KVKK m.6) çağrıştırır; spec
+  "sağlık verisi işlenmez" der (`docs/KVKK.md` §3) — son dal incelemesinde değerlendirilecek.
+- `GET /api/excel/staff` (maaşlı toplu dışa aktarma) her oturumlu kullanıcıya açık, yalnız yöneticiye değil (spec'e uygun:
+  `user` her şeyi görür; KVKK dar erişim notu §4) — son dal incelemesinde değerlendirilecek.
+- Uygulama veritabanına yönetici kullanıcıyla bağlanır; en az yetkili uygulama rolü yok — son dal incelemesinde değerlendirilecek.
+- Container Apps girişi dışa açık; Front Door kimliği (`X-Azure-FDID`) denetlenmiyor (WAF atlanabilir) — son dal incelemesinde değerlendirilecek.
+- `PAY-ENC-KEY` rotasyon aracı ve anahtar kimliği yok — son dal incelemesinde değerlendirilecek.
+- Spec "Cloud" maddesi SPA için Static Web Apps ya da Front Door + Blob, fotoğraf için kısa ömürlü SAS önerir; burada SPA ve
+  fotoğraflar API kapsayıcısından sunulur (tek köken, CSP `'self'`, SAS yok; CLAUDE.md "API fotoğrafı kendi üzerinden
+  sunar") — son dal incelemesinde değerlendirilecek.

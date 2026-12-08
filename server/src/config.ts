@@ -20,6 +20,8 @@ export interface Config {
   azureBlob: { accountUrl: string; container: string } | null;
   dataDir: string;
   trustProxyHops: number;
+  /** Derlenmiş web klasörü (WEB_DIST_DIR); verilirse API onu da sunar (kapsayıcı). Yoksa null: yalnız /api. */
+  webDistDir: string | null;
 }
 
 export const repoRoot = resolve(import.meta.dirname, '../..');
@@ -101,5 +103,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     azureBlob,
     dataDir: resolve(repoRoot, env.DATA_DIR?.trim() || 'data'),
     trustProxyHops,
+    webDistDir: env.WEB_DIST_DIR?.trim() ? resolve(repoRoot, env.WEB_DIST_DIR.trim()) : null,
   };
 }
