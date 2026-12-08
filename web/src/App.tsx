@@ -2,27 +2,44 @@
 // Sunucunun yalnız yöneticiye açtığı ekranlar (kullanıcılar, içe aktarma, denetim, ayarlar) <AdminOnly> içinde:
 // kullanıcı rolü doğrudan adreste "yalnız yöneticilere açık" durumunu görür (rayda bu girişler yoktur).
 // Parametreler her iki role açık (kullanıcı salt okunur görür).
+import { lazy, Suspense, type ComponentType } from 'react';
 import { Navigate, Route, Routes } from 'react-router';
 import { Shell } from './components/Shell.tsx';
 import { t } from './i18n/tr.ts';
-import { AllocationPage } from './pages/AllocationPage.tsx';
-import { ChartPage } from './pages/ChartPage.tsx';
-import { ComparePage } from './pages/ComparePage.tsx';
-import { HospitalsPage } from './pages/HospitalsPage.tsx';
-import { ListPage } from './pages/ListPage.tsx';
 import { LoginPage } from './pages/LoginPage.tsx';
-import { AuditPage } from './pages/admin/AuditPage.tsx';
-import { ParamsPage } from './pages/admin/ParamsPage.tsx';
-import { SettingsPage } from './pages/admin/SettingsPage.tsx';
-import { UsersPage } from './pages/admin/UsersPage.tsx';
-import { ImportPage } from './pages/admin/ImportPage.tsx';
 import { AdminOnly, NotFound } from './pages/Placeholder.tsx';
-import { ScenariosPage } from './pages/ScenariosPage.tsx';
 import { RequireSession, useSession } from './session.tsx';
 
-function Boot() {
+/**
+ * Ekranlar ayrı paket parçalarında (giriş parçası küçük kalır, ilk boyama hızlı): ekran ilk açılışta yüklenir, bu sırada
+ * ana alanda yükleniyor durumu görünür. Parça yüklenemezse (ağ kopukluğu, yeni sürüm) ağ hatası ve "Yeniden dene"
+ * görünür; yeniden deneme sayfayı yeniler.
+ */
+function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, name: K) {
+  const Lazy = lazy<ComponentType>(() => load().then(
+    (m) => ({ default: m[name] }),
+    () => ({ default: () => <BootFailed retry={() => window.location.reload()} /> }),
+  ));
+  return function Page() {
+    return <Suspense fallback={<Boot page />}><Lazy /></Suspense>;
+  };
+}
+
+const ChartPage = page(() => import('./pages/ChartPage.tsx'), 'ChartPage');
+const ListPage = page(() => import('./pages/ListPage.tsx'), 'ListPage');
+const HospitalsPage = page(() => import('./pages/HospitalsPage.tsx'), 'HospitalsPage');
+const AllocationPage = page(() => import('./pages/AllocationPage.tsx'), 'AllocationPage');
+const ScenariosPage = page(() => import('./pages/ScenariosPage.tsx'), 'ScenariosPage');
+const ComparePage = page(() => import('./pages/ComparePage.tsx'), 'ComparePage');
+const UsersPage = page(() => import('./pages/admin/UsersPage.tsx'), 'UsersPage');
+const ParamsPage = page(() => import('./pages/admin/ParamsPage.tsx'), 'ParamsPage');
+const ImportPage = page(() => import('./pages/admin/ImportPage.tsx'), 'ImportPage');
+const AuditPage = page(() => import('./pages/admin/AuditPage.tsx'), 'AuditPage');
+const SettingsPage = page(() => import('./pages/admin/SettingsPage.tsx'), 'SettingsPage');
+
+function Boot({ page = false }: { page?: boolean }) {
   return (
-    <div className="boot" role="status">
+    <div className={page ? 'boot boot--page' : 'boot'} role="status">
       <span className="boot__mark" aria-hidden="true" />
       <span>{t('app.loading')}</span>
     </div>

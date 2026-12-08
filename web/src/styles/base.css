@@ -98,6 +98,7 @@ input, textarea { caret-color: var(--bordo); }
   gap: var(--s-4);
   color: var(--ink-2);
 }
+.boot--page { min-height: 40vh; }
 .boot__mark {
   width: 40px; height: 4px;
   background: linear-gradient(90deg, var(--bordo) 0 50%, var(--line) 50% 100%);
