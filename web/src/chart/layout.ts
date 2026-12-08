@@ -9,6 +9,8 @@
 // (tarak) iner. Böylece şema yatayda patlamaz. Blok her satırı için ağaçta bir sanal düğüm zinciridir ki komşu alt
 // ağaçlar bloğun altına sokulmasın (çakışma yok).
 // `leafRows` (küçük ekip, leafRowsFor seçer): 2–8 yaprak tek sütun yerine yan yana; ekip tam boyda okunur.
+// `stackDepartments` (küçük ekip, dar/dikey ekran; peopleArrangementFor seçer): her departmanın içi girintili dikey
+// liste olur (kartlar alt alta, çocuk ebeveyninden içerlek, tarak bağı); departmanlar kökün altında yan yana kalır.
 //
 // Anlamsal yakınlaştırma: `detail` hangi düğümlerin çizileceğini, DETAIL_K da düğüm boyutunu (dünya biriminde) verir.
 // Uzak görünümde kartlar büyük çizilir ki ekrana sığdırılmış şemada okunabilsin (bkz. useViewport: geçişte kamera
@@ -67,6 +69,11 @@ export interface LayoutOptions {
    * seçim leafRowsFor ile). 9 ve üstü her durumda ızgara.
    */
   leafRows?: boolean;
+  /**
+   * Yalnız kişi düzeyinde: her departmanın alt ağacı girintili dikey liste (bkz. LIST_INDENT, LIST_GAP). Dar ve uzun
+   * alanda küçük ekip tam boyda sığsın; seçim peopleArrangementFor ile.
+   */
+  stackDepartments?: boolean;
 }
 
 /** Kart boyutları (ölçek 1, kişi ayrıntısı). */
@@ -92,6 +99,11 @@ export const GRID_MIN = 9;
 export const GRID_COL_GAP = 28;
 /** Bloğun solunda ilk sütunun omurgası için pay. */
 export const GRID_GUTTER = 16;
+
+/** Dikey listede çocuğun ebeveynine göre içerleği (tarak omurgası ebeveyn kartının sol kenarı içinde kalır). */
+export const LIST_INDENT = 24;
+/** Dikey listede kardeşler arası boşluk (ilk çocuk ebeveynin GAP_LEVEL altında; ortadan ortak hat geçer). */
+export const LIST_GAP = 16;
 
 /** Yaprak kardeş kümesinin sütun sayısı: < GRID_MIN tek sütun, sonra 2–4. */
 export function gridColumns(n: number): number {
@@ -247,6 +259,8 @@ interface LNode {
   node: TNode | null;
   /** Izgara satırı: bu satırdaki kişiler ve sütun sayısı. */
   row: { members: TNode[]; cols: number } | null;
+  /** Dikey liste bloğu (stackDepartments): düğümler ve blok sol üstüne göre konumları. */
+  block?: { node: TNode; dx: number; dy: number }[];
   w: number;
   h: number;
   children: LNode[];
@@ -281,7 +295,31 @@ export function layoutChart(s: OrgState, o: LayoutOptions): ChartLayout {
   const order: TNode[] = [];
   const parentId = new Map<string, string | null>([[root.id, null]]);
 
+  const stack = detail === 'people' && o.stackDepartments === true;
+  // Departman alt ağacını girintili dikey listeye dizer; ilk çocuk GAP_LEVEL, sonrakiler LIST_GAP aşağıda.
+  const toBlock = (dep: TNode): LNode => {
+    const block: { node: TNode; dx: number; dy: number }[] = [];
+    let w = 0;
+    const place = (t: TNode, dx: number, dy: number): number => {
+      order.push(t);
+      block.push({ node: t, dx, dy });
+      w = Math.max(w, dx + BASE[t.kind].w);
+      let bottom = dy + BASE[t.kind].h;
+      let gap = GAP_LEVEL;
+      for (const k of visibleKids(t)) {
+        parentId.set(k.id, t.id);
+        inGrid.add(k.id);
+        bottom = place(k, dx + LIST_INDENT, bottom + gap);
+        gap = LIST_GAP;
+      }
+      return bottom;
+    };
+    const h = place(dep, 0, 0);
+    return { node: null, row: null, block, w, h, children: [] };
+  };
+
   const toL = (n: TNode): LNode => {
+    if (stack && n.kind === 'department') return toBlock(n);
     order.push(n);
     const kids = visibleKids(n);
     const depGrid = n.kind === 'root' && depCols > 0 && depCols < kids.length;
@@ -352,6 +390,7 @@ export function layoutChart(s: OrgState, o: LayoutOptions): ChartLayout {
     const cx = d.x ?? 0;
     const y = top[d.depth]!;
     if (d.data.node) pos.set(d.data.node.id, { x: cx - d.data.w / 2, y });
+    else if (d.data.block) for (const b of d.data.block) pos.set(b.node.id, { x: cx - d.data.w / 2 + b.dx, y: y + b.dy });
     else if (d.data.row) {
       const left = cx - d.data.w / 2 + GRID_GUTTER;
       d.data.row.members.forEach((m, c) => pos.set(m.id, { x: left + c * (BASE[m.kind].w + GRID_COL_GAP), y }));
@@ -445,4 +484,21 @@ export function leafRowsFor(s: OrgState, avail: { w: number; h: number }): boole
   const row = scale(layoutChart(s, { collapsed: none, detail: 'people', leafRows: true }).bounds);
   const col = scale(layoutChart(s, { collapsed: none, detail: 'people' }).bounds);
   return row >= col - 1e-9;
+}
+
+export interface PeopleArrangement { leafRows: boolean; stackDepartments: boolean }
+
+/**
+ * Kişi düzeyi dizilişi: önce yaprak düzeni (leafRowsFor); sonra departmanları dikey liste yapmak, tam şemayı verilen
+ * alana daha büyük ölçekle sığdırıyorsa ve bu ölçek kişi eşiğine (DETAIL_THRESHOLDS.people) ulaşıyorsa (şemanın
+ * tamamı kişi ayrıntısında okunur: küçük ekip) seçilir. Eşitlikte ve büyük örgütte (hiçbir diziliş eşiğe ulaşmaz)
+ * mevcut ağaç kalır; büyük şemanın yerleşimi hiçbir genişlikte değişmez. Deterministik.
+ */
+export function peopleArrangementFor(s: OrgState, avail: { w: number; h: number }): PeopleArrangement {
+  const scale = (b: { w: number; h: number }) => Math.min(1, avail.w / Math.max(1, b.w), avail.h / Math.max(1, b.h));
+  const none = new Set<string>();
+  const leafRows = leafRowsFor(s, avail);
+  const base = scale(layoutChart(s, { collapsed: none, detail: 'people', leafRows }).bounds);
+  const stacked = scale(layoutChart(s, { collapsed: none, detail: 'people', stackDepartments: true }).bounds);
+  return { leafRows, stackDepartments: stacked >= DETAIL_THRESHOLDS.people && stacked > base + 1e-9 };
 }

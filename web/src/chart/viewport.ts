@@ -61,16 +61,43 @@ export function chooseFit(
 }
 
 /**
+ * Yakınlaşırken bir alt düzeye geçiş eşiği (histerezis): uzaklaşırken düzey DETAIL_THRESHOLDS'ın altında kabalaşır,
+ * yakınlaşırken ancak bu değerlerin üstünde incelir. Birim bandı, telefon genel bakış tabanını (departman, ölçek
+ * 1/2,4 ≈ 0,42) içine alır; tabandan küçük bir yakınlaşma adımı birime atlamaz. Kişi eşiği de yukarı alınır ki
+ * yakınlaşırken birim görünümü kısa bir ara adım olarak kalmasın (birime 0,675'te girilir, kişiye 0,85'te geçilir;
+ * ekranda birim kartı %108 → %136, sonra kişi kartı %136'dan).
+ */
+export const DETAIL_ENTER = { units: 0.45, people: 0.85 } as const;
+
+const FINER: Readonly<Record<Detail, 'units' | 'people' | null>> = { departments: 'units', units: 'people', people: null };
+const COARSER: Readonly<Record<Detail, Detail | null>> = { departments: null, units: 'departments', people: 'units' };
+
+/**
  * Kamera ölçeği bir eşiği geçince yeni ayrıntı düzeyi ve onun dünya biriminde eşdeğer kamera ölçeği.
  * Kartın ekrandaki boyu korunur (s·K sabit); yeni ölçek yeni bandın içinde kalır, bu yüzden eşikte titreme olmaz.
+ *
+ * `dir` verilirse (kullanıcı yakınlaştırması: tekerlek, kıstırma, düğme, klavye): uzaklaşma ('out') düzeyi asla
+ * inceltmez, yakınlaşma ('in') asla kabalaştırmaz; yakınlaşmada geçiş DETAIL_ENTER bandının üstünde olur. `dir`
+ * verilmezse ölçeğin bandına göre (yönsüz) karar verilir.
  */
-export function resolveDetail(detail: Detail, scale: number, locked: boolean): { detail: Detail; scale: number } {
+export function resolveDetail(detail: Detail, scale: number, locked: boolean, dir?: 'in' | 'out'): { detail: Detail; scale: number } {
   if (locked) return { detail: 'people', scale };
   let d = detail;
   let s = scale;
   for (let i = 0; i < 3; i++) {
-    const next = detailForScale(s);
-    if (next === d) break;
+    let next: Detail;
+    if (dir === 'out') {
+      const c = COARSER[d];
+      if (!c || s >= (d === 'people' ? DETAIL_THRESHOLDS.people : DETAIL_THRESHOLDS.units)) break;
+      next = c;
+    } else if (dir === 'in') {
+      const f = FINER[d];
+      if (!f || s < DETAIL_ENTER[f]) break;
+      next = f;
+    } else {
+      next = detailForScale(s);
+      if (next === d) break;
+    }
     s = (s * DETAIL_K[d]) / DETAIL_K[next];
     d = next;
   }

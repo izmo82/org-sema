@@ -18,13 +18,13 @@ node tests/perf/chart-fps.ts http://localhost:5380
 CHART_FPS_CPU=4 node tests/perf/chart-fps.ts    # Chrome CPU yavaşlatma ×4 (orta sınıf dizüstü yaklaşımı)
 ```
 
-Sonuçlar (Apple M5 Max, Vite geliştirme sunucusu, 1280×800, 2026-12-08; düzeltme turu 2 sonrası yeniden ölçüldü: adlı rozetler, başlık satırı, en-boy oranlı mini harita):
+Sonuçlar (Apple M5 Max, Vite geliştirme sunucusu, 1280×800, 2026-12-08; düzeltme turu 3 sonrası yeniden ölçüldü: yönlü ayrıntı geçişi ve histerezis, yakınlaşırken birime 0,45, kişiye 0,85 ölçekte geçilir):
 
 | Senaryo | ort. fps | p95 kare | >33 ms kare | ort. fps (CPU ×4) | >33 ms kare (CPU ×4) | en çok düğüm / çizgi |
 |---|---|---|---|---|---|---|
-| Kaydırma, genel bakış (departmanlar) | 59,8 | 16,8 ms | 0 | 60 | 0 | 9 / 8 |
-| Tekerlek yakınlaştırma, departman → birim → kişi → geri | 59,5 | 16,7 ms | 2 | 57,7 | 4 | 58 / 64 |
-| Kaydırma, kişi ayrıntısı (ölçek ≈0,79) | 60 | 16,7 ms | 0 | 60 | 0 | 39 / 44 |
+| Kaydırma, genel bakış (departmanlar) | 59,8 | 16,7 ms | 1 | 60 | 0 | 9 / 8 |
+| Tekerlek yakınlaştırma, departman → birim → kişi → geri | 59,6 | 16,8 ms | 1 | 57,6 | 4 | 58 / 64 |
+| Kaydırma, kişi ayrıntısı (ölçek ≈0,79) | 60 | 16,8 ms | 0 | 60 | 0 | 39 / 44 |
 | Tekerlek yakınlaştırma, kişi ayrıntısından (birim eşiğini geçer) | 60 | 16,7 ms | 0 | 59,5 | 1 | 25 / 13 |
 
 Tüm senaryolar hedefin (≥55 fps) üstünde. Şemadaki toplam düğüm sayısı 232; aynı anda en çok 58 düğüm çizildi. Kesikli (matris) bağlar artık yalnız uçlarından biri üzerine gelinmiş, odaklanmış ya da seçiliyken çizildiği için çizgi sayıları ilk ölçümden biraz düşük.

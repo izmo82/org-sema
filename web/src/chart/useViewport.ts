@@ -7,8 +7,11 @@ import { reducedTransition, springs } from '../motion.ts';
 import { centerOn, ensureVisible, fitView, zoomAt, type Pad, type Point, type Rect, type Size, type View } from './viewport.ts';
 
 export interface ViewportOptions {
-  /** Yakınlaştırma isteği: varsayılan uygular; şema ayrıntı düzeyi geçişinde araya girer. */
-  onZoom?: (next: View, point: Point, animated: boolean) => void;
+  /**
+   * Yakınlaştırma isteği: varsayılan uygular; şema ayrıntı düzeyi geçişinde araya girer. `from`: isteğin hesaplandığı
+   * kamera (yön: next.s > from.s yakınlaşma).
+   */
+  onZoom?: (next: View, point: Point, animated: boolean, from: View) => void;
   /** Kullanıcı kamerayı oynatmaya başladı (kart kapanır). */
   onGestureStart?: () => void;
   limits: () => { min: number; max: number };
@@ -102,8 +105,9 @@ export function useViewport(opts: ViewportOptions): Viewport {
   }, [mv, set, stop, markMoving]);
 
   const zoomRequest = useCallback((factor: number, p: Point, animated = false) => {
-    const next = zoomAt(animated ? base() : get(), factor, p, optsRef.current.limits());
-    if (optsRef.current.onZoom) optsRef.current.onZoom(next, p, animated);
+    const from = animated ? base() : get();
+    const next = zoomAt(from, factor, p, optsRef.current.limits());
+    if (optsRef.current.onZoom) optsRef.current.onZoom(next, p, animated, from);
     else if (animated) void animateTo(next);
     else set(next);
   }, [get, base, set, animateTo]);

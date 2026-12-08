@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DETAIL_K } from './layout.ts';
+import { DETAIL_K, type Detail } from './layout.ts';
 import {
-  cardFocusView, chartPad, chooseFit, contentFits, ensureVisible, revealView, fitView, rebasePoint, rebaseView, resolveDetail, screenRect, visibleWorld, zoomAt,
+  cardFocusView, chartPad, chooseFit, contentFits, DETAIL_ENTER, ensureVisible, revealView, fitView, rebasePoint, rebaseView, resolveDetail, screenRect, visibleWorld, zoomAt,
   type View,
 } from './viewport.ts';
 
@@ -82,6 +82,48 @@ describe('resolveDetail (eşik geçişi)', () => {
   });
   it('kilitliyken her ölçekte kişiler', () => {
     expect(resolveDetail('people', 0.2, true)).toEqual({ detail: 'people', scale: 0.2 });
+  });
+});
+
+describe('resolveDetail yönlü (uzaklaşma düzeyi inceltmez, yakınlaşma kabalaştırmaz; histerezis)', () => {
+  const RANK: Record<Detail, number> = { departments: 0, units: 1, people: 2 };
+  const floor = 1 / DETAIL_K.departments; // telefon genel bakış tabanı (PHONE_DEPT_FLOOR = 1), eşiğin (0,35) üstünde
+  it('taban ölçekte departman görünümü + uzaklaşma adımı departmanda kalır', () => {
+    for (const f of [0.98, 0.9, 0.8]) {
+      expect(resolveDetail('departments', floor * f, false, 'out')).toEqual({ detail: 'departments', scale: floor * f });
+    }
+  });
+  it('tabandan yakınlaşma histerezis bandını geçmeden birime geçmez', () => {
+    expect(floor).toBeLessThan(DETAIL_ENTER.units);
+    expect(resolveDetail('departments', floor * 1.02, false, 'in').detail).toBe('departments');
+    expect(resolveDetail('departments', DETAIL_ENTER.units - 1e-6, false, 'in').detail).toBe('departments');
+    const r = resolveDetail('departments', DETAIL_ENTER.units + 0.01, false, 'in');
+    expect(r.detail).toBe('units');
+    expect(r.scale * DETAIL_K.units).toBeCloseTo((DETAIL_ENTER.units + 0.01) * DETAIL_K.departments);
+  });
+  it('birimden kişiye yakınlaşma da bant üstünde; geri uzaklaşma eski eşikte', () => {
+    expect(resolveDetail('units', DETAIL_ENTER.people - 1e-6, false, 'in').detail).toBe('units');
+    expect(resolveDetail('units', DETAIL_ENTER.people + 0.01, false, 'in').detail).toBe('people');
+    expect(resolveDetail('people', 0.69, false, 'out').detail).toBe('units');
+    expect(resolveDetail('units', 0.34, false, 'out').detail).toBe('departments');
+  });
+  it('uzaklaşma hiçbir ölçekte düzeyi inceltmez, yakınlaşma kabalaştırmaz; geçişte kart boyu korunur', () => {
+    for (let s = 0.05; s <= 2; s += 0.01) {
+      for (const d of ['departments', 'units', 'people'] as const) {
+        const o = resolveDetail(d, s, false, 'out');
+        const i = resolveDetail(d, s, false, 'in');
+        expect(RANK[o.detail]).toBeLessThanOrEqual(RANK[d]);
+        expect(RANK[i.detail]).toBeGreaterThanOrEqual(RANK[d]);
+        expect(o.scale * DETAIL_K[o.detail]).toBeCloseTo(s * DETAIL_K[d]);
+        expect(i.scale * DETAIL_K[i.detail]).toBeCloseTo(s * DETAIL_K[d]);
+        // geçişten sonra aynı yönde aynı ölçek yeni geçiş üretmez (titreme yok)
+        expect(resolveDetail(o.detail, o.scale, false, 'out')).toEqual(o);
+        expect(resolveDetail(i.detail, i.scale, false, 'in')).toEqual(i);
+      }
+    }
+  });
+  it('kilitliyken yön ne olursa olsun kişiler', () => {
+    expect(resolveDetail('people', 0.2, true, 'out')).toEqual({ detail: 'people', scale: 0.2 });
   });
 });
 

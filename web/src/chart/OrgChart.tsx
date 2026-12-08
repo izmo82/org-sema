@@ -26,7 +26,7 @@ import { nodeCardData, type CardData } from './cardData.ts';
 import { badgeAction, branchButtonLabel, navTarget, NAV_KEYS, nextDetail, toggleAction, treeInfo, visibleFallback, type NodeAction } from './chartNav.ts';
 import { ChartNode, type NodeMV } from './ChartNode.tsx';
 import { Edges, type EdgeEnd } from './Edges.tsx';
-import { BASE, buildStructure, departmentColumnsFor, DETAIL_K, DETAIL_THRESHOLDS, GAP_LEVEL, layoutChart, leafRowsFor, nodeIds, shownEdges, type ChartLayout, type Detail, type LaidOutNode } from './layout.ts';
+import { BASE, buildStructure, departmentColumnsFor, DETAIL_K, DETAIL_THRESHOLDS, GAP_LEVEL, layoutChart, nodeIds, peopleArrangementFor, shownEdges, type ChartLayout, type Detail, type LaidOutNode } from './layout.ts';
 import { Minimap, minimapBox } from './Minimap.tsx';
 import { NodeCard } from './NodeCard.tsx';
 import { departmentTones } from './tones.ts';
@@ -241,9 +241,11 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
       return { min: Math.min(0.4, f * 0.6), max: MAX_SCALE };
     },
     onGestureStart: closeCard,
-    onZoom: (next, point, animated) => {
+    onZoom: (next, point, animated, origin) => {
       const cur = detailRef.current;
-      const r = lockedRef.current ? { detail: cur, scale: next.s } : resolveDetail(cur, next.s, false);
+      // Yönlü: uzaklaşma düzeyi inceltmez, yakınlaşma kabalaştırmaz (histerezisli); ölçek değişmediyse düzey kalır
+      const dir = next.s > origin.s ? 'in' : next.s < origin.s ? 'out' : null;
+      const r = lockedRef.current || !dir ? { detail: cur, scale: next.s } : resolveDetail(cur, next.s, false, dir);
       if (r.detail === cur) {
         if (animated) void vp.animateTo(next);
         else vp.set(next);
@@ -274,15 +276,16 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
     const p = padFor(vp.size, true);
     return departmentColumnsFor(state, { w: vp.size.w - p.left - p.right, h: vp.size.h - p.top - p.bottom });
   }, [state, vp.size, isPhone, padFor]);
-  // Kişi düzeyinde yapraklar: küçük ekip tek satırda tam boya sığıyorsa yan yana, yoksa sütun (leafRowsFor)
-  const leafRows = useMemo(() => {
-    if (!vp.size.w) return false;
+  // Kişi düzeyi dizilişi (peopleArrangementFor): küçük ekip tek satırda tam boya sığıyorsa yapraklar yan yana; dar ve
+  // uzun alanda daha büyük sığıyorsa departmanların içi dikey liste. Büyük örgütte mevcut ağaç.
+  const { leafRows, stackDepartments } = useMemo(() => {
+    if (!vp.size.w) return { leafRows: false, stackDepartments: false };
     const p = padFor(vp.size, true);
-    return leafRowsFor(state, { w: vp.size.w - p.left - p.right, h: vp.size.h - p.top - p.bottom });
+    return peopleArrangementFor(state, { w: vp.size.w - p.left - p.right, h: vp.size.h - p.top - p.bottom });
   }, [state, vp.size, padFor]);
   const layout = useMemo(
-    () => layoutChart(state, { collapsed, detail, match, departmentColumns: deptCols, leafRows }),
-    [state, collapsed, detail, match, deptCols, leafRows],
+    () => layoutChart(state, { collapsed, detail, match, departmentColumns: deptCols, leafRows, stackDepartments }),
+    [state, collapsed, detail, match, deptCols, leafRows, stackDepartments],
   );
   const layoutRef = useRef(layout);
   const byId = useMemo(() => new Map(layout.nodes.map((n) => [n.id, n])), [layout]);
@@ -290,9 +293,12 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
   const boundsByDetail = useMemo(() => ({
     departments: detail === 'departments' ? layout.bounds : layoutChart(state, { collapsed, detail: 'departments', departmentColumns: deptCols }).bounds,
     units: layoutChart(state, { collapsed, detail: 'units' }).bounds,
-    people: detail === 'people' ? layout.bounds : layoutChart(state, { collapsed, detail: 'people', leafRows }).bounds,
-  }), [state, collapsed, detail, layout, deptCols, leafRows]);
-  const fullPeopleBounds = useMemo(() => layoutChart(state, { collapsed: new Set(), detail: 'people', leafRows }).bounds, [state, leafRows]);
+    people: detail === 'people' ? layout.bounds : layoutChart(state, { collapsed, detail: 'people', leafRows, stackDepartments }).bounds,
+  }), [state, collapsed, detail, layout, deptCols, leafRows, stackDepartments]);
+  const fullPeopleBounds = useMemo(
+    () => layoutChart(state, { collapsed: new Set(), detail: 'people', leafRows, stackDepartments }).bounds,
+    [state, leafRows, stackDepartments],
+  );
 
   const boundsRefs = useRef(boundsByDetail);
   boundsRefs.current = boundsByDetail;

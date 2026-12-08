@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { OrgState } from '@os/domain';
-import { departmentColumnsFor, detailForScale, layoutChart, leafRowsFor, shownEdges, type LaidOutNode } from './layout.ts';
+import {
+  departmentColumnsFor, detailForScale, DETAIL_THRESHOLDS, GRID_COL_GAP, layoutChart, leafRowsFor, peopleArrangementFor, shownEdges, type LaidOutNode,
+} from './layout.ts';
 import { largeOrg, person, smallOrg } from './testFixtures.ts';
 
 const none = new Set<string>();
@@ -353,5 +355,99 @@ describe('shownEdges: "Tüm bağları göster" açıkken', () => {
     expect(shownEdges(edges, new Set(), false).filter((e) => e.style === 'dashed')).toHaveLength(0);
     expect(shownEdges(edges, new Set(), true)).toEqual(edges);
     expect(shownEdges(edges, new Set(['per:p9']), true)).toEqual(edges);
+  });
+});
+
+/**
+ * Küçük tohumun biçimi (pnpm db:seed --small): iki departman; her birinde departmana bağlı sorumlu + bir birim
+ * (birim sorumlusu ve ona bağlı iki kişi). Birim sorumlusunun yöneticisi departman sorumlusu (kap dışı, kesikli).
+ */
+function seedSmallLike(): OrgState {
+  const s = smallOrg();
+  const dept = (d: string) => [
+    person({ id: `${d}h`, departmentId: d }),
+    person({ id: `${d}m`, departmentId: d, unitId: `${d}u`, managerId: `${d}h` }),
+    person({ id: `${d}a`, departmentId: d, unitId: `${d}u`, managerId: `${d}m` }),
+    person({ id: `${d}b`, departmentId: d, unitId: `${d}u`, managerId: `${d}m` }),
+  ];
+  return {
+    ...s,
+    departments: ['x', 'y'].map((d) => ({ id: d, name: d, description: '', accent: '', headPersonId: `${d}h` })),
+    units: ['x', 'y'].map((d) => ({ id: `${d}u`, departmentId: d, name: `${d}u`, description: '', headPersonId: `${d}m` })),
+    people: [...dept('x'), ...dept('y')],
+  };
+}
+const fitOf = (b: { w: number; h: number }, avail: { w: number; h: number }) => Math.min(1, avail.w / b.w, avail.h / b.h);
+/** 768×1024 dokunmatik: şema alanı 680×917, sığdırma dolgusu düşülünce (chartPad, düğmeler açık) 648×825. */
+const TABLET = { w: 648, h: 825 };
+
+describe('departmanları dikey dizme (stackDepartments, kişi düzeyi)', () => {
+  it('her departmanın içi girintili dikey liste: kartlar alt alta, çocuk ebeveynden sağa içerlek; tarak bağı', () => {
+    const L = layoutChart(seedSmallLike(), { collapsed: none, detail: 'people', stackDepartments: true });
+    const m = byId(L.nodes);
+    const x = ['dep:x', 'per:xh', 'unit:xu', 'per:xm', 'per:xa', 'per:xb'].map((id) => m.get(id)!);
+    for (let i = 1; i < x.length; i++) expect(x[i]!.y).toBeGreaterThan(x[i - 1]!.y + x[i - 1]!.h - 1e-9);
+    expect(m.get('per:xm')!.x).toBeGreaterThan(m.get('unit:xu')!.x);
+    expect(m.get('per:xa')!.x).toBeGreaterThan(m.get('per:xm')!.x);
+    expect(m.get('per:xa')!.x).toBe(m.get('per:xb')!.x);
+    // departmanlar kökün altında yan yana kalır (aynı satır)
+    expect(m.get('dep:x')!.y).toBe(m.get('dep:y')!.y);
+    for (const e of L.edges.filter((e) => e.style === 'solid')) {
+      expect(e.route).toBe(e.from === 'root' ? 'elbow' : 'comb');
+      if (e.route !== 'comb') continue;
+      const a = m.get(e.from)!;
+      const b = m.get(e.to)!;
+      // tarak omurgası ebeveyn kartının yatay aralığında, çocuğun solunda; çocuk ebeveynin altında
+      expect(b.x - GRID_COL_GAP / 2).toBeGreaterThan(a.x);
+      expect(b.x - GRID_COL_GAP / 2).toBeLessThan(a.x + a.w / 2);
+      expect(b.y).toBeGreaterThan(a.y + a.h);
+    }
+    assertNoOverlap(L.nodes);
+  });
+  it('küçük tohum 768 genişliğinde: seçilen dizilişle tam şema ölçek ≥ 0,95 ile sığar', () => {
+    const s = seedSmallLike();
+    const a = peopleArrangementFor(s, TABLET);
+    expect(a.stackDepartments).toBe(true);
+    const b = layoutChart(s, { collapsed: none, detail: 'people', ...a }).bounds;
+    expect(fitOf(b, TABLET)).toBeGreaterThanOrEqual(0.95);
+    // önceki en iyi (yan yana ağaç) bu genişlikte ≈0,66 idi
+    const old = layoutChart(s, { collapsed: none, detail: 'people', leafRows: leafRowsFor(s, TABLET) }).bounds;
+    expect(fitOf(old, TABLET)).toBeLessThan(0.7);
+  });
+  it('geniş ekranda (1280, 1366) küçük tohumda eski diziliş kalır (daha büyük ölçek)', () => {
+    const s = seedSmallLike();
+    for (const avail of [{ w: 1112, h: 605 }, { w: 1198, h: 561 }]) {
+      const a = peopleArrangementFor(s, avail);
+      expect(a.stackDepartments).toBe(false);
+      expect(a.leafRows).toBe(leafRowsFor(s, avail));
+    }
+  });
+  it('200 kişilik örgüt: hiçbir genişlik/yükseklikte diziliş değişmez', () => {
+    for (const seed of [1, 2]) {
+      const s = largeOrg({ seed });
+      for (let w = 280; w <= 3840; w += 160) {
+        for (const h of [400, 600, 900, 1400, 2200]) {
+          const avail = { w, h };
+          expect(peopleArrangementFor(s, avail)).toEqual({ leafRows: leafRowsFor(s, avail), stackDepartments: false });
+        }
+      }
+    }
+  });
+  it('dikey dizilişte çakışma yok (daraltma ve büyük örgüt dahil) ve sonuç deterministik', () => {
+    for (const s of [seedSmallLike(), smallOrg(), largeOrg({ seed: 2 })]) {
+      for (const collapsed of [none, new Set(['unit:xu', 'dep:d1'])]) {
+        const a = layoutChart(s, { collapsed, detail: 'people', stackDepartments: true });
+        assertNoOverlap(a.nodes);
+        expect(layoutChart(s, { collapsed, detail: 'people', stackDepartments: true })).toEqual(a);
+      }
+    }
+    expect(peopleArrangementFor(seedSmallLike(), TABLET)).toEqual(peopleArrangementFor(seedSmallLike(), TABLET));
+  });
+  it('yalnız kişi düzeyinde etkili; departman ve birim görünümleri değişmez', () => {
+    const s = seedSmallLike();
+    for (const detail of ['departments', 'units'] as const) {
+      expect(layoutChart(s, { collapsed: none, detail, stackDepartments: true })).toEqual(layoutChart(s, { collapsed: none, detail }));
+    }
+    expect(DETAIL_THRESHOLDS.people).toBeLessThan(0.95);
   });
 });
