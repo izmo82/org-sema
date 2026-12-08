@@ -6,7 +6,7 @@
 // `large` 200 kişi) kendisi yükler; e2e/support/global-setup.ts göç + kullanıcıları hazırlar.
 // Projeler: masaüstü Chromium 1280; Chromium 768 ve 375 dokunmatik; WebKit 1280 ve 768 dokunmatik; Firefox 1280;
 // azaltılmış hareket (Chromium); üretim paketi + CSP (Chromium).
-// Envanter yürüyüşü (ekran görüntüleri docs/evidence/envanter/) yalnız ENVANTER=1 ile: `ENVANTER=1 pnpm e2e --project envanter`.
+// Envanter yürüyüşü (ekran görüntüleri docs/evidence/envanter/) yalnız ENVANTER=1 ile: `ENVANTER=1 pnpm e2e --project 'envanter-*'`.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -64,7 +64,11 @@ export default defineConfig({
     { name: 'reduced-motion', testMatch: ['motion.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' } },
     { name: 'prod-dist', testMatch: ['csp.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, baseURL: PROD_BASE, viewport: { width: 1280, height: 800 } } },
     ...(process.env.ENVANTER === '1'
-      ? [{ name: 'envanter', testMatch: ['inventory.spec.ts'], timeout: 1_800_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 } } }]
+      ? [
+        { name: 'envanter-1280', testMatch: ['inventory.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 } } },
+        { name: 'envanter-768-touch', testMatch: ['inventory.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true } },
+        { name: 'envanter-375-touch', testMatch: ['inventory.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },
+      ]
       : []),
   ],
   webServer: [
