@@ -5,3 +5,6 @@ packages:
 overrides:
   # exceljs 4.4.0 uuid@8 getiriyor (GHSA-w5hq-g745-h8pq); exceljs yalnız v4() kullanır, 11.x uyumlu.
   'exceljs>uuid': ^11.1.1
+  # exceljs 4.4.0 unzipper@0.10 getiriyor (Zip Slip, GHSA-2756-j7rr-9464; fstream>rimraf>glob@7 ile). Sunucu Excel'i
+  # wb.xlsx.load (JSZip) ile okur; unzipper yalnız kullanılmayan akış okuyucusunda (Parse({ forceStream })), 0.12'de aynı API.
+  'exceljs>unzipper': ^0.12.4
