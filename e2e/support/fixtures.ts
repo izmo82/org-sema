@@ -36,6 +36,13 @@ export const test = base.extend<Opts & { engineGate: void }, WorkerFx>({
       return file;
     });
   }, { scope: 'worker' }],
+  // Her teste ayrı istemci adresi (yalnız e2e API'si X-Forwarded-For'a güvenir; playwright.config.ts): hız sınırı kovası
+  // testler arasında paylaşılmaz. Üretim kipi sunucusu (prod-dist) başlığa güvenmez; orada etkisizdir.
+  extraHTTPHeaders: async ({ extraHTTPHeaders }, use, info) => {
+    let h = 0;
+    for (const ch of `${info.project.name}|${info.testId}|${info.retry}|${info.repeatEachIndex}`) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+    await use({ ...extraHTTPHeaders, 'x-forwarded-for': `10.${(h >>> 16) & 255}.${(h >>> 8) & 255}.${h & 255}` });
+  },
   storageState: async ({ role, authFile }, use) => {
     await use(role ? await authFile(role) : { cookies: [], origins: [] });
   },

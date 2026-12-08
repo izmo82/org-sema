@@ -75,7 +75,9 @@ export default defineConfig({
       url: `http://127.0.0.1:${API_PORT}/api/health`,
       reuseExistingServer: reuse,
       timeout: 60_000,
-      env: { NODE_ENV: 'development', PORT: String(API_PORT), DATABASE_URL: DB_URL, PUBLIC_URL: BASE, PAY_ENC_KEY: '', WEB_DIST_DIR: '', FRONT_DOOR_ID: '' },
+      // TRUST_PROXY_HOPS=1 yalnız bu e2e API'sinde: her test kendi X-Forwarded-For adresiyle gelir (fixtures.ts), genel hız
+      // sınırı (300/dk/IP) tek makineden ardışık koşan testleri birbirine bağlamaz. Ürün varsayılanı (0) değişmez.
+      env: { NODE_ENV: 'development', PORT: String(API_PORT), DATABASE_URL: DB_URL, PUBLIC_URL: BASE, PAY_ENC_KEY: '', WEB_DIST_DIR: '', FRONT_DOOR_ID: '', TRUST_PROXY_HOPS: '1' },
     },
     {
       name: 'web',
