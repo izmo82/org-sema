@@ -13,10 +13,10 @@ görev bölümlerinde; doğrulanmamış her şey "Doğrulanmamış" bölümünde
 | Alan modeli (`packages/domain`) | evet | 75 test / 6 dosya | — | — |
 | Sunucu birim (`server/src/**/*.test.ts`) | evet | 46 test / 4 dosya | — | — |
 | API (`tests/*.test.ts`, test DB `org_sema_test`) | evet | 292 test / 11 dosya; aynı 292 test uygulama havuzu `org_sema_rw` rolüyle de | — | gerçek Entra, Azure Blob, Azure PostgreSQL |
-| Web (`web/src/**/*.test.ts`) | evet | 542 test / 42 dosya (T17: 552 / 44) | T9–T15b görev ekranları (`task-*-screens`, `task-*-evidence`), T16 üretim paketiyle 11 rota; T17 e2e ve envanter (yukarıda) | gerçek dokunmatik cihaz, gerçek Safari (WebKit emülasyonda doğrulandı), Firefox |
+| Web (`web/src/**/*.test.ts`) | evet | fix round 3: 596 test / 48 dosya (T17: 552 / 44; önce 542 / 42) | T9–T15b görev ekranları (`task-*-screens`, `task-*-evidence`), T16 üretim paketiyle 11 rota; T17 e2e ve envanter (yukarıda) | gerçek dokunmatik cihaz, gerçek Safari (WebKit emülasyonda doğrulandı), Firefox |
 | Dağıtım (Dockerfile) | evet | — | üretim imajı yerelde çalıştı, giriş ekranı | Azure'da çalıştırma |
 | Altyapı (Bicep) | yazıldı | — | — | **derlenmedi (az yok), dağıtılmadı** |
-| Uçtan uca (Playwright e2e) | evet (T17) | fix round 2: 125 geçti / 45 atlandı / 18 dosya (fix round 1: 97 / 17 / 15; T17 sonu 67 / 12 / 10) | Chromium 1280/768/375 ve WebKit 1280/768 **emülasyonda doğrulandı**; envanter 140 ekran görüntüsü | gerçek cihaz, Firefox |
+| Uçtan uca (Playwright e2e) | evet (T17) | fix round 3: 150 geçti / 61 atlandı / 1 kararsız (azaltılmış hareket, tabanda da) / 18 dosya (fix round 2: 125 / 45 / 18; fix round 1: 97 / 17 / 15; T17 sonu 67 / 12 / 10) | Chromium 1280/768/375 ve WebKit 1280/768 **emülasyonda doğrulandı**; envanter 140 ekran görüntüsü | gerçek cihaz, Firefox |
 
 Toplam: 65 test dosyası, 987 test, çıkış 0 (`task-16-evidence/round1-test.txt`); T16 sonu 63 dosya / 965 test
 (`pnpm-test.txt`), T16 öncesi taban 62 dosya / 955 test (`pnpm-test-baseline-c9046b1.txt`). Düzeltme turu 1'de üç eski
@@ -550,6 +550,24 @@ Eksik madde yok. Gerçek cihazda hiçbir madde denenmedi.
   125 geçti, 45 atlandı, 0 başarısız (`round2-e2e.txt`); envanter 31/31, 140 ekran görüntüsü (`round2-envanter-run.txt`). Kanıtlar `task-17-evidence/round2-*`,
   ayrıntı `task-17-report.md` "Fix round 2".
 
+### Task 17 fix round 3 (yeniden inceleme 2: N1, Z12–Z16)
+
+- **Kalıcı kutu açıkken bildirim (N1):** bildirim yığını en üstteki açık kalıcı kutunun içine taşınır (portal; üst
+  katmanda, yeri aynı): × fare, dokunuş ve klavyeyle çalışır, bildirime dokunuş alttaki düğmeye ya da perdeye geçmez.
+  Bildirim görünürken kutu alttaki bildirim şeridine taşmaz (`--toast-reserve`; uzun kutu iki yandan kısalır, gövdesi
+  kayar, eylem satırı bütün). Onayla kutu söküldüğü anda gelen bildirim için kopuk yığın gösterilmez, sayfaya dönünce
+  gösterilir (envanterin bulduğu hata). e2e `toast-layer.spec.ts` (1280, 768, 375; Chromium ve WebKit).
+- **Odak (Z12):** tarayıcıda yeniden üretilemedi (Chromium, WebKit); yığın en üste alınırken içindeki odak yine de
+  korunur (birim testi).
+- **Onay öngörüsü (Z13):** etiket tutarın içerdiğini söyler: artış, parametre yılı ya da ikisi; yüzde `formatPercentTR`.
+- **Ölü sınıf (Z14):** `hovercard--scrolls` kaldırıldı; `scrolls` kaydırma ipucunu yönetir.
+- **768 liste ve senaryolar (Z15):** sütun arası 8 px, "(12 ay)" bölünmez (`fmt.annualCost` bölünmez boşluk), sayısal
+  başlıkta sıralama simgesi etiketin sağında; hiçbir sütun düşmedi, liste yine yana kaymadan sığar.
+- **Yeniden çekimler (Z16):** `admin-1280-16` kartsız; `admin-768-05` "Düzenle" satırı kart genişliğinde.
+- **Sonuçlar (2026-12-08):** `pnpm test` 71 dosya / 1042 test (+14; eski test değişmedi); tür denetimi temiz; web
+  derlemesi temiz (giriş 139,88 kB); `pnpm e2e` 150 geçti, 61 atlandı, 1 başarısız (`round3-e2e.txt`: azaltılmış harekette sürükle-bırak oturması 120 ms'yi aştı; tabanda da kararsız, 5 tekrarda 2 kez, `round3-motion-repeat5-base.txt`); envanter 31/31, 140 ekran görüntüsü
+  (`round3-envanter-run.txt`). Kanıtlar `task-17-evidence/round3-*`, ayrıntı `task-17-report.md` "Fix round 3".
+
 ## Doğrulanmamış
 
 CLAUDE.md'den taşındı (Task 16):
@@ -812,7 +830,18 @@ Task 17
   768 şemada etkin süzgeç rozeti, sürüklemeden sonra odak halkası, `user-375-34` yana kayan tablo, küçük tohumda sığdırma
   yakınlaştırması metin boyu, e2e veritabanı tekelliği belgesi, ekran okuyucu tarama kipinde sessiz odak, `.move__subject`
   biçemi, tam sayfa görüntüde rayın bitişi — son dal incelemesinde değerlendirilecek.
-- İletişim kutusu açıkken üstte görünen bildirim etkisizdir (modal dışı her şey gibi): kapatma düğmesi ve üzerine gelince
+- ~~İletişim kutusu açıkken üstte görünen bildirim etkisizdir (modal dışı her şey gibi): kapatma düğmesi ve üzerine gelince
   bekleme o sırada çalışmaz, kendiliğinden kapanır; tıklama alttaki düğmeye geçer ama bildirim kapanana dek kutunun ana
-  düğmesini görsel olarak örtebilir (1280 işe giriş görüntüsü).
+  düğmesini görsel olarak örtebilir (1280 işe giriş görüntüsü).~~ Fix round 3 (N1): yığın kutunun içinde, kutuyla
+  kesişmez, × çalışır (`toast-layer.spec.ts`).
+- Fix round 3: bildirim görünürken uzun iletişim kutusu yaklaşık iki bildirim boyu kısalır (gövde kayar); yığın kutuya
+  girip çıkınca bildirim süresi yeniden başlar; kutu açıkken canlı bölgeler (aria-live) kutunun dışında kalır, ekran
+  okuyucuyla denenmedi; 768 liste hücre dolgusu 4 px, 721–767 genişlikleri ölçülmedi.
+- Fix round 3'te ertelendi (kontrolcü kararı): 375'te bilgi kartı üst çubuğun üstünde / "Dalı kapat" kesik; 768'de
+  bilgi kartı "Tüm bağları göster"/yakınlaştırma/küçük harita üstünde; 768'de bildirim yakınlaştırma denetimlerinin
+  üstünde; 768 hastanelerde yalnız metin kaydırma ipucu; `/liste` 768 üst çubuk ikinci satır; 375 gezinme şeridinde
+  "Ayarlar" kesik — son dal incelemesinde değerlendirilecek.
+- e2e `motion.spec` "sürükle-bırak oturması anlık" (azaltılmış hareket) kararsız: bırakmadan sonraki en uzun hareket
+  zaman zaman 120 ms'yi aşar (`pos:root`, `pos:per:…`); fix round 3 tabanında (0b70aef) 5 tekrarda 2 kez, round 3 ile
+  1 kez (`task-17-evidence/round3-motion-repeat5*.txt`) — son dal incelemesinde değerlendirilecek.
 - 768 personel listesi tüm sütunları sığdırmak için 12 px dar yazı kullanır; senaryo antedi ad sarınca yükselir.
