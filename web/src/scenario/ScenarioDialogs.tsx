@@ -547,14 +547,19 @@ export function ApproveDialog({ open, onClose, name, summary, opCount, failing, 
  * (canlı artışsızdır; artış canlıda "Artışlı görünüm" ile görülür). Canlıya yazılan farktan ayrı ve etiketli.
  */
 function ApproveProjection({ p }: { p: NonNullable<ApproveSummary['projection']> }) {
-  const pct = String(p.raisePct).replace('.', ',');
-  const label = p.raisePct === 0 ? t('approve.projectionYear', { year: p.paramsYear }) : t('approve.projection', { pct });
+  // etiket tutarın içerdiğini söyler: artış, parametre yılı ya da ikisi (fix round 3 Z13)
+  const pct = formatPercentTR(p.raisePct);
+  const raise = p.raisePct !== 0;
+  const both = raise && p.yearDiffers;
+  const label = both ? t('approve.projectionBoth', { pct, year: p.paramsYear })
+    : raise ? t('approve.projection', { pct }) : t('approve.projectionYear', { year: p.paramsYear });
+  const hint = both ? t('approve.projectionBothHint') : raise ? t('approve.projectionHint') : t('approve.projectionYearHint');
   return (
     <div className="approve-proj">
       <dl className="approve-sum approve-sum--proj">
         <div><dt>{label}</dt><dd className="num"><DeltaValue value={p.diff} whole /></dd></div>
       </dl>
-      <p className="field-hint">{p.raisePct === 0 ? t('approve.projectionYearHint') : t('approve.projectionHint')}</p>
+      <p className="field-hint">{hint}</p>
     </div>
   );
 }

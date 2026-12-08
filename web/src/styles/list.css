@@ -295,10 +295,15 @@
 @media (min-width: 721px) and (max-width: 1024px) {
   .page--list { padding-inline: var(--s-3); }
   .list-table { table-layout: auto; width: 100%; min-width: 0; font-size: var(--fs-xs); font-stretch: var(--wdth-label); }
-  .list-table td, .list-table thead th, .list-table tbody th { padding-inline: 3px; }
+  /* sütun arası 8 px (önce 6): yan yana sola yaslı kısa değerler ("Akreditasyon" | "GM") birleşik okunmaz; daha geniş
+     aralıkta yönetici listesi (düzenle sütunuyla) 768'e sığmıyor (fix round 3 Z15) */
+  .list-table td, .list-table thead th, .list-table tbody th { padding-inline: var(--s-1); }
   .list-table thead th, .list-table .list-wrap { white-space: normal; }
   .list-table thead th { font-size: var(--fs-xs); line-height: var(--lh-snug); }
   .list-table thead .sort-button { flex-wrap: wrap; row-gap: 0; }
+  /* sağa yaslı (sayısal) başlıkta sıralama simgesi etiketin sağında, kendi sütununun kenarında: soldaki komşu başlığın
+     yanına düşmez (fix round 3 Z15) */
+  .list-table thead th.num .sort-button { flex-direction: row; justify-content: flex-end; }
   .list-person__button { padding-inline: var(--s-1); gap: var(--s-1); }
   .list-person__name { white-space: normal; overflow: visible; font-size: var(--fs-sm); line-height: var(--lh-snug); }
   .list-table .list-group__total > *,

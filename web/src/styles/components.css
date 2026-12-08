@@ -199,8 +199,10 @@
   color: var(--ink);
   box-shadow: var(--shadow-dialog);
   width: min(32rem, calc(100vw - 2rem));
-  /* Görüntü alanından uzun içerikte başlık, kapat ve eylemler ekranda kalır; yalnız gövde kayar */
-  max-height: calc(100dvh - 2rem);
+  /* Görüntü alanından uzun içerikte başlık, kapat ve eylemler ekranda kalır; yalnız gövde kayar. Bildirim görünürken
+     kutu alttaki bildirim şeridine (--toast-reserve, Toast.tsx) taşmaz: ortalı kutu iki yandan eşit kısalır, kısa kutu
+     yerinden oynamaz (fix round 3 N1). */
+  max-height: calc(100dvh - 2 * max(1rem, var(--toast-reserve, 0px)));
   overflow: hidden;
 }
 .dialog--sm { width: min(26rem, calc(100vw - 2rem)); }
@@ -238,6 +240,8 @@
 /* üst katman (popover): tarayıcının popover biçimi sıfırlanır; konum yukarıdaki gibi sağ alt */
 .toasts[popover] { inset: auto var(--s-5) var(--s-5) auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; }
 .toasts__list { display: grid; gap: var(--s-2); }
+/* kutunun içindeyken iki bildirim arasındaki boşluğa dokunuş da perdeye (kutuyu kapatır) geçmez */
+dialog .toasts__list { pointer-events: auto; }
 .toast {
   pointer-events: auto;
   display: grid;

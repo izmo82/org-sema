@@ -278,6 +278,9 @@
   .scenarios-table th, .scenarios-table td { padding-inline: var(--s-1); }
   .scenarios-table thead th { white-space: normal; font-size: var(--fs-xs); line-height: var(--lh-snug); }
   .scenarios-table thead .sort-button { flex-wrap: wrap; row-gap: 0; }
+  /* sağa yaslı (sayısal) başlıkta sıralama simgesi etiketin sağında: "Durum ⇕ ⇕ Sürüm" gibi soldaki başlığa yapışmaz
+     (fix round 3 Z15) */
+  .scenarios-table thead th.num .sort-button { flex-direction: row; justify-content: flex-end; }
   .scenarios-table td:first-child { white-space: normal; }
   .scenarios-table td.scenarios-table__actions { white-space: nowrap; }
 }

@@ -106,7 +106,8 @@ export function approvedCostDiffers(rows: readonly ParamsRow[] | undefined, meta
  */
 export interface ApproveSummary {
   applied: SummaryDiff;
-  projection: { diff: number; raisePct: number; paramsYear: number } | null;
+  /** `yearDiffers`: senaryonun parametre yılı canlının seçtiğinden farklı; tutar o yılın etkisini de içerir (fix round 3 Z13). */
+  projection: { diff: number; raisePct: number; paramsYear: number; yearDiffers: boolean } | null;
 }
 export function approveSummary(
   live: OrgState,
@@ -120,7 +121,9 @@ export function approveSummary(
   const applied = diffSummaries(before, after);
   if (!approvedCostDiffers(rows, meta)) return { applied, projection: null };
   const scen = scenarioSide(live, rows, meta, ops).summary;
-  return { applied, projection: scen ? { diff: scen.total.annual - after.total.annual, raisePct: meta.raisePct, paramsYear: meta.paramsYear } : null };
+  const picked = rows ? pickPayrollParams(rows) : null;
+  const yearDiffers = picked !== null && picked.year !== meta.paramsYear;
+  return { applied, projection: scen ? { diff: scen.total.annual - after.total.annual, raisePct: meta.raisePct, paramsYear: meta.paramsYear, yearDiffers } : null };
 }
 
 export function withCosts(state: OrgState, results: OpResult[], params: PayrollParams | null, paramsYear: number | null, raisePct: number): Side {

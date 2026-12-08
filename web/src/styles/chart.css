@@ -438,5 +438,14 @@
    yalnız eylem satırı (dal düğmesi akışta kalır, kart içeriği üstte kayarak okunur). Yapışma kartın iç boşluğuna kadar
    iner (bottom: -iç boşluk) ve kendi alt boşluğu onu doldurur; eksi alt kenar payı kaymayan kartta görünümü aynı tutar. */
 .hovercard .ncard__actions { position: sticky; bottom: calc(-1 * var(--s-4)); z-index: 1; margin-bottom: calc(-1 * var(--s-4)); padding-bottom: var(--s-4); background: var(--surface); }
+/* Yapışan satır kartın tam genişliğinde (yanlarda altta kalan içerik ve kaydırma gölgesi görünmez); ayırıcı çizgi eskisi
+   gibi içerik genişliğinde (kaymayan kartta görünüm aynı) (fix round 3 Z16) */
+.hovercard .ncard__actions {
+  margin-inline: calc(-1 * var(--s-4));
+  padding-inline: var(--s-4);
+  border-top: 0;
+  padding-top: calc(var(--s-3) + 1px);
+  background: linear-gradient(var(--line), var(--line)) top center / calc(100% - 2 * var(--s-4)) 1px no-repeat, var(--surface);
+}
 .hovercard .ncard__actions + .ncard__branch,
 .hovercard .ncard__actions + .ncard__hint { margin-top: var(--s-2); }

@@ -261,6 +261,8 @@ export const tr = {
   'approve.projectionHint': 'Bu tutar canlıya yazılmaz; canlı artışsızdır. Onaydan sonra canlıda "Artışlı görünüm" ile görülür.',
   'approve.projectionYear': 'Parametre yılı {year} etkisi (öngörü)',
   'approve.projectionYearHint': 'Bu tutar canlıya yazılmaz; canlı seçili parametre yılıyla hesaplanır.',
+  'approve.projectionBoth': 'Ücret artışı %{pct} ve parametre yılı {year} etkisi (öngörü)',
+  'approve.projectionBothHint': 'Bu tutar canlıya yazılmaz; canlı artışsızdır ve seçili parametre yılıyla hesaplanır. Artış onaydan sonra canlıda "Artışlı görünüm" ile görülür.',
   'approve.headcount': 'Kişi sayısı farkı',
   'approve.failing': 'Senaryoda şu an uygulanamayan {n} adım var; onay büyük olasılıkla çakışmayla döner.',
   'approve.empty': 'Senaryoda değişiklik yok; onaylanacak bir şey yok.',
@@ -1062,7 +1064,8 @@ export const tr = {
   'fmt.empty': '—',
   'fmt.dayPlaceholder': 'gg.aa.yyyy',
   'fmt.dayHint': 'Gün.ay.yıl, ör. 15.01.2027',
-  'fmt.annualCost': 'Yıllık maliyet (12 ay)',
+  // "12" ile "ay" arasında bölünmez boşluk: dar sütunda "(12 / ay)" diye bölünmez (fix round 3 Z15)
+  'fmt.annualCost': 'Yıllık maliyet (12\u00a0ay)',
   'fmt.monthlyCost': 'Aylık maliyet',
 
   // Sunucu hata kodları (yanıt gövdesi `{ error: kod }`). Ham kod asla gösterilmez.

@@ -114,7 +114,8 @@ function verticalPosition(anchor: Rect, card: Box, viewport: Box, minSpace: numb
 /**
  * Kartın pencere koordinatında yeri, sınır öğesinin (tuval) çerçevesinde: kart tuvalin üstündeki komut satırını ve sayfa
  * başlığını örtmez (örtseydi dokunmatikte o düğmelere ulaşmak için önce kart kapatılmalıydı). Sığmıyorsa kısılır ve içi
- * kayar; `scrolls` görünür kaydırma ipucu içindir (Task 17 fix round 2, F2: 768'de efor listesi ipucusuz yarıda kesiliyordu).
+ * kayar; `scrolls` kartın kısıldığını söyler, görünür kaydırma ipucu (hovercard--more) yalnız o zaman ölçülür (Task 17 fix round 2,
+ * F2: 768'de efor listesi ipucusuz yarıda kesiliyordu).
  */
 export function placeCard(
   anchorWin: Rect,
@@ -248,9 +249,9 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
       c.style.left = `${pos.left}px`;
       c.style.maxHeight = pos.maxHeight ? `${pos.maxHeight}px` : '';
       c.style.overflowY = pos.maxHeight ? 'auto' : '';
-      c.classList.toggle('hovercard--scrolls', pos.scrolls);
       if (pos.maxHeight) c.scrollTop = scrolled;
-      markMore(c);
+      // kaydırma ipucu (hovercard--more) yalnız kısılmış kartta; ölçüm altta görünmeyen içerik var mı (fix round 3 Z14)
+      if (pos.scrolls) markMore(c); else c.classList.remove('hovercard--more');
       setSide(pos.placement);
     };
     place();

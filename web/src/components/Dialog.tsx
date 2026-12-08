@@ -4,7 +4,12 @@ import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { t } from '../i18n/tr.ts';
 import { Icon } from './Icon.tsx';
 import { quietFocus } from './quietFocus.ts';
-import { TOP_LAYER_EVENT } from './Toast.tsx';
+import { TOP_LAYER_EVENT, type TopLayerDetail } from './Toast.tsx';
+
+/** Bildirim katmanına kutunun açıldığını/kapandığını bildirir (Toast.tsx: yığın en üstteki açık kutunun içine taşınır). */
+function announce(dialog: HTMLDialogElement, open: boolean): void {
+  document.dispatchEvent(new CustomEvent<TopLayerDetail>(TOP_LAYER_EVENT, { detail: { dialog, open } }));
+}
 
 export function Dialog({ open, onClose, title, children, actions, size = 'md' }: {
   open: boolean;
@@ -21,10 +26,15 @@ export function Dialog({ open, onClose, title, children, actions, size = 'md' }:
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (open && !d.open) { d.showModal(); document.dispatchEvent(new Event(TOP_LAYER_EVENT)); }
+    if (open && !d.open) { d.showModal(); announce(d, true); }
     // kapanınca tarayıcı odağı açan öğeye döndürür: bu kod odağıdır, bilgi kartı açmaz (quietFocus.ts)
-    if (!open && d.open) { quietFocus().quiet(); d.close(); }
+    if (!open && d.open) { quietFocus().quiet(); d.close(); announce(d, false); }
   }, [open]);
+  // açıkken sökülürse (sayfa değişimi) bildirim yığını kutudan çıkar
+  useEffect(() => {
+    const d = ref.current;
+    return () => { if (d) announce(d, false); };
+  }, []);
 
   return (
     <dialog
