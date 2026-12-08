@@ -10,8 +10,10 @@ import { Link } from 'react-router';
 import { describeError } from '../api.ts';
 import { Empty, Skeleton } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
+import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
+import { formatPercentTR } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { ChartSearch } from '../chart/ChartSearch.tsx';
 import { nodeIds } from '../chart/layout.ts';
@@ -23,7 +25,7 @@ import { ChangeList } from '../scenario/ChangeList.tsx';
 import { paramsForYear } from '../scenario/data.ts';
 import { DiffStrip } from '../scenario/DiffStrip.tsx';
 import { GHOST_SUFFIX } from '../scenario/model.ts';
-import { ScenarioSwitcher } from '../scenario/ScenarioBar.tsx';
+import { CreateScenarioDialog, RaiseDialog, ScenarioSwitcher } from '../scenario/ScenarioBar.tsx';
 import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
 import { AddPersonDialog, AddUnitDialog, ApproveDialog, ArchiveDialog } from '../scenario/ScenarioDialogs.tsx';
 
@@ -56,7 +58,7 @@ const isTyping = (el: EventTarget | null) => el instanceof HTMLElement
 /** Değişiklik listesi paneli ≥1280 px'te varsayılan açık (şemayı iter); daha darda kapalı başlar (üstüne açılır). */
 const wideScreen = () => typeof window !== 'undefined' && window.matchMedia('(min-width: 1280px)').matches;
 
-type DialogName = 'person' | 'unit' | 'approve' | 'archive' | null;
+type DialogName = 'person' | 'unit' | 'approve' | 'archive' | 'create' | 'raise' | null;
 
 export function ChartPage() {
   return (
@@ -167,6 +169,19 @@ function ChartScreen() {
   const loadError = sc.error;
   const ready = s && !sc.loading;
   const showChanges = Boolean(scenario && changesOpen && live);
+  // Telefonda (≤720) yazma komutları tek "Düzenle" menüsünde; Değişiklikler ve Onayla görünür kalır (geniş ekranda menü gizli)
+  const editItems: MenuItem[] = [];
+  if (scenario && isAdmin) {
+    editItems.push({ key: 'create', label: t('scenario.new'), icon: 'plus', onSelect: () => setDialog('create') });
+    if (canEdit) {
+      editItems.push(
+        { key: 'raise', label: t('scenario.raiseValue', { pct: formatPercentTR(scenario.raisePct) }), onSelect: () => setDialog('raise') },
+        { key: 'person', label: t('scenario.addPerson'), icon: 'plus', onSelect: () => setDialog('person') },
+        { key: 'unit', label: t('scenario.addUnit'), icon: 'plus', onSelect: () => setDialog('unit') },
+        { key: 'archive', label: t('scenario.archive'), onSelect: () => setDialog('archive') },
+      );
+    }
+  }
 
   return (
     <div className="page page--canvas page--chart" ref={fillRef}>
@@ -222,12 +237,13 @@ function ChartScreen() {
             )}
             {scenario && (
               <div className="scenario-cmds" role="group" aria-label={scenario.name}>
+                {editItems.length > 0 && <MenuButton className="phone-only" label={t('scenario.editMenu')} items={editItems} align="start" />}
                 {canEdit && (
                   <>
-                    <button type="button" className="button button--secondary button--sm" onClick={() => setDialog('person')}>
+                    <button type="button" className="button button--secondary button--sm phone-fold" onClick={() => setDialog('person')}>
                       <Icon name="plus" size={16} />{t('scenario.addPerson')}
                     </button>
-                    <button type="button" className="button button--secondary button--sm" onClick={() => setDialog('unit')}>
+                    <button type="button" className="button button--secondary button--sm phone-fold" onClick={() => setDialog('unit')}>
                       <Icon name="plus" size={16} />{t('scenario.addUnit')}
                     </button>
                   </>
@@ -243,7 +259,7 @@ function ChartScreen() {
                 </button>
                 {canEdit && (
                   <>
-                    <button type="button" className="button button--ghost button--sm" onClick={() => setDialog('archive')}>{t('scenario.archive')}</button>
+                    <button type="button" className="button button--ghost button--sm phone-fold" onClick={() => setDialog('archive')}>{t('scenario.archive')}</button>
                     <button type="button" className="button button--primary button--sm" onClick={() => setDialog('approve')}>
                       <Icon name="check" size={16} />{t('scenario.approve')}
                     </button>
@@ -364,7 +380,11 @@ function ChartScreen() {
             onConfirm={() => { void approve(); }}
           />
           <ArchiveDialog open={dialog === 'archive'} onClose={() => setDialog(null)} name={scenario.name} busy={busy} onConfirm={() => { void archive(); }} />
+          <RaiseDialog open={dialog === 'raise'} onClose={() => setDialog(null)} value={scenario.raisePct} onSave={(v) => sc.setRaise(v)} />
         </>
+      )}
+      {isAdmin && scenario && (
+        <CreateScenarioDialog open={dialog === 'create'} onClose={() => setDialog(null)} paramsRows={paramsRows} create={sc.create} />
       )}
     </div>
   );

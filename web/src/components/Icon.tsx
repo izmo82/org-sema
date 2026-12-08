@@ -108,6 +108,7 @@ const paths = {
   chevronDown: <path d="M5.5 8l4.5 4.5L14.5 8" />,
   // Sıralama: sırasız (iki ok), artan (yukarı), azalan (aşağı)
   sort: <path d="M7 8l3-3.5L13 8M7 12l3 3.5 3-3.5" />,
+  swap: <path d="M4 7h11.5M12.5 4l3 3-3 3M16 13H4.5M7.5 10l-3 3 3 3" />,
   sortAsc: <path d="M10 15.5v-11M6 8l4-3.5L14 8" />,
   sortDesc: <path d="M10 4.5v11M6 12l4 3.5 4-3.5" />,
   // Şema denetimleri

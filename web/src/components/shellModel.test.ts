@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n/tr.ts';
 import {
-  EMPTY_SLOTS, adjustSlot, contextText, currentScenario, popScenario, pushScenario, railScrollTarget,
+  EMPTY_SLOTS, adjustSlot, contextParts, contextText, currentScenario, popScenario, pushScenario, railScrollTarget,
 } from './shellModel.ts';
 
 describe('antet yuvaları', () => {
@@ -22,6 +22,13 @@ describe('çalışma bağlamı (canlı / senaryo)', () => {
   });
   it('senaryoda ad ve sürümü yazar', () => {
     expect(contextText({ name: 'Ek bina 2027', revision: 3 })).toBe('Senaryo: Ek bina 2027 · Sürüm 3');
+  });
+  it('parçalar (fix 1, G1): ad önce kısalır, "· Sürüm n" ayrı ve tam kalır; birleşimi metnin aynısı', () => {
+    const ref = { name: 'Yeniden yapılanma 2027', revision: 2 };
+    const p = contextParts(ref);
+    expect(p).toEqual({ name: 'Senaryo: Yeniden yapılanma 2027', revision: '· Sürüm 2' });
+    expect(`${p.name} ${p.revision}`).toBe(contextText(ref));
+    expect(contextParts(null)).toEqual({ name: t('scenarioBar.live'), revision: null });
   });
   it('yığın: son bağlanan geçerlidir; ayrılan kendi kaydını kaldırır', () => {
     const a = { name: 'A', revision: 1 };

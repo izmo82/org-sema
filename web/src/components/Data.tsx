@@ -1,6 +1,7 @@
 // Yoğun veri ilkelleri (Task 12–15 kullanır; stiller styles/data.css, belge docs/DESIGN.md "Yoğun veri ilkelleri").
 // Metin çağırandan gelir (tr.ts); bileşen kendi metnini yalnız t() ile üretir.
-import { useId, useLayoutEffect, useRef, type ReactNode, type SelectHTMLAttributes, type InputHTMLAttributes } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type ReactNode, type SelectHTMLAttributes, type InputHTMLAttributes } from 'react';
+import { dayInputTR, parseDayTR } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { Icon } from './Icon.tsx';
 import { createPanelFocus } from './panelFocus.ts';
@@ -55,6 +56,83 @@ export function Switch({ label, ...rest }: { label: ReactNode } & Omit<InputHTML
       <input type="checkbox" role="switch" {...rest} />
       <span>{label}</span>
     </label>
+  );
+}
+
+/**
+ * Türkçe tarih alanı (gg.aa.yyyy). Tarayıcının yerel tarih kutusu işletim sistemi diline göre ABD sırası gösterebildiği
+ * için metin alanı: değer ISO gün olarak gelir/gider; yazılan metin geçersizken üst bileşene '' gider (doğrulama hatası
+ * gösterilir) ama alanın metni korunur.
+ */
+export function DayInput({ value, onChange, ...rest }: {
+  value: string; onChange: (iso: string) => void;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const [text, setText] = useState(() => dayInputTR(value));
+  const [seen, setSeen] = useState(value);
+  // dışarıdan gelen değişiklik (ör. form sıfırlama) metni günceller; kendi yazdığımız değer metni ezmez
+  if (value !== seen) {
+    setSeen(value);
+    if (value !== (parseDayTR(text) ?? '')) setText(dayInputTR(value));
+  }
+  return (
+    <input
+      {...rest}
+      type="text"
+      inputMode="numeric"
+      autoComplete="off"
+      placeholder={t('fmt.dayPlaceholder')}
+      className={rest.className ?? 'input'}
+      value={text}
+      onChange={(e) => {
+        setText(e.target.value);
+        const iso = parseDayTR(e.target.value) ?? '';
+        setSeen(iso);
+        onChange(iso);
+      }}
+    />
+  );
+}
+
+/**
+ * Tablo taşıyıcısı. ≤1024 px'te yatay kayar: ilk (ad) sütunu sola yapışır, kaydırılacak içerik varken kenarda gölge
+ * görünür (data-more-start / data-more-end). Taşma varken bölge klavyeyle odaklanıp ok tuşlarıyla kaydırılabilir.
+ * Daha genişte taşmaz; başlık satırı sayfaya yapışır.
+ */
+export function TableWrap({ label, children }: { label: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edge, setEdge] = useState({ start: false, end: false });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const update = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      const start = el.scrollLeft > 1;
+      const end = max - el.scrollLeft > 1;
+      setEdge((p) => (p.start === start && p.end === end ? p : { start, end }));
+    };
+    update();
+    el.addEventListener('scroll', update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => {
+      el.removeEventListener('scroll', update);
+      ro.disconnect();
+    };
+  }, []);
+  const scrolls = edge.start || edge.end;
+  return (
+    <div className="table-scroll" data-more-start={edge.start ? '' : undefined} data-more-end={edge.end ? '' : undefined}>
+      <div
+        ref={ref}
+        className="table-wrap"
+        role={scrolls ? 'region' : undefined}
+        aria-label={scrolls ? label : undefined}
+        tabIndex={scrolls ? 0 : undefined}
+      >
+        {children}
+      </div>
+    </div>
   );
 }
 

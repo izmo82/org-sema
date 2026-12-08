@@ -3,7 +3,7 @@
 import { annualCost, type PayType } from '@os/cost';
 import type { OpBody, OrgState, Person, SummaryDiff } from '@os/domain';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
-import { Checkbox, Select } from '../components/Data.tsx';
+import { Checkbox, DayInput, Select } from '../components/Data.tsx';
 import { Dialog } from '../components/Dialog.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { fmt, formatPercentTR, parseMoneyTR } from '../format.ts';
@@ -164,8 +164,8 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
             {hospitals.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
           </Select>
         </Field>
-        <Field id={fid('startDate')} label={t('person.startDate')} error={errors.startDate}>
-          <input type="date" className="input" value={f.startDate} onChange={(e) => set('startDate', e.target.value)} {...inputProps(fid('startDate'), errors.startDate)} />
+        <Field id={fid('startDate')} label={t('person.startDate')} error={errors.startDate} hint={t('fmt.dayHint')}>
+          <DayInput value={f.startDate} onChange={(v) => set('startDate', v)} {...inputProps(fid('startDate'), errors.startDate, true)} />
         </Field>
 
         <fieldset className="form__group field--wide">
@@ -334,7 +334,7 @@ export function ApproveDialog({ open, onClose, name, diff, opCount, failing, bus
           <div><dt>{t('approve.ops')}</dt><dd className="num">{opCount}</dd></div>
           {diff && (
             <>
-              <div><dt>{t('approve.total')}</dt><dd className="num"><DeltaValue value={diff.total.diff} /></dd></div>
+              <div><dt>{t('approve.total')}</dt><dd className="num"><DeltaValue value={diff.total.diff} whole /></dd></div>
               <div><dt>{t('approve.headcount')}</dt><dd className="num"><DeltaValue value={diff.headcount.diff} money={false} /></dd></div>
             </>
           )}

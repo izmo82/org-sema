@@ -348,3 +348,34 @@ export function compareRows(A: CompareSide, B: CompareSide): CompareTable {
       row(h.id, h.name, A.summary.byPayrollHospital.get(h.id)?.annual ?? 0, B.summary.byPayrollHospital.get(h.id)?.annual ?? 0)),
   };
 }
+
+// ---- Yükleme hatası (fix 1, C1) ----
+
+/** Senaryo bulunamadı (404): sayfa hatası değil, kendi bildirimi var. */
+export function isNotFound(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && (e as { status?: unknown }).status === 404;
+}
+
+/** Sayfanın yükleme hatası: önce canlı ve parametreler, sonra senaryo ayrıntısı (404 hariç). Yoksa null. */
+export function loadErrorOf(base: readonly unknown[], detail: unknown): unknown {
+  for (const e of base) if (e) return e;
+  return detail && !isNotFound(detail) ? detail : null;
+}
+
+// ---- Karşılaştırma seçimi (fix 1, C2) ----
+// Onaylanan ya da arşivlenen senaryonun işlemleri bugünkü canlıya yeniden uygulanınca anlamsız (sıfıra yakın) bir fark
+// çıkar; karşılaştırma yalnız canlı ve taslak arasında yapılır.
+
+export function comparable<T extends { status: string }>(list: readonly T[]): T[] {
+  return list.filter((s) => s.status === 'draft');
+}
+
+export type CompareChoice = 'live' | 'draft' | 'closed' | 'unknown' | 'pending';
+
+export function compareChoice(sel: string, list: readonly { id: string; status: string }[] | undefined, liveKey: string): CompareChoice {
+  if (sel === liveKey) return 'live';
+  if (!list) return 'pending';
+  const s = list.find((x) => x.id === sel);
+  if (!s) return 'unknown';
+  return s.status === 'draft' ? 'draft' : 'closed';
+}

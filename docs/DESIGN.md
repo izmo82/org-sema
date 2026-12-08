@@ -285,7 +285,8 @@ Sayılar her yerde `tabular-nums lining-nums` (`.num`, `.count-up`, tablo hücre
 - Kabuk ızgarası: `88px | 1fr` sütun, `56px | 1fr` satır. Ray yapışkan, tam yükseklik; antet yapışkan.
 - İçerik: `--s-6` iç boşluk, en çok 90rem; şema tuvali tam genişlik.
 - Boşluk ölçeği 4 px tabanlı: 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64. Başlığın üstü altından geniş.
-- **Tablet (≤1024):** antet ipucu gizlenir; boş hücre kalmasın diye soldaki son hücre (bağlam ya da kapsam) genişler.
+- **Tablet (721–1024):** antet ipucu gizlenmez, antetin ikinci satırına iner (tam genişlik, üstünde 1 px çizgi); ilk
+  satırda bağlam hücresi kalan yeri alır. `--sticky-top` antetin ölçülen alt kenarıdır (`Shell.tsx`, ResizeObserver).
   Ray aynı kalır (88 px).
 - **Kısa ekran (yükseklik ≤780, ör. 1366×768):** ray bağlantıları 44 px, aralık 3 px, ikon 20 px, grup aralığı dar;
   alt kısım (rozet + çıkış) dahil ray her zaman sığar (640 px yükseklikte de ölçüldü).
@@ -346,7 +347,7 @@ alan adı 12 px, değer 17 px. Hücre sırası (soldan sağa):
 |---|---|---|
 | Çalışma bağlamı | kabuk | "■ Canlı yapı" (nötr) ya da "△ Senaryo: <ad> · Sürüm n" |
 | Kapsam | ekran (`<BarScope>`) | ekranın neyi gösterdiği, ör. `t('scenarioBar.scopeCount', { hospitals: 12, people: 214 })` → "12 hastane · 214 kişi"; 5–10 kişide de aynı biçim ("1 hastane · 7 kişi") |
-| Serbest alan | ekran (`<ScenarioBar>`) | varsayılan: bağlam ipucu (canlı/senaryo metni); ≤1024 gizlenir; hücre 10 rem'den darsa (uzun senaryo adı) metin görsel olarak çekilir, ekran okuyucuda kalır |
+| Serbest alan | ekran (`<ScenarioBar>`) | varsayılan: bağlam ipucu (canlı/senaryo metni); hiçbir genişlikte görsel olarak gizlenmez: en çok iki satıra sarar, 721–1024 px'te antetin ikinci satırına iner; telefonda (≤720) Task 10'daki gibi yer yok, gizli |
 | Ekran eylemleri | ekran (`<BarActions>`) | ekranın düğmeleri (ayrı araç çubuğu icat edilmez); `role=group`, "Ekran eylemleri" |
 | Oturum | kabuk | rol (kullanıcıda "Salt okunur" notu); telefonda + baş harf rozeti + çıkış |
 
@@ -360,6 +361,9 @@ Yuva API'si (`web/src/components/Shell.tsx`; sayaç ve bağlam yığını `shell
   üçgeni, ipucu "Bu değişiklikler canlı yapıda değil; onaylanınca uygulanır.", tuval ızgarası `--grid-scenario`.
   Zorunlu renk kipinde bağlam hücresi çerçeveyle ayrışır.
 - Antet her genişlikte yapışkandır (telefonda ray şeridinin altında, `--rail-h-phone`).
+- **Genişlik önceliği (dar antet):** önce senaryo ADI "…" ile kısalır; "· Sürüm n" ayrı, küçülmeyen parçadır
+  (`contextParts`, birim testli); Oturum ve Kapsam hücreleri küçülmez (`flex-shrink: 0`); ipucu iki satıra sarar;
+  hâlâ yer yoksa (721–1024) ipucu ikinci satıra iner. Telefonda ad iki satıra kadar sarar, sürüm altında kendi satırında.
 - Task 11: senaryo seçici (`ScenarioSwitcher`) serbest alana değil sayfa başlığına konur (antet hücresinde seçici ve
   artış alanı sığmıyordu). 721–1024 px'te kapsam hücresi içeriğinden dar olmaz; uzun senaryo adı bağlam hücresinde
   üç noktayla kısalır (hücreler üst üste binmez).
@@ -385,6 +389,17 @@ Değişen tutar sayarak akar (`springs.count`, aşmasız); ekran okuyucu yalnız
 
 Yerel `<dialog>` + `showModal` (odak hapsi, Esc, üst katman). Başlık + kapat; alt eylem satırı zeminde, birincil
 sağda. Arka plana tıklama kapatır. Yalnız kesinti gereken işler (onay, geri alınamaz işlem).
+Yükseklik en çok `100dvh − 2rem`; çerçeve `auto | minmax(0, 1fr) | auto` ızgarası: içerik uzunsa yalnız gövde kayar,
+başlık/kapat ve eylem satırı ekranda kalır.
+
+### Menü düğmesi
+
+`<MenuButton>` (`web/src/components/Menu.tsx`; klavye modeli `menuModel.ts`, birim testli): WAI-ARIA menu button.
+Düğme `aria-haspopup=menu` + `aria-expanded`; liste `role=menu`, öğeler `role=menuitem` (44 px dokunma satırı).
+Enter/Boşluk/Aşağı ilk öğe, Yukarı son öğe; oklar sarmalı, Home/End; Esc kapatıp odağı düğmeye döndürür, Tab kapatır;
+dışarı basmak kapatır. Öğe seçilince odak düğmeye döner (açılan iletişim kutusu kapanınca oraya gelir).
+`.phone-only` yalnız ≤720 px'te görünür, `.phone-fold` ≤720 px'te gizlenir: telefonda çok sayıda yazma komutu tek
+menüde toplanır, aynı komutlar geniş ekranda yerinde kalır (kaldırılmaz, yer değiştirir).
 
 ### Toast
 
@@ -406,10 +421,16 @@ ya da panelini icat etmez. Metin her zaman `t()` ile.
   ray + antet), altında 1 px mürekkep çizgi. Satır yüksekliği tek token `--row-h`: 48 px; `.density-compact` 40 px.
   Sayı sütunu `.num` (sağa yaslı, tablo rakamı). Üstüne gelince zemin; seçili satır `aria-selected=true` → bordo açık.
   Sıralama: `<SortHeader>` → `<th aria-sort>` + düğme (`nextSort`/`ariaSort`, birim testli; sayısal sütun azalan
-  başlayabilir). `.table-wrap` yalnız telefonda yatay kaydırır (daha genişte kırpmaz ki başlık sayfaya yapışsın).
+  başlayabilir). Taşıyıcı `<TableWrap label>` (`.table-scroll > .table-wrap`): ≤1024 px'te yatay kayar, ilk (ad)
+  sütunu sola yapışır, kaydırılacak içerik varken kenarda gölge (`--shadow-edge`; `data-more-start/end`); taşma varken
+  bölge klavyeyle odaklanır (`role=region`). Bu genişlikte başlık taşıyıcıya göre durur (`top: 0`; dikeyde kaymaz).
+  Daha genişte taşmaz, başlık sayfaya yapışır. Satır eylemleri sabit yuvalarda (`.action-slot`): olmayan eylemin
+  yuvası boş kalır, düğmeler satırdan satıra kaymaz. Karşılaştırma/kırılım/onay tabloları tam lira gösterir
+  (`fmt.moneyWhole`: Intl tr-TR TRY, kuruş hanesi yok); kuruşlu tam tutar `title`'da.
 - **Yan panel (`<Panel>`, `.panel`)**: genişlik `--panel-w` (26–28 rem); başlık ve eylem satırı iletişim kutusuyla
   aynı (eylemler zeminde, birincil sağda); gövde kendi içinde kayar. ≥1280 px'te `.with-panel` ızgarasıyla içeriği
-  iter ve yapışkan durur; daha darda sağdan içeriğin üstüne açılır (`--shadow-dialog`); telefonda tam genişlik.
+  iter ve yapışkan durur; daha darda sağdan içeriğin üstüne açılır (`--shadow-dialog`); telefonda (≤720) tam ekran
+  sayfa (üstte 0, antetin de üstünde; kendi başlığı ve kapat düğmesi).
   Katman kipinde (<1280 px; `createPanelFocus`, `panelFocus.ts`, birim testli) açılınca odak gövdedeki ilk odaklanabilir
   öğeye (yoksa panele) girer, Esc kapatır (açık `dialog[open]` varken ya da olay önceden işlendiyse değil), kapanınca
   odak açan düğmeye döner. İten kipte odak yerinde kalır.
@@ -432,7 +453,7 @@ Task 10 (şema) ve Task 11 (senaryo) uygular.
 |---|---|---|
 | Kaldırıldı (sürükleniyor) | `.is-lifted` | `scale: var(--lift-scale)` (1,03), `rotate: var(--tilt)`, `--shadow-lift`, `will-change: transform` yalnız bu düğümde |
 | Bırakınca oturma | `.is-settling` | konum/eğim `springs.gentle` ile yerine; gölge `--shadow-lift` → `--shadow-1`, `--dur-base` |
-| Geçerli hedef | `.is-drop-valid` | bordo açık dolgu + 1,5 px kesik bordo çerçeve |
+| Geçerli hedef | `.is-drop-valid` | sessiz: görsel işaret yok (yalnız geçersizler soluklaşır; güçlü çerçeveyi yalnız üzerinde durulan hedef alır) |
 | Geçersiz hedef | `.is-drop-invalid` | opaklık 0,45 + doygunluk 0,2 |
 | Seçili | `.is-selected` | 2 px mürekkep çerçeve, 3 px ofset (odakla birlikte 6 px; bordo halka arada kalır) |
 | Senaryoda eklendi | `.diff-added` | bordo açık dolgu |
@@ -463,8 +484,11 @@ gerçek düğüm yerinde kalır. Bu yüzden yukarıdaki `.is-lifted`/`.is-settli
 | Sürüklenebilir | `.node.is-draggable`, `.node__grip` | tutma imleci; tutamak üzerine gelince/odakta (dokunmada %70) |
 | Kaynak (kart elde) | `.node.is-drag-source` | yerinde %38 soluk, kesik çizgi iz |
 | Bırakıldı, kopya oturuyor | `.node.is-drag-hidden` | gerçek düğüm görünmez; kopya yeni yerine `springs.gentle` ile oturur |
-| Üzerinde durulan geçerli hedef | `.node[data-drop-over=valid]` | 2 px bordo çerçeve + `--shadow-pop` (diğer geçerli hedefler kesik bordo `.is-drop-valid`) |
+| Üzerinde durulan geçerli hedef | `.node[data-drop-over=valid]` | 2 px bordo çerçeve + `--shadow-pop` (diğer geçerli hedefler sessiz) |
 | Üzerinde durulan geçersiz hedef | `html[data-drop-over=invalid]` | `no-drop` imleci; hedef `.is-drop-invalid` (soluk); neden aria-live ile okunur |
+| Kopya, geçersiz hedefte | `.drag-card[data-over=invalid]` | içerik soluk (doygunluk 0,15) + 1,5 px kesik tehlike çerçeve (dokunmada imleç yok) |
+| İniş/neden etiketi | `.drag-card__chip` | kopyanın üstünde koyu hap: ok + "<ad> altına" (`dnd.chip.valid`) ya da kırmızı hap: kısa neden (`dnd.chip.*`); ekranda sabit boyut (`--chip-scale`) |
+| Kopyanın yeri | `COPY_OFFSET` | işaretçinin sağ üstü (fare 14/14 px, dokunma 22/48 px): hedef ve çerçevesi görünür; bırakınca kayma da yayla söner. Klavyede kopya hedefin sağ altına iner |
 | Sürükleme sürüyor | `html[data-dragging]` | her yerde `grabbing`, metin seçimi yok |
 | Dokunmada uzun basış | `.node[data-pressing]` | 350 ms içinde 1,02 büyür + gölge (azaltılmış harekette büyüme yok) |
 | Taşındı (yeni yer) | `.diff-moved` + `.node__diff--moved` | bordo kenar + "Taşındı" sekmesi |
@@ -494,18 +518,26 @@ Stiller `web/src/styles/scenario.css`; metin her zaman `t()`.
 - **Fark değeri (`<DeltaValue>`, `.delta--up/down/same`):** artış bordo, azalış başarı yeşili, değişmeyen ikincil
   mürekkep; her zaman ok simgesi + işaretli metin + ekran okuyucuya "artış/azalış" (renk tek başına anlam taşımaz).
 - **Fark şeridi (`<DiffStrip>`):** "Yıllık maliyet (12 ay)" ve kişi sayısı: canlı → senaryo (CountUp) + fark.
+  Çerçeve 1 px güçlü çizgi + üstte 2 px bordo çizgi (antetin senaryo dili; kalın sol şerit yok). Telefonda kırılım
+  yalnız ad + Fark sütunu.
   "Ayrıntı" düğmesinin etiketi sabittir (açılınca yerleşim kaymaz), chevron döner, durum `aria-expanded`. Kırılım
   (departman, kadro hastanesi; yalnız değişen satırlar) şeridin altında `--z-pop` katmanı olarak açılır, şemayı itmez.
   Esc ya da dışarı basmak kapatır, odak düğmeye döner.
 - **Değişiklik listesi (`<ChangeList>`, `.panel--changes`):** `<Panel>` üstüne kurulu; numaralı satır, metin düğmesi
   (şemada gösterir), geri al simge düğmesi (yalnız yönetici), durum satırı (Çakışma / Uygulanamıyor + neden,
-  Kaydediliyor…). Çakışan satır tehlike açık zemin + sol tehlike çizgisi.
+  Kaydediliyor…). Çakışan satır tehlike açık zemin + "Çakışma" rozeti (renkli sol şerit yok).
 - **Bölümlü seçim (`.segmented`):** ücret tipi gibi 2–4 seçenek; seçili mürekkep dolgu.
 - **Para girişi (`.money-input`):** ₺ öneki, sağa yaslı tablo rakamı; `parseMoneyTR` kuruşa çevirir. Maliyet
   önizlemesi (`.cost-preview`) "Tahmini yıllık maliyet (12 ay)".
 - **Durum rozeti (`.status--draft/approved/archived`):** taslak bordo çerçeve, onaylı başarı, arşiv nötr.
 - **Telefon (≤720):** senaryo başlığı uzun olduğundan şema sayfası kayar; tuval yapışkan antetin altını tam dolduran
-  kendi satırındadır (`.page--chart:has(.scenario-head)`).
+  kendi satırındadır (`.page--chart:has(.scenario-head)`). Görünür komutlar Değişiklikler ve Onayla; Yeni senaryo,
+  Ücret artışı (küçük iletişim kutusu), Kişi ekle, Birim ekle ve Arşivle tek "Düzenle" menüsündedir.
+  `.segmented` tam genişlik 2×2 ızgara.
+- **Karşılaştırma:** iki seçici arasında değiştir düğmesi (`swap` ikonu) seçicilerin ortasında; telefonda alt alta,
+  düğme dikey. Seçicilerde canlı + taslaklar; URL kapalı bir senaryoyu adlandırırsa rakam yerine açıklama.
+- **Tarih alanı (`<DayInput>`):** tarayıcının tarih kutusu işletim sistemi diline göre ABD sırası gösterebildiği için
+  gg.aa.yyyy metin alanı (`parseDayTR`/`dayInputTR`, birim testli); geçersizde alan hatası.
 
 ## Hareket
 

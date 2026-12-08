@@ -75,7 +75,7 @@
   min-width: 0;
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-left: 3px solid var(--bordo);
+  border-top: 2px solid var(--bordo); /* senaryo işareti: antetteki 2 px bordo üst çizgiyle aynı dil (kalın sol şerit yok) */
   border-radius: var(--r-surface);
   box-shadow: var(--shadow-1);
 }
@@ -110,7 +110,7 @@
   position: absolute;
   z-index: var(--z-pop);
   top: calc(100% - 1px);
-  left: -3px;
+  left: -1px;
   right: -1px;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
@@ -121,7 +121,6 @@
   padding: var(--s-2) var(--s-4) var(--s-4);
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-left: 3px solid var(--bordo);
   border-top-color: var(--line);
   border-radius: 0 0 var(--r-surface) var(--r-surface);
   box-shadow: var(--shadow-pop);
@@ -159,7 +158,6 @@
   align-items: start;
   column-gap: var(--s-2);
   padding: var(--s-2) var(--s-1) var(--s-2) var(--s-2);
-  border-left: 2px solid transparent;
   border-radius: var(--r-control);
   transition: background-color var(--dur-base) var(--ease-out), opacity var(--dur-base) var(--ease-out);
   animation: change-in var(--spring-snappy-dur) var(--spring-snappy);
@@ -203,7 +201,7 @@
 }
 .change__badge--error { background: var(--danger); color: #ffffff; }
 .change__badge--warning { background: var(--warning-tint); color: var(--warning); }
-.change--error { border-left-color: var(--danger); background: var(--danger-tint); }
+.change--error { background: var(--danger-tint); } /* çakışma/hata: kırmızı zemin + "Çakışma"/"Hata" rozeti */
 .change--error .change__status { color: var(--danger); }
 .change.is-pending { opacity: 0.7; }
 
@@ -245,21 +243,37 @@
 
 /* --- Senaryo listesi --- */
 .scenarios-table__name { font-weight: var(--fw-label); color: var(--ink); }
-.scenarios-table__actions { display: flex; justify-content: flex-end; gap: var(--s-1); }
-.scenarios-table td.scenarios-table__actions { display: table-cell; text-align: right; }
+.scenarios-table { --slot-compare: 5.25rem; --slot-archive: 4.125rem; }
+.scenarios-table td.scenarios-table__actions { text-align: right; }
 .scenarios-table__actions > * + * { margin-left: var(--s-1); }
+/* Sabit eylem yuvaları: kapalı satırda yuva boş kalır, "Aç" satırdan satıra kaymaz */
+.action-slot { display: inline-flex; justify-content: flex-start; vertical-align: middle; }
+.action-slot--compare { width: var(--slot-compare); }
+.action-slot--archive { width: var(--slot-archive); }
 .status { display: inline-flex; align-items: center; gap: var(--s-1); padding: 1px var(--s-2); border-radius: var(--r-round); font-size: var(--fs-xs); font-weight: var(--fw-label); border: 1px solid var(--line-strong); color: var(--ink-2); }
 .status--draft { border-color: var(--bordo); color: var(--bordo); background: var(--bordo-tint); }
 .status--approved { border-color: var(--success); color: var(--success); background: var(--success-tint); }
 
 /* --- Karşılaştırma --- */
-.compare__pickers { display: flex; flex-wrap: wrap; align-items: end; gap: var(--s-3); margin-bottom: var(--s-4); }
-.compare__pickers .select { min-width: 16rem; }
-.compare__swap { margin-bottom: 2px; rotate: 90deg; }
+/* A ⇄ B: iki seçici ve aralarında değiştir düğmesi aynı alt çizgide; telefonda alt alta, düğme dikey (⇅) ortada */
+.compare__pickers {
+  display: grid;
+  grid-template-columns: minmax(0, 22rem) auto minmax(0, 22rem);
+  align-items: end;
+  gap: var(--s-3);
+  margin-bottom: var(--s-4);
+}
+.compare__pickers .select { display: grid; min-width: 0; }
+.compare__swap { align-self: end; margin-bottom: 0.125rem; } /* 2.25rem düğme 2.5rem seçicinin ortasında */
+@media (max-width: 720px) {
+  .compare__pickers { grid-template-columns: minmax(0, 1fr); gap: var(--s-2); }
+  .compare__swap { justify-self: center; rotate: 90deg; }
+}
 .compare__notes { display: grid; gap: var(--s-1); margin: 0 0 var(--s-3); padding: 0; list-style: none; font-size: var(--fs-sm); color: var(--ink-2); }
 .compare__side { font-weight: var(--fw-label); color: var(--ink); }
 .compare tbody + tbody { border-top: 0; }
 .compare__total th, .compare__total td { font-weight: var(--fw-heading); }
+.compare__section-label { position: sticky; left: var(--s-3); } /* tablo yatay kayınca bölüm adı görünür kalır */
 .compare__section th { padding-top: var(--s-4); font-size: var(--fs-sm); color: var(--ink-2); background: var(--ground); position: static; border-bottom: 1px solid var(--line-strong); }
 
 @media (max-width: 720px) {
@@ -270,9 +284,17 @@
     grid-template-rows: auto max(22rem, calc(100dvh - var(--chart-top, var(--bar-h))));
   }
   .form--grid, .field-row { grid-template-columns: minmax(0, 1fr); }
+  /* Ücret tipi gibi dört seçenekli bölümlü denetim: telefonda tam genişlik 2×2 ızgara (hiçbir seçenek taşmaz) */
+  .segmented { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .segmented__item { justify-content: center; text-align: center; border-left: 0; }
+  .segmented__item:nth-child(2n) { border-left: 1px solid var(--line-strong); }
+  .segmented__item:nth-child(n + 3) { border-top: 1px solid var(--line-strong); }
   .diff-strip { flex-basis: 100%; }
+  /* Kırılım telefonda yalnız ad + Fark (Canlı/Senaryo sütunları geniş ekranda; tam tutar Fark'ın title'ında) */
+  .diff-strip__panel .table tr > :nth-child(2),
+  .diff-strip__panel .table tr > :nth-child(3) { display: none; }
+  .diff-strip__panel .table th:first-child { white-space: normal; }
   .diff-strip__values { white-space: normal; }
-  .scenarios-table__actions { flex-wrap: wrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   .change { animation: none; }
@@ -284,3 +306,5 @@
   .change--error { outline: 2px solid CanvasText; outline-offset: -2px; }
   .segmented__item.is-on { outline: 2px solid Highlight; outline-offset: -2px; }
 }
+.notice--neutral { background: var(--surface-sunken); color: var(--ink-2); }
+.notice--neutral p { color: var(--ink); }

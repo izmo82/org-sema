@@ -2,7 +2,8 @@
 .shell {
   display: grid;
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
-  grid-template-rows: var(--bar-h) minmax(0, 1fr);
+  /* antet satırı en az --bar-h; tablette ipucu ikinci satıra inince uzar (--sticky-top Shell'de ölçülür) */
+  grid-template-rows: minmax(var(--bar-h), auto) minmax(0, 1fr);
   grid-template-areas: 'rail bar' 'rail main';
   min-height: 100dvh;
 }
@@ -114,7 +115,9 @@
   min-width: 0;
   white-space: nowrap;
 }
-.title-cell--context { border-left: 0; }
+.title-cell--context { border-left: 0; flex: 0 1 auto; min-width: 9rem; }
+/* kapsam ve oturum kısalmaz; dar alanda önce senaryo adı "…" ile kısalır, "· Sürüm n" hep tam görünür */
+.title-cell--scope, .title-cell--session { flex-shrink: 0; }
 .title-cell--grow { flex: 1; }
 .title-cell__label {
   font-size: var(--fs-xs);
@@ -132,7 +135,9 @@
   font-weight: var(--fw-label);
   line-height: 1.25;
 }
-.title-cell__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title-cell__text { display: flex; min-width: 0; }
+.title-cell__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.title-cell__rev { flex: none; white-space: pre; }
 
 /* Ekranın serbest alanı (varsayılan: ipucu) */
 .title-block__main {
@@ -143,20 +148,9 @@
   border-left: 1px solid var(--line-strong);
 }
 .title-block__main[hidden] { display: none; }
-/* İpucu hücresi okunamayacak kadar daralınca (uzun senaryo adı) metin görsel olarak çekilir, ekran okuyucuda kalır:
-   "Bu / de" gibi kırık parça görünmez. */
-.title-block[data-main='hint'] .title-block__main { container-type: inline-size; }
-@container (max-width: 10rem) {
-  .title-block__hint {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-}
+/* İpucu hiç gizlenmez (masaüstü): en az 16 rem'de iki satıra sarar; yer gerekirse önce senaryo adı kısalır */
+.title-block[data-main='hint'] .title-block__main { flex: 1 1 14rem; min-width: 14rem; }
+.title-block[data-main='hint'] .title-block__hint { padding: 0 var(--s-4); }
 .title-block__hint {
   align-self: center;
   padding: 0 var(--s-5);
@@ -216,14 +210,31 @@
 .main { grid-area: main; min-width: 0; }
 .main:focus { outline: none; }
 
-/* --- Tablet (≤1024): ipucu gizlenir; boş hücre kalmasın diye soldaki son hücre genişler --- */
-@media (max-width: 1024px) {
-  .title-block[data-main='hint'] .title-block__main { display: none; }
+/* --- Dar masaüstü (≤1366): hücre dolgusu ve arama kutusu biraz daralır ki senaryo adı ve oturum sığsın --- */
+@media (max-width: 1366px) {
+  .title-cell { padding: 0 var(--s-4); }
+  .title-block__actions { padding: 0 var(--s-3); }
 }
+@media (min-width: 1025px) and (max-width: 1366px) {
+  .title-block .chart-search__input { width: clamp(10rem, 15vw, 14rem); }
+}
+
+/* --- Tablet (721–1024): ipucu gizlenmez, antedin ikinci satırına iner; ilk satırda bağlam hücresi kalan yeri doldurur --- */
 @media (min-width: 721px) and (max-width: 1024px) {
-  .title-block[data-main='hint'][data-scope='0'] .title-cell--context { flex: 1; }
-  /* kapsam kısa: içeriğinden dar olmaz; uzun senaryo adı bağlam hücresinde üç noktayla kısalır (üst üste binmez) */
-  .title-block[data-main='hint'][data-scope='1'] .title-cell--scope { flex: 1 0 auto; }
+  .title-block { flex-wrap: wrap; }
+  .title-block[data-main='hint'] .title-cell--context { flex: 1 1 0; }
+  .title-block[data-main='hint'] .title-block__main {
+    order: 1;
+    flex: 1 1 100%;
+    min-width: 0;
+    border-left: 0;
+    border-top: 1px solid var(--line-strong);
+  }
+  .title-block[data-main='hint'] .title-block__hint { padding: var(--s-2) var(--s-5); }
+}
+/* --- Telefon (≤720): ipucu Task 10'daki gibi gösterilmez (antet zaten üç satır; bağlam hücresi senaryoyu söyler) --- */
+@media (max-width: 720px) {
+  .title-block[data-main='hint'] .title-block__main { display: none; }
 }
 
 /* --- Telefon (≤720, yalnız okuma): ray üstte yatay şerit; tüm girişler kaydırarak erişilir --- */
@@ -260,13 +271,16 @@
   .title-block { top: var(--rail-h-phone); flex-wrap: wrap; }
   .title-cell { padding: var(--s-2) var(--s-4); }
   .title-cell--context { flex: 1 1 0; }
-  /* senaryo adı telefonda iki satıra kadar sarar (kesilip okunmaz olmasın) */
-  .title-cell--context .title-cell__text {
-    white-space: normal;
+  /* senaryo adı telefonda iki satıra kadar sarar (kesilip okunmaz olmasın); "· Sürüm n" altında kendi satırında: ad ne
+     kadar uzun olursa olsun sürüm görünür kalır */
+  .title-cell--context .title-cell__text { display: block; white-space: normal; }
+  .title-cell--context .title-cell__rev { display: block; white-space: nowrap; }
+  .title-cell--context .title-cell__name {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
+    overflow: hidden;
   }
   .title-cell--session { flex: none; }
   /* ekranın kapsam/eylem/serbest hücreleri ikinci satıra iner */

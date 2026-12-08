@@ -2,7 +2,8 @@
    Bileşenler: web/src/components/Data.tsx. Belge: docs/DESIGN.md "Yoğun veri ilkelleri". */
 
 /* --- Tablo --- */
-/* Yatay taşma yalnız telefonda kaydırılır; daha genişte taşıyıcı taşmayı kırpmaz ki başlık sayfaya yapışabilsin. */
+/* Yatay taşma ≤1024 px'te kaydırılır (TableWrap); daha genişte taşıyıcı taşmayı kırpmaz ki başlık sayfaya yapışabilsin. */
+.table-scroll { position: relative; min-width: 0; }
 .table-wrap { min-width: 0; }
 .table {
   width: 100%;
@@ -226,9 +227,40 @@ th[aria-sort='ascending'], th[aria-sort='descending'] { color: var(--ink); }
 .skeleton__bar:nth-child(3n) { width: 64%; }
 @keyframes skeleton-sweep { from { background-position: 100% 0; } to { background-position: 0 0; } }
 
+/* Tablet ve telefon: tablo yatay kayar, ad sütunu sola yapışır, kenar gölgesi kaydırılacak içerik olduğunu söyler.
+   Taşıyıcı kaydırma kabı olduğundan başlık burada sayfaya değil taşıyıcıya göre durur (top: 0; dikeyde kaymaz). */
+@media (max-width: 1024px) {
+  .table-wrap { overflow-x: auto; overscroll-behavior-x: contain; }
+  .table-wrap:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .table-wrap .table thead th { top: 0; }
+  .table-wrap .table tr > :first-child:not([colspan]) {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--surface);
+    transition: box-shadow var(--dur-fast) var(--ease-out);
+  }
+  .table-wrap .table thead tr > :first-child:not([colspan]) { z-index: 2; }
+  .table-wrap .table tbody tr > :first-child:not([colspan]) { top: auto; } /* satır başlığı yalnız yatayda yapışır */
+  .table-wrap .table tbody tr:hover > :first-child:not([colspan]) { background: var(--ground); }
+  .table-wrap .table tbody tr[aria-selected='true'] > :first-child:not([colspan]) { background: var(--bordo-tint); }
+  .table-scroll[data-more-start] .table tr > :first-child:not([colspan]) { box-shadow: 6px 0 6px -4px var(--shadow-edge); }
+  .table-scroll::after {
+    content: '';
+    position: absolute;
+    inset-block: 0;
+    right: 0;
+    width: var(--s-5);
+    pointer-events: none;
+    background: linear-gradient(to left, var(--shadow-edge), transparent);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-out);
+  }
+  .table-scroll[data-more-end]::after { opacity: 1; }
+}
+/* Telefon: panel tam yükseklikte sayfa (antetin de üstünde); kendi başlığı ve kapat düğmesi var, odak kuralları aynı */
 @media (max-width: 720px) {
-  .table-wrap { overflow-x: auto; }
-  .panel { width: 100vw; }
+  .panel { width: 100vw; top: 0; border-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   .skeleton__bar { animation: none; }

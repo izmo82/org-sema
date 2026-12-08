@@ -6,7 +6,7 @@ import { useQueries, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api, describeError } from '../api.ts';
-import { Empty, Skeleton, SortHeader } from '../components/Data.tsx';
+import { Empty, Skeleton, SortHeader, TableWrap } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { BarActions, BarScope } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
@@ -145,7 +145,7 @@ export function ScenariosPage() {
           <p>{isAdmin ? t('scenarios.emptyBody') : t('scenarios.emptyBodyUser')}</p>
         </Empty>
       ) : (
-        <div className="table-wrap">
+        <TableWrap label={t('scenarios.tableLabel')}>
           <table className="table scenarios-table" aria-label={t('scenarios.tableLabel')}>
             <thead>
               <tr>
@@ -176,17 +176,26 @@ export function ScenariosPage() {
                     <td>{s.approvedAt ? t('scenarios.approvedAt', { date: fmt.date(s.approvedAt) }) : t('scenarios.created', { date: fmt.date(s.createdAt) })}</td>
                     <td className="scenarios-table__actions">
                       <Link className="button button--secondary button--sm" to={openTo} aria-label={t('scenarios.openLabel', { name: s.name })}>{t('scenarios.open')}</Link>
-                      <Link
-                        className="button button--ghost button--sm"
-                        to={`/senaryolar/karsilastir?a=${COMPARE_LIVE}&b=${encodeURIComponent(s.id)}`}
-                        aria-label={t('scenarios.compareLabel', { name: s.name })}
-                      >
-                        {t('scenarios.compare')}
-                      </Link>
-                      {isAdmin && s.status === 'draft' && (
-                        <button type="button" className="button button--ghost button--sm" aria-label={t('scenarios.archiveLabel', { name: s.name })} onClick={() => setArchiving(s)}>
-                          {t('scenario.archive')}
-                        </button>
+                      {/* sabit yuvalar: satırlar arasında düğmeler kaymaz (kapalı senaryoda boş yuva kalır) */}
+                      <span className="action-slot action-slot--compare">
+                        {s.status === 'draft' && (
+                          <Link
+                            className="button button--ghost button--sm"
+                            to={`/senaryolar/karsilastir?a=${COMPARE_LIVE}&b=${encodeURIComponent(s.id)}`}
+                            aria-label={t('scenarios.compareLabel', { name: s.name })}
+                          >
+                            {t('scenarios.compare')}
+                          </Link>
+                        )}
+                      </span>
+                      {isAdmin && (
+                        <span className="action-slot action-slot--archive">
+                          {s.status === 'draft' && (
+                            <button type="button" className="button button--ghost button--sm" aria-label={t('scenarios.archiveLabel', { name: s.name })} onClick={() => setArchiving(s)}>
+                              {t('scenario.archive')}
+                            </button>
+                          )}
+                        </span>
                       )}
                     </td>
                   </tr>
@@ -194,7 +203,7 @@ export function ScenariosPage() {
               })}
             </tbody>
           </table>
-        </div>
+        </TableWrap>
       )}
 
       {isAdmin && (

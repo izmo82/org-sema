@@ -5,7 +5,10 @@
 //   droppable'ı kullanılmaz, çünkü kartlar dönüştürülmüş tuvalde ve ayıklanıyor).
 // - Geçerlilik sürükleme başına bir kez: createDropJudge (kaynağın astları önceden çıkarılır) → düğüm başına karar;
 //   ChartNode'a bir kez prop olarak gider. Kare başına React çizimi yok: üzerindeki hedef DOM özniteliğiyle işaretlenir.
-// - Kopya kart (DragCard) dünya katmanında: işaretçiyi doğrudan izler; kaldırınca --lift-scale ve gölge, yatay hıza
+// - Kopya kart (DragCard) dünya katmanında: işaretçiyi doğrudan izler ama işaretçinin sağ üstüne kayar (dokunmada daha
+//   çok; parmak ve kopya hedefi örtmez, hedefin çerçevesi görünür). Kopyanın üstünde küçük etiket nereye ineceğini
+//   ("<ad> altına") ya da neden bırakılamayacağını söyler; geçersiz hedefte kopya soluklaşır ve kesik kırmızı çerçeve
+//   alır (data-over, DOM'a doğrudan yazılır; kare başına React çizimi yok). Kaldırınca --lift-scale ve gölge, yatay hıza
 //   göre --tilt (Motion yayıyla sönümlü, CSSOM ile yazılır). Geçerli bırakmada kopya, yeniden yerleşimdeki yeni
 //   yerine springs.gentle ile oturur (gerçek düğüm o sırada gizli), sonra yer değiştirir. Geçersiz bırakma ya da
 //   iptalde kaynağa yaylanarak döner; neden aria-live ile duyurulur.
@@ -51,6 +54,8 @@ const EDGE_SPEED = 16;
 const TILT_IDLE_MS = 80;
 /** İşaretçi bir hedefte bu kadar durunca hedef duyurulur. */
 const POINTER_ANNOUNCE_MS = 450;
+/** Kopyanın işaretçiye göre kayması (ekran pikseli): sol alt köşesi işaretçinin bu kadar sağ üstünde. */
+export const COPY_OFFSET = { mouse: { x: 14, y: 14 }, touch: { x: 22, y: 48 } } as const;
 
 export interface DragOverlayState {
   srcId: string;
@@ -59,6 +64,8 @@ export interface DragOverlayState {
   clone: HTMLElement | null;
   phase: 'lifted' | 'settling';
   grab: { x: number; y: number };
+  /** Kamera ölçeği (sürükleme başında): etiket ekranda sabit boyutta kalsın diye ters ölçek. */
+  cam: number;
 }
 
 export interface DragSession {
@@ -98,10 +105,18 @@ export interface ChartDragDeps {
   announce: (msg: string) => void;
 }
 
+export type DragMV = {
+  x: MotionValue<number>; y: MotionValue<number>; k: MotionValue<number>; o: MotionValue<number>; tilt: MotionValue<number>;
+  /** İşaretçiye göre kayma (dünya birimi; klavyede 0). */
+  ox: MotionValue<number>; oy: MotionValue<number>;
+};
+
 export interface ChartDrag {
   session: DragSession | null;
   overlay: DragOverlayState | null;
-  mv: { x: MotionValue<number>; y: MotionValue<number>; k: MotionValue<number>; o: MotionValue<number>; tilt: MotionValue<number> };
+  mv: DragMV;
+  /** Kopya kartın kökü: hedef durumu (data-over) ve etiket metni buraya yazılır. */
+  cardRef: RefObject<HTMLDivElement | null>;
   handlers: {
     onBeforeDragStart: (e: BeforeDragStartEvent) => void;
     onDragStart: (e: DragStartEvent) => void;
@@ -114,6 +129,11 @@ export interface ChartDrag {
 }
 
 const reasonText = (r: DropReason) => t(`dnd.reason.${r}`);
+const overState = (v: DropVerdict | null): 'valid' | 'invalid' | 'noop' | null => {
+  if (!v) return null;
+  if (v.ok) return 'valid';
+  return v.reason === 'noop' ? 'noop' : 'invalid';
+};
 const NO_VALIDITY: ReadonlyMap<string, 'valid' | 'invalid'> = new Map();
 
 export function useChartDrag(d: ChartDragDeps): ChartDrag {
@@ -121,7 +141,8 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
   deps.current = d;
   const [session, setSession] = useState<DragSession | null>(null);
   const [overlay, setOverlay] = useState<DragOverlayState | null>(null);
-  const [mv] = useState(() => ({ x: motionValue(0), y: motionValue(0), k: motionValue(1), o: motionValue(1), tilt: motionValue(0) }));
+  const [mv] = useState<DragMV>(() => ({ x: motionValue(0), y: motionValue(0), k: motionValue(1), o: motionValue(1), tilt: motionValue(0), ox: motionValue(0), oy: motionValue(0) }));
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const active = useRef<Active | null>(null);
   /** Geçerli bırakmadan sonra yeni yerleşimi bekleyen oturma. */
   const settling = useRef<{ srcId: string; timer: number } | null>(null);
@@ -140,7 +161,8 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     return { x: (c.x - r.left - v.x) / v.s, y: (c.y - r.top - v.y) / v.s };
   }, []);
 
-  const markOver = useCallback((prev: string | null, next: string | null, state: string | null) => {
+  const markOver = useCallback((prev: string | null, next: string | null, v: DropVerdict | null) => {
+    const state = overState(v);
     const els = deps.current.els.current;
     if (prev) els?.get(prev)?.removeAttribute('data-drop-over');
     if (next && state) els?.get(next)?.setAttribute('data-drop-over', state);
@@ -148,13 +170,18 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     const root = document.documentElement;
     if (next && state) root.dataset.dropOver = state;
     else delete root.dataset.dropOver;
+    // kopya: durum + iniş/neden etiketi
+    const card = cardRef.current;
+    if (!card) return;
+    const text = card.querySelector('.drag-card__chip-text');
+    if (next && v && state) {
+      card.dataset.over = state;
+      if (text) text.textContent = v.ok ? t('dnd.chip.valid', { target: deps.current.nameOf(next) }) : t(`dnd.chip.${v.reason}`);
+    } else {
+      delete card.dataset.over;
+      if (text) text.textContent = '';
+    }
   }, []);
-
-  const overState = (v: DropVerdict | null): 'valid' | 'invalid' | 'noop' | null => {
-    if (!v) return null;
-    if (v.ok) return 'valid';
-    return v.reason === 'noop' ? 'noop' : 'invalid';
-  };
 
   const announceOver = useCallback((id: string | null, v: DropVerdict | null) => {
     if (!id || !v) return;
@@ -170,7 +197,7 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     const a = active.current;
     if (!a || a.overId === id) return;
     const v = id ? a.verdict(id) : null;
-    markOver(a.overId, id, overState(v));
+    markOver(a.overId, id, v);
     a.overId = id;
     window.clearTimeout(overAnnounce.current);
     if (immediate) announceOver(id, v);
@@ -209,6 +236,7 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
   const cleanup = useCallback(() => {
     const a = active.current;
     if (a) markOver(a.overId, null, null);
+    else markOver(null, null, null);
     active.current = null;
     cancelAnimationFrame(raf.current);
     raf.current = 0;
@@ -236,7 +264,8 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
   const flyTo = useCallback((to: { x: number; y: number; k: number; o?: number }, done: () => void) => {
     const tr = transition();
     animate(mv.tilt, 0, deps.current.reduce ? reducedTransition : springs.snappy);
-    const cs = [animate(mv.x, to.x, tr), animate(mv.y, to.y, tr), animate(mv.k, to.k, tr)];
+    // kopya işaretçinin sağ üstünden hedef yerine iner: kayma da aynı yayla söner
+    const cs = [animate(mv.x, to.x, tr), animate(mv.y, to.y, tr), animate(mv.k, to.k, tr), animate(mv.ox, 0, tr), animate(mv.oy, 0, tr)];
     if (to.o !== undefined) cs.push(animate(mv.o, to.o, deps.current.reduce ? reducedTransition : { duration: 0.24, ease: 'easeOut' }));
     void Promise.all(cs.map((c) => c.finished)).then(done, done);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -267,8 +296,8 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     const n = L.nodes.find((x) => x.id === next)!;
     setOver(next, true);
     const k = deps.current.detailK();
-    // kopya hedefin sağ altına biner: hedef ve işareti görünür kalır
-    const to = { x: n.x + n.w * 0.42, y: n.y + n.h * 0.58 };
+    // kopya hedefin sağ altına biner: hedefin adı, çerçevesi ve kopyanın üstündeki iniş etiketi görünür kalır
+    const to = { x: n.x + n.w * 0.55, y: n.y + n.h * 0.8 };
     const tr = deps.current.reduce ? reducedTransition : springs.snappy;
     animate(mv.x, to.x, tr);
     animate(mv.y, to.y, tr);
@@ -336,14 +365,27 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
     mv.k.jump(k);
     mv.o.jump(1);
     mv.tilt.jump(0);
+    mv.ox.jump(0);
+    mv.oy.jump(0);
+    const cam = dd.vp.get().s;
+    if (!keyboard) {
+      // kopya işaretçinin sağ üstüne kayar (dokunmada daha çok): işaretçinin altındaki hedef ve çerçevesi görünür kalır
+      const ev = e.operation.activatorEvent;
+      const off = ev instanceof PointerEvent && ev.pointerType === 'touch' ? COPY_OFFSET.touch : COPY_OFFSET.mouse;
+      const tr = dd.reduce ? reducedTransition : springs.snappy;
+      animate(mv.ox, grab.x + off.x / cam, tr);
+      animate(mv.oy, grab.y - off.y / cam - BASE[srcNode.kind].h * k, tr);
+    }
     let clone: HTMLElement | null = null;
     if (el) {
       clone = el.cloneNode(true) as HTMLElement;
       for (const a of ['style', 'role', 'tabindex', 'aria-label', 'aria-level', 'aria-setsize', 'aria-posinset', 'aria-expanded', 'aria-selected', 'data-node-id', 'data-draggable', 'data-pressing', 'data-drop-over']) clone.removeAttribute(a);
-      clone.classList.remove('is-drag-source', 'is-drag-hidden');
+      // kopyada seçim/hedef halkası olmaz (yalnız kartın kendisi taşınır)
+      clone.classList.remove('is-drag-source', 'is-drag-hidden', 'is-selected', 'is-drop-valid', 'is-drop-invalid');
+      for (const n of clone.querySelectorAll('.is-selected')) n.classList.remove('is-selected');
       clone.setAttribute('aria-hidden', 'true');
     }
-    setOverlay({ srcId, kind: srcNode.kind, clone, phase: 'lifted', grab: { x: grab.x / k, y: grab.y / k } });
+    setOverlay({ srcId, kind: srcNode.kind, clone, phase: 'lifted', grab: { x: grab.x / k, y: grab.y / k }, cam });
     setSession({ srcId, validity, role: 'source' });
     document.documentElement.dataset.dragging = '1';
     if (chart) chart.dataset.dragging = '1';
@@ -464,5 +506,5 @@ export function useChartDrag(d: ChartDragDeps): ChartDrag {
   const handlers = useMemo(() => ({ onBeforeDragStart, onDragStart, onDragMove, onDragEnd }), [onBeforeDragStart, onDragStart, onDragMove, onDragEnd]);
   const isDragging = useCallback(() => active.current !== null || settling.current !== null, []);
 
-  return { session, overlay, mv, handlers, afterLayout, isDragging };
+  return { session, overlay, mv, cardRef, handlers, afterLayout, isDragging };
 }

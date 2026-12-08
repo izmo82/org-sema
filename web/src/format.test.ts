@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fmt, formatPercentTR, parseMoneyTR, parsePercentTR } from './format.ts';
+import { dayInputTR, fmt, formatPercentTR, parseDayTR, parseMoneyTR, parsePercentTR } from './format.ts';
 import { t, tr } from './i18n/tr.ts';
 
 // Node ICU (tr-TR) çıktıları: sayı ile birim arasında bölünmez boşluk (U+00A0).
@@ -14,6 +14,20 @@ describe('fmt.money', () => {
   it('güvenli tamsayı olmayan değerde değer sızdırmadan tire döner', () => {
     expect(fmt.money(12.5)).toBe('—');
     expect(fmt.money(Number.NaN)).toBe('—');
+  });
+});
+
+describe('fmt.moneyWhole', () => {
+  it('tablolarda tam lira: aynı tr-TR TRY biçimi, kuruş hanesi yok, yarım yukarı yuvarlanır', () => {
+    expect(fmt.moneyWhole(1_227_500)).toBe('₺12.275');
+    expect(fmt.moneyWhole(4_862_901_711)).toBe('₺48.629.017');
+    expect(fmt.moneyWhole(150)).toBe('₺2');
+    expect(fmt.moneyWhole(149)).toBe('₺1');
+    expect(fmt.moneyWhole(0)).toBe('₺0');
+  });
+  it('güvenli tamsayı olmayan değerde değer sızdırmadan tire döner', () => {
+    expect(fmt.moneyWhole(1.5)).toBe('—');
+    expect(fmt.moneyWhole(Number.POSITIVE_INFINITY)).toBe('—');
   });
 });
 
@@ -133,5 +147,31 @@ describe('parsePercentTR: senaryo ücret artışı girişi', () => {
     expect(formatPercentTR(-3)).toBe('−3');
     expect(formatPercentTR(0)).toBe('0');
     expect(parsePercentTR(formatPercentTR(-3.25))).toBe(-3.25);
+  });
+});
+
+describe('parseDayTR / dayInputTR (gg.aa.yyyy tarih alanı)', () => {
+  it('Türkçe gün.ay.yıl yazımını ISO güne çevirir; tek haneli gün/ay ve / - ayırıcıları kabul eder', () => {
+    expect(parseDayTR('15.01.2027')).toBe('2027-01-15');
+    expect(parseDayTR(' 5.1.2027 ')).toBe('2027-01-05');
+    expect(parseDayTR('05/01/2027')).toBe('2027-01-05');
+    expect(parseDayTR('29-02-2028')).toBe('2028-02-29');
+  });
+  it('takvimde olmayan, eksik ya da ABD sıralı girişte null', () => {
+    expect(parseDayTR('29.02.2027')).toBeNull();
+    expect(parseDayTR('31.04.2027')).toBeNull();
+    expect(parseDayTR('01/15/2027')).toBeNull();
+    expect(parseDayTR('15.01.27')).toBeNull();
+    expect(parseDayTR('15.01')).toBeNull();
+    expect(parseDayTR('')).toBeNull();
+    expect(parseDayTR('2027-01-15')).toBeNull();
+  });
+  it('ISO günü alan biçiminde yazar; geçersizde boş', () => {
+    expect(dayInputTR('2027-01-15')).toBe('15.01.2027');
+    expect(dayInputTR('')).toBe('');
+    expect(dayInputTR('2027-02-30')).toBe('');
+  });
+  it('gidiş-dönüş', () => {
+    expect(parseDayTR(dayInputTR('2019-03-01'))).toBe('2019-03-01');
   });
 });

@@ -137,6 +137,54 @@ export function CreateScenarioDialog({ open, onClose, paramsRows, create }: {
   );
 }
 
+/** Telefonda "Düzenle" menüsünden açılan ücret artışı kutusu (geniş ekranda aynı alan başlığın yanında satır içi). */
+export function RaiseDialog({ open, onClose, value, onSave }: {
+  open: boolean; onClose: () => void; value: number; onSave: (v: number) => Promise<unknown> | void;
+}) {
+  const id = useId();
+  const errId = useId();
+  const [text, setText] = useState(() => formatPercentTR(value));
+  const [invalid, setInvalid] = useState(false);
+  useEffect(() => { if (open) { setText(formatPercentTR(value)); setInvalid(false); } }, [open, value]);
+  const submit = () => {
+    const v = parsePercentTR(text);
+    if (v === null) { setInvalid(true); return; }
+    if (v !== value) void onSave(v);
+    onClose();
+  };
+  return (
+    <Dialog
+      open={open}
+      onClose={onClose}
+      title={t('scenario.raise')}
+      size="sm"
+      actions={(
+        <>
+          <button type="button" className="button button--ghost" onClick={onClose}>{t('action.cancel')}</button>
+          <button type="submit" form={`${id}-form`} className="button button--primary">{t('action.save')}</button>
+        </>
+      )}
+    >
+      <form id={`${id}-form`} className="form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <div className="field">
+          <label htmlFor={id} className="field__label">{t('scenario.raise')} ({t('scenario.raiseUnit')})</label>
+          <input
+            id={id}
+            className="input num"
+            inputMode="decimal"
+            autoComplete="off"
+            value={text}
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? errId : undefined}
+            onChange={(e) => setText(e.target.value)}
+          />
+          {invalid && <p id={errId} className="field-error" role="alert">{t('scenario.raiseInvalid')}</p>}
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 export function ScenarioSwitcher() {
   const { isAdmin } = useSession();
   const { scenarios, scenario, requestedId, notFound, open, canEdit, setRaise, liveRaise, setLiveRaise, paramsRows, create } = useScenario();
@@ -159,14 +207,16 @@ export function ScenarioSwitcher() {
         </Select>
       </span>
       {isAdmin && (
-        <button type="button" className="button button--ghost button--sm" onClick={() => setCreating(true)}>
+        <button type="button" className={scenario ? 'button button--ghost button--sm phone-fold' : 'button button--ghost button--sm'} onClick={() => setCreating(true)}>
           <Icon name="plus" size={16} />
           {t('scenario.new')}
         </button>
       )}
       {scenario ? (
         canEdit ? (
-          <PercentField label={t('scenario.raise')} value={scenario.raisePct} onCommit={(v) => { void setRaise(v); }} />
+          <span className="phone-fold">
+            <PercentField label={t('scenario.raise')} value={scenario.raisePct} onCommit={(v) => { void setRaise(v); }} />
+          </span>
         ) : (
           <span className="scenario-switch__raise">{t('scenario.raiseValue', { pct: formatPercentTR(scenario.raisePct) })}</span>
         )

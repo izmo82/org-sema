@@ -995,7 +995,7 @@ export function OrgChart({ state, costs, summary, match, showMinimap, onToggleMi
               />
             );
           })}
-          {drag.overlay && <DragCard overlay={drag.overlay} mv={drag.mv} />}
+          {drag.overlay && <DragCard overlay={drag.overlay} mv={drag.mv} cardRef={drag.cardRef} />}
         </motion.div>
       </div>
       <p id={helpId} className="sr-only">{t('chart.keyboardHelp')}{edit ? ` ${t('dnd.keyboardHelp')}` : ''}</p>

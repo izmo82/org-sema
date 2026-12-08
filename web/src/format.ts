@@ -6,6 +6,8 @@ const EMPTY = '—';
 const NBSP = ' ';
 
 const moneyFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY' });
+// Karşılaştırma/kırılım/onay tablolarında tam lira (tasarım kararı D1); yine zorunlu Intl tr-TR TRY biçimlendirici.
+const wholeFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', minimumFractionDigits: 0, maximumFractionDigits: 0 });
 const compactFmt = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 });
 const pctFmt = new Intl.NumberFormat('tr-TR', { style: 'percent', maximumFractionDigits: 2 });
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
@@ -29,6 +31,11 @@ export const fmt = {
   money(kurus: number): string {
     if (!Number.isSafeInteger(kurus)) return EMPTY;
     return moneyFmt.format(kurus / 100);
+  },
+  /** Tablolarda tam lira: 1_227_500 → "₺12.275" (kuruş yarım yukarı yuvarlanır; tam tutar title'da fmt.money). */
+  moneyWhole(kurus: number): string {
+    if (!Number.isSafeInteger(kurus)) return EMPTY;
+    return wholeFmt.format(kurus / 100);
   },
   /** 14_748_052 → "147,5 B ₺"; 147_480_000 → "1,5 Mn ₺" (bölünmez boşluklarla). */
   moneyCompact(kurus: number): string {
@@ -103,4 +110,24 @@ export function parsePercentTR(input: string): number | null {
 export function formatPercentTR(v: number): string {
   const abs = String(Math.round(Math.abs(v) * 100) / 100).replace('.', ',');
   return v < 0 ? `−${abs}` : abs;
+}
+
+const DAY_INPUT = /^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/;
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/**
+ * Türkçe tarih alanı (gg.aa.yyyy) → ISO gün 'YYYY-MM-DD'. Nokta, eğik çizgi ya da tire ayırıcı; tek haneli gün/ay olur.
+ * Takvimde olmayan gün, iki haneli yıl ya da eksik girişte null. "15.01.2027" → "2027-01-15"
+ */
+export function parseDayTR(input: string): string | null {
+  const m = DAY_INPUT.exec(input.trim());
+  if (!m) return null;
+  const iso = `${m[3]}-${pad2(Number(m[2]))}-${pad2(Number(m[1]))}`;
+  return parseDay(iso) ? iso : null;
+}
+
+/** ISO gün → tarih alanı yazımı: "2027-01-15" → "15.01.2027"; geçersizde boş. */
+export function dayInputTR(iso: string): string {
+  const p = parseDay(iso);
+  return p ? `${pad2(p.d)}.${pad2(p.m)}.${p.y}` : '';
 }

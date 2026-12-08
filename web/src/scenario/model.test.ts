@@ -11,6 +11,10 @@ import {
   effectiveOps,
   initialEdit,
   shortName,
+  loadErrorOf,
+  isNotFound,
+  comparable,
+  compareChoice,
   type EditState,
 } from './model.ts';
 
@@ -250,3 +254,45 @@ describe('compareRows: iki taraf, fark ve yön', () => {
 // EditState tipi dışa açık (bileşenler kullanır)
 const _typecheck: EditState = initialEdit;
 void _typecheck;
+
+describe('loadErrorOf: sayfanın yükleme hatası (fix 1, C1)', () => {
+  const boom = new ApiError(500, 'internal', {});
+  const gone = new ApiError(404, 'notFound', {});
+  it('senaryo ayrıntısının 404 dışı hatası sayfa hatasıdır (sonsuz iskelet olmasın)', () => {
+    expect(loadErrorOf([null, null], boom)).toBe(boom);
+    expect(loadErrorOf([null, null], new TypeError('ağ'))).toBeInstanceOf(TypeError);
+  });
+  it('404 sayfa hatası değil ("bulunamadı" bildirimi ayrı)', () => {
+    expect(loadErrorOf([null, null], gone)).toBeNull();
+    expect(isNotFound(gone)).toBe(true);
+    expect(isNotFound(boom)).toBe(false);
+    expect(isNotFound(null)).toBe(false);
+  });
+  it('canlı ve parametre hataları önce gelir', () => {
+    const e1 = new ApiError(503, 'x', {});
+    expect(loadErrorOf([e1, null], boom)).toBe(e1);
+    expect(loadErrorOf([null, e1], null)).toBe(e1);
+    expect(loadErrorOf([null, null], null)).toBeNull();
+  });
+});
+
+describe('compareChoice: karşılaştırmada yalnız canlı ve taslak (fix 1, C2)', () => {
+  const list = [
+    { id: 'd', status: 'draft' as const },
+    { id: 'a', status: 'approved' as const },
+    { id: 'r', status: 'archived' as const },
+  ];
+  it('seçicide yalnız taslaklar', () => {
+    expect(comparable(list).map((s) => s.id)).toEqual(['d']);
+  });
+  it('URL kapalı senaryoyu adlandırırsa "kapalı" (rakam gösterilmez)', () => {
+    expect(compareChoice('canli', list, 'canli')).toBe('live');
+    expect(compareChoice('d', list, 'canli')).toBe('draft');
+    expect(compareChoice('a', list, 'canli')).toBe('closed');
+    expect(compareChoice('r', list, 'canli')).toBe('closed');
+    expect(compareChoice('yok', list, 'canli')).toBe('unknown');
+  });
+  it('liste henüz yoksa bekler', () => {
+    expect(compareChoice('d', undefined, 'canli')).toBe('pending');
+  });
+});

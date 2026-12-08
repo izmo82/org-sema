@@ -16,7 +16,7 @@ import { useLogout, useSession } from '../session.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import {
-  EMPTY_SLOTS, adjustSlot, contextText, currentScenario, popScenario, pushScenario, railScrollTarget,
+  EMPTY_SLOTS, adjustSlot, contextParts, contextText, currentScenario, popScenario, pushScenario, railScrollTarget,
   type ScenarioRef, type SlotCounts, type SlotName,
 } from './shellModel.ts';
 
@@ -109,12 +109,16 @@ function RevisionMark() {
 
 function ContextCell({ scenario }: { scenario: ScenarioRef | null }) {
   const text = contextText(scenario);
+  const parts = contextParts(scenario);
   return (
     <div className={scenario ? 'title-cell title-cell--context is-scenario' : 'title-cell title-cell--context'}>
       <span className="title-cell__label">{t('scenarioBar.label')}</span>
       <span className="title-cell__value" title={text}>
         {scenario ? <RevisionMark /> : <span className="context-mark" aria-hidden="true" />}
-        <span className="title-cell__text">{text}</span>
+        <span className="title-cell__text">
+          <span className="title-cell__name">{parts.name}</span>
+          {parts.revision && <span className="title-cell__rev">{` ${parts.revision}`}</span>}
+        </span>
       </span>
     </div>
   );
@@ -207,11 +211,37 @@ function useActiveRailItemInView(rail: HTMLElement | null) {
   }, [rail, pathname]);
 }
 
+/**
+ * Antet yüksekliği sabit değil (uzun bağlamda ipucu tablette ikinci satıra iner; telefonda hücreler sarar). Yapışkan
+ * tablo başlığı ve yan panel antedin gerçek alt kenarında durur: --sticky-top ölçülüp köke yazılır (CSSOM).
+ */
+function useStickyTop(bar: HTMLElement | null) {
+  useLayoutEffect(() => {
+    if (!bar) return;
+    const root = document.documentElement;
+    const measure = () => {
+      const top = parseFloat(getComputedStyle(bar).top) || 0;
+      const h = Math.round(bar.getBoundingClientRect().height);
+      root.style.setProperty('--sticky-top', `${Math.round(top) + h}px`);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(bar);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+      root.style.removeProperty('--sticky-top');
+    };
+  }, [bar]);
+}
+
 export function Shell({ children }: { children?: ReactNode }) {
   const [scopeEl, setScopeEl] = useState<HTMLElement | null>(null);
   const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
   const [actionsEl, setActionsEl] = useState<HTMLElement | null>(null);
   const [railEl, setRailEl] = useState<HTMLElement | null>(null);
+  const [barEl, setBarEl] = useState<HTMLElement | null>(null);
   const [counts, setCounts] = useState<SlotCounts>(EMPTY_SLOTS);
   const [stack, setStack] = useState<ReturnType<typeof pushScenario>>([]);
   const [api] = useState<Omit<ShellApi, 'slots'>>(() => ({
@@ -225,6 +255,7 @@ export function Shell({ children }: { children?: ReactNode }) {
     },
   }));
   useActiveRailItemInView(railEl);
+  useStickyTop(barEl);
   const scenario = currentScenario(stack);
   const value = { ...api, slots: { scope: scopeEl, main: mainEl, actions: actionsEl } };
 
@@ -251,6 +282,7 @@ export function Shell({ children }: { children?: ReactNode }) {
           <RailFoot />
         </nav>
         <header
+          ref={setBarEl}
           className="title-block"
           aria-label={t('scenarioBar.label')}
           data-main={counts.main > 0 ? 'screen' : 'hint'}

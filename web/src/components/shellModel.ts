@@ -29,6 +29,12 @@ export function contextText(s: ScenarioRef | null): string {
   return s ? t('scenarioBar.scenarioValue', { name: s.name, n: s.revision }) : t('scenarioBar.live');
 }
 
+/** Antette iki parça: ad (dar alanda önce "…" ile kısalır) ve "· Sürüm n" (hiç kısalmaz). Birleşimi contextText. */
+export function contextParts(s: ScenarioRef | null): { name: string; revision: string | null } {
+  if (!s) return { name: t('scenarioBar.live'), revision: null };
+  return { name: t('scenarioBar.scenarioName', { name: s.name }), revision: t('scenarioBar.scenarioRevision', { n: s.revision }) };
+}
+
 /** Sağ kenardaki solma payı (px): bu payın altında kalan öğe görünmüyor sayılır (shell.css mask-image ile aynı). */
 export const RAIL_FADE_PX = 40;
 

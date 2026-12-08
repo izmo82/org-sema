@@ -22,6 +22,11 @@ export function signedMoney(n: number): string {
   if (n === 0) return fmt.money(0);
   return `${n > 0 ? '+' : MINUS}${fmt.money(Math.abs(n))}`;
 }
+/** İşaretli tam lira (tablolar): +₺1.234 / −₺350 / ₺0 */
+export function signedWhole(n: number): string {
+  if (n === 0) return fmt.moneyWhole(0);
+  return `${n > 0 ? '+' : MINUS}${fmt.moneyWhole(Math.abs(n))}`;
+}
 export function signedCount(n: number): string {
   return n === 0 ? '0' : `${n > 0 ? '+' : MINUS}${Math.abs(n)}`;
 }
@@ -31,13 +36,16 @@ export function DirIcon({ dir, size = 14 }: { dir: Dir; size?: number }) {
   return <Icon name={dir === 'up' ? 'arrowUp' : 'arrowDown'} size={size} className="dir-icon" />;
 }
 
-/** Fark değeri: yön oku + işaretli metin + ekran okuyucuya yön sözcüğü (renk tek başına anlam taşımaz). */
-export function DeltaValue({ value, money = true }: { value: number; money?: boolean }) {
+/**
+ * Fark değeri: yön oku + işaretli metin + ekran okuyucuya yön sözcüğü (renk tek başına anlam taşımaz).
+ * whole: tablolarda tam lira; kuruşlu tam tutar title'da kalır.
+ */
+export function DeltaValue({ value, money = true, whole = false }: { value: number; money?: boolean; whole?: boolean }) {
   const dir = dirOf(value);
   return (
-    <span className={`delta delta--${dir}`}>
+    <span className={`delta delta--${dir}`} title={money && whole ? signedMoney(value) : undefined}>
       <DirIcon dir={dir} />
-      {money ? signedMoney(value) : signedCount(value)}
+      {money ? (whole ? signedWhole(value) : signedMoney(value)) : signedCount(value)}
       <span className="sr-only">{t(`diff.dir.${dir}`)}</span>
     </span>
   );
@@ -75,9 +83,9 @@ function BreakdownTable({ title, col, rows }: { title: string; col: string; rows
             {rows.map((r) => (
               <tr key={r.id}>
                 <th scope="row">{r.name}</th>
-                <td className="num">{fmt.money(r.d.before)}</td>
-                <td className="num">{fmt.money(r.d.after)}</td>
-                <td className="num"><DeltaValue value={r.d.diff} /></td>
+                <td className="num" title={fmt.money(r.d.before)}>{fmt.moneyWhole(r.d.before)}</td>
+                <td className="num" title={fmt.money(r.d.after)}>{fmt.moneyWhole(r.d.after)}</td>
+                <td className="num"><DeltaValue value={r.d.diff} whole /></td>
               </tr>
             ))}
           </tbody>

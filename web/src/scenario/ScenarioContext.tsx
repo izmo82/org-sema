@@ -20,7 +20,7 @@ import {
   fetchScenario, keys, liveSide, scenarioSide, useLiveOrg, usePayrollParams, useScenarioDetail, useScenarioList,
   type ScenarioDetail, type ScenarioListItem, type ScenarioMeta, type Side,
 } from './data.ts';
-import { commitWithRetry, displayState, editReducer, effectiveOps, initialEdit, type DisplayState } from './model.ts';
+import { commitWithRetry, displayState, editReducer, effectiveOps, initialEdit, isNotFound, loadErrorOf, type DisplayState } from './model.ts';
 
 export const SCENARIO_PARAM = 'senaryo';
 
@@ -83,7 +83,7 @@ export function ScenarioProvider({ children }: { children: ReactNode }) {
   const payroll = usePayrollParams();
   const list = useScenarioList();
   const detail = useScenarioDetail(requestedId);
-  const notFound = detail.error instanceof ApiError && detail.error.status === 404;
+  const notFound = isNotFound(detail.error);
   const data: ScenarioDetail | null = requestedId && detail.data && detail.data.id === requestedId ? detail.data : null;
 
   // ---- İyimser düzenleme durumu (sunucudan yüklenen hal + bekleyenler) ----
@@ -285,8 +285,13 @@ export function ScenarioProvider({ children }: { children: ReactNode }) {
     live,
     paramsRows: rows,
     loading: org.isPending || payroll.isPending,
-    error: org.error ?? payroll.error,
-    retry: () => { void org.refetch(); void payroll.refetch(); },
+    // senaryo ayrıntısının 404 dışı hatası da sayfa hatasıdır (yoksa iskelet sonsuza dek döner); yeniden dene onu da çeker
+    error: loadErrorOf([org.error, payroll.error], requestedId ? detail.error : null),
+    retry: () => {
+      if (org.error) void org.refetch();
+      if (payroll.error) void payroll.refetch();
+      if (requestedId && detail.error) void detail.refetch();
+    },
     requestedId,
     notFound,
     scenario,

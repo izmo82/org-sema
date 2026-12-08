@@ -102,6 +102,7 @@
   --shadow-1: 0 1px 2px rgb(23 24 28 / 0.06), 0 1px 1px rgb(23 24 28 / 0.04);
   --shadow-pop: 0 12px 28px -10px rgb(23 24 28 / 0.28), 0 3px 8px -2px rgb(23 24 28 / 0.10);
   --shadow-lift: 0 22px 44px -14px rgb(23 24 28 / 0.34), 0 6px 14px -4px rgb(23 24 28 / 0.14);
+  --shadow-edge: rgb(23 24 28 / 0.14); /* yatay kayan tablonun kenar gölgesi */
   --shadow-dialog: 0 32px 64px -20px rgb(23 24 28 / 0.40), 0 8px 20px -6px rgb(23 24 28 / 0.16);
 
   /* Odak halkası: bordo 2 px + 2 px ofset; koyu zeminde beyaz */

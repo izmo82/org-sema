@@ -14,12 +14,9 @@
 /* Bırakınca oturma: konum/eğim Motion springs.gentle ile; gölge kaldırma → --shadow-1 bu sürede */
 .is-settling { transition: box-shadow var(--dur-base) var(--ease-out); box-shadow: var(--shadow-1); }
 
-/* Bırakma hedefi */
-.is-drop-valid {
-  background-color: var(--bordo-tint);
-  outline: 1.5px dashed var(--bordo);
-  outline-offset: 2px;
-}
+/* Bırakma hedefi. Geçerli hedefler sessiz (çerçeve yok: tuval sürüklemede bordoya boğulmaz); geçersizler .45 soluk.
+   Güçlü bordo çerçeveyi yalnız işaretçinin/klavyenin üzerinde durduğu hedef alır ([data-drop-over], aşağıda). */
+.is-drop-valid { opacity: 1; }
 .is-drop-invalid {
   opacity: 0.45;
   filter: saturate(0.2);
@@ -49,7 +46,6 @@
   .is-lifted { rotate: none; scale: none; }
 }
 @media (forced-colors: active) {
-  .is-drop-valid { outline-color: Highlight; }
   .is-selected { outline-color: Highlight; }
   .diff-moved-ghost { outline-color: GrayText; }
 }
@@ -129,14 +125,48 @@
 .drag-card { position: absolute; left: 0; top: 0; z-index: 10; pointer-events: none; }
 .drag-card__inner {
   border-radius: var(--r-surface);
-  transition: scale var(--spring-snappy-dur) var(--spring-snappy), box-shadow var(--dur-base) var(--ease-out);
+  outline: 1.5px dashed transparent;
+  outline-offset: 2px;
+  transition: scale var(--spring-snappy-dur) var(--spring-snappy), box-shadow var(--dur-base) var(--ease-out), outline-color var(--dur-base) var(--ease-out);
 }
+.drag-card__inner > * { transition: filter var(--dur-base) var(--ease-out); }
 .drag-card__inner .node { position: relative; }
 .drag-card__inner .node__body { box-shadow: none; border-color: var(--line-strong); }
 .drag-card__inner .node__grip, .drag-card__inner .node__diff { display: none; }
 @starting-style {
   .drag-card__inner.is-lifted { scale: 1; box-shadow: var(--shadow-1); }
 }
+/* Geçersiz hedefin üstünde kopya: soluk renk + 1,5 px kesik kırmızı çerçeve (dokunmada imleç yok; tek görsel işaret) */
+.drag-card[data-over='invalid'] .drag-card__inner { outline-color: var(--danger); }
+.drag-card[data-over='invalid'] .drag-card__inner > * { filter: saturate(0.15) opacity(0.85); }
+/* Etiket: kopyanın üstünde, ekranda sabit boyut (--chip-scale = 1 / kamera × kart ölçeği, DragCard yazar) */
+.drag-card__chip {
+  position: absolute;
+  left: 0;
+  bottom: 100%;
+  display: none;
+  align-items: center;
+  gap: var(--s-1);
+  max-width: 18rem;
+  padding: 2px var(--s-2);
+  border-radius: var(--r-round);
+  background: var(--ink);
+  color: var(--surface);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-label);
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: var(--shadow-pop);
+  transform-origin: 0 100%;
+  transform: scale(var(--chip-scale, 1)) translateY(-8px);
+}
+.drag-card[data-over] .drag-card__chip { display: inline-flex; }
+.drag-card[data-over='invalid'] .drag-card__chip { background: var(--danger); }
+.drag-card[data-over='noop'] .drag-card__chip { background: var(--surface); color: var(--ink-2); border: 1px solid var(--line-strong); }
+.drag-card__chip-icon { flex: none; display: none; }
+.drag-card[data-over='valid'] .drag-card__chip-icon--valid,
+.drag-card[data-over='invalid'] .drag-card__chip-icon--invalid { display: block; }
+.drag-card__chip-text { overflow: hidden; text-overflow: ellipsis; }
 .drag-card__inner.is-settling {
   rotate: var(--tilt, 0deg);
   transition: scale var(--spring-gentle-dur) var(--spring-gentle), box-shadow var(--spring-gentle-dur) var(--ease-out);
@@ -152,5 +182,7 @@ html[data-dragging][data-drop-over='invalid'], html[data-dragging][data-drop-ove
 }
 @media (forced-colors: active) {
   .node[data-drop-over='valid'] .node__body { outline-color: Highlight; }
+  .drag-card[data-over='invalid'] .drag-card__inner { outline-color: CanvasText; }
+  .drag-card__chip { border: 1px solid CanvasText; }
   .node.is-drag-source .node__body { outline-color: GrayText; }
 }

@@ -1,15 +1,21 @@
-// Sürüklenen kartın kopyası (dünya katmanında, kameranın içinde). Konum/ölçek Motion değerleri; kaldırma büyümesi ve
-// gölge CSS (.is-lifted, @starting-style ile yayla girer), eğim --tilt CSSOM ile (satır içi stil özniteliği yok).
-// Bırakınca .is-settling: büyüme ve eğim söner, gölge --shadow-1'e iner.
-import { motion, type MotionValue } from 'motion/react';
-import { useEffect, useLayoutEffect, useRef } from 'react';
-import type { DragOverlayState } from './useChartDrag.ts';
+// Sürüklenen kartın kopyası (dünya katmanında, kameranın içinde). Konum/ölçek Motion değerleri; işaretçiye göre kayma
+// (ox/oy) konuma eklenir. Kaldırma büyümesi ve gölge CSS (.is-lifted, @starting-style ile yayla girer), eğim --tilt
+// CSSOM ile (satır içi stil özniteliği yok). Bırakınca .is-settling: büyüme ve eğim söner, gölge --shadow-1'e iner.
+// Kopyanın üstündeki etiket (iniş yeri ya da bırakılamama nedeni) ve geçersiz durumu useChartDrag DOM'a yazar
+// (data-over, .drag-card__chip-text); etiket ekranda sabit boyutta kalsın diye --chip-scale = 1 / (kamera × kart ölçeği).
+import { motion, useTransform } from 'motion/react';
+import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react';
+import { Icon } from '../components/Icon.tsx';
+import type { DragMV, DragOverlayState } from './useChartDrag.ts';
 
-export function DragCard({ overlay, mv }: {
+export function DragCard({ overlay, mv, cardRef }: {
   overlay: DragOverlayState;
-  mv: { x: MotionValue<number>; y: MotionValue<number>; k: MotionValue<number>; o: MotionValue<number>; tilt: MotionValue<number> };
+  mv: DragMV;
+  cardRef: RefObject<HTMLDivElement | null>;
 }) {
   const inner = useRef<HTMLDivElement>(null);
+  const x = useTransform(() => mv.x.get() + mv.ox.get());
+  const y = useTransform(() => mv.y.get() + mv.oy.get());
   useLayoutEffect(() => {
     const el = inner.current;
     if (!el) return;
@@ -21,8 +27,18 @@ export function DragCard({ overlay, mv }: {
     write(mv.tilt.get());
     return mv.tilt.on('change', write);
   }, [mv.tilt]);
+  useEffect(() => {
+    const write = (k: number) => cardRef.current?.style.setProperty('--chip-scale', (1 / Math.max(0.05, overlay.cam * k)).toFixed(4));
+    write(mv.k.get());
+    return mv.k.on('change', write);
+  }, [mv.k, overlay.cam, cardRef]);
   return (
-    <motion.div className="drag-card" aria-hidden="true" style={{ x: mv.x, y: mv.y, scale: mv.k, opacity: mv.o, originX: 0, originY: 0 }}>
+    <motion.div ref={cardRef} className="drag-card" aria-hidden="true" style={{ x, y, scale: mv.k, opacity: mv.o, originX: 0, originY: 0 }}>
+      <div className="drag-card__chip">
+        <Icon name="arrowRight" size={14} className="drag-card__chip-icon drag-card__chip-icon--valid" />
+        <Icon name="close" size={14} className="drag-card__chip-icon drag-card__chip-icon--invalid" />
+        <span className="drag-card__chip-text" />
+      </div>
       <div ref={inner} className={`drag-card__inner drag-card__inner--${overlay.kind} ${overlay.phase === 'lifted' ? 'is-lifted' : 'is-settling'}`} />
     </motion.div>
   );
