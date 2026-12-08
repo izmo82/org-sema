@@ -273,6 +273,11 @@ th[aria-sort='ascending'], th[aria-sort='descending'] { color: var(--ink); }
   .table-scroll--sticky-end[data-more-end] .table tr > :last-child { box-shadow: -6px 0 6px -4px var(--shadow-edge); }
   .table-scroll--sticky-end::after { display: none; }
 }
+/* Telefon (≤720): eylem sütunu yapışkan tablolarda ad sütunu da yapışmaz — dar ekranda ad sütunu eylemleri örterdi;
+   sona kaydırınca satırın bütün eylemleri birlikte görünür ve dokunulabilir */
+@media (max-width: 720px) {
+  .table-scroll--sticky-end .table tr > :first-child:not([colspan]) { position: static; box-shadow: none; }
+}
 /* Telefon: panel tam yükseklikte sayfa (antetin de üstünde); kendi başlığı ve kapat düğmesi var, odak kuralları aynı */
 @media (max-width: 720px) {
   .panel { width: 100vw; top: 0; border-left: 0; }

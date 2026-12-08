@@ -14,8 +14,9 @@ export function DragCard({ overlay, mv, cardRef }: {
   cardRef: RefObject<HTMLDivElement | null>;
 }) {
   const inner = useRef<HTMLDivElement>(null);
-  const x = useTransform(() => mv.x.get() + mv.ox.get());
-  const y = useTransform(() => mv.y.get() + mv.oy.get());
+  // parmağı izleyen yer (sığdırma kaymasıyla) ile üzerinde durulan kartın yanındaki yer arasında sw oranında geçiş
+  const x = useTransform(() => { const f = mv.x.get() + mv.ox.get() + mv.cx.get(); return f + (mv.sx.get() - f) * mv.sw.get(); });
+  const y = useTransform(() => { const f = mv.y.get() + mv.oy.get() + mv.cy.get(); return f + (mv.sy.get() - f) * mv.sw.get(); });
   useLayoutEffect(() => {
     const el = inner.current;
     if (!el) return;

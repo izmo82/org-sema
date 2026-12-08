@@ -192,36 +192,74 @@ export function nextTarget(points: TargetPoint[], from: { cx: number; cy: number
   return best;
 }
 
-export interface CopySpot { x: number; y: number; side: 'right' | 'left' | 'below' }
+export interface CopySpot { x: number; y: number; side: 'right' | 'left' | 'below' | 'above' }
+type Box = { x: number; y: number; w: number; h: number };
 
 /**
  * Klavye sürüklemesinde kopyanın yeri: hedefin kutusunun yanında, hedefi ve adını örtmeden. Sıra masaüstünde
  * sağ → sol → alt, telefonda alt → sağ → sol; başka bir kartla çakışmayan ilk yer seçilir (hedef ve `ignore`
  * engel değil). Yanlarda üst kenarla hizalı; altta kopyanın üstündeki etiket (`chip`) hedefe
  * binmesin diye etiket payı kadar aşağıda. Hiçbiri boş değilse ilk tercih. Ölçüler dünya biriminde.
+ *
+ * `bounds` (görünür tuval) verilirse: tuvalden taşan yer boş sayılmaz, son seçenek olarak hedefin üstü de denenir;
+ * hiçbiri boş değilse her yer tuvale sığdırılır ve hedefle en az örtüşen seçilir (dar telefon tuvali, işaretçi modu).
  */
 export function keyboardCopySpot(
   target: HitRect,
   copy: { w: number; h: number },
   nodes: readonly HitRect[],
-  opts: { gap: number; chip: number; phone?: boolean; ignore?: string },
+  opts: { gap: number; chip: number; phone?: boolean; ignore?: string; bounds?: Box; pad?: number },
 ): CopySpot {
-  const { gap, chip } = opts;
+  const { gap, chip, bounds } = opts;
+  const pad = opts.pad ?? 0;
   const spots: Record<CopySpot['side'], CopySpot> = {
     right: { x: target.x + target.w + gap, y: target.y, side: 'right' },
     left: { x: target.x - gap - copy.w, y: target.y, side: 'left' },
     below: { x: target.x, y: target.y + target.h + gap + chip, side: 'below' },
+    above: { x: target.x, y: target.y - gap - copy.h, side: 'above' },
   };
   const order: CopySpot['side'][] = opts.phone ? ['below', 'right', 'left'] : ['right', 'left', 'below'];
+  if (bounds) order.push('above');
   const free = (s: CopySpot) => {
     // etiket kopyanın üstünde durduğu için onun payı da boş olmalı
     const top = s.y - chip;
     const bottom = s.y + copy.h;
+    if (bounds && (s.x < bounds.x + pad || s.x + copy.w > bounds.x + bounds.w - pad || top < bounds.y + pad || bottom > bounds.y + bounds.h - pad)) return false;
     return !nodes.some((n) => n.id !== target.id && n.id !== opts.ignore
       && s.x < n.x + n.w && n.x < s.x + copy.w && top < n.y + n.h && n.y < bottom);
   };
   for (const side of order) if (free(spots[side])) return spots[side];
-  return spots[order[0]!];
+  if (!bounds) return spots[order[0]!];
+  // hedef boşluk kadar büyütülerek ölçülür: sığdırma kopyayı hedefe yapıştırdıysa (boşluk kalmadıysa) o yer de cezalanır
+  const T = { x: target.x - gap, y: target.y - gap, w: target.w + 2 * gap, h: target.h + 2 * gap };
+  const overlap = (s: { x: number; y: number }) =>
+    Math.max(0, Math.min(s.x + copy.w, T.x + T.w) - Math.max(s.x, T.x))
+    * Math.max(0, Math.min(s.y + copy.h, T.y + T.h) - Math.max(s.y - chip, T.y));
+  let best: CopySpot | null = null;
+  let bestOv = Infinity;
+  for (const side of order) {
+    const c = clampCopy(spots[side], { w: copy.w, h: copy.h, chipW: copy.w, chipH: chip }, bounds, pad);
+    const ov = overlap(c);
+    if (ov < bestOv) { best = { ...c, side }; bestOv = ov; }
+  }
+  return best!;
+}
+
+/**
+ * Kopyanın sol üst köşesini, kopya ve üstündeki etiket (sol kenarı kopyayla hizalı) görünür tuvalin içinde kalacak
+ * biçimde kaydırır; `pad` kenar payı. Tuval daha darsa sol/üst kenara yaslanır (etiket kesilmez, kopya sağdan taşar).
+ */
+export function clampCopy(
+  pos: { x: number; y: number },
+  size: { w: number; h: number; chipW: number; chipH: number },
+  bounds: { x: number; y: number; w: number; h: number },
+  pad: number,
+): { x: number; y: number } {
+  const minX = bounds.x + pad;
+  const maxX = bounds.x + bounds.w - pad - Math.max(size.w, size.chipW);
+  const minY = bounds.y + pad + size.chipH;
+  const maxY = bounds.y + bounds.h - pad - size.h;
+  return { x: Math.max(minX, Math.min(pos.x, maxX)), y: Math.max(minY, Math.min(pos.y, maxY)) };
 }
 
 // ---- İşaretçi altındaki düğüm ----

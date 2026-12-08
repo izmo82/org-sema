@@ -151,7 +151,9 @@
   display: none;
   align-items: center;
   gap: var(--s-1);
-  max-width: 18rem;
+  /* sığmazsa en çok iki satıra sarar; kesilmez (kopya ve etiket görünür tuvalin içinde tutulur, useChartDrag) */
+  width: max-content;
+  max-width: 15rem;
   padding: 2px var(--s-2);
   border-radius: var(--r-round);
   background: var(--ink);
@@ -159,7 +161,7 @@
   font-size: var(--fs-xs);
   font-weight: var(--fw-label);
   line-height: 1.4;
-  white-space: nowrap;
+  white-space: normal;
   box-shadow: var(--shadow-pop);
   transform-origin: 0 100%;
   transform: scale(var(--chip-scale, 1)) translateY(-8px);
@@ -170,7 +172,7 @@
 .drag-card__chip-icon { flex: none; display: none; }
 .drag-card[data-over='valid'] .drag-card__chip-icon--valid,
 .drag-card[data-over='invalid'] .drag-card__chip-icon--invalid { display: block; }
-.drag-card__chip-text { overflow: hidden; text-overflow: ellipsis; }
+.drag-card__chip-text { overflow-wrap: anywhere; }
 .drag-card__inner.is-settling {
   rotate: var(--tilt, 0deg);
   transition: scale var(--spring-gentle-dur) var(--spring-gentle), box-shadow var(--spring-gentle-dur) var(--ease-out);

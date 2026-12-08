@@ -173,7 +173,11 @@ export function ScenariosPage() {
                         <span title={t('scenarios.diffClosed')}>{t('fmt.empty')}<span className="sr-only">{t('scenarios.diffClosed')}</span></span>
                       ) : d === undefined ? t('fmt.empty') : <DeltaValue value={d} />}
                     </td>
-                    <td>{s.approvedAt ? t('scenarios.approvedAt', { date: fmt.date(s.approvedAt) }) : t('scenarios.created', { date: fmt.date(s.createdAt) })}</td>
+                    {/* etiket + tarih ayrı: tablette iki satıra sarar (tablo yatay kaymadan sığar) */}
+                    <td className="scenarios-table__date">
+                      <span>{t(s.approvedAt ? 'scenarios.approvedLabel' : 'scenarios.createdLabel')}</span>{' '}
+                      <span>{fmt.date(s.approvedAt ?? s.createdAt)}</span>
+                    </td>
                     <td className="scenarios-table__actions">
                       <Link className="button button--secondary button--sm" to={openTo} aria-label={t('scenarios.openLabel', { name: s.name })}>{t('scenarios.open')}</Link>
                       {/* sabit yuvalar: satırlar arasında düğmeler kaymaz (kapalı senaryoda boş yuva kalır) */}

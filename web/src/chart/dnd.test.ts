@@ -1,6 +1,6 @@
 import { applyOps, wouldCycle, type OrgState } from '@os/domain';
 import { describe, expect, it } from 'vitest';
-import { createDropJudge, dropToOp, hitTest, keyboardCopySpot, nextTarget, sourceOfNode, targetOfNode, type DropTarget } from './dnd.ts';
+import { clampCopy, createDropJudge, dropToOp, hitTest, keyboardCopySpot, nextTarget, sourceOfNode, targetOfNode, type DropTarget } from './dnd.ts';
 import { nodeIds } from './layout.ts';
 import { largeOrg, smallOrg } from './testFixtures.ts';
 
@@ -220,5 +220,76 @@ describe('keyboardCopySpot: klavye sürüklemesinde kopya hedefin yanında (fix 
   it('her yer doluysa ilk tercih (masaüstünde sağ)', () => {
     const all = [target, { id: 'r', x: 330, y: 90, w: 200, h: 60 }, { id: 'l', x: -120, y: 90, w: 200, h: 60 }, { id: 'b', x: 100, y: 200, w: 200, h: 60 }];
     expect(keyboardCopySpot(target, copy, all, opts).side).toBe('right');
+  });
+});
+
+describe('clampCopy: kopya + etiket görünür tuvalin içinde (fix 3, S3)', () => {
+  // görünür tuval (dünya birimi) 0..400 × 0..800; kopya 200×60; etiket kopyanın üstünde, 240 geniş, 30 yüksek
+  const bounds = { x: 0, y: 0, w: 400, h: 800 };
+  const size = { w: 200, h: 60, chipW: 240, chipH: 30 };
+  const pad = 8;
+
+  it('içerideyse dokunmaz', () => {
+    expect(clampCopy({ x: 50, y: 100 }, size, bounds, pad)).toEqual({ x: 50, y: 100 });
+  });
+
+  it('sağdan taşan etiket içeri çekilir (etiket kesilmez)', () => {
+    const p = clampCopy({ x: 300, y: 100 }, size, bounds, pad);
+    expect(p.x + size.chipW).toBeLessThanOrEqual(400 - pad);
+    expect(p.y).toBe(100);
+  });
+
+  it('üstten taşan etiket ve alttan taşan kopya içeri çekilir', () => {
+    expect(clampCopy({ x: 50, y: 10 }, size, bounds, pad).y).toBe(pad + size.chipH);
+    expect(clampCopy({ x: 50, y: 790 }, size, bounds, pad).y).toBe(800 - pad - size.h);
+  });
+
+  it('soldan taşan kopya içeri çekilir', () => {
+    expect(clampCopy({ x: -40, y: 100 }, size, bounds, pad).x).toBe(pad);
+  });
+
+  it('tuval daha darsa sol/üst kenara yaslanır', () => {
+    const p = clampCopy({ x: 100, y: 100 }, size, { x: 0, y: 0, w: 150, h: 50 }, pad);
+    expect(p).toEqual({ x: pad, y: pad + size.chipH });
+  });
+});
+
+describe('keyboardCopySpot + bounds: dar tuvalde kopya hedefi örtmez (fix 3, S3)', () => {
+  // telefon: tuval 0..375; hedef ortada 75..300; altında başka kart (Ali), üstünde kaynağın izi
+  const target = { id: 't', x: 75, y: 400, w: 225, h: 64 };
+  const copy = { w: 216, h: 64 };
+  const below = { id: 'ali', x: 75, y: 508, w: 225, h: 64 };
+  const ghost = { id: 'src', x: 75, y: 292, w: 225, h: 64 };
+  const bounds = { x: 0, y: 260, w: 375, h: 550 };
+  const opts = { gap: 16, chip: 30, phone: true, bounds, pad: 8 };
+  const overlap = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) =>
+    Math.max(0, Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y));
+
+  it('yanlar tuvalden taşıyorsa ve alt/üst doluysa bile hedefi örtmeyen yer seçilir', () => {
+    const s = keyboardCopySpot(target, copy, [target, below, ghost], opts);
+    expect(overlap({ ...s, ...copy }, target)).toBe(0);
+    expect(s.x).toBeGreaterThanOrEqual(bounds.x);
+    expect(s.x + copy.w).toBeLessThanOrEqual(bounds.x + bounds.w);
+  });
+
+  it('tuval içinde boş yer varsa onu seçer (üst)', () => {
+    const s = keyboardCopySpot(target, copy, [target, below], opts);
+    expect(s.side).toBe('above');
+    expect(s.y + copy.h).toBeLessThanOrEqual(target.y);
+  });
+
+  it('tuval sınırı verilmezse davranış aynı (ilk tercih)', () => {
+    // sınırsız: alt dolu → sağ (tuvalden taşsa da); üst seçeneği yalnız sınır verilince denenir
+    expect(keyboardCopySpot(target, copy, [target, below, ghost], { gap: 16, chip: 30, phone: true }).side).toBe('right');
+  });
+});
+
+describe('keyboardCopySpot + bounds: sığdırma boşluğu yok ederse başka yer (fix 3, S3)', () => {
+  it('sağ yer kenara sığdırılınca hedefe yapışacaksa, boş alt yer seçilir', () => {
+    const target = { id: 't', x: 316, y: 630, w: 220, h: 64 };
+    const copy = { w: 222, h: 66 };
+    const nodes = [target, { id: 'fd', x: 576, y: 630, w: 216, h: 64 }, { id: 'ali', x: 316, y: 740, w: 216, h: 64 }];
+    const s = keyboardCopySpot(target, copy, nodes, { gap: 16, chip: 30, bounds: { x: 88, y: 300, w: 680, h: 600 }, pad: 8 });
+    expect(s.x + copy.w <= target.x - 16 || s.x >= target.x + target.w + 16 || s.y - 30 >= target.y + target.h + 16 || s.y + copy.h <= target.y - 16).toBe(true);
   });
 });

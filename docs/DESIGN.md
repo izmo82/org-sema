@@ -426,7 +426,10 @@ ya da panelini icat etmez. Metin her zaman `t()` ile.
   sütunu sola yapışır, kaydırılacak içerik varken kenarda gölge (`--shadow-edge`; `data-more-start/end`); taşma varken
   bölge klavyeyle odaklanır (`role=region`). Bu genişlikte başlık taşıyıcıya göre durur (`top: 0`; dikeyde kaymaz).
   Daha genişte taşmaz, başlık sayfaya yapışır. `<TableWrap stickyEnd>`: tablette (721–1024) son (eylem) sütunu da sağa
-  yapışır; kenar gölgesi bu sütunun sol kenarına düşer, düğmeyi kesmez (telefonda sütun kayar). Satır eylemleri sabit yuvalarda (`.action-slot`): olmayan eylemin
+  yapışır; kenar gölgesi bu sütunun sol kenarına düşer, düğmeyi kesmez. Telefonda (≤720) bu tablolarda ne ad ne eylem
+  sütunu yapışır (dar ekranda ad sütunu eylemleri örterdi): sona kaydırınca satırın bütün eylemleri birlikte görünür.
+  Senaryo listesi 1024'te yatay kaymadan sığar: tablette hücre dolgusu 8 px, tarih hücresi iki satır (etiket / tarih,
+  14 px), eylem yuvaları daralır. Satır eylemleri sabit yuvalarda (`.action-slot`): olmayan eylemin
   yuvası boş kalır, düğmeler satırdan satıra kaymaz. Karşılaştırma/kırılım/onay tabloları tam lira gösterir
   (`fmt.moneyWhole`: Intl tr-TR TRY, kuruş hanesi yok); kuruşlu tam tutar `title`'da.
 - **Yan panel (`<Panel>`, `.panel`)**: genişlik `--panel-w` (26–28 rem); başlık ve eylem satırı iletişim kutusuyla
@@ -489,8 +492,8 @@ gerçek düğüm yerinde kalır. Bu yüzden yukarıdaki `.is-lifted`/`.is-settli
 | Üzerinde durulan geçerli hedef | `.node[data-drop-over=valid]` | 2 px bordo çerçeve + `--shadow-pop` (diğer geçerli hedefler sessiz) |
 | Üzerinde durulan geçersiz hedef | `html[data-drop-over=invalid]` | `no-drop` imleci; hedef `.is-drop-invalid` (soluk); neden aria-live ile okunur |
 | Kopya, geçersiz hedefte | `.drag-card[data-over=invalid]` | içerik soluk (doygunluk 0,15) + 1,5 px kesik tehlike çerçeve (dokunmada imleç yok) |
-| İniş/neden etiketi | `.drag-card__chip` | kopyanın üstünde koyu hap: ok + "<ad> altına" (`dnd.chip.valid`) ya da kırmızı hap: kısa neden (`dnd.chip.*`); ekranda sabit boyut (`--chip-scale`) |
-| Kopyanın yeri | `COPY_OFFSET` | işaretçinin sağ üstü (fare 14/14 px, dokunma 22/48 px): hedef ve çerçevesi görünür; bırakınca kayma da yayla söner. Klavyede kopya hedefin kutusunun yanına oturur (`keyboardCopySpot`, birim testli): sağ, başka kart varsa sol, o da doluysa alt (telefonda önce alt); boşluk 16 px, altta etiket payı 32 px. Kopya ve etiketi hedefi ve adını örtmez |
+| İniş/neden etiketi | `.drag-card__chip` | kopyanın üstünde koyu hap: ok + "<ad> altına" (`dnd.chip.valid`) ya da kırmızı hap: kısa neden (`dnd.chip.*`); ekranda sabit boyut (`--chip-scale`); en çok 15 rem, sığmazsa iki satıra sarar, hiç kesilmez |
+| Kopyanın yeri | `COPY_OFFSET` | işaretçinin sağ üstü (fare 14/14 px, dokunma 22/48 px): hedef ve çerçevesi görünür; bırakınca kayma da yayla söner. Bir kartın üstüne gelince (fare ve dokunma) kopya o kartın yanına kısa yayla oturur (`springs.snappy`; azaltılmış harekette anlık), kart boşken parmağı izler. Klavyede de kopya hedefin kutusunun yanında. Yer `keyboardCopySpot` (birim testli): sağ, başka kart varsa sol, o da doluysa alt (telefonda önce alt); işaretçide görünür tuval sınırı da gözetilir (taşan yer boş sayılmaz, son seçenek üst; hiçbiri boş değilse hedefle en az örtüşen). Boşluk 16 px, etiket payı 32 px. Kopya ve etiketi her durumda görünür tuvalin içinde (`clampCopy`, kenar payı 8 px); hedefi ve adını örtmez |
 | Sürükleme sürüyor | `html[data-dragging]` | her yerde `grabbing`, metin seçimi yok |
 | Dokunmada uzun basış | `.node[data-pressing]` | 350 ms içinde 1,02 büyür + gölge (azaltılmış harekette büyüme yok) |
 | Taşındı (yeni yer) | `.diff-moved` + `.node__diff--moved` | bordo kenar + "Taşındı" sekmesi |

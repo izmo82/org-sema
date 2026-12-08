@@ -250,6 +250,16 @@
 .action-slot { display: inline-flex; justify-content: flex-start; vertical-align: middle; }
 .action-slot--compare { width: var(--slot-compare); }
 .action-slot--archive { width: var(--slot-archive); }
+/* Tablet (721–1024): tarih iki satır (etiket / tarih), eylem sütunu ve hücre dolgusu daralır → 1024'te yatay kaydırma yok */
+@media (min-width: 721px) and (max-width: 1024px) {
+  .scenarios-table th, .scenarios-table td { padding-inline: var(--s-2); }
+  .scenarios-table td.scenarios-table__date { line-height: 1.3; font-size: var(--fs-sm); }
+  .scenarios-table td.scenarios-table__date > span { display: block; }
+  .scenarios-table td.scenarios-table__date > span:first-child { color: var(--ink-2); }
+  .scenarios-table { --slot-compare: 4.625rem; --slot-archive: 3.5625rem; }
+  .scenarios-table__actions .button--ghost { padding-inline: var(--s-2); }
+  .scenarios-table__actions > * + * { margin-left: 0; } /* hayalet düğmenin iç dolgusu aralığı verir */
+}
 .status { display: inline-flex; align-items: center; gap: var(--s-1); padding: 1px var(--s-2); border-radius: var(--r-round); font-size: var(--fs-xs); font-weight: var(--fw-label); border: 1px solid var(--line-strong); color: var(--ink-2); }
 .status--draft { border-color: var(--bordo); color: var(--bordo); background: var(--bordo-tint); }
 .status--approved { border-color: var(--success); color: var(--success); background: var(--success-tint); }
