@@ -3,7 +3,7 @@
 // (packages/cost/src/params.ts şeması). Hata alanı → tr.ts anahtarı; değer hiçbir hata metnine yazılmaz.
 import type { PayrollParams } from '@os/cost';
 import { parseMoneyTR } from '../format.ts';
-import type { TrKey } from '../i18n/tr.ts';
+import { t, type TrKey } from '../i18n/tr.ts';
 
 export interface BracketRow { upTo: string; rate: string }
 
@@ -135,6 +135,14 @@ export function syncFromServer(s: EditorSync, incoming: ParamsForm, ownSave: boo
   return { base: incoming, form: s.form, conflict: true };
 }
 
+/**
+ * Eşlemeden sonra "yeni eklenen dilim" işaretleri: sunucu formu benimsendiyse (form değişti) eski satır dizinleri
+ * yeni formda anlamsızdır, sıfırlanır; değişiklik korunduysa (uyarı ya da aynı veri) işaretler kalır.
+ */
+export function freshAfterSync(fresh: readonly number[], prev: EditorSync, next: EditorSync): number[] {
+  return next.form === prev.form ? [...fresh] : [];
+}
+
 /** Pozitif tutar (kuruş) ya da null. */
 function money(s: string): number | null {
   const v = parseMoneyTR(s);
@@ -216,12 +224,20 @@ export type NoteSegment = { text: string } | { href: string; label: string };
 
 const URL_IN_TEXT = /https?:\/\/[^\s<>"'·]+/g;
 
-/** Okunur bağlantı etiketi: "alan adı › dosya adı" (kodlanmış nesne anahtarındaki dosya adı dahil). */
+/** Ad taşımayan dosya: kimlik/GUID biçiminde ad (ör. `c94c…e8.pdf`); etikette okunmaz, "belge" yazılır. */
+const OPAQUE_FILE = /^[0-9a-f-]{16,}\.(pdf|xlsx?|docx?|csv)$/i;
+
+/**
+ * Okunur bağlantı etiketi: "alan adı › dosya adı" (kodlanmış nesne anahtarındaki dosya adı dahil). Dosya adı kimlikten
+ * ibaretse ya da adres bir indirme ucuysa (DownloadFile + kimlik sorgusu) "alan adı › belge"; tam adres `title`'da.
+ */
 function linkLabel(u: URL): string {
   const host = u.hostname.replace(/^www\./, '');
   const lastOf = (path: string) => path.split('/').filter(Boolean).at(-1) ?? '';
   const fromQuery = [...u.searchParams.values()].map(lastOf).find((v) => /\.[a-z0-9]{2,5}$/i.test(v));
   const file = fromQuery ?? safeDecode(lastOf(u.pathname));
+  const download = /^downloadfile$/i.test(lastOf(u.pathname)) && u.searchParams.size > 0;
+  if (download || OPAQUE_FILE.test(file)) return `${host} › ${t('params.sourceDocument')}`;
   return file ? `${host} › ${file}` : host;
 }
 function safeDecode(s: string): string {

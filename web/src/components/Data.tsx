@@ -15,7 +15,7 @@ export function SortHeader({ label, sortKey, sort, onSort, align = 'start', firs
   const state = ariaSort(sort, sortKey);
   const icon = state === 'ascending' ? 'sortAsc' : state === 'descending' ? 'sortDesc' : 'sort';
   return (
-    <th scope="col" aria-sort={state} className={align === 'end' ? 'num' : undefined}>
+    <th scope="col" role="columnheader" aria-sort={state} className={align === 'end' ? 'num' : undefined}>
       <button type="button" className="sort-button" onClick={() => onSort(nextSort(sort, sortKey, first))}>
         {label}
         <Icon name={icon} size={16} className="sort-button__icon" />
@@ -229,13 +229,13 @@ export function Panel({ title, onClose, actions, children, className }: {
   );
 }
 
-/** E-posta metni: dar sütunda "@" işaretinden sonra satır kırılabilir (adres ortasından bölünmez). */
 /** Uzun metin (e-posta içeren denetim özeti): yalnız "@" önünde ve "." sonrasında satır kırılabilir, kelime ortasında değil. */
 export function BreakText({ text }: { text: string }) {
   const parts = text.split(/(?=@)|(?<=\.)(?=\S)/);
   return <>{parts.map((p, i) => (i === 0 ? p : <Fragment key={i}><wbr />{p}</Fragment>))}</>;
 }
 
+/** E-posta metni: dar sütunda "@" işaretinden sonra satır kırılabilir (adres ortasından bölünmez). */
 export function EmailText({ email }: { email: string }) {
   const at = email.indexOf('@');
   if (at < 0) return <>{email}</>;

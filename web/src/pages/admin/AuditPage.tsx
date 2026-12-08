@@ -124,32 +124,7 @@ export function AuditPage() {
       ) : (
         <>
           <TableWrap label={t('audit.tableLabel')}>
-            <table className="table audit-table" aria-label={t('audit.tableLabel')}>
-              <thead>
-                <tr>
-                  <th scope="col">{t('audit.col.at')}</th>
-                  <th scope="col">{t('audit.col.actor')}</th>
-                  <th scope="col">{t('audit.col.action')}</th>
-                  <th scope="col">{t('audit.col.source')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((i) => {
-                  const who = actorDisplay(i);
-                  return (
-                    <tr key={i.id}>
-                      <td className="audit-table__at"><time dateTime={i.at}>{auditTime(i.at)}</time></td>
-                      <td className={i.actorEmail ? 'audit-table__actor' : 'audit-table__actor muted'}>
-                        <span className="audit-table__name">{i.actorEmail && !who.email ? <EmailText email={who.name} /> : who.name}</span>
-                        {who.email && <span className="audit-table__email" title={who.email}><EmailText email={who.email} /></span>}
-                      </td>
-                      <td className="audit-table__action">{actionLabel(i.action)}</td>
-                      <td className="audit-table__source"><BreakText text={auditSource(i)} /></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+            <AuditTable items={items} />
           </TableWrap>
           <div className="audit-more">
             {log.hasNextPage ? (
@@ -162,5 +137,40 @@ export function AuditPage() {
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * Denetim tablosu. Açık ARIA rolleri (table/rowgroup/row/columnheader/cell): telefonda satırlar yığılırken (CSS display)
+ * tarayıcı tablo anlamını düşürse de ekran okuyucu tabloyu ve sütun adlarını duyar.
+ */
+export function AuditTable({ items }: { items: readonly AuditItem[] }) {
+  return (
+    <table className="table audit-table" role="table" aria-label={t('audit.tableLabel')}>
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">{t('audit.col.at')}</th>
+          <th scope="col" role="columnheader">{t('audit.col.actor')}</th>
+          <th scope="col" role="columnheader">{t('audit.col.action')}</th>
+          <th scope="col" role="columnheader">{t('audit.col.source')}</th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {items.map((i) => {
+          const who = actorDisplay(i);
+          return (
+            <tr key={i.id} role="row">
+              <td role="cell" className="audit-table__at"><time dateTime={i.at}>{auditTime(i.at)}</time></td>
+              <td role="cell" className={i.actorEmail ? 'audit-table__actor' : 'audit-table__actor muted'}>
+                <span className="audit-table__name">{i.actorEmail && !who.email ? <EmailText email={who.name} /> : who.name}</span>
+                {who.email && <span className="audit-table__email" title={who.email}><EmailText email={who.email} /></span>}
+              </td>
+              <td role="cell" className="audit-table__action">{actionLabel(i.action)}</td>
+              <td role="cell" className="audit-table__source"><BreakText text={auditSource(i)} /></td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

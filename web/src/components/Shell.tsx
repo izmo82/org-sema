@@ -66,8 +66,8 @@ const ShellContext = createContext<ShellApi>({
 });
 
 /**
- * Kaydedilmemiş değişiklik varken raydan başka ekrana geçişi durdurur; onBlocked(go) onay penceresini açar, onaylanınca
- * go() çağrılır. Sekme kapatma/yenilemede tarayıcının kendi uyarısı (beforeunload).
+ * Kaydedilmemiş değişiklik varken raydan başka ekrana geçişi ve çıkışı durdurur; onBlocked(go) onay penceresini açar,
+ * onaylanınca go() çağrılır. Sekme kapatma/yenilemede tarayıcının kendi uyarısı (beforeunload).
  */
 export function useLeaveGuard(active: boolean, onBlocked: (go: () => void) => void) {
   const { guardLeave } = useContext(ShellContext);
@@ -161,10 +161,26 @@ function splitName(displayName: string, email: string): { firstName: string; las
   return { firstName: parts[0] ?? '', lastName: parts.length > 1 ? parts[parts.length - 1]! : '' };
 }
 
+/**
+ * Çıkış düğmeleri (ray altı, telefonda oturum hücresi): kaydedilmemiş değişiklik varsa ekrandan ayrılmadaki onay
+ * penceresi açılır (raydaki bağlantılarla aynı koruma); onaylanınca çıkış yapılır. Koruma yoksa doğrudan çıkış.
+ */
+function useGuardedLogout() {
+  const logout = useLogout();
+  const { leaveGuard } = useContext(ShellContext);
+  const onLogout = () => {
+    const go = () => logout.mutate();
+    const guard = leaveGuard();
+    if (guard && guard(go)) return;
+    go();
+  };
+  return { onLogout, pending: logout.isPending };
+}
+
 /** Oturum hücresi: rol (salt okunur notu); telefonda ayrıca baş harf rozeti ve çıkış (ray altı orada yok). */
 function SessionCell() {
   const { user, isAdmin } = useSession();
-  const logout = useLogout();
+  const logout = useGuardedLogout();
   if (!user) return null;
   const name = user.displayName.trim() || user.email;
   return (
@@ -181,9 +197,9 @@ function SessionCell() {
         <button
           type="button"
           className="icon-button"
-          onClick={() => logout.mutate()}
-          disabled={logout.isPending}
-          aria-label={logout.isPending ? t('session.loggingOut') : t('session.logout')}
+          onClick={logout.onLogout}
+          disabled={logout.pending}
+          aria-label={logout.pending ? t('session.loggingOut') : t('session.logout')}
           title={t('session.logout')}
         >
           <Icon name="logout" size={20} />
@@ -218,7 +234,7 @@ function RailLink({ item }: { item: NavItem }) {
 
 function RailFoot() {
   const { user } = useSession();
-  const logout = useLogout();
+  const logout = useGuardedLogout();
   if (!user) return null;
   const name = user.displayName.trim() || user.email;
   return (
@@ -227,9 +243,9 @@ function RailFoot() {
         <Avatar person={splitName(user.displayName, user.email)} size="md" />
         <span className="sr-only">{name}</span>
       </div>
-      <button type="button" className="rail__link rail__logout" onClick={() => logout.mutate()} disabled={logout.isPending}>
+      <button type="button" className="rail__link rail__logout" onClick={logout.onLogout} disabled={logout.pending}>
         <Icon name="logout" size={22} />
-        <span className="rail__label">{logout.isPending ? t('session.loggingOut') : t('session.logout')}</span>
+        <span className="rail__label">{logout.pending ? t('session.loggingOut') : t('session.logout')}</span>
       </button>
     </div>
   );

@@ -8,7 +8,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Fragment, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import {
-  FIELD_ORDER, NOTE_MAX, addBracket, formatDecimalTR, formatRatePctTR, freshAfterAdd, freshAfterRemove, fromForm, noteSegments,
+  FIELD_ORDER, NOTE_MAX, addBracket, formatDecimalTR, formatRatePctTR, freshAfterAdd, freshAfterRemove, freshAfterSync, fromForm, noteSegments,
   parseDecimalTR, removeBracket, syncFromServer, toForm, visibleBracketErrors, type BracketRow, type EditorSync, type FormErrors,
   type ParamsForm,
 } from '../../admin/paramsForm.ts';
@@ -21,6 +21,7 @@ import { BarActions, BarScope, useLeaveGuard } from '../../components/Shell.tsx'
 import { useToast } from '../../components/Toast.tsx';
 import { fmt, parseMoneyTR } from '../../format.ts';
 import { t, type TrKey } from '../../i18n/tr.ts';
+import { prefersReducedMotion } from '../../motion.ts';
 import { keys, usePayrollParams } from '../../scenario/data.ts';
 import { useSession } from '../../session.tsx';
 
@@ -167,19 +168,23 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
   const incoming = JSON.stringify(initial);
   const [seen, setSeen] = useState(incoming);
   const [ownSave, setOwnSave] = useState(false);
-  if (incoming !== seen) {
-    setSeen(incoming);
-    setOwnSave(false);
-    setSync((s) => syncFromServer(s, initial, ownSave));
-  }
   const [tried, setTried] = useState(false);
   // yeni eklenen dilim satırları: hatası satırdan ayrılınca ya da sonraki kayıt denemesinde görünür
   const [fresh, setFresh] = useState<number[]>([]);
+  if (incoming !== seen) {
+    const next = syncFromServer(sync, initial, ownSave);
+    setSeen(incoming);
+    setOwnSave(false);
+    setSync(next);
+    // sunucu formu benimsendiyse eski "yeni satır" işaretleri sıfırlanır
+    setFresh((f) => freshAfterSync(f, sync, next));
+  }
   const [confirm, setConfirm] = useState<PayrollParams | null>(null);
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [leave, setLeave] = useState<{ year: number } | { go: () => void } | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
+  const conflictRef = useRef<HTMLDivElement>(null);
 
   const dirty = isDraft || JSON.stringify(form) !== JSON.stringify(base);
   const result = useMemo(() => fromForm(form, year), [form, year]);
@@ -188,7 +193,9 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
   const shownInvalid = Object.entries(errors).some(([k, v]) => (k === 'brackets' ? (v as unknown[] | undefined)?.some(Boolean) : Boolean(v)));
   const set = <K extends keyof ParamsForm>(k: K, v: ParamsForm[K]) => setForm((f) => ({ ...f, [k]: v }));
 
-  useLeaveGuard(dirty && !busy, (go) => setLeave({ go }));
+  // onaylı ayrılışta koruma kalkar (taslak yılda form sıfırlansa da "kaydedilmemiş" sayılır; çıkışta tarayıcı uyarısı çıkmasın)
+  const [leaving, setLeaving] = useState(false);
+  useLeaveGuard(dirty && !busy && !leaving, (go) => setLeave({ go }));
 
   const focusFirstError = (errs: FormErrors) => {
     const field = FIELD_ORDER.find((k) => errs[k]);
@@ -260,7 +267,7 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
         onSelectYear={(y) => { if (y === year) return; if (dirty) setLeave({ year: y }); else onSelectYear(y); }}
       />
       {sync.conflict && (
-        <div className="notice notice--warning params-note" role="alert">
+        <div id={`${uid}-conflict`} ref={conflictRef} tabIndex={-1} className="notice notice--warning params-note" role="alert">
           <Icon name="alert" className="notice__icon" />
           <div>
             <p>{t('params.conflict', { year })}</p>
@@ -373,11 +380,27 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
         </fieldset>
 
         <div className="params-foot">
-          {shownInvalid ? (
-            <p className="field-error params-foot__msg" role="alert">{t('params.invalid')}</p>
-          ) : dirty ? (
-            <p className="params-foot__msg">{t('params.unsaved')}</p>
-          ) : <span />}
+          <div className="params-foot__status">
+            {shownInvalid ? (
+              <p className="field-error params-foot__msg" role="alert">{t('params.invalid')}</p>
+            ) : dirty ? (
+              <p className="params-foot__msg">{t('params.unsaved')}</p>
+            ) : null}
+            {/* başka yöneticinin kaydı: uyarı sayfanın üstünde kalsa da kayıt düğmesinin yanında da görünür */}
+            {sync.conflict && (
+              <p className="params-foot__msg params-foot__conflict">
+                <Icon name="alert" size={16} />
+                <button
+                  type="button"
+                  className="params-foot__conflict-link"
+                  aria-controls={`${uid}-conflict`}
+                  onClick={() => { conflictRef.current?.scrollIntoView({ block: 'center', behavior: prefersReducedMotion() ? 'auto' : 'smooth' }); conflictRef.current?.focus({ preventScroll: true }); }}
+                >
+                  {t('params.conflictShort')}
+                </button>
+              </p>
+            )}
+          </div>
           <div className="params-foot__actions">
             {dirty && !isDraft && (
               <button type="button" className="button button--ghost" onClick={() => { setSync((s) => ({ ...s, form: s.base, conflict: false })); setTried(false); setFresh([]); }}>{t('params.reset')}</button>
@@ -425,6 +448,7 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, isDraft, onSel
                 if ('go' in l) {
                   // korumayı kaldırmak için önce formu kaydedilmiş hâline döndür, sonra git
                   setSync((s) => ({ ...s, form: s.base, conflict: false }));
+                  setLeaving(true);
                   setTimeout(l.go, 0);
                 } else onSelectYear(l.year);
               }}

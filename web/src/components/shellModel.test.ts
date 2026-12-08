@@ -128,7 +128,10 @@ describe('antet ipucu yönetim ekranlarında ekrana uygun (canlıya kaydeden ekr
     expect(barHint('/yonetim/parametreler', null, false)).toBe('Maliyetler her yılın kendi parametreleriyle hesaplanır.');
   });
   it('Kullanıcılar, Denetim, Ayarlar: ekrana özgü; İçe aktar ve yalnız-yönetici durumu boş (hücre yapısı korunur)', () => {
-    expect(barHint('/yonetim/kullanicilar', null, true)).toBe('Eklenen kişi ilk Microsoft girişinde kaydına bağlanır.');
+    expect(barHint('/yonetim/kullanicilar', null, true)).toBe('Yönetici değiştirir; kullanıcı her şeyi görür, hiçbir şeyi değiştiremez.');
+    // tur 2 S1: antet ipucu sayfa girişini (users.lead) tekrar etmez
+    expect(t('users.lead')).not.toContain(barHint('/yonetim/kullanicilar', null, true).replace(/\.$/, ''));
+    expect(barHint('/yonetim/kullanicilar', null, true)).not.toMatch(/Microsoft/);
     expect(barHint('/yonetim/denetim', null, true)).toBe('Kayıtlar salt okunur; ücret ve maliyet değeri içermez.');
     expect(barHint('/yonetim/ayarlar', null, true)).toBe('Saklama işi uygulama açılışında ve günde bir kez çalışır.');
     expect(barHint('/yonetim/ice-aktar', null, true)).toBe('');

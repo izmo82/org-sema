@@ -582,9 +582,13 @@ mantık `web/src/filter.ts`, `web/src/listModel.ts` (birim testli). Metin her za
   `inlineChips` (`web/src/filter.ts`, birim testli) ölçülen genişliklerden hesaplar; "Filtreyi temizle" yalnız her şey
   sığarsa satırda kalır. ≤1024'te şema da telefon düzenini kullanır: tek "Filtre (n)" düğmesi + sayfa. Liste iki
   satırlı düzeni korur (tablo tuval değil, üstte yer kaybı sorun değil).
-- **Açılır kutuların görüntü alanında kalması:** `.menu__list` (ör. "İşlemler", "Düzenle") ve `.filter-menu__pop`
-  açılınca `useViewportClamp` ölçer, taşıyorsa CSS `translate: var(--pop-shift)` ile içeri iter (8 px kenar payı;
-  `clampShift` birim testli; satır içi stil yok, CSSOM özel özelliği). Ölçüm yerleşim kutusundan yapılır, açılış
+- **Açılır kutuların görüntü alanında kalması:** menü listesi (`.menu__list`; "İşlemler", "Düzenle", satır "•••",
+  hastane sütunu ⋮) üst katmanda açılır (`popover="manual"` + `showPopover`): tablo, satır ya da kayan kutu onu
+  kırpmaz ya da örtmez. Yeri sabit konumla `floatPlacement` (düğmenin altında; altta yer yoksa üstünde; yatayda 8 px
+  kenar payıyla görüntü alanında; birim testli); DOM'da düğmenin yanında kalır (olaylar, odak sırası değişmez). Kayan
+  kutudaki satır menüleri (`float`) kutu ya da sayfa kayınca kapanır; ötekiler kaydırmada düğmeyi izler.
+  `.filter-menu__pop` açılınca `useViewportClamp` ölçer, taşıyorsa CSS `translate: var(--pop-shift)` ile içeri iter
+  (`clampShift` birim testli; satır içi stil yok, CSSOM özel özelliği). Ölçüm yerleşim kutusundan yapılır, açılış
   animasyonunun ölçeği sonucu değiştirmez. Menü genişliği içeriğe göre (`max-content`, en çok `min(20rem, 100vw − 1rem)`).
   Menü öğesinin altında isteğe bağlı açıklama satırı (`note`, `aria-describedby`); `disabled` öğe soluk ve
   `aria-disabled`, seçilince nedenini bildirimle söyler.
@@ -820,23 +824,28 @@ satırlık açıklama (`page-lead`), antette Kapsam ve eylem hücresi.
   ilk hatalı alana odak, alt şeritte özet; yeni eklenen satırın hatası satırdan ayrılınca ya da sonraki kayıt
   denemesinde görünür. Kayıt satırı formun altında
   yapışkan; "Kaydet" onay kutusu açar (maliyetlerin yeniden hesaplanacağı + doğrulama durumu). Kaydedilmemiş
-  değişiklikle yıl değiştirmek ya da raydan başka ekrana geçmek aynı onayı ister (sekme kapatmada tarayıcı uyarısı).
-  Sunucu verisi düzenleme sırasında değişirse (başka yönetici; sekmeye dönünce yenilenir) değişiklik atılmaz: uyarı
-  kutusu "kaydederseniz üzerine yazılır" der ve "Güncel değerleri yükle" sunar. "Yeni yıl" seçili yılı kopyalayan
+  değişiklikle yıl değiştirmek, raydan başka ekrana geçmek ya da çıkış yapmak (ray altı ve telefondaki oturum
+  hücresi) aynı onayı ister (sekme kapatmada tarayıcı uyarısı). Sunucu verisi düzenleme sırasında değişirse (başka
+  yönetici; sekmeye dönünce yenilenir) değişiklik atılmaz: uyarı kutusu "kaydederseniz üzerine yazılır" der ve
+  "Güncel değerleri yükle" sunar; yapışkan kayıt satırında da kısa bir satır ("Başka bir yönetici güncelledi; uyarıya
+  git") uyarıya kaydırıp odaklar. "Yeni yıl" seçili yılı kopyalayan
   taslak açar (doğrulandı kapalı, not boş). Kullanıcı rolü aynı bilgileri salt okunur tanım listesi ve tabloyla görür
   (hücreler ortada, oran sütunu dar); kaynak notundaki adresler "alan adı › dosya adı" etiketli bağlantı (yeni sekme,
-  `rel="noopener noreferrer"`, tam adres `title`'da).
+  `rel="noopener noreferrer"`, tam adres `title`'da); dosya adı kimlikten ibaretse ya da adres bir indirme ucuysa
+  "alan adı › belge".
 - **Denetim kaydı:** süzgeç satırı (kişi, işlem, başlangıç, bitiş; ≤1024 iki sütun, telefonda "Süzgeç (n)" düğmesiyle
   açılır) + tablo (zaman, kişi, işlem, kaynak) + "Daha eski kayıtları yükle". Kişi adıyla (e-posta altında soluk
   satır); kişi süzgeci ada göre sıralı. Kaynaktaki e-posta yalnız `@` ve `.` sonrasında sarar. "Süzgeci temizle"
-  herhangi bir alanda değer varken açık. Telefonda satırlar yığılır: işlem kalın + zaman sağda, altında "kişi ·
-  kaynak" (kişinin e-postası adın altında küçük satır; telefonda da görünür). İşlem adları ve kaynak özeti `admin/auditModel.ts`'ten; ham JSON ve ücret/tutar/maliyet değeri hiç
+  herhangi bir alanda değer varken açık. Telefonda satırlar yığılır: işlem kalın + zaman sağda; altında kişi (ad,
+  altında küçük e-posta; telefonda da görünür); altında kendi satırında kaynak. Kullanıcı ve denetim tablolarında
+  açık ARIA rolleri (table, rowgroup, row, columnheader, rowheader, cell): yığılmış düzende de tablo okunur,
+  `aria-sort` sütun başlığında. İşlem adları ve kaynak özeti `admin/auditModel.ts`'ten; ham JSON ve ücret/tutar/maliyet değeri hiç
   gösterilmez.
 - **Ayarlar:** tek kart: başlık, bir satır açıklama, "ayrılış tarihi olmayanlar silinmez" notu, anahtar + gün alanı
   (30–3650, ≈ay ipucu), durum satırı, Kaydet. Durum satırı anahtarın tersini hiç söylemez: kaydedilmemiş değişiklikte
   "Şu an: kapalı · kaydedince ayrılıştan 365 gün sonra silinir." (kalın). Açmak ya da süreyi kısaltmak onay ister.
 - **Antet ipucu:** yönetim ekranlarında ekrana özgü (Parametreler: "Kaydedince tüm maliyet ekranları yeniden
-  hesaplanır."; Kullanıcılar, Denetim, Ayarlar kendi cümlesi; İçe aktar boş); maliyet ekranlarında çalışma bağlamı
+  hesaplanır."; Kullanıcılar rol kuralı, sayfa girişini tekrar etmez; Denetim, Ayarlar kendi cümlesi; İçe aktar boş); maliyet ekranlarında çalışma bağlamı
   ipucu değişmedi (`barHint`, birim testli).
 
 ## Hareket

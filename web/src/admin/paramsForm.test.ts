@@ -3,7 +3,7 @@ import { payrollParamsSchema } from '@os/cost';
 import { describe, expect, it } from 'vitest';
 import {
   addBracket, formatRatePctTR, freshAfterAdd, freshAfterRemove, fromForm, moneyInputTR, parseDecimalTR, parseRatePctTR, removeBracket,
-  noteSegments, syncFromServer, toForm, visibleBracketErrors, type EditorSync, type ParamsForm,
+  freshAfterSync, noteSegments, syncFromServer, toForm, visibleBracketErrors, type EditorSync, type ParamsForm,
 } from './paramsForm.ts';
 
 // Sentetik parametre (gerçek yıl değeri değil).
@@ -145,6 +145,27 @@ describe('sunucu verisi düzenleme sırasında değişirse (başka yönetici kay
   });
 });
 
+describe('eşlemeden sonra yeni satır işaretleri (tur 2 S4)', () => {
+  const base = toForm(P);
+  const theirs = toForm({ ...P, minWageGross: 1_100_000 });
+  const mine = { ...base, brackets: [...base.brackets, { upTo: '', rate: '' }] };
+  it('temiz düzenleyici sunucu formunu benimseyince işaretler sıfırlanır', () => {
+    const prev: EditorSync = { base, form: base, conflict: false };
+    const next = syncFromServer(prev, theirs, false);
+    expect(next.form).toBe(theirs);
+    expect(freshAfterSync([2], prev, next)).toEqual([]);
+  });
+  it('kendi kaydımız benimsenince de sıfırlanır', () => {
+    const prev: EditorSync = { base, form: mine, conflict: false };
+    expect(freshAfterSync([2], prev, syncFromServer(prev, theirs, true))).toEqual([]);
+  });
+  it('değişiklik korunursa (uyarı) ya da aynı veri gelirse işaretler kalır', () => {
+    const prev: EditorSync = { base, form: mine, conflict: false };
+    expect(freshAfterSync([2], prev, syncFromServer(prev, theirs, false))).toEqual([2]);
+    expect(freshAfterSync([2], prev, syncFromServer(prev, toForm(P), false))).toEqual([2]);
+  });
+});
+
 describe('yeni eklenen dilim satırı hatayı erken göstermez', () => {
   const rows = [{ upTo: '100,00', rate: '15' }, { upTo: '', rate: '20' }];
   it('ekleme yeni satırı (sondan bir önceki) işaretler; öbür işaretler kayar', () => {
@@ -180,6 +201,14 @@ describe('kaynak notundaki adresler bağlantı olur (salt okunur görünüm)', (
       { href: 'https://www.sgk.gov.tr/Content/Post/x/Isveren-Prim-Oranlari-2026', label: 'sgk.gov.tr › Isveren-Prim-Oranlari-2026' },
       { text: '.' },
     ]);
+    // tur 2 S2: kimlikten ibaret dosya adı ya da indirme ucu → "alan adı › belge" (tam adres title'da kalır)
+    const dl = 'https://www.sgk.gov.tr/Download/DownloadFile?d=de85036d-ef64-49f1-834c-916a79f1a923&f=c94c643d-2190-4d85-9b14-a8c7c5d241e8.pdf';
+    expect(noteSegments(`Tavan: ${dl}`)).toEqual([{ text: 'Tavan: ' }, { href: dl, label: 'sgk.gov.tr › belge' }]);
+    expect(noteSegments('https://x.gov.tr/dosya/0a1b2c3d4e5f6a7b8c9d.xlsx')).toEqual([{ href: 'https://x.gov.tr/dosya/0a1b2c3d4e5f6a7b8c9d.xlsx', label: 'x.gov.tr › belge' }]);
+    expect(noteSegments('https://www.sgk.gov.tr/Download/DownloadFile?id=42')).toEqual([{ href: 'https://www.sgk.gov.tr/Download/DownloadFile?id=42', label: 'sgk.gov.tr › belge' }]);
+    // adlı dosya etiketini korur; kısa onaltılık ad kimlik sayılmaz
+    expect(noteSegments('https://x.gov.tr/a/2026-tarife.pdf')).toEqual([{ href: 'https://x.gov.tr/a/2026-tarife.pdf', label: 'x.gov.tr › 2026-tarife.pdf' }]);
+    expect(noteSegments('https://x.gov.tr/a/cafe.pdf')).toEqual([{ href: 'https://x.gov.tr/a/cafe.pdf', label: 'x.gov.tr › cafe.pdf' }]);
     expect(noteSegments('(https://resmigazete.gov.tr)')).toEqual([{ text: '(' }, { href: 'https://resmigazete.gov.tr', label: 'resmigazete.gov.tr' }, { text: ')' }]);
     expect(noteSegments('javascript:alert(1) ftp://x.y/z')).toEqual([{ text: 'javascript:alert(1) ftp://x.y/z' }]);
   });

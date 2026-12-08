@@ -1,7 +1,9 @@
 // Menü düğmesi (WAI-ARIA menu button): düğme aria-haspopup/aria-expanded, açılır liste role="menu", öğeler
 // role="menuitem". Klavye modeli menuModel.ts'te (testli): Enter/Boşluk/Aşağı ilk öğe, Yukarı son öğe, oklar sarmalı,
 // Home/End, Esc kapatıp odağı düğmeye döndürür, Tab kapatır. Dışarı basmak kapatır. Metin çağırandan (tr.ts).
-// Açılan liste görüntü alanında tutulur (useViewportClamp; hizalama ne olursa olsun ekran dışına taşmaz).
+// Açılan liste üst katmanda açılır (popover="manual" + showPopover): satırın, tablonun ya da kayan kutunun
+// overflow/z-index'i onu kırpmaz ya da örtmez. Yeri sabit konumla `floatPlacement` (görüntü alanında tutar, altta yer
+// yoksa yukarı açar). DOM'da düğmenin yanında kalır: olay kabarcıklanması ve odak sırası değişmez.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { Icon, type IconName } from './Icon.tsx';
 import { clampShift, floatPlacement, menuKey } from './menuModel.ts';
@@ -39,30 +41,39 @@ export function useViewportClamp(ref: RefObject<HTMLElement | null>, open: boole
 }
 
 /**
- * Kayan bir kutunun (ör. hastane sütunu) içindeki menü: liste sabit konumla açılır, kutu onu kırpmaz (`floatPlacement`;
- * konum CSSOM özel özellikleriyle). Sayfa ya da kutu kayarsa menü kapanır (düğmeden kopmaz).
+ * Açık listeyi üst katmana alır ve düğmeye göre sabit konumlar (`floatPlacement`; konum CSSOM özel özellikleriyle).
+ * `closeOnScroll` (kayan kutu içindeki satır menüleri): sayfa ya da kutu kayarsa menü kapanır (düğmeden kopmaz);
+ * değilse kaydırmada ve pencere boyu değişince düğmeyi izler.
  */
-function useFloatPlacement(button: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, open: boolean, enabled: boolean, align: 'start' | 'end', close: () => void) {
+function useTopLayerPlacement(button: RefObject<HTMLElement | null>, list: RefObject<HTMLElement | null>, open: boolean, closeOnScroll: boolean, align: 'start' | 'end', close: () => void) {
   const closeRef = useRef(close);
   closeRef.current = close;
   useLayoutEffect(() => {
     const el = list.current;
     const b = button.current;
-    if (!enabled || !open || !el || !b) return undefined;
-    const r = b.getBoundingClientRect();
-    const at = floatPlacement(r, { w: el.offsetWidth, h: el.offsetHeight }, { w: document.documentElement.clientWidth, h: window.innerHeight }, align);
-    el.style.setProperty('--menu-x', `${Math.round(at.x)}px`);
-    el.style.setProperty('--menu-y', `${Math.round(at.y)}px`);
-    el.dataset.up = at.up ? 'true' : 'false';
-    const onScroll = (e: Event) => { if (!el.contains(e.target as Node)) closeRef.current(); };
-    const onResize = () => closeRef.current();
+    if (!open || !el || !b) return undefined;
+    // Üst katman (popover API'si yoksa sabit konum + z-index ile aynı yerde açılır)
+    if (typeof el.showPopover === 'function' && !el.matches(':popover-open')) el.showPopover();
+    const place = () => {
+      const at = floatPlacement(b.getBoundingClientRect(), { w: el.offsetWidth, h: el.offsetHeight }, { w: document.documentElement.clientWidth, h: window.innerHeight }, align);
+      el.style.setProperty('--menu-x', `${Math.round(at.x)}px`);
+      el.style.setProperty('--menu-y', `${Math.round(at.y)}px`);
+      el.dataset.up = at.up ? 'true' : 'false';
+    };
+    place();
+    const onScroll = (e: Event) => {
+      if (el.contains(e.target as Node)) return;
+      if (closeOnScroll) closeRef.current();
+      else place();
+    };
+    const onResize = () => { if (closeOnScroll) closeRef.current(); else place(); };
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', onResize);
     return () => {
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
     };
-  }, [button, list, open, enabled, align]);
+  }, [button, list, open, closeOnScroll, align]);
 }
 
 export function MenuButton({ label, icon, items, className, align = 'end', variant = 'button', float = false }: {
@@ -74,7 +85,7 @@ export function MenuButton({ label, icon, items, className, align = 'end', varia
   align?: 'start' | 'end';
   /** `icon`: yalnız simgeli küçük düğme (satır işlemleri); varsayılan metinli ikincil düğme. */
   variant?: 'button' | 'icon';
-  /** Liste sabit konumla açılır (kayan kutuda kırpılmaz). */
+  /** Kayan kutu içindeki menü: kutu ya da sayfa kayınca kapanır (liste her durumda üst katmanda açılır). */
   float?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -85,8 +96,7 @@ export function MenuButton({ label, icon, items, className, align = 'end', varia
   const itemEls = useRef<(HTMLButtonElement | null)[]>([]);
   const list = useRef<HTMLDivElement>(null);
   const noteId = useId();
-  useViewportClamp(list, open && !float);
-  useFloatPlacement(button, list, open, float, align, () => { setOpen(false); setIndex(-1); });
+  useTopLayerPlacement(button, list, open, float, align, () => { setOpen(false); setIndex(-1); });
   const iconOnly = variant === 'icon';
 
   useEffect(() => {
@@ -141,7 +151,7 @@ export function MenuButton({ label, icon, items, className, align = 'end', varia
         )}
       </button>
       {open && (
-        <div ref={list} id={id} role="menu" className={`menu__list menu__list--${align}${float ? ' menu__list--float' : ''}`} onKeyDown={onKey}>
+        <div ref={list} id={id} role="menu" popover="manual" className={`menu__list menu__list--${align}`} onKeyDown={onKey}>
           {items.map((it, i) => (
             <button
               key={it.key}

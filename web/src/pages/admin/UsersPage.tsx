@@ -141,48 +141,7 @@ export function UsersPage() {
         <Empty title={t('users.emptyTitle')} />
       ) : (
         <TableWrap label={t('users.tableLabel')} stickyEnd>
-          <table className="table users-table" aria-label={t('users.tableLabel')}>
-            <thead>
-              <tr>
-                <SortHeader label={t('users.col.name')} sortKey="name" sort={sort} onSort={setSort} />
-                <SortHeader label={t('users.col.email')} sortKey="email" sort={sort} onSort={setSort} />
-                <SortHeader label={t('users.col.role')} sortKey="role" sort={sort} onSort={setSort} />
-                <SortHeader label={t('users.col.status')} sortKey="status" sort={sort} onSort={setSort} />
-                <SortHeader label={t('users.col.lastLogin')} sortKey="lastLogin" sort={sort} onSort={setSort} first="desc" />
-                <th scope="col"><span className="sr-only">{t('users.col.actions')}</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((u) => {
-                const st = statusOf(u);
-                return (
-                  <tr key={u.id} className={u.active ? undefined : 'is-inactive'}>
-                    <th scope="row">
-                      <span className="users-table__name">
-                        {u.displayName.trim() ? u.displayName : <span className="muted">{t('users.noName')}</span>}
-                        {u.id === me?.id && <span className="you-tag">{t('users.you')}</span>}
-                      </span>
-                    </th>
-                    <td className="users-table__email"><EmailText email={u.email} /></td>
-                    <td className="users-table__role">{u.role === 'admin' ? t('session.role.admin') : t('session.role.user')}</td>
-                    <td className="users-table__status">
-                      <span className={`user-status user-status--${st}`} title={st === 'pending' ? t('users.pendingHint') : undefined}>
-                        {t(`users.status.${st}`)}
-                      </span>
-                    </td>
-                    <td className="users-table__when">
-                      {/* telefonda satır yığılır: sütun başlığı görünmediği için değerin adı yanında */}
-                      <span className="users-table__when-label">{t('users.col.lastLogin')}: </span>
-                      {u.lastLoginAt ? auditTime(u.lastLoginAt) : <span className="muted">{t('users.never')}</span>}
-                    </td>
-                    <td className="users-table__actions">
-                      <MenuButton variant="icon" icon="more" float label={t('users.actionsFor', { name: nameOf(u) })} items={menuFor(u)} />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <UsersTable rows={rows} sort={sort} onSort={setSort} meId={me?.id} menuFor={menuFor} />
         </TableWrap>
       )}
 
@@ -330,5 +289,58 @@ function AddUserDialog({ open, onClose, onAdded }: { open: boolean; onClose: () 
         )}
       </form>
     </Dialog>
+  );
+}
+
+/**
+ * Kullanıcı tablosu. Açık ARIA rolleri (table/rowgroup/row/columnheader/rowheader/cell): telefonda satırlar yığılırken
+ * (CSS display) tarayıcı tablo anlamını düşürse de ekran okuyucu tabloyu, başlıkları ve sıralamayı (aria-sort) duyar.
+ */
+export function UsersTable({ rows, sort, onSort, meId, menuFor }: {
+  rows: readonly UserRow[]; sort: SortState | null; onSort: (s: SortState) => void; meId: string | undefined; menuFor: (u: UserRow) => MenuItem[];
+}) {
+  return (
+    <table className="table users-table" role="table" aria-label={t('users.tableLabel')}>
+      <thead role="rowgroup">
+        <tr role="row">
+          <SortHeader label={t('users.col.name')} sortKey="name" sort={sort} onSort={onSort} />
+          <SortHeader label={t('users.col.email')} sortKey="email" sort={sort} onSort={onSort} />
+          <SortHeader label={t('users.col.role')} sortKey="role" sort={sort} onSort={onSort} />
+          <SortHeader label={t('users.col.status')} sortKey="status" sort={sort} onSort={onSort} />
+          <SortHeader label={t('users.col.lastLogin')} sortKey="lastLogin" sort={sort} onSort={onSort} first="desc" />
+          <th scope="col" role="columnheader"><span className="sr-only">{t('users.col.actions')}</span></th>
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        {rows.map((u) => {
+          const st = statusOf(u);
+          return (
+            <tr key={u.id} role="row" className={u.active ? undefined : 'is-inactive'}>
+              <th scope="row" role="rowheader">
+                <span className="users-table__name">
+                  {u.displayName.trim() ? u.displayName : <span className="muted">{t('users.noName')}</span>}
+                  {u.id === meId && <span className="you-tag">{t('users.you')}</span>}
+                </span>
+              </th>
+              <td role="cell" className="users-table__email"><EmailText email={u.email} /></td>
+              <td role="cell" className="users-table__role">{u.role === 'admin' ? t('session.role.admin') : t('session.role.user')}</td>
+              <td role="cell" className="users-table__status">
+                <span className={`user-status user-status--${st}`} title={st === 'pending' ? t('users.pendingHint') : undefined}>
+                  {t(`users.status.${st}`)}
+                </span>
+              </td>
+              <td role="cell" className="users-table__when">
+                {/* telefonda satır yığılır: sütun başlığı görünmediği için değerin adı yanında */}
+                <span className="users-table__when-label">{t('users.col.lastLogin')}: </span>
+                {u.lastLoginAt ? auditTime(u.lastLoginAt) : <span className="muted">{t('users.never')}</span>}
+              </td>
+              <td role="cell" className="users-table__actions">
+                <MenuButton variant="icon" icon="more" float label={t('users.actionsFor', { name: nameOf(u) })} items={menuFor(u)} />
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }

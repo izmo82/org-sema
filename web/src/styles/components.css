@@ -124,8 +124,15 @@
 /* --- Menü düğmesi (Menu.tsx) --- */
 .menu { position: relative; display: inline-flex; }
 .menu__list {
-  position: absolute;
-  top: calc(100% + var(--s-1));
+  /* Üst katman (popover="manual", Menu.tsx useTopLayerPlacement): satır/tablo/kayan kutu kırpmaz; yer floatPlacement.
+     Tarayıcının popover varsayılanları (inset, margin, overflow, renk) burada geri alınır. */
+  position: fixed;
+  inset: auto;
+  top: var(--menu-y, 0px);
+  left: var(--menu-x, 0px);
+  margin: 0;
+  overflow: visible;
+  color: var(--ink);
   z-index: var(--z-pop);
   display: grid;
   min-width: 13rem;
@@ -138,15 +145,11 @@
   width: max-content;
   max-width: min(20rem, calc(100vw - 1rem));
   transform-origin: top left;
-  /* görüntü alanında tutma (useViewportClamp): transform canlanırken ayrı özellik */
-  translate: var(--pop-shift, 0px) 0;
   animation: menu-in var(--spring-snappy-dur) var(--spring-snappy);
 }
-.menu__list--start { left: 0; }
-.menu__list--end { right: 0; transform-origin: top right; }
-/* Kayan kutunun içindeki menü (Task 13, satır işlemleri): sabit konum, kutu kırpmaz; yer Menu.tsx floatPlacement */
-.menu__list--float { position: fixed; top: var(--menu-y, 0px); left: var(--menu-x, 0px); right: auto; translate: none; }
-.menu__list--float[data-up='true'] { transform-origin: bottom right; }
+.menu__list--end { transform-origin: top right; }
+.menu__list[data-up='true'] { transform-origin: bottom left; }
+.menu__list--end[data-up='true'] { transform-origin: bottom right; }
 .menu__trigger--icon[aria-expanded='true'] { background: var(--surface-sunken); color: var(--ink); }
 .menu__item {
   display: flex;
