@@ -15,6 +15,7 @@ import { t } from '../i18n/tr.ts';
 import type { CardData } from './cardData.ts';
 import { hiddenBadge, hiddenText, type TreeItemInfo } from './chartNav.ts';
 import type { LaidOutNode } from './layout.ts';
+import { nodeAccessibleName } from './nodeLabel.ts';
 import { photoUrl, usePhotoRev } from './photoRev.ts';
 
 export interface NodeMV {
@@ -53,11 +54,13 @@ const money = (v: number | null) => (v === null ? t('fmt.empty') : fmt.moneyComp
 function GroupBody({ node, card }: { node: LaidOutNode; card: CardData | null }) {
   if (!card || card.kind === 'person') return null;
   const empty = card.headcount === 0;
+  // Kardeşler arasındaki {' '}: ızgara/esnek kapta çizilmez; metin olarak ayırır ("Müdürlük" + "8 kişi" tek sözcük
+  // okunmaz; erişilebilir ad ile görünen metin karşılaştırması, WCAG 2.5.3).
   return (
     <>
-      <span className="node__name">{card.name}</span>
+      <span className="node__name">{card.name}</span>{' '}
       {(node.kind === 'unit' || node.kind === 'department') && (
-        <span className="node__sub">{card.head ? `${t('chart.head')}: ${card.head.name}` : t('chart.headNone')}</span>
+        <><span className="node__sub">{card.head ? `${t('chart.head')}: ${card.head.name}` : t('chart.headNone')}</span>{' '}</>
       )}
       <span className="node__meta">
         {empty ? (
@@ -65,9 +68,9 @@ function GroupBody({ node, card }: { node: LaidOutNode; card: CardData | null })
         ) : (
           <>
             <span>{t('chart.people', { n: card.headcount })}</span>
-            {node.kind === 'department' && card.unitCount ? <span>{t('chart.units', { n: card.unitCount })}</span> : null}
+            {node.kind === 'department' && card.unitCount ? <>{' '}<span>{t('chart.units', { n: card.unitCount })}</span></> : null}
           </>
-        )}
+        )}{' '}
         <span className="node__cost num">{money(card.annual)}</span>
       </span>
     </>
@@ -80,7 +83,7 @@ function PersonBody({ card, tone }: { card: CardData | null; tone: DeptTone | nu
     <>
       <PersonAvatar personId={card.personId} firstName={card.firstName} lastName={card.lastName} hasPhoto={card.hasPhoto} tone={tone} />
       <span className="node__text">
-        <span className="node__name">{card.name}</span>
+        <span className="node__name">{card.name}</span>{' '}
         <span className="node__sub">{card.title}</span>
       </span>
     </>
@@ -144,8 +147,7 @@ export const ChartNode = memo(function ChartNode({
   // rozet adlı ("+4 birim · 1 kişi"); başlık ve ekran okuyucu metni aynı dökümü söyler
   const more = node.hiddenChildCount > 0;
   const hiddenList = more ? hiddenText(node.hidden) : '';
-  const base = more ? `${srLabel}, ${t('chart.hiddenSr', { list: hiddenList })}` : srLabel;
-  const label = diff ? `${base}, ${t(`diff.sr.${diff}`)}` : base;
+  const label = nodeAccessibleName(srLabel, more ? node.hidden : null, diff);
   return (
     <motion.div
       ref={setRef}
@@ -168,8 +170,8 @@ export const ChartNode = memo(function ChartNode({
     >
       <div className={body} aria-hidden="true">
         {node.kind === 'person' ? <PersonBody card={card} tone={tone} /> : <GroupBody node={node} card={card} />}
-      </div>
-      {diff && <span className={`node__diff node__diff--${diff}`} aria-hidden="true">{t(`diff.tag.${diff}`)}</span>}
+      </div>{' '}
+      {diff && <span className={`node__diff node__diff--${diff}`} aria-hidden="true">{t(`diff.tag.${diff}`)}</span>}{' '}
       {draggable && !exiting && (
         <span className="node__grip" title={t('dnd.grip')} aria-hidden="true"><Icon name="grip" size={14} /></span>
       )}

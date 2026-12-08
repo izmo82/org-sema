@@ -32,11 +32,12 @@ export function Avatar({ person, size = 'md', tone, decorative = true }: {
   const text = initials(person.firstName, person.lastName);
   const label = `${person.firstName} ${person.lastName}`.trim();
   return (
+    // Baş harfler CSS ile çizilir (components.css .avatar::before): rozet süs ya da role=img; görünen metin sayılmaz,
+    // böylece rozeti içeren denetimin adı (ör. şema düğümü) görünen etiketiyle eşleşir (WCAG 2.5.3, axe).
     <span
       className={`avatar avatar--${size}${tone ? ` avatar--tone tone-${tone}` : ''}`}
+      data-initials={text}
       {...(decorative ? { 'aria-hidden': true } : { role: 'img', 'aria-label': label })}
-    >
-      {text}
-    </span>
+    />
   );
 }

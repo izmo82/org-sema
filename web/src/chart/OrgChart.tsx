@@ -27,6 +27,7 @@ import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { reducedTransition, springs } from '../motion.ts';
 import { nodeCardData, type CardData } from './cardData.ts';
+import { nodeSrLabel } from './nodeLabel.ts';
 import { badgeAction, branchButtonLabel, navTarget, NAV_KEYS, nextDetail, toggleAction, treeInfo, visibleFallback, type NodeAction } from './chartNav.ts';
 import { ChartNode, type NodeMV } from './ChartNode.tsx';
 import { DragCard } from './DragCard.tsx';
@@ -157,13 +158,6 @@ function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
   return true;
 }
 
-function srLabel(card: CardData | null): string {
-  if (!card) return '';
-  const cost = card.annual === null ? t('fmt.empty') : fmt.money(card.annual);
-  if (card.kind === 'person') return t('chart.sr.person', { name: card.name, title: card.title, cost });
-  return t(`chart.sr.${card.kind}`, { name: card.name, count: card.headcount, cost });
-}
-
 export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, onToggleMinimap, handleRef, selectedId: selectedProp, onSelectedChange, onDetailChange, diff, edit, nodeActions }: OrgChartProps) {
   const reduce = useReducedMotion() ?? false;
   const helpId = useId();
@@ -231,7 +225,7 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
     let c = cardCache.get(n.id);
     if (!c) {
       const data = nodeCardData(n, state, summary, costs, tones);
-      c = { card: data, sr: srLabel(data) };
+      c = { card: data, sr: nodeSrLabel(data) };
       cardCache.set(n.id, c);
     }
     return c;
