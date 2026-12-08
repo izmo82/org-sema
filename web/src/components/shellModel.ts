@@ -64,6 +64,15 @@ export function contextParts(s: ScenarioRef | null): { name: string; revision: s
   return { name: t('scenarioBar.scenarioName', { name: s.name }), revision: t('scenarioBar.scenarioRevision', { n: s.revision }) };
 }
 
+/**
+ * Geniş antette (≥1025) senaryo adının en az genişliği, karakter (ch) cinsinden (Task 17 fix round 2 Z5): ön ek
+ * ("Senaryo: ") + adın 12 karakteri + "…" ve harf genişliği payı. Daha kısa ad kendi uzunluğunda kalır.
+ */
+export function nameMinCh(name: string): number {
+  const prefix = t('scenarioBar.scenarioName', { name: '' }).length;
+  return Math.min(name.length, prefix + 12 + 3);
+}
+
 /** Sağ kenardaki solma payı (px): bu payın altında kalan öğe görünmüyor sayılır (shell.css mask-image ile aynı). */
 export const RAIL_FADE_PX = 40;
 

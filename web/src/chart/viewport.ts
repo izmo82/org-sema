@@ -198,8 +198,14 @@ export function ensureVisible(v: View, r: Rect, size: Size, margin: number): Vie
 }
 
 /** Dikdörtgeni ekranın ortasına getirir (ölçek verilirse o ölçekte). */
-export function centerOn(v: View, r: Rect, size: Size, s = v.s): View {
-  return { s, x: size.w / 2 - s * (r.x + r.w / 2), y: size.h / 2 - s * (r.y + r.h / 2) };
+/**
+ * Dikdörtgeni ortalar. `pad` verilirse tuvalin tamamının değil, paylı alanın (başlık, gösterge, tuval düğmeleri dışı)
+ * ortasına (Task 17 fix round 2 Z4: alt bant ortalanan kartı örtmez).
+ */
+export function centerOn(v: View, r: Rect, size: Size, s = v.s, pad?: Pad): View {
+  const cx = pad ? pad.left + (size.w - pad.left - pad.right) / 2 : size.w / 2;
+  const cy = pad ? pad.top + (size.h - pad.top - pad.bottom) / 2 : size.h / 2;
+  return { s, x: cx - s * (r.x + r.w / 2), y: cy - s * (r.y + r.h / 2) };
 }
 
 /** Ekranda (± pay) görünen dünya dikdörtgeni. */
@@ -223,13 +229,15 @@ export const OVERLAY = { edge: 16, gap: 8, legendH: 28 } as const;
  * Sığdırma ve odak için kenar payı: başlık üstte, gösterge/mini harita/tuval düğmeleri altta. Düğüm hiçbir zaman bu
  * katmanların altına getirilmez (kaydırma sırasında altına girebilir, odak ve sığdırma payı korur).
  */
-export function chartPad(size: Size, overlays: { minimapH: number; controlsH: number }): Pad {
+export function chartPad(size: Size, overlays: { minimapH: number; controlsH: number; legendH?: number }): Pad {
   const phone = size.w > 0 && size.w <= 720;
   // başlık artık tuvalin üstünde kendi satırında: üst pay yalnız nefes payı
   const base: Pad = phone ? { top: 16, right: 16, bottom: 56, left: 16 } : { top: 24, right: 40, bottom: 64, left: 40 };
   const { controlsH, minimapH } = overlays;
   const right = controlsH + (minimapH > 0 ? (controlsH > 0 ? OVERLAY.gap : 0) + minimapH : 0);
-  const bottom = Math.max(base.bottom, OVERLAY.edge + Math.max(OVERLAY.legendH, right) + OVERLAY.edge);
+  // gösterge (sol alt) sarınca yükselir: ölçülen yükseklik verilirse o kadar pay (odak, gösterme, bırakma sonrası)
+  const legend = Math.max(OVERLAY.legendH, overlays.legendH ?? 0);
+  const bottom = Math.max(base.bottom, OVERLAY.edge + Math.max(legend, right) + OVERLAY.edge);
   return { ...base, bottom };
 }
 

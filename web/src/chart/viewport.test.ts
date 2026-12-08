@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DETAIL_K, type Detail } from './layout.ts';
 import {
-  cardFocusView, chartPad, chooseFit, chooseFocus, contentFits, DETAIL_ENTER, ensureVisible, revealView, fitView, rebasePoint, rebaseView, resolveDetail, screenRect, visibleWorld, zoomAt,
+  cardFocusView, centerOn, chartPad, chooseFit, chooseFocus, contentFits, DETAIL_ENTER, ensureVisible, OVERLAY, revealView, fitView, rebasePoint, rebaseView, resolveDetail, screenRect, visibleWorld, zoomAt,
   type View,
 } from './viewport.ts';
 
@@ -415,5 +415,31 @@ describe('chooseFocus (filtre eşleşmelerine kamera)', () => {
     const c = chooseFocus({ people: r(0, 0, 4000, 900), units: r(0, 0, 1800, 300), departments: r(0, 0, 900, 120) }, size, pad, true)!;
     expect(c.detail).toBe('people');
     expect(c.locked).toBe(true);
+  });
+});
+
+describe('tuval üstü denetimlerin güvenli payı (Task 17 fix round 2 Z4)', () => {
+  it('ölçülen gösterge yüksekliği alt payı büyütür (telefonda gösterge üç satıra sarar)', () => {
+    const size = { w: 375, h: 700 };
+    const plain = chartPad(size, { minimapH: 0, controlsH: 44 });
+    const tall = chartPad(size, { minimapH: 0, controlsH: 44, legendH: 104 });
+    expect(tall.bottom).toBeGreaterThanOrEqual(OVERLAY.edge + 104 + OVERLAY.edge);
+    expect(tall.bottom).toBeGreaterThan(plain.bottom);
+    // ölçü yoksa ya da sabit paydan kısaysa eski pay aynen
+    expect(chartPad(size, { minimapH: 0, controlsH: 44, legendH: 10 })).toEqual(plain);
+  });
+  it('ortalama paylı alanın ortasına yapılır (alt bant kartı örtmez)', () => {
+    const size = { w: 375, h: 600 };
+    const pad = { top: 16, right: 16, bottom: 136, left: 16 };
+    const r = { x: 100, y: 100, w: 200, h: 60 };
+    const v = centerOn({ s: 1, x: 0, y: 0 }, r, size, 1, pad);
+    const top = v.y + r.y;
+    const bottom = top + r.h;
+    expect(top).toBeGreaterThanOrEqual(pad.top);
+    expect(bottom).toBeLessThanOrEqual(size.h - pad.bottom);
+    // dikey orta: paylı alanın ortası
+    expect((top + bottom) / 2).toBeCloseTo(pad.top + (size.h - pad.top - pad.bottom) / 2, 5);
+    // pay verilmezse eski davranış (tuvalin tam ortası)
+    expect(centerOn({ s: 1, x: 0, y: 0 }, r, size, 1)).toEqual({ s: 1, x: size.w / 2 - 200, y: size.h / 2 - 130 });
   });
 });

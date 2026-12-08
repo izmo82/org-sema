@@ -255,8 +255,9 @@
   gap: var(--s-2);
   min-height: 1.75rem;
   padding: 0 var(--s-2);
-  background: color-mix(in srgb, var(--ground) 85%, transparent);
-  border: 0;
+  /* opak yüzey (Task 17 fix round 2 Z4): altından kart yazısı geçmez */
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: var(--r-control);
   color: var(--ink-2);
   font: inherit;
@@ -292,7 +293,8 @@
   align-items: center;
   gap: var(--s-2);
   padding: 0 var(--s-2);
-  background: color-mix(in srgb, var(--ground) 85%, transparent);
+  background: var(--surface);
+  border-radius: var(--r-control);
 }
 
 /* --- Tuval düğmeleri (≤1024 px, sağ alt): yakınlaştır/uzaklaştır, sığdır, mini harita; antette yer yok --- */

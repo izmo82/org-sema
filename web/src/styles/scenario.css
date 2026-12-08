@@ -245,6 +245,8 @@
 .approve-sum > div { display: flex; justify-content: space-between; gap: var(--s-4); }
 .approve-sum dt { color: var(--ink-2); }
 .approve-sum dd { margin: 0; font-variant-numeric: tabular-nums; font-weight: var(--fw-label); }
+/* tutar bölünmez (ok ve işaret tutarla aynı satırda); uzun etiket sarar */
+.approve-sum dd { flex: none; white-space: nowrap; }
 .dialog__body > p + .notice, .dialog__body .approve-sum + .notice { margin-top: var(--s-3); }
 
 /* --- Senaryo listesi --- */
@@ -266,6 +268,18 @@
   .scenarios-table { --slot-compare: 4.625rem; --slot-archive: 3.5625rem; }
   .scenarios-table__actions .button--ghost { padding-inline: var(--s-2); }
   .scenarios-table__actions > * + * { margin-left: 0; } /* hayalet düğmenin iç dolgusu aralığı verir */
+}
+/* 721–1024 ("tablet genişliğinde tam", Task 17 fix round 2 Z6): tablo yana kaymadan sığar, yapışkan eylem sütunu hiçbir
+   başlığı örtmez. Ad ve başlıklar sözcük sınırında sarar, sıralama simgesi gerekirse alt satıra iner, tutarlar dar yazıyla
+   bütün kalır; eylemler tek satırda. Sığmazsa tablo eskisi gibi kendi kabında kayar. */
+@media (min-width: 721px) and (max-width: 1024px) {
+  .scenarios-table { width: 100%; font-size: var(--fs-sm); }
+  .scenarios-table td.num { font-stretch: var(--wdth-label); }
+  .scenarios-table th, .scenarios-table td { padding-inline: var(--s-1); }
+  .scenarios-table thead th { white-space: normal; font-size: var(--fs-xs); line-height: var(--lh-snug); }
+  .scenarios-table thead .sort-button { flex-wrap: wrap; row-gap: 0; }
+  .scenarios-table td:first-child { white-space: normal; }
+  .scenarios-table td.scenarios-table__actions { white-space: nowrap; }
 }
 .status { display: inline-flex; align-items: center; gap: var(--s-1); padding: 1px var(--s-2); border-radius: var(--r-round); font-size: var(--fs-xs); font-weight: var(--fw-label); border: 1px solid var(--line-strong); color: var(--ink-2); }
 .status--draft { border-color: var(--bordo); color: var(--bordo); background: var(--bordo-tint); }
@@ -347,3 +361,7 @@
 /* "Taşı…" (sürüklemesiz taşıma, Task 17 fix round 1 R5b): sonuç satırı; geçersiz seçimde sürüklemedeki neden */
 .move__result { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-snug); color: var(--ink-2); overflow-wrap: anywhere; }
 .move__result--refused { color: var(--danger); font-weight: var(--fw-medium); }
+/* Onay: canlıya yazılmayan öngörü (F1) canlıya yazılan farktan ayrı ve sönük */
+.approve-proj { margin: calc(-1 * var(--s-2)) 0 var(--s-4); }
+.approve-proj .approve-sum--proj { margin: 0 0 var(--s-1); background: transparent; border: 1px dashed var(--line); }
+.approve-proj .field-hint { margin: 0; }

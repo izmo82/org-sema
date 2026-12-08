@@ -245,6 +245,46 @@
   }
   .title-block[data-main='hint'] .title-block__hint { padding: var(--s-2) var(--s-5); }
 }
+/* Senaryo adı okunur kalır (Task 17 fix round 2 Z5). Tablet: ad gövde boyunda üç satıra kadar sarar, "· Sürüm n" altında
+   kendi satırında (telefondaki gibi); hücre dolgusu daralır, antedin ilk satırı gerektiği kadar yükselir. ≥1025: ad, ön ek
+   dışında en az 12 karakterini gösterecek genişlikten (--ctx-min, nameMinCh) aşağı kısalmaz; tek satıra sığmıyorsa ipucu
+   ikinci satıra iner (data-fold). Tam ad her yerde title'da. */
+@media (min-width: 721px) and (max-width: 1024px) {
+  .title-cell--context.is-scenario { min-width: 9rem; white-space: normal; padding: var(--s-2) var(--s-3); }
+  .title-cell--context.is-scenario .title-cell__value { align-items: flex-start; font-size: var(--fs-md); }
+  .title-cell--context.is-scenario .title-cell__value > .rev-mark { margin-top: 0.3em; }
+  .title-cell--context.is-scenario .title-cell__text { display: block; }
+  .title-cell--context.is-scenario .title-cell__rev { display: block; white-space: nowrap; font-size: var(--fs-sm); }
+  .title-cell--context.is-scenario .title-cell__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+}
+@media (min-width: 1025px) {
+  /* ch, değer satırının yazı tipiyle ölçülür (etiket ve değer kendi boyutlarını taşır); + simge, boşluk ve dolgu */
+  .title-cell--context.is-scenario {
+    font-size: var(--fs-lg);
+    font-weight: 700;
+    min-width: calc(var(--ctx-min, 0) * 1ch + 14px + var(--s-2) + 2 * var(--s-5));
+  }
+  /* katlanmış antet (dar geniş ekran, ör. 1025–1100): tek satırlık en az genişlik yerine tabletteki gibi ad üç satıra
+     kadar sarar, "· Sürüm n" altında; oturum hücresi ilk satırda kalır */
+  .title-block[data-fold] .title-cell--context.is-scenario { min-width: 10rem; white-space: normal; padding-block: var(--s-2); }
+  .title-block[data-fold] .title-cell--context.is-scenario .title-cell__value { align-items: flex-start; }
+  .title-block[data-fold] .title-cell--context.is-scenario .title-cell__value > .rev-mark { margin-top: 0.3em; }
+  .title-block[data-fold] .title-cell--context.is-scenario .title-cell__text { display: block; }
+  .title-block[data-fold] .title-cell--context.is-scenario .title-cell__rev { display: block; white-space: nowrap; font-size: var(--fs-sm); }
+  .title-block[data-fold] .title-cell--context.is-scenario .title-cell__name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+}
 /* --- Geniş ekran (≥1025) ama tek satır sığmıyor (Shell ölçer, data-fold; ör. 1025–1100 tablet yatayı): tabletteki gibi
    ipucu ikinci satıra iner. Öncelik aynı: önce senaryo adı kısalır, kapsam/sürüm/oturum hücreleri kısalmaz, ipucu gizlenmez. */
 @media (min-width: 1025px) {

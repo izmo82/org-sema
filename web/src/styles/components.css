@@ -235,6 +235,8 @@
   width: min(24rem, calc(100vw - 2rem));
   pointer-events: none;
 }
+/* üst katman (popover): tarayıcının popover biçimi sıfırlanır; konum yukarıdaki gibi sağ alt */
+.toasts[popover] { inset: auto var(--s-5) var(--s-5) auto; margin: 0; padding: 0; border: 0; background: transparent; color: inherit; overflow: visible; }
 .toasts__list { display: grid; gap: var(--s-2); }
 .toast {
   pointer-events: auto;
@@ -298,6 +300,7 @@
   .page { padding: var(--s-5) var(--s-4) var(--s-6); }
   .page-title { font-size: var(--fs-3xl); }
   .toasts { right: var(--s-3); bottom: var(--s-3); }
+  .toasts[popover] { inset: auto var(--s-3) var(--s-3) auto; }
 }
 
 /* --- Uyarı bandı (doğrulanmamış bordro parametresi; Task 15a) ---
@@ -338,3 +341,7 @@
 /* Bandın ekranlardaki yeri: başlık satırının üstünde tam genişlik */
 .chart-page__head > .params-band, .hosp-page__head > .params-band { flex-basis: 100%; }
 .page--list > .params-band { margin-bottom: var(--s-3); }
+/* Kısılmış (içi kayan) kartta altta görülmemiş içerik var: alt kenarda (yapışkan eylem satırı varsa onun üstünde)
+   görünür kaydırma ipucu; sona gelince kalkar (Task 17 fix round 2, F2) */
+.hovercard--more { box-shadow: var(--shadow-pop), inset 0 -16px 12px -10px color-mix(in srgb, var(--ink) 30%, transparent); }
+.hovercard--more .ncard__actions { box-shadow: 0 -14px 12px -10px color-mix(in srgb, var(--ink) 30%, transparent); }

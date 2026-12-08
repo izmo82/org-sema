@@ -2,7 +2,7 @@
 // (canlı ya da senaryo) maliyet özeti. Maliyetler istemcide, ortak önbellekle hesaplanır; hiçbir değer tarayıcı
 // deposuna, URL'ye ya da günlüğe yazılmaz (react-query önbelleği yalnız bellekte).
 import type { PayrollParams } from '@os/cost';
-import { applyOps, summarize, type CostMap, type OpResult, type OrgState, type ScenarioOp, type Summary } from '@os/domain';
+import { applyOps, diffSummaries, summarize, type CostMap, type OpResult, type OrgState, type ScenarioOp, type Summary, type SummaryDiff } from '@os/domain';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api.ts';
 import { pickPayrollParams, type ParamsRow } from '../chart/payrollYear.ts';
@@ -96,6 +96,31 @@ export function scenarioSide(
 export function approvedCostDiffers(rows: readonly ParamsRow[] | undefined, meta: Pick<ScenarioMeta, 'paramsYear' | 'raisePct'>): boolean {
   const picked = rows ? pickPayrollParams(rows) : null;
   return meta.raisePct !== 0 || (picked !== null && picked.year !== meta.paramsYear);
+}
+
+/**
+ * Onay iletişim kutusunun özeti (Task 17 fix round 2, F1). Onay canlıya yalnız yapıyı yazar; canlı artışsızdır ve kendi
+ * (seçili) parametre yılıyla hesaplanır. `applied`: onaydan sonraki canlı − şimdiki canlı (ikisi de canlı girdileriyle).
+ * `projection`: senaryonun kendi maliyet varsayımlarının (ücret artışı, parametre yılı) ek etkisi; canlıya yazılmaz,
+ * canlıda "Artışlı görünüm" ile görülür. Senaryo varsayımları canlıyla aynıysa null. Parametre yoksa özet yok.
+ */
+export interface ApproveSummary {
+  applied: SummaryDiff;
+  projection: { diff: number; raisePct: number; paramsYear: number } | null;
+}
+export function approveSummary(
+  live: OrgState,
+  rows: readonly ParamsRow[] | undefined,
+  meta: Pick<ScenarioMeta, 'paramsYear' | 'raisePct'> & { status?: ScenarioStatus },
+  ops: ScenarioOp[],
+): ApproveSummary | null {
+  const before = liveSide(live, rows).summary;
+  const after = liveSide(applyOps(live, ops).state, rows).summary;
+  if (!before || !after) return null;
+  const applied = diffSummaries(before, after);
+  if (!approvedCostDiffers(rows, meta)) return { applied, projection: null };
+  const scen = scenarioSide(live, rows, meta, ops).summary;
+  return { applied, projection: scen ? { diff: scen.total.annual - after.total.annual, raisePct: meta.raisePct, paramsYear: meta.paramsYear } : null };
 }
 
 export function withCosts(state: OrgState, results: OpResult[], params: PayrollParams | null, paramsYear: number | null, raisePct: number): Side {

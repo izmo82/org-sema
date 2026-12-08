@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../i18n/tr.ts';
 import {
-  EMPTY_SLOTS, adjustSlot, barHint, carriedSearch, foldTitleBlock, contextParts, contextText, currentScenario, liveSearch, popScenario, pushScenario, railScrollTarget,
+  EMPTY_SLOTS, adjustSlot, barHint, carriedSearch, foldTitleBlock, contextParts, contextText, currentScenario, liveSearch, nameMinCh, popScenario, pushScenario, railScrollTarget,
 } from './shellModel.ts';
 
 describe('antet yuvaları', () => {
@@ -137,5 +137,20 @@ describe('antet ipucu yönetim ekranlarında ekrana uygun (canlıya kaydeden ekr
     expect(barHint('/yonetim/ice-aktar', null, true)).toBe('');
     expect(barHint('/yonetim/kullanicilar', null, false)).toBe('');
     expect(barHint('/yonetim/denetim/', null, true)).toBe('Kayıtlar salt okunur; ücret ve maliyet değeri içermez.');
+  });
+});
+
+// Task 17 fix round 2 Z5: geniş antette senaryo adı, ön ek ("Senaryo: ") dışında en az 12 karakteri ve "…" payı görünecek
+// genişlikten (ch) aşağı kısalmaz; kısa ad kendi uzunluğunda kalır (boş alan bırakmaz).
+describe('nameMinCh', () => {
+  const prefix = t('scenarioBar.scenarioName', { name: '' }).length;
+  it('uzun adda ön ek + 12 karakter + "…" payı', () => {
+    const name = t('scenarioBar.scenarioName', { name: 'Envanter salt okunur' });
+    expect(nameMinCh(name)).toBeGreaterThanOrEqual(prefix + 12 + 2);
+    expect(nameMinCh(name)).toBeLessThan(name.length);
+  });
+  it('kısa ad kendi uzunluğunda', () => {
+    const name = t('scenarioBar.scenarioName', { name: 'Kısa' });
+    expect(nameMinCh(name)).toBe(name.length);
   });
 });

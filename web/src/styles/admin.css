@@ -470,6 +470,13 @@
 .import-error-table { min-width: 36rem; }
 .import-error-table__msg { overflow-wrap: anywhere; }
 .import-error-table__label { display: none; }
+/* Tablet (721–1024; Task 17 fix round 2 F4): tablo kabına sığar, "Sorun" ve "Sütun" sözcük sınırında sarar; hata metni
+   kenarda kesilmez, yatay kaydırma gerekmez */
+@media (min-width: 721px) and (max-width: 1024px) {
+  .import-error-table { min-width: 0; width: 100%; }
+  .table.table.import-error-table :is(td.import-error-table__msg, td.import-error-table__col) { white-space: normal; }
+  .import-error-table td.import-error-table__msg { width: 60%; }
+}
 .import-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .import-panel > .import-actions { justify-content: flex-end; padding-top: var(--s-3); border-top: 1px solid var(--line); }
 .import-actions__reason { margin-top: calc(-1 * var(--s-2)); text-align: right; }

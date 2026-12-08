@@ -123,3 +123,31 @@ describe('kart açıkken bağlı öğeden odak çıkınca (Task 17 fix round 1)'
     expect(closesOnBlur({ intoCard: false, pressingCard: true })).toBe(false);
   });
 });
+
+describe('tablette kart tuvalde kalır, sığmazsa içi kayar (Task 17 fix round 2, F2)', async () => {
+  const { placeCard } = await import('./HoverCard.tsx');
+  // 768×1024: tuval y 240…1024; düğüm tuvalin ortasında; kart 330×520 (4 hastaneli efor listesi)
+  const win = { width: 768, height: 1024 };
+  const chart = { left: 86, top: 240, right: 768, bottom: 1024 };
+  const anchor = { top: 588, left: 310, right: 528, bottom: 656, width: 218, height: 68 };
+  const card = { width: 342, height: 520 };
+  it('tuvalde sığmıyor: tuvalin dışına (komut satırının üstüne) taşmaz; kısılır ve kaydırma ipucu (scrolls)', () => {
+    const pos = placeCard(anchor, card, win, chart, 0, 'right');
+    expect(pos.top).toBeGreaterThanOrEqual(chart.top);
+    expect(pos.top + (pos.maxHeight ?? card.height)).toBeLessThanOrEqual(chart.bottom);
+    expect(pos.maxHeight).toBeGreaterThan(0);
+    expect(pos.scrolls).toBe(true);
+  });
+  it('tuvalde sığıyorsa kısılmaz, ipucu yok', () => {
+    const small = { width: 342, height: 200 };
+    const pos = placeCard(anchor, small, win, chart, 0, 'right');
+    expect(pos.maxHeight).toBeUndefined();
+    expect(pos.scrolls).toBe(false);
+    expect(pos.top).toBeGreaterThanOrEqual(chart.top);
+  });
+  it('sınır öğesi yoksa pencere çerçevesi (önceki davranış)', () => {
+    const pos = placeCard(anchor, { width: 342, height: 200 }, win, null, 0, 'right');
+    expect(pos.maxHeight).toBeUndefined();
+    expect(pos.top).toBeGreaterThanOrEqual(0);
+  });
+});

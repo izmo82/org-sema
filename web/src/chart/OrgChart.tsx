@@ -259,9 +259,12 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
    * Kenar payı. `forFit`: sığdırmada mini harita payı ayrılmaz (sığdırılan şema görünüme sığar, mini harita o zaman
    * gizlenir); odak, gösterme ve kart açılışında mini harita görünüyorsa onun alanı ayrılır.
    */
+  const legendRef = useRef<HTMLDivElement>(null);
   const padFor = useCallback((size: Size, forFit = false): Pad => chartPad(size, {
     minimapH: overlayRef.current.isPhone || forFit ? 0 : minimapReserve.current,
     controlsH: overlayRef.current.showControls ? CONTROLS_H : 0,
+    // odak, gösterme, bırakma sonrası: göstergenin gerçek yüksekliği (telefonda sarar); sığdırma eskisi gibi
+    legendH: forFit ? undefined : legendRef.current?.offsetHeight,
   }), []);
   const fitOpts = useCallback(() => (overlayRef.current.isPhone ? { departmentsFloor: PHONE_DEPT_FLOOR } : {}), []);
   const editRef = useRef(edit);
@@ -830,6 +833,7 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
       const p = chartPad(size, {
         minimapH: overlayRef.current.isPhone || !showMinimap ? 0 : minimapBox(layoutAt(d).bounds).h + MINIMAP_CHROME,
         controlsH: overlayRef.current.showControls ? CONTROLS_H : 0,
+        legendH: legendRef.current?.offsetHeight,
       });
       if (hidden > 0) p.bottom = Math.max(p.bottom, hidden + OVERLAY.edge);
       return p;
@@ -1128,7 +1132,7 @@ export function OrgChart({ state, costs, summary, match, focusKey, showMinimap, 
       <p id={helpId} className="sr-only">{t('chart.keyboardHelp')}{edit ? ` ${t('dnd.keyboardHelp')}` : ''}{nodeActions ? ` ${t('live.keyHelp')}` : ''}</p>
       <p className="sr-only" aria-live="polite" aria-atomic="true" ref={liveRef} />
 
-      <div className="chart__legend">
+      <div className="chart__legend" ref={legendRef}>
         <span className="chart__detail" role="status">
           <span className="chart__detail-label">{t('chart.detailLabel')}</span>
           <span className="sr-only">{t('chart.detailAnnounce', { level: t(`chart.detail.${detail}`) })}</span>

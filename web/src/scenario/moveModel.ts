@@ -21,15 +21,24 @@ export function moveSourceFor(s: OrgState, nodeId: string | null): DragSource | 
   return s.units.some((u) => u.id === src.id) ? src : null;
 }
 
-/** Yönetici olabilecekler: seçilen departman ve birimdeki (birimsizde departman kökündeki) etkin kişiler; kaynak ve alt ağacı hariç. */
+/** Seçim kişinin bugünkü departmanı ve birimi mi? */
+const atCurrentPlace = (p: Person, f: MoveForm) => f.departmentId === p.departmentId && f.unitId === (p.unitId ?? '');
+
+/**
+ * Yönetici olabilecekler: seçilen departman ve birimdeki (birimsizde departman kökündeki) etkin kişiler; kaynak ve alt
+ * ağacı hariç. Seçim kişinin bugünkü yeriyse bugünkü yöneticisi de (başka birimde ya da departman kökünde olabilir:
+ * birim sorumlusunun müdürü, matris yönetici; Task 17 fix round 2, Z8) seçeneklerdedir.
+ */
 function managersFor(s: OrgState, personId: Id, f: MoveForm): Person[] {
+  const me = s.people.find((p) => p.id === personId);
+  const current = me && atCurrentPlace(me, f) ? me.managerId : null;
   return s.people
-    .filter((p) => p.active && p.id !== personId && p.departmentId === f.departmentId && (f.unitId ? p.unitId === f.unitId : p.unitId === null))
+    .filter((p) => p.active && p.id !== personId && (p.id === current || (p.departmentId === f.departmentId && (f.unitId ? p.unitId === f.unitId : p.unitId === null))))
     .filter((p) => !wouldCycle(s, personId, p.id))
     .sort(byName);
 }
 
-/** Açılış: kaynağın bugünkü yeri (karar "Zaten burada"). */
+/** Açılış: kaynağın bugünkü yeri ve bugünkü yöneticisi (karar "Zaten burada"; gönderim kapalı). */
 export function moveDefaults(s: OrgState, src: DragSource): MoveForm {
   if (src.kind === 'unit') {
     const u = s.units.find((x) => x.id === src.id);
@@ -65,8 +74,15 @@ export function moveTarget(src: DragSource, f: MoveForm): DropTarget {
   return { kind: 'department', id: f.departmentId };
 }
 
-/** Karar: sürükle-bırakla aynı (dropToOp). */
+/**
+ * Karar: sürükle-bırakla aynı (dropToOp). Seçim kişinin bugünkü yeri ve bugünkü yöneticisiyse "Zaten burada": bırakma
+ * hedefi yöneticinin birimine taşırdı (matris yönetici), oysa kullanıcı hiçbir şeyi değiştirmedi (Z8).
+ */
 export function moveVerdict(s: OrgState, src: DragSource, f: MoveForm): DropVerdict {
+  if (src.kind === 'person') {
+    const p = s.people.find((x) => x.id === src.id);
+    if (p && p.active && atCurrentPlace(p, f) && f.managerId === (p.managerId ?? '')) return { ok: false, reason: 'noop' };
+  }
   return dropToOp(s, src, moveTarget(src, f));
 }
 

@@ -42,8 +42,9 @@ describe('"Taşı…" iletişim kutusunun modeli (Task 17 fix round 1, R5b): sü
   });
 
   it('kendi alt ağacı ve kendisi yönetici seçeneğinde yok; ayrılmış kişi yok', () => {
-    // p2'nin astı p3; p10 ayrılmış
-    expect(moveOptions(s, P('p2'), { departmentId: 'd1', unitId: 'u1', managerId: '' }).managers).toEqual([]);
+    // p2'nin astı p3; p10 ayrılmış. Fix round 2 (Z8): bugünkü yerinde bugünkü yöneticisi p1 (departman kökünde) de
+    // seçenektir (önceden [] bekleniyordu; açılış bu yüzden "taşınabilir" çıkıyordu). Astı p3 yine yok.
+    expect(moveOptions(s, P('p2'), { departmentId: 'd1', unitId: 'u1', managerId: '' }).managers.map((m) => m.id)).toEqual(['p1']);
     // p1 (departman müdürü) birim u1'e: p2 ve p3 onun alt ağacında
     expect(moveOptions(s, P('p1'), { departmentId: 'd1', unitId: 'u1', managerId: '' }).managers).toEqual([]);
     // büyük örgütte: sunulan her yönetici geçerli (ne kendisi ne alt ağacı)
@@ -80,6 +81,9 @@ describe('"Taşı…" iletişim kutusunun modeli (Task 17 fix round 1, R5b): sü
           for (const managerId of ['', ...moveOptions(L, P(p.id), base).managers.map((m) => m.id)]) {
             const f = { ...base, managerId };
             const v = moveVerdict(L, P(p.id), f);
+            // Fix round 2 (Z8): bugünkü yer + bugünkü yönetici "Zaten burada"dır (matris yöneticide bırakma hedefi kişiyi
+            // yöneticinin birimine taşırdı); diğer her seçim önceki gibi dropToOp ile aynı.
+            if (d.id === p.departmentId && unitId === (p.unitId ?? '') && managerId === (p.managerId ?? '')) { expect(v).toEqual({ ok: false, reason: 'noop' }); continue; }
             expect(v).toEqual(dropToOp(L, P(p.id), moveTarget(P(p.id), f)));
             if (v.ok) expect(applyOps(L, [{ id: 'o', createdAt: '', createdBy: '', body: v.body }]).results[0]).toEqual({ opId: 'o', ok: true });
           }
@@ -105,5 +109,33 @@ describe('"Taşı…" iletişim kutusunun modeli (Task 17 fix round 1, R5b): sü
     expect(movePlace(s, { kind: 'movePerson', personId: 'p5', toDepartmentId: 'd3', toUnitId: null, toManagerId: null }))
       .toEqual({ department: 'Kalite', unit: null, manager: null });
     expect(movePlace(s, { kind: 'moveUnit', unitId: 'u1', toDepartmentId: 'd2' })).toEqual({ department: 'Operasyon', unit: 'Muhasebe', manager: null });
+  });
+});
+
+describe('"Taşı…" açılışı her kaynakta "Zaten burada" (Task 17 fix round 2, Z8)', () => {
+  // Yöneticisi kendi biriminin dışında olan kişi (matris; smallOrg p9 ↗ p7): açılışta yönetici seçeneklerde yoktu,
+  // varsayılan birim sorumlusuna düşüyor ve karar "taşınabilir" çıkıyordu (tek tık yeniden bağlardı).
+  it('smallOrg p9 (yöneticisi p7 başka departmanda): açılış bugünkü yönetici seçili, karar noop', () => {
+    const s = smallOrg();
+    const f = moveDefaults(s, P('p9'));
+    expect(f).toEqual({ departmentId: 'd1', unitId: 'u2', managerId: 'p7' });
+    expect(moveOptions(s, P('p9'), f).managers.map((p) => p.id)).toContain('p7');
+    expect(moveVerdict(s, P('p9'), f)).toEqual({ ok: false, reason: 'noop' });
+  });
+  it('büyük ve küçük örgütte her etkin kişi ve her birim: açılış kararı noop; seçili yönetici seçeneklerde', () => {
+    for (const s of [smallOrg(), largeOrg()]) {
+      for (const p of s.people.filter((x) => x.active)) {
+        const f = moveDefaults(s, P(p.id));
+        expect(moveVerdict(s, P(p.id), f), p.id).toEqual({ ok: false, reason: 'noop' });
+        if (f.managerId) expect(moveOptions(s, P(p.id), f).managers.some((m) => m.id === f.managerId), p.id).toBe(true);
+      }
+      for (const u of s.units) expect(moveVerdict(s, U(u.id), moveDefaults(s, U(u.id))), u.id).toEqual({ ok: false, reason: 'noop' });
+    }
+  });
+  it('bugünkü yerde başka bir yönetici seçmek gerçek taşımadır; bugünkü yöneticiyi yeniden seçmek noop', () => {
+    const s = smallOrg();
+    const f = moveDefaults(s, P('p9'));
+    expect(moveVerdict(s, P('p9'), moveFormChange(f, 'managerId', 'p4'))).toMatchObject({ ok: true, body: { kind: 'movePerson', personId: 'p9', toManagerId: 'p4' } });
+    expect(moveVerdict(s, P('p9'), moveFormChange(f, 'managerId', 'p7'))).toEqual({ ok: false, reason: 'noop' });
   });
 });

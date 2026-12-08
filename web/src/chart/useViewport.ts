@@ -271,7 +271,8 @@ export function useViewport(opts: ViewportOptions): Viewport {
       moved.current = true;
       return animateTo({ ...n, x: n.x + p.left, y: n.y + p.top });
     },
-    center: (r, s) => { moved.current = true; return animateTo(centerOn(base(), r, sizeRef.current, s)); },
+    // paylı alanın ortası: alt bant (gösterge, tuval düğmeleri) ortalanan kartı örtmez
+    center: (r, s) => { moved.current = true; return animateTo(centerOn(base(), r, sizeRef.current, s, optsRef.current.pad)); },
     zoomBy: (factor) => {
       moved.current = true;
       zoomRequest(factor, { x: sizeRef.current.w / 2, y: sizeRef.current.h / 2 }, true);

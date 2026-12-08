@@ -3,7 +3,7 @@
 // senaryodaki davranış birebir aynıdır.
 // Tutar girişi parseMoneyTR ile kuruşa çevrilir; değer yalnız bellekte (form durumu), günlüğe/URL'ye yazılmaz.
 import { annualCost, type PayType } from '@os/cost';
-import type { OpBody, OrgState, Person, SummaryDiff } from '@os/domain';
+import type { OpBody, OrgState, Person } from '@os/domain';
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Checkbox, DayInput, Select } from '../components/Data.tsx';
 import { Dialog } from '../components/Dialog.tsx';
@@ -18,6 +18,7 @@ import { shortName } from './model.ts';
 import { Link } from 'react-router';
 import { hireBody, hireGap, istanbulDay, type HireBody } from '../admin/personForm.ts';
 import type { DragSource } from '../chart/dnd.ts';
+import type { ApproveSummary } from './data.ts';
 import { moveDefaults, moveFormChange, moveOptions, movePlace, moveVerdict, type MoveForm } from './moveModel.ts';
 
 const PAY_TYPES: readonly PayType[] = ['net', 'sgdp', 'gross', 'direct'];
@@ -490,11 +491,12 @@ export function MoveDialog({ open, onClose, view, source, onMove }: {
 
 // ---------------------------------------------------------------- Onayla / arşivle
 
-export function ApproveDialog({ open, onClose, name, diff, opCount, failing, busy, onConfirm }: {
+export function ApproveDialog({ open, onClose, name, summary, opCount, failing, busy, onConfirm }: {
   open: boolean;
   onClose: () => void;
   name: string;
-  diff: SummaryDiff | null;
+  /** Canlıya yazılacak fark ve (varsa) canlıya yazılmayan senaryo varsayımı öngörüsü (F1). */
+  summary: ApproveSummary | null;
   opCount: number;
   failing: number;
   busy: boolean;
@@ -521,14 +523,15 @@ export function ApproveDialog({ open, onClose, name, diff, opCount, failing, bus
       ) : (
         <dl className="approve-sum">
           <div><dt>{t('approve.ops')}</dt><dd className="num">{opCount}</dd></div>
-          {diff && (
+          {summary && (
             <>
-              <div><dt>{t('approve.total')}</dt><dd className="num"><DeltaValue value={diff.total.diff} whole /></dd></div>
-              <div><dt>{t('approve.headcount')}</dt><dd className="num"><DeltaValue value={diff.headcount.diff} money={false} /></dd></div>
+              <div><dt>{t('approve.total')}</dt><dd className="num"><DeltaValue value={summary.applied.total.diff} whole /></dd></div>
+              <div><dt>{t('approve.headcount')}</dt><dd className="num"><DeltaValue value={summary.applied.headcount.diff} money={false} /></dd></div>
             </>
           )}
         </dl>
       )}
+      {opCount > 0 && summary?.projection && <ApproveProjection p={summary.projection} />}
       {failing > 0 && (
         <div className="notice notice--warning" role="status">
           <Icon name="alert" className="notice__icon" />
@@ -536,6 +539,23 @@ export function ApproveDialog({ open, onClose, name, diff, opCount, failing, bus
         </div>
       )}
     </Dialog>
+  );
+}
+
+/**
+ * Senaryonun kendi maliyet varsayımlarının (ücret artışı, parametre yılı) etkisi: öngörüdür, onay canlıya yazmaz
+ * (canlı artışsızdır; artış canlıda "Artışlı görünüm" ile görülür). Canlıya yazılan farktan ayrı ve etiketli.
+ */
+function ApproveProjection({ p }: { p: NonNullable<ApproveSummary['projection']> }) {
+  const pct = String(p.raisePct).replace('.', ',');
+  const label = p.raisePct === 0 ? t('approve.projectionYear', { year: p.paramsYear }) : t('approve.projection', { pct });
+  return (
+    <div className="approve-proj">
+      <dl className="approve-sum approve-sum--proj">
+        <div><dt>{label}</dt><dd className="num"><DeltaValue value={p.diff} whole /></dd></div>
+      </dl>
+      <p className="field-hint">{p.raisePct === 0 ? t('approve.projectionYearHint') : t('approve.projectionHint')}</p>
+    </div>
   );
 }
 

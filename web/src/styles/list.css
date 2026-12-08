@@ -288,6 +288,23 @@
   .list-table .list-wrap { max-width: none; white-space: nowrap; }
   .list-table thead th { white-space: nowrap; }
 }
+/* 721–1024 ("tablet genişliğinde tam", Task 17 fix round 2 Z6): bütün sütunlar yana kaymadan sığar, hiçbiri düşmez.
+   Sıkıştırma: dar yazı genişliği ve küçük punto, metin sütunları ve başlıklar sözcük sınırında sarar (sözcük ortasından
+   kırılmaz), sıralama simgesi gerekirse başlığın alt satırına iner, tutarlar hiç bölünmez. Tablo kendiliğinden yerleşir
+   (en az içerik genişlikleri): veri sığmazsa eskisi gibi kendi kabında yana kayar, hiçbir hücre taşmaz. */
+@media (min-width: 721px) and (max-width: 1024px) {
+  .page--list { padding-inline: var(--s-3); }
+  .list-table { table-layout: auto; width: 100%; min-width: 0; font-size: var(--fs-xs); font-stretch: var(--wdth-label); }
+  .list-table td, .list-table thead th, .list-table tbody th { padding-inline: 3px; }
+  .list-table thead th, .list-table .list-wrap { white-space: normal; }
+  .list-table thead th { font-size: var(--fs-xs); line-height: var(--lh-snug); }
+  .list-table thead .sort-button { flex-wrap: wrap; row-gap: 0; }
+  .list-person__button { padding-inline: var(--s-1); gap: var(--s-1); }
+  .list-person__name { white-space: normal; overflow: visible; font-size: var(--fs-sm); line-height: var(--lh-snug); }
+  .list-table .list-group__total > *,
+  .list-table .list-group__total .num,
+  .list-table tfoot .list-total > * { font-size: var(--fs-xs); padding-inline: var(--s-1); }
+}
 @media (max-width: 720px) {
   .list-person__button { max-width: 40vw; padding-inline: var(--s-2); }
   /* grup başlığı ve toplam etiketi kayan tabloda görünür genişlikte sarar (kesilmez) */

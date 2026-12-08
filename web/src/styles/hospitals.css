@@ -281,10 +281,21 @@
 .move__meta { margin-left: auto; font-size: var(--fs-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
 
 /* --- Yerleşim --- */
-/* 721–1024: sütunlar okunur genişlikte, yatay kayar (yakın tutunma) */
+/* 721–1024 ("tablet genişliğinde tam"): ekranda tam iki bütün sütun; yatay kaydırma bütün sütunlara tutunur (yarım
+   sütun, kesik tutar kalmaz). İkiden çok hastanede görünür kaydırma ipucu. */
+.hosp-scroll-hint { display: none; }
 @media (max-width: 1024px) {
-  .hosp-board { scroll-snap-type: x proximity; grid-auto-columns: min(20rem, 82vw); }
+  .hosp-board { scroll-snap-type: x mandatory; scroll-padding-inline: 0; grid-auto-columns: calc((100% - var(--s-3)) / 2); }
   .hosp-col { scroll-snap-align: start; }
+  .hosp-scroll-hint {
+    display: flex;
+    align-items: center;
+    gap: var(--s-1);
+    margin: 0;
+    font-size: var(--fs-xs);
+    color: var(--ink-2);
+  }
+  .hosp-scroll-hint .icon { flex: none; }
 }
 /* ≤720: tek sütun; hastane seçici + kaydırma tutunması */
 @media (max-width: 720px) {
@@ -292,6 +303,7 @@
   .page--hospitals { height: auto; padding-top: var(--s-3); gap: var(--s-2); grid-template-rows: auto max(26rem, calc(100dvh - var(--sticky-top) - var(--s-4))); }
   .hosp-page__title { font-size: var(--fs-xl); }
   .hosp-board { scroll-snap-type: x mandatory; column-gap: var(--s-3); scroll-padding-inline: 0; grid-auto-columns: 100%; }
+  .hosp-scroll-hint { display: none; } /* telefonda hastane seçici var */
   /* Telefonda tek sütun ekranda: tutamak yok (hedef sütun görünmez; seçici birincil yol). Uzun basıp sürükleme ve
      kenar kaydırması aynen çalışır. Boşalan ray satıra geri verilir. */
   .roster-group__grip { display: none; }

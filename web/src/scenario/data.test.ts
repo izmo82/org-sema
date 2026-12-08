@@ -3,7 +3,7 @@ import type { PayrollParams } from '@os/cost';
 import { describe, expect, it } from 'vitest';
 import { largeOrg } from '../chart/testFixtures.ts';
 import type { ParamsRow } from '../chart/payrollYear.ts';
-import { approvedCostDiffers, liveSide, scenarioSide } from './data.ts';
+import { approveSummary, approvedCostDiffers, liveSide, scenarioSide } from './data.ts';
 
 const P: PayrollParams = {
   year: 2026,
@@ -72,5 +72,58 @@ describe('scenarioSide: onaylanmış senaryo = canlı durum, senaryonun kendi ma
       expect(side.results.map((r) => r.ok)).toEqual([true]);
       expect(side.state).toEqual(applyOps(base, [op]).state);
     }
+  });
+});
+
+describe('approveSummary: onayın canlıya yazdığı (artışsız) ve yazmadığı (artış öngörüsü) ayrı (Task 17 fix round 2, F1)', () => {
+  // Spec §2 madde 8: ücret artışı senaryo parametresidir; canlı artışsızdır ("Artışlı görünüm" anahtarı). Onay iletişim
+  // kutusu artışlı farkı canlı değişiklik gibi gösteriyordu; onaydan sonra canlı fark yalnız yapısal fark kadardı.
+  function ops(s: OrgState): ScenarioOp[] {
+    const heads = new Set([...s.departments.map((d) => d.headPersonId), ...s.units.map((u) => u.headPersonId)]);
+    const leaf = s.people.find((p) => p.active && !heads.has(p.id) && !s.people.some((q) => q.managerId === p.id))!;
+    const { op } = moveOp(s);
+    const rm: ScenarioOp = { id: 'op2', createdAt: '2026-12-08T00:00:00Z', createdBy: 'u1', body: { kind: 'removePerson', personId: leaf.id } };
+    return [op, rm];
+  }
+  it('%10 artışlı taslak: uygulanan fark = onaydan sonraki canlı − önceki canlı (artışsız); öngörü ayrı', () => {
+    const live = largeOrg();
+    const o = ops(live);
+    const meta = { paramsYear: 2026, raisePct: 10, status: 'draft' as const };
+    const a = approveSummary(live, rows, meta, o)!;
+    const after = liveSide(applyOps(live, o).state, rows).summary!;
+    const before = liveSide(live, rows).summary!;
+    expect(a.applied.total.diff).toBe(after.total.annual - before.total.annual);
+    expect(a.applied.headcount.diff).toBe(-1);
+    // ekranın (senaryo tarafının) toplam farkı = uygulanan + öngörü; öngörü canlıya yazılmaz
+    const scen = scenarioSide(live, rows, meta, o).summary!;
+    expect(a.projection).not.toBeNull();
+    expect(a.projection!.raisePct).toBe(10);
+    expect(a.projection!.diff).toBe(scen.total.annual - after.total.annual);
+    expect(a.projection!.diff).toBeGreaterThan(0);
+    expect(a.applied.total.diff + a.projection!.diff).toBe(scen.total.annual - before.total.annual);
+  });
+  it('artışsız ve aynı parametre yılı: öngörü yok, uygulanan fark ekrandaki farkla aynı', () => {
+    const live = largeOrg();
+    const o = ops(live);
+    const meta = { paramsYear: 2026, raisePct: 0, status: 'draft' as const };
+    const a = approveSummary(live, rows, meta, o)!;
+    expect(a.projection).toBeNull();
+    const scen = scenarioSide(live, rows, meta, o).summary!;
+    expect(a.applied.total.after).toBe(scen.total.annual);
+  });
+  it('başka parametre yılı (artışsız): canlı kendi yılıyla hesaplanır; yıl farkı öngörüde', () => {
+    const live = largeOrg();
+    const o = ops(live);
+    const meta = { paramsYear: 2025, raisePct: 0, status: 'draft' as const };
+    const a = approveSummary(live, rows2, meta, o)!;
+    const after = liveSide(applyOps(live, o).state, rows2).summary!;
+    expect(a.applied.total.after).toBe(after.total.annual);
+    expect(a.projection).not.toBeNull();
+    expect(a.projection!.raisePct).toBe(0);
+    expect(a.projection!.paramsYear).toBe(2025);
+  });
+  it('parametre yoksa null (tutar uydurulmaz)', () => {
+    const live = largeOrg();
+    expect(approveSummary(live, undefined, { paramsYear: 2026, raisePct: 10, status: 'draft' }, ops(live))).toBeNull();
   });
 });

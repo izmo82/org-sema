@@ -20,6 +20,7 @@ import {
   fetchScenario, keys, liveSide, scenarioSide, useLiveOrg, usePayrollParams, useScenarioDetail, useScenarioList,
   type ScenarioDetail, type ScenarioListItem, type ScenarioMeta, type Side,
 } from './data.ts';
+import { approveSummary, type ApproveSummary } from './data.ts';
 import { commitWithRetry, displayState, editReducer, effectiveOps, initialEdit, isNotFound, loadErrorOf, type DisplayState } from './model.ts';
 
 export const SCENARIO_PARAM = 'senaryo';
@@ -48,6 +49,8 @@ export interface ScenarioCtx {
   shown: Side | null;
   liveBase: Side | null;
   diff: SummaryDiff | null;
+  /** Onay iletişim kutusu: canlıya yazılacak (artışsız) fark ve canlıya yazılmayan artış öngörüsü ayrı (F1). */
+  approveSum: ApproveSummary | null;
   display: DisplayState | null;
   canEdit: boolean;
   /** Sunucuya gitmekte olan işlemler (geçici ekleme kimlikleri ve geri alınanlar). */
@@ -278,6 +281,10 @@ export function ScenarioProvider({ children }: { children: ReactNode }) {
     const b = compareTo?.summary;
     return a && b ? diffSummaries(a, b) : null;
   }, [liveBase, compareTo]);
+  const approveSum = useMemo(
+    () => (live && scenario && scenario.status === 'draft' ? approveSummary(live, rows, scenario, ops) : null),
+    [live, rows, scenario, ops],
+  );
   const display = useMemo(() => (live && scenarioView ? displayState(live, scenarioView.state) : null), [live, scenarioView]);
   const pending = useMemo(() => new Set([...edit.pendingAdds.map((p) => p.tempId), ...edit.pendingRemovals]), [edit]);
 
@@ -304,6 +311,7 @@ export function ScenarioProvider({ children }: { children: ReactNode }) {
     shown,
     liveBase,
     diff,
+    approveSum,
     display,
     canEdit,
     pending,

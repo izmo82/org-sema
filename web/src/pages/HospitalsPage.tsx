@@ -434,6 +434,9 @@ function HospitalsScreen() {
                 </Select>
               )
             )}
+            {!phone && board.length > 2 && (
+              <p className="hosp-scroll-hint"><Icon name="arrowRight" size={14} />{t('hospitals.scrollHint', { n: board.length })}</p>
+            )}
             <DragDropProvider sensors={DRAG_SENSORS} plugins={DRAG_PLUGINS} {...drag.handlers}>
               <LayoutGroup>
                 <motion.div
@@ -499,7 +502,7 @@ function HospitalsScreen() {
             open={dialog === 'approve'}
             onClose={() => setDialog(null)}
             name={scenario.name}
-            diff={diff}
+            summary={sc.approveSum}
             opCount={sc.ops.length}
             failing={sc.results.filter((r) => !r.ok).length}
             busy={busy}

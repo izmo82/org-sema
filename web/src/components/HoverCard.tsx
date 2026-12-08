@@ -111,6 +111,31 @@ function verticalPosition(anchor: Rect, card: Box, viewport: Box, minSpace: numb
   return maxHeight === undefined ? { top, left, placement } : { top, left, placement, maxHeight };
 }
 
+/**
+ * Kartın pencere koordinatında yeri, sınır öğesinin (tuval) çerçevesinde: kart tuvalin üstündeki komut satırını ve sayfa
+ * başlığını örtmez (örtseydi dokunmatikte o düğmelere ulaşmak için önce kart kapatılmalıydı). Sığmıyorsa kısılır ve içi
+ * kayar; `scrolls` görünür kaydırma ipucu içindir (Task 17 fix round 2, F2: 768'de efor listesi ipucusuz yarıda kesiliyordu).
+ */
+export function placeCard(
+  anchorWin: Rect,
+  card: Box,
+  win: Box,
+  boundary: { left: number; top: number; right: number; bottom: number } | null,
+  insetTop: number,
+  placement: Placement,
+  minSpace?: number,
+): { top: number; left: number; placement: Placement; maxHeight?: number; scrolls: boolean } {
+  const { ox, oy, vw, vh } = cardFrame(win, boundary, insetTop);
+  const rel = { top: anchorWin.top - oy, left: anchorWin.left - ox, right: anchorWin.right - ox, bottom: anchorWin.bottom - oy, width: anchorWin.width, height: anchorWin.height };
+  const pos = computePosition(rel, card, { width: vw, height: vh }, placement, minSpace === undefined ? undefined : { minSpace });
+  return { ...pos, top: pos.top + oy, left: pos.left + ox, scrolls: pos.maxHeight !== undefined };
+}
+
+/** İçi kayan kartta altta görülmemiş içerik kaldı mı (görünür kaydırma ipucu; sona gelince kalkar). */
+function markMore(c: HTMLElement): void {
+  c.classList.toggle('hovercard--more', c.scrollHeight - c.clientHeight - c.scrollTop > 1);
+}
+
 const enterOffset: Record<Placement, { x: number; y: number }> = {
   top: { x: 0, y: 6 }, bottom: { x: 0, y: -6 }, left: { x: 6, y: 0 }, right: { x: -6, y: 0 },
 };
@@ -214,24 +239,27 @@ export function HoverCard({ anchor, open: controlled, onOpenChange, placement = 
       const c = card.current;
       if (!a || !c) return;
       const b = boundary?.current?.getBoundingClientRect() ?? null;
-      const { ox, oy, vw, vh } = cardFrame({ width: window.innerWidth, height: window.innerHeight }, b, topInset?.() ?? 0);
       const r = a.getBoundingClientRect();
-      const rel = { top: r.top - oy, left: r.left - ox, right: r.right - ox, bottom: r.bottom - oy, width: r.width, height: r.height };
       // kısılmış (içi kayan) kartta yeniden ölçüm kaydırmayı sıfırlamasın
       const scrolled = c.scrollTop;
       c.style.maxHeight = '';
-      const pos = computePosition(rel, { width: c.offsetWidth, height: c.offsetHeight }, { width: vw, height: vh }, placement, minSpace === undefined ? undefined : { minSpace });
-      c.style.top = `${pos.top + oy}px`;
-      c.style.left = `${pos.left + ox}px`;
+      const pos = placeCard(r, { width: c.offsetWidth, height: c.offsetHeight }, { width: window.innerWidth, height: window.innerHeight }, b, topInset?.() ?? 0, placement, minSpace);
+      c.style.top = `${pos.top}px`;
+      c.style.left = `${pos.left}px`;
       c.style.maxHeight = pos.maxHeight ? `${pos.maxHeight}px` : '';
       c.style.overflowY = pos.maxHeight ? 'auto' : '';
+      c.classList.toggle('hovercard--scrolls', pos.scrolls);
       if (pos.maxHeight) c.scrollTop = scrolled;
+      markMore(c);
       setSide(pos.placement);
     };
     place();
     // Yalnız bağlı öğeyi yerinden oynatan kaydırma (belge ya da onu içeren kutu) yeniden konumlar. Kartın kendi içinin
     // kayması sayılmaz: sayılsaydı telefonda kısılan kartın altı (Düzenle, Dalı kapat) kaydırılınca başa sıçrardı.
-    const onScroll = (e: Event) => { if (scrollMovesTrigger(e.target, anchor.current)) place(); };
+    const onScroll = (e: Event) => {
+      if (card.current && e.target === card.current) markMore(card.current);
+      else if (scrollMovesTrigger(e.target, anchor.current)) place();
+    };
     window.addEventListener('scroll', onScroll, true);
     window.addEventListener('resize', place);
     return () => {

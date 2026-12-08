@@ -9,7 +9,7 @@
 //   <BarScope>…</BarScope>          "Kapsam" hücresinin değeri (ör. "12 hastane · 214 kişi")
 //   <BarActions>…</BarActions>      ekran eylemleri hücresi (araç çubuğu yerine)
 //   <ScenarioBar>…</ScenarioBar>    serbest alan (varsayılan ipucunun yerine)
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { t, type TrKey } from '../i18n/tr.ts';
@@ -18,7 +18,7 @@ import { useLogout, useSession } from '../session.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import {
-  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, foldTitleBlock, popScenario, pushScenario, railScrollTarget, barHint,
+  EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, foldTitleBlock, nameMinCh, popScenario, pushScenario, railScrollTarget, barHint,
   type ScenarioRef, type SlotCounts, type SlotName,
 } from './shellModel.ts';
 
@@ -143,7 +143,11 @@ function ContextCell({ scenario }: { scenario: ScenarioRef | null }) {
   const text = contextText(scenario);
   const parts = contextParts(scenario);
   return (
-    <div className={scenario ? 'title-cell title-cell--context is-scenario' : 'title-cell title-cell--context'}>
+    <div
+      className={scenario ? 'title-cell title-cell--context is-scenario' : 'title-cell title-cell--context'}
+      // geniş antette hücrenin en az genişliği (ch): adın okunur kısmı + " · Sürüm n" (Z5; shell.css)
+      style={scenario ? ({ '--ctx-min': nameMinCh(parts.name) + ` ${parts.revision ?? ''}`.length } as CSSProperties) : undefined}
+    >
       <span className="title-cell__label">{t('scenarioBar.label')}</span>
       <span className="title-cell__value" title={text}>
         {scenario ? <RevisionMark /> : <span className="context-mark" aria-hidden="true" />}

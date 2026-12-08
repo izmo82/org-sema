@@ -462,7 +462,7 @@ function ChartScreen() {
             open={dialog === 'approve'}
             onClose={() => setDialog(null)}
             name={scenario.name}
-            diff={diff}
+            summary={sc.approveSum}
             opCount={sc.ops.length}
             failing={failing}
             busy={busy}
