@@ -310,6 +310,17 @@
   .list-table .list-group__total .num,
   .list-table tfoot .list-total > * { font-size: var(--fs-xs); padding-inline: var(--s-1); }
 }
+/* 721–767, yönetici (düzenle sütunlu) liste (final fix wave Z-744; iPad mini dikey 744 px): düzenle sütunu (dokunmatikte
+   44 px) yüzünden tablo kabından ~23 px taşıyordu. Hiçbir sütun ya da öğe gizlenmez: sayfa kenar boşluğu 8 px'e iner ve
+   tutarlar Archivo'nun dar genişliğinde (%75) yazılır; punto, sütun arası (8 px) ve dokunma hedefi değişmez. 768 ve
+   üstü ile kullanıcı listesi aynı kalır. */
+@media (min-width: 721px) and (max-width: 767px) {
+  .page--list:has(.list-table--edit) { padding-inline: var(--s-2); }
+  .list-table--edit td.num,
+  .list-table--edit thead th.num,
+  .list-table--edit .list-group__total .num,
+  .list-table--edit tfoot .num { font-stretch: 75%; }
+}
 @media (max-width: 720px) {
   .list-person__button { max-width: 40vw; padding-inline: var(--s-2); }
   /* grup başlığı ve toplam etiketi kayan tabloda görünür genişlikte sarar (kesilmez) */

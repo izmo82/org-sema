@@ -309,3 +309,97 @@ test.describe('tablet genişliğinde tam (kullanıcı)', () => {
     await listFits(page, 'kullanıcı (Z15)');
   });
 });
+
+// Final fix wave Z-R1: "Hizmet verdiği hastaneler" hücresinde "·" ayırıcısı kendinden önceki öğeye yapışık: satır
+// başına ya da tek başına bir satıra düşmez (768'de 4 hastaneli kişi: "GM %25 · / MRK %25 / · KZY %25" gibi kırılıyordu).
+/** Ayırıcısı kendinden önceki metinle aynı satırda olmayanlar (yalnız sayı: ad ve tutar yazılmaz). */
+function strandedSeparators(page: Page): Promise<{ checked: number; bad: number }> {
+  return page.evaluate(() => {
+    let checked = 0, bad = 0;
+    for (const sep of document.querySelectorAll('.list-table .list-served__sep')) {
+      const sr = sep.getClientRects()[0];
+      // ayırıcıdan önce gelen son görünür metin parçası
+      const w = document.createTreeWalker(sep.closest('td')!, NodeFilter.SHOW_TEXT);
+      let prev: Text | null = null;
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        if (sep.contains(n)) break;
+        if (n.textContent?.trim() && !n.parentElement?.closest('.sr-only')) prev = n as Text;
+      }
+      if (!sr || !prev) continue;
+      const r = document.createRange();
+      r.setStart(prev, Math.max(0, prev.length - 1)); r.setEnd(prev, prev.length);
+      const pr = r.getClientRects();
+      const last = pr[pr.length - 1];
+      if (!last) continue;
+      checked++;
+      if (Math.abs(last.top - sr.top) > 2) bad++;
+    }
+    return { checked, bad };
+  });
+}
+
+// Final fix wave Z-744: tablet sığma denetimleri (Z6, Z15) 744 px'te de (768 ile telefon sınırı 720 arası; iPad mini dikey).
+async function listGapAt(page: Page): Promise<{ rows: number; minGap: number }> {
+  return page.evaluate(() => {
+    const textBox = (el: Element) => {
+      let left = Infinity, right = -Infinity;
+      const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) {
+        const p = n.parentElement;
+        if (!n.textContent?.trim() || !p || p.closest('.sr-only') || !p.checkVisibility()) continue;
+        const r = document.createRange(); r.selectNodeContents(n);
+        for (const q of r.getClientRects()) { if (q.width > 0) { left = Math.min(left, q.left); right = Math.max(right, q.right); } }
+      }
+      return right > left ? { left, right } : null;
+    };
+    let minGap = Infinity;
+    const rows = [...document.querySelectorAll('.list-table tbody tr')].filter((tr) => tr.querySelectorAll('td').length >= 6);
+    for (const tr of rows) {
+      const cells = [...tr.children].map(textBox);
+      for (let i = 0; i + 1 < cells.length; i++) {
+        const a = cells[i], b = cells[i + 1];
+        if (a && b) minGap = Math.min(minGap, b.left - a.right);
+      }
+    }
+    return { rows: rows.length, minGap };
+  });
+}
+
+test.describe('liste ayırıcı ve 744 px (yönetici)', () => {
+  seedEach('large');
+
+  test('Z-R1: 768 liste: "·" ayırıcısı kendinden önceki hastaneye yapışık', async ({ page }, info) => {
+    test.skip(!isTablet(info), 'yalnız tablet');
+    await page.goto('/liste');
+    await page.locator('.list-table tbody td').first().waitFor();
+    const r = await strandedSeparators(page);
+    expect(r.checked, 'ayırıcılar ölçüldü').toBeGreaterThan(0);
+    expect(r.bad, 'satır başına düşen "·" ayırıcısı').toBe(0);
+  });
+
+  test('Z-744: liste 744 px: yana kaymadan sığar, sütun düşmez, başlık ve tutarlar bütün, komşu hücreler arası ≥ 8 px, ayırıcı yapışık', async ({ page }, info) => {
+    test.skip(!isTablet(info), 'yalnız tablet projelerinde (dokunmatik, 744 px)');
+    await page.setViewportSize({ width: 744, height: 1024 });
+    await page.goto('/liste');
+    await listFits(page, 'yönetici 744');
+    const g = await listGapAt(page);
+    expect(g.rows, 'satırlar ölçüldü').toBeGreaterThan(5);
+    expect(g.minGap >= 8, `komşu hücre metinleri arası en az 8 px (en dar ${Math.round(g.minGap)} px)`).toBe(true);
+    expect((await strandedSeparators(page)).bad, '"·" ayırıcısı yapışık').toBe(0);
+  });
+});
+
+test.describe('liste 744 px (kullanıcı)', () => {
+  test.use({ role: 'user' });
+  seedEach('large');
+
+  test('Z-744: kullanıcı liste 744 px: yana kaymadan sığar, başlık ve tutarlar bütün, komşu hücreler arası ≥ 8 px', async ({ page }, info) => {
+    test.skip(!isTablet(info), 'yalnız tablet projelerinde (dokunmatik, 744 px)');
+    await page.setViewportSize({ width: 744, height: 1024 });
+    await page.goto('/liste');
+    await listFits(page, 'kullanıcı 744');
+    const g = await listGapAt(page);
+    expect(g.rows).toBeGreaterThan(5);
+    expect(g.minGap >= 8, `komşu hücre metinleri arası en az 8 px (en dar ${Math.round(g.minGap)} px)`).toBe(true);
+  });
+});

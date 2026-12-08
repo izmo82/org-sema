@@ -53,12 +53,15 @@ function ServedCell({ row }: { row: ListRow }) {
   return (
     <span title={full}>
       <span aria-hidden="true">
+        {/* "·" kendinden önceki hastaneye yapışık (bölünmez öğenin içinde, bölünmez boşlukla): satır sonu yalnız
+            ayırıcıdan sonra gelir, satır başına "·" düşmez (Z-R1). */}
         {row.served.map((s, i) => (
           <Fragment key={s.hospitalId}>
-            {i > 0 && <span className="list-served__sep">{' · '}</span>}
+            {i > 0 && ' '}
             <span className="list-served__item">
               <span className="list-served__code">{s.code}</span>
               {row.served.length > 1 && <span className="list-served__pct">{` ${fmt.pct(s.bp)}`}</span>}
+              {i < row.served.length - 1 && <span className="list-served__sep">{'\u00a0·'}</span>}
             </span>
           </Fragment>
         ))}
