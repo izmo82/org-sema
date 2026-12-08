@@ -13,15 +13,20 @@ görev bölümlerinde; doğrulanmamış her şey "Doğrulanmamış" bölümünde
 | Alan modeli (`packages/domain`) | evet | 75 test / 6 dosya | — | — |
 | Sunucu birim (`server/src/**/*.test.ts`) | evet | 46 test / 4 dosya | — | — |
 | API (`tests/*.test.ts`, test DB `org_sema_test`) | evet | 292 test / 11 dosya; aynı 292 test uygulama havuzu `org_sema_rw` rolüyle de | — | gerçek Entra, Azure Blob, Azure PostgreSQL |
-| Web (`web/src/**/*.test.ts`) | evet | 542 test / 42 dosya | T9–T15b görev ekranları (`task-*-screens`, `task-*-evidence`), T16 üretim paketiyle 11 rota | dokunmatik cihaz, Safari, Firefox |
+| Web (`web/src/**/*.test.ts`) | evet | 542 test / 42 dosya (T17: 552 / 44) | T9–T15b görev ekranları (`task-*-screens`, `task-*-evidence`), T16 üretim paketiyle 11 rota; T17 e2e ve envanter (yukarıda) | gerçek dokunmatik cihaz, gerçek Safari (WebKit emülasyonda doğrulandı), Firefox |
 | Dağıtım (Dockerfile) | evet | — | üretim imajı yerelde çalıştı, giriş ekranı | Azure'da çalıştırma |
 | Altyapı (Bicep) | yazıldı | — | — | **derlenmedi (az yok), dağıtılmadı** |
-| Uçtan uca (Playwright e2e) | **yok** (T17) | — | — | hepsi |
+| Uçtan uca (Playwright e2e) | evet (T17) | 67 geçti, 12 atlandı (Firefox açılmıyor) / 10 dosya | Chromium 1280/768/375 ve WebKit 1280/768 **emülasyonda doğrulandı**; envanter 127 ekran görüntüsü | gerçek cihaz, Firefox |
 
 Toplam: 65 test dosyası, 987 test, çıkış 0 (`task-16-evidence/round1-test.txt`); T16 sonu 63 dosya / 965 test
 (`pnpm-test.txt`), T16 öncesi taban 62 dosya / 955 test (`pnpm-test-baseline-c9046b1.txt`). Düzeltme turu 1'de üç eski
 testin yalnız örnek metni değişti (Z1, aşağıda nedeni); başka eski test değişmedi. Tür denetimi temiz (`round1-typecheck.txt`).
 Web derlemesi başarılı, Vite'ın 500 kB parça uyarısıyla (`round1-build.txt`).
+
+Task 17 sonu (2026-12-08): `pnpm test` 67 dosya / 997 test, çıkış 0 (`task-17-evidence/final-pnpm-test.txt`; +10 yeni
+test, eski testlerden hiçbiri değişmedi); `pnpm e2e` 67 geçti / 12 atlandı (`final-pnpm-e2e.txt`); tür denetimi temiz
+(`final-typecheck.txt`); web derlemesi 500 kB uyarısız, giriş parçası 136,45 kB (`final-web-build.txt`);
+`pnpm audit --audit-level high` temiz (`final-audit.txt`). Ayrıntı: "Uçtan uca, erişilebilirlik, performans ve envanter".
 
 ## Organizasyon şeması: kare hızı (Task 10, 2026-12-08)
 
@@ -370,6 +375,127 @@ Notlar:
 - Geliştirme veritabanı `org_sema` yeniden tohumlanmadı; eski "Engelli indirimli" örneği orada durabilir (`pnpm db:seed`).
 
 
+## Uçtan uca, erişilebilirlik, performans ve envanter (Task 17, 2026-12-08)
+
+Kanıtlar `.superpowers/sdd/2026-12-07-organizasyon-semasi/task-17-evidence/`, envanter ekran görüntüleri
+`docs/evidence/envanter/`. Bütün tarayıcılar Playwright 1.65.2 ile **emülasyon**: gerçek iPhone, iPad, Safari ya da
+dokunmatik cihazda **denenmedi** ("gerçek cihazda denenmedi").
+
+### Uçtan uca testler (`pnpm e2e`, `e2e/`)
+
+Altyapı: e2e kendi sunucularını açar (API 4390 `org_sema_test`, Vite 5390; üretim kipi 4391 + sahte Entra yardımcısı
+4392). Her test dosyası kendi tohumunu yükler. e2e API'si `TRUST_PROXY_HOPS=1` ile açılır ve her test kendi
+`X-Forwarded-For` adresini gönderir (hız sınırı kovası testler arasında paylaşılmaz; üretim kipi bu başlığa güvenmez).
+
+| Proje | Dosyalar | Sonuç (`final-pnpm-e2e.txt`) |
+|---|---|---|
+| chromium-1280 | chart, scenario, hospitals, roles, allocation, import, a11y | 16 geçti |
+| chromium-768-touch | chart, scenario, hospitals, roles | 10 geçti (dokunarak sürükleme CDP ile) |
+| chromium-375-touch | chart, scenario, hospitals, roles, a11y | 14 geçti (dokunarak sürükleme CDP ile) |
+| webkit-1280 | chart, scenario, hospitals, roles, allocation, import | 12 geçti |
+| webkit-768-touch | chart, scenario, hospitals, roles | 10 geçti (sürükleme fareyle, aşağıda) |
+| firefox-1280 | chart, scenario, hospitals, roles, allocation, import | 12 **atlandı** (aşağıda) |
+| reduced-motion (Chromium 1280) | motion | 2 geçti |
+| prod-dist (Chromium 1280, üretim kipi) | csp | 3 geçti |
+| **Toplam** | | **67 geçti, 12 atlandı, 0 başarısız** (7,3 dk) |
+
+Atlananlar ve nedenleri:
+- **firefox-1280:** Firefox 159 bu makinede (macOS 27) açılmıyor; yapılandırma açılışta yoklar, testler nedeniyle birlikte
+  atlanır (`E2E_FIREFOX_BROKEN`). Firefox **hiç denenmedi**.
+- **WebKit dokunmatik (768):** Playwright WebKit'te dokunma hareketi (touchstart/move) üretemiyor; sürükleme WebKit'te fareyle,
+  dokunarak sürükleme yalnız Chromium'da (CDP `Input.dispatchTouchEvent`). Hastanelerde WebKit dokunmatikte taşıma
+  "Başka hastaneye taşı…" menüsüyle.
+- **Telefon (375):** küçük tohumda bile departman kartlarının hepsi ilk ekrana sığmaz (tasarım: `viewport.ts`
+  `departmentsFloor`); test dokunarak kaydırıp son kartı tuvale getirir. Senaryo sürüklemesinde kaynak ve hedef aynı anda
+  görünmüyorsa kamera dokunarak kaydırılır (`framePair`).
+
+### Erişilebilirlik (axe-core 4.14.1, `e2e/a11y.spec.ts`)
+
+WCAG 2.0/2.1/2.2 A ve AA kuralları; Chromium 1280 ve 375 dokunmatikte giriş, tüm canlı ekranlar, yönetim ekranları,
+senaryo kipi (şema, kişi düzeyi, bilgi kartı, hastaneler), yeni senaryo iletişim kutusu, dağıtım sonucu; yönetici ve
+kullanıcı. **Ciddi/kritik ihlal 0; başka etkide de ihlal 0** (`a11y-chromium-1280.json`, `a11y-chromium-375-touch.json`).
+
+### Azaltılmış hareket (`e2e/motion.spec.ts`, proje `reduced-motion`)
+
+`requestAnimationFrame` ile her karede kamera katmanı, düğümler, sayaçlar ve sürükleme kopyası örneklenir; en uzun
+kesintisiz hareket ölçülür (örnekleme payı tek kare, 17 ms). Azaltılmış harekette sayaç 0 ms (anlık), bırakma oturması
+67 ms; denetim bağlamında (hareket tercihi yok) aynı adımlar 317 ms ve 617 ms (ölçümün boş olmadığını gösterir). Sayaçlar
+her iki bağlamda tam biçimli son değere oturur (görünen metin = ekran okuyucu metni).
+
+### Üretim paketi CSP (`e2e/csp.spec.ts`, proje `prod-dist`)
+
+API üretim kipinde `web/dist`'i sunar; `FRONT_DOOR_ID` yok, geliştirme girişi 404, giriş sahte Entra ile. Yönetici ve
+kullanıcıyla her ekran ve etkileşim (bilgi kartı, yeni senaryo, fark ayrıntısı, dağıtım, Excel indirme): **CSP ihlali 0,
+yakalanmamış hata 0**; HTML'de CSP başlığı, HTML ve `/api` yanıtlarında `no-store`.
+
+### Bu görevde bulunan ve düzeltilen hatalar (önce kırmızı test)
+
+| # | Hata | Düzeltme | Kırmızı / yeşil |
+|---|---|---|---|
+| D1 | Şema düğümlerinin erişilebilir adı görünen metni içermiyordu (WCAG 2.5.3, axe `label-content-name-mismatch`, ciddi; her şema ekranında) | `web/src/chart/nodeLabel.ts`: ad görünen sırayla başlar, tür/tam maliyet/fark/gizli öğeler parantez içinde korunur; kart parçaları arasında boşluk; baş harf rozeti CSS `::before` ile | `nodeLabel.test.ts` (9 test): `defect1-label-in-name-RED/GREEN.txt`, `defect1b-…`; e2e `defect1-a11y-e2e-RED.txt` → a11y yeşil |
+| D2 | Üretim paketinde katı CSP altında `script-src eval` ihlali (zod v4 nesne şeması kurulurken `new Function` yoklaması); yönetici ve kullanıcı ekranlarında | `web/src/zodConfig.ts` (`z.config({ jitless: true })`), `main.tsx`'in ilk içe aktarımı | `zodConfig.test.ts`: `defect2-zod-jitless-unit-RED/GREEN.txt`; e2e `defect2-csp-zod-eval-RED/GREEN.txt` |
+
+Eski testlerden hiçbiri değişmedi.
+
+### Performans
+
+**Paket boyutu** (`web-build-before.txt` → `final-web-build.txt`): giriş parçası 1.065,19 kB (gzip 323,72 kB) →
+136,45 kB (gzip 41,44 kB). Ekranlar `React.lazy` ile ayrı parçalarda (yüklenirken ana alanda "Yükleniyor", parça
+yüklenemezse ağ hatası + "Yeniden dene"); `react`/`react-router` (256,73 kB) ve `motion` (173,85 kB) ayrı, uzun
+önbelleklenen parçalarda. zod ve `@os/*` bilerek giriş tarafında (D2: ayar şemalardan önce çalışmalı). Vite'ın 500 kB
+uyarısı yok. Üretim CSP taraması bölünmüş paketle yeşil.
+
+**Kare hızı** (`tests/perf/chart-fps.ts`, Task 10 yöntemi; e2e Vite geliştirme sunucusu, büyük tohum, Chromium 1280×800;
+`perf-chart-fps-chromium.txt`, `perf-chart-fps-chromium-cpu4.txt`):
+
+| Senaryo | ort. fps | p95 kare | >33 ms | ort. fps (CPU ×4) | >33 ms (CPU ×4) |
+|---|---|---|---|---|---|
+| Kaydırma, genel bakış | 60 | 16,8 ms | 0 | 60 | 0 |
+| Tekerlek yakınlaştırma (ayrıntı geçişleriyle) | 59,5 | 16,7 ms | 2 | 57,3 | 5 |
+| Kaydırma, kişi ayrıntısı | 60 | 16,7 ms | 0 | 60 | 0 |
+| Tekerlek yakınlaştırma, kişi ayrıntısından | 60 | 16,7 ms | 0 | 59,5 | 1 |
+| Filtreli şema | 59,7 | 16,8 ms | 1 | 58,7 | 3 |
+| **Senaryoda kart sürükleme (200 kişi)** | **60** | 16,7 ms | 0 | **59,9** | 0 |
+
+Dokunmatik (iki parmak) kare hızı ve gerçek GPU ölçülmedi.
+
+### Bağımlılık denetimi
+
+`pnpm audit --audit-level high`: temiz (`final-audit.txt`). Yeni çıkan yüksek düzey `unzipper` (Zip Slip,
+GHSA-2756-j7rr-9464; `exceljs>unzipper@0.10`) için `pnpm-workspace.yaml`'a `'exceljs>unzipper': ^0.12.4` eklendi (sunucu
+Excel'i `wb.xlsx.load` ile JSZip üzerinden okur; unzipper yalnız kullanılmayan akış okuyucusunda, 0.12'de aynı API).
+Kalan **orta** düzey: `glob` (`exceljs>archiver>…>archiver-utils>glob@7`, Excel yazma yolu; `glob` dizin taraması
+kullanılmıyor) — bilinen sınır. **semgrep ve gitleaks: çalıştırılmadı (araç yok).**
+
+### Envanter yürüyüşü (kullanıcının ilk isteği)
+
+`e2e/inventory.spec.ts`, `ENVANTER=1 pnpm e2e --project 'envanter-*'`: Chromium 1280 (fare), 768 dokunmatik, 375
+dokunmatik; büyük (200 kişi) ve küçük (8 kişi) tohum; yönetici ve kullanıcı. 27/27 geçti (`envanter-run.txt`); her adımın
+neyi doğruladığı `envanter-envanter-<proje>.json`. Yürüyüş e2e yığınında (`org_sema_test`, aynı tohum betiği) yapıldı;
+`org_sema` ayrıca büyük tohumla yeniden yüklendi (`org-sema-seed-large.txt`). Ekran görüntüsü alınmadan önce sayaçların
+son değerine oturması beklenir. Dosya adı `<rol>-<genişlik>-<no>-<madde>.png`; aşağıda 1280 yolu, aynı ad `-768-` ve
+`-375-` ile de var (istisnalar belirtildi).
+
+| Madde | Ekran görüntüsü (`docs/evidence/envanter/`) | Durum |
+|---|---|---|
+| İlk ekran şema | `admin-1280-01-sema-ilk-ekran.png` | emülasyonda doğrulandı |
+| Departman üzerine gelince: görev (sorumlu), hizmet verilen hastaneler, maliyet | `admin-1280-02-departman-bilgi-karti.png` | emülasyonda doğrulandı (dokunmatikte dokunuşla) |
+| Birim: aynı | `admin-1280-03-birim-bilgi-karti.png` | emülasyonda doğrulandı |
+| Kişi kartları baş harf rozetiyle; üzerine gelince unvan, maliyet, başlangıç | `admin-1280-04-kisi-kartlari-bas-harf.png`, `admin-1280-05-kisi-bilgi-karti.png` | emülasyonda doğrulandı |
+| 5–10 kişi ve 200 kişi | `admin-1280-28-sema-kucuk-tohum.png`, `admin-1280-29-kucuk-tohum-bilgi-karti.png`, `user-1280-37-sema-kucuk-tohum.png`; 200 kişi: 01–05 | emülasyonda doğrulandı |
+| Sürükle-bırak taşıma / ekleme, özet revizyonu | `admin-1280-09-senaryo-taslak.png`, `-10-senaryo-surukle-birak-tasima.png`, `-11-senaryo-degisiklik-listesi.png`, `-11b-senaryo-fark-ozeti.png`, `-12-senaryo-kisi-ekle-net-maliyet.png`, `-13-senaryo-kisi-eklendi.png` | emülasyonda doğrulandı; 375'te küçük tohumla (büyük tohumda telefon tuvaline birlikte sığan taşınabilir çift bulunamadı), 200 kişide sürükleme 1280 ve 768 dokunmatikte |
+| Birim filtresi ve liste | `admin-1280-06-sema-birim-filtresi.png`, `-07-liste-birime-gore.png`, `-08-liste-birim-filtresi.png` | emülasyonda doğrulandı (dar ekranda çip yerine "Filtre 1 seçili") |
+| Hastane kadro listesi ve hastaneler arası taşıma | `admin-1280-17-hastaneler-kadro-maliyet.png`, `-18-hastane-tasima-iletisim.png`, `-19-hastane-tasindi.png` | emülasyonda doğrulandı (yürüyüşte menüyle; sürükleme `e2e/hospitals.spec.ts`) |
+| Kişi başına hastane efor %; hastane maliyeti; dağıtıcı tek tık | `admin-1280-20-efor-yuzdesi-hastane-basina.png`, `-17-…` (kadro ve efor payı maliyeti), `-21-dagitim-kurulum.png`, `-22-dagitim-sonuc-tek-tik.png` | emülasyonda doğrulandı |
+| Net → işveren maliyeti ×12 ("Yıllık maliyet (12 ay)") | `admin-1280-12-senaryo-kisi-ekle-net-maliyet.png` (önizleme), `-23-bordro-parametreleri.png`, kartlar 02/03/05 | emülasyonda doğrulandı; gerçek bordroyla karşılaştırılmadı |
+| Yıllık ücret artışı | `admin-1280-14-senaryo-ucret-artisi.png` (375: `admin-375-14a-senaryo-ucret-artisi-alani.png`) | emülasyonda doğrulandı |
+| Senaryo taslak → onay | `admin-1280-15-senaryo-onay-iletisim.png`, `-16-senaryo-onaylandi-canli.png` | emülasyonda doğrulandı (onaydan sonra taşınan ve eklenen kişi canlıda) |
+| Roller (kullanıcı her şeyi görür, hiçbir şeyi değiştiremez) | `user-1280-30-sema-bilgi-karti.png` … `user-1280-36-yonetim-ret.png`, `user-1280-37-…` | emülasyonda doğrulandı (görünür yazma denetimi 0; doğrudan API yazması 403) |
+| Excel içe aktarma | `admin-1280-24-ice-aktar-baslangic.png`, `-25-ice-aktar-hatalar.png`, `-26-ice-aktar-onizleme.png`, `-27-ice-aktar-tamamlandi.png` | emülasyonda doğrulandı |
+| Borçlu yakalamalar (T15b): işe giriş hastane yok; departman + hastane yok; "Hastane ekle" yolu | `admin-1280-ise-giris-hastane-yok.png`, `admin-1280-ise-giris-departman-hastane-yok.png`, `admin-1280-ise-giris-hastane-ekle-iletisim.png`, `admin-1280-ise-giris-hastane-eklendi-geri-donus.png` | emülasyonda doğrulandı: "Hastane ekle" hastane ekleme kutusunu açar; kaydedince aynı ekrana (liste) dönülür, işe giriş engeli kalkar |
+
+Eksik madde yok. Gerçek cihazda hiçbir madde denenmedi.
+
 ## Doğrulanmamış
 
 CLAUDE.md'den taşındı (Task 16):
@@ -417,8 +543,13 @@ Task 16 sonunda da doğrulanmamış olanlar:
 - **Saklama zamanlayıcısı:** 24 saatlik tetik çalışan bir süreçte gözlemlenmedi.
 - **Cihaz / tarayıcı:** gerçek dokunmatik cihaz, Safari ve Firefox denenmedi (tüm yürüyüşler Chromium; dokunma CDP ile
   benzetildi).
-- **Uçtan uca testler:** Playwright e2e yok (T17). `docs/TRACEABILITY.csv`'deki e2e sütunu plandır.
-- **CI araçları yerelde:** semgrep ve gitleaks bu makinede çalıştırılmadı; yalnız `.github/workflows/ci.yml` tanımı var.
+  T17: WebKit (Safari motoru) 1280 ve 768 dokunmatik ile Chromium 768/375 dokunmatik Playwright'ta **emülasyonda
+  doğrulandı**; gerçek iPhone/iPad/Safari ve dokunmatik cihazda **denenmedi**. Firefox bu makinede açılmıyor, **denenmedi**.
+  WebKit'te dokunarak sürükleme üretilemiyor (fareyle sınandı).
+- ~~**Uçtan uca testler:** Playwright e2e yok (T17).~~ T17'de yazıldı ve geçiyor (yukarıda); `docs/TRACEABILITY.csv`'nin
+  e2e sütunu artık gerçek dosyaları gösterir. Envanter yürüyüşü e2e yığınında (`org_sema_test`) yapıldı.
+- **CI araçları yerelde:** semgrep ve gitleaks bu makinede çalıştırılmadı; yalnız `.github/workflows/ci.yml` tanımı var. T17: yine
+  çalıştırılmadı (araç yok).
 - **Hukuk:** `docs/KVKK.md` hukuki dayanak sütunu "avukat onayı bekler"; aydınlatma metni yok; özel durum alanı (m.6 riski)
   açık karar (ipucu ve şablondaki sağlık örneği kaldırıldı; alanın kendisi ve hukuki karar duruyor).
 
@@ -610,3 +741,13 @@ Task 16 (bu görev)
 - Spec "Cloud" maddesi SPA için Static Web Apps ya da Front Door + Blob, fotoğraf için kısa ömürlü SAS önerir; burada SPA ve
   fotoğraflar API kapsayıcısından sunulur (tek köken, CSP `'self'`, SAS yok; CLAUDE.md "API fotoğrafı kendi üzerinden
   sunar") — son dal incelemesinde değerlendirilecek.
+
+Task 17
+- Telefonda (375) büyük tohumda senaryo tuvaline (≈375×256) birlikte sığan taşınabilir kişi çifti bulunamadı; envanter
+  yürüyüşü telefonda küçük tohumla sürükledi (e2e `scenario.spec.ts` zaten küçük tohum). Büyük yapıda telefonda sürükleme
+  kullanılabilirliği gerçek cihazda değerlendirilmeli — son dal incelemesinde değerlendirilecek.
+- İletişim kutusu (ör. senaryoda "Kişi ekle", telefonda "Ücret artışı") kapanınca odak şemadaki düğüme döner ve odakla
+  açılan bilgi kartı telefonda komut çubuğunun üstünü kaplar; Esc ile kapanır — son dal incelemesinde değerlendirilecek.
+- `pnpm audit` orta düzey `glob@7` (`exceljs>archiver>…>archiver-utils`, Excel yazma yolu; dizin taraması kullanılmıyor) —
+  exceljs güncellemesi ya da override son dal incelemesinde değerlendirilecek.
+- e2e Firefox projesi bu makinede atlanıyor (Firefox 159 macOS 27'de açılmıyor); CI'da ya da başka makinede koşulmalı.
