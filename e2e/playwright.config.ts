@@ -1,0 +1,100 @@
+// Uçtan uca testler: `pnpm e2e`. Üç sunucu açılır (geliştirme portlarından ayrı; 4380/5380'deki bir geliştirme oturumu
+// bozulmaz):
+//   - API geliştirme kipinde 127.0.0.1:4390 (dev-login açık), Vite 5390 (/api → 4390),
+//   - API üretim kipinde 127.0.0.1:4391: derlenmiş web/dist, gerçek CSP, giriş yalnız Entra (sahte sağlayıcı).
+// Veritabanı org_sema_test (paylaşılan): tek işçi, testler sırayla. Her spec dosyası gereken tohumu (`small` 8 kişi,
+// `large` 200 kişi) kendisi yükler; e2e/support/global-setup.ts göç + kullanıcıları hazırlar.
+// Projeler: masaüstü Chromium 1280; Chromium 768 ve 375 dokunmatik; WebKit 1280 ve 768 dokunmatik; Firefox 1280;
+// azaltılmış hareket (Chromium); üretim paketi + CSP (Chromium).
+// Envanter yürüyüşü (ekran görüntüleri docs/evidence/envanter/) yalnız ENVANTER=1 ile: `ENVANTER=1 pnpm e2e --project envanter`.
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { defineConfig, devices, firefox } from '@playwright/test';
+import { API_PORT, BASE, DB_URL, PROD_BASE, PROD_PORT, ROOT, WEB_PORT } from './support/env.ts';
+
+const reuse = process.env.E2E_REUSE === '1';
+
+/**
+ * Firefox yoklaması: Playwright'ın Firefox'u başsız, boş profille bir kez açılır. Açılamazsa (bu makinede macOS 27 +
+ * Firefox 159: "Could not find profile folder") Firefox projesindeki testler nedeniyle birlikte atlanır (fixtures.ts).
+ */
+function probeFirefox(): string {
+  if (process.env.E2E_FIREFOX_BROKEN !== undefined) return process.env.E2E_FIREFOX_BROKEN;
+  const dir = mkdtempSync(join(tmpdir(), 'e2e-ff-'));
+  try {
+    const r = spawnSync(firefox.executablePath(), ['-no-remote', '-headless', '-profile', dir, '--screenshot', join(dir, 'p.png'), 'about:blank'], { encoding: 'utf8', timeout: 30_000 });
+    if (r.status === 0) return '';
+    return (r.stderr || r.error?.message || `çıkış ${r.status}`).split('\n').filter((l) => l.trim() && !l.includes('headless mode')).join(' ').slice(0, 200);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+process.env.E2E_FIREFOX_BROKEN = probeFirefox();
+const common = { locale: 'tr-TR', timezoneId: 'Europe/Istanbul', baseURL: BASE, deviceScaleFactor: 1 } as const;
+
+/** Her tarayıcı projesinde koşan çekirdek: şema, senaryo (fare/dokunma + klavye), hastaneler, roller. */
+const CORE = ['chart.spec.ts', 'scenario.spec.ts', 'hospitals.spec.ts', 'roles.spec.ts'];
+/**
+ * Dağıtım (Excel indirme) ve içe aktarma (dosya yükleme) tarayıcıdan bağımsız sunucu yollarını sınar: masaüstü Chromium,
+ * WebKit ve Firefox 1280. Dokunmatik projelerde koşmaz (aynı akış; düzen 15b yürüyüşlerinde 768/375'te görüldü).
+ * Erişilebilirlik (axe): Chromium 1280 ve 375 (düzen farklı); axe kuralları motor bağımsız.
+ */
+const DESKTOP = [...CORE, 'allocation.spec.ts', 'import.spec.ts'];
+
+export default defineConfig({
+  testDir: '.',
+  outputDir: '../test-results',
+  fullyParallel: false,
+  workers: 1,
+  retries: 0,
+  timeout: 90_000,
+  expect: { timeout: 10_000 },
+  reporter: [['list'], ['json', { outputFile: '../test-results/e2e-results.json' }]],
+  globalSetup: './support/global-setup.ts',
+  use: { ...common, trace: 'retain-on-failure', screenshot: 'only-on-failure', acceptDownloads: true },
+  projects: [
+    { name: 'chromium-1280', testMatch: [...DESKTOP, 'a11y.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 } } },
+    { name: 'chromium-768-touch', testMatch: CORE, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true } },
+    { name: 'chromium-375-touch', testMatch: [...CORE, 'a11y.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },
+    { name: 'webkit-1280', testMatch: DESKTOP, use: { ...devices['Desktop Safari'], ...common, viewport: { width: 1280, height: 800 } } },
+    { name: 'webkit-768-touch', testMatch: CORE, use: { ...devices['Desktop Safari'], ...common, viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true } },
+    { name: 'firefox-1280', testMatch: DESKTOP, use: { ...devices['Desktop Firefox'], ...common, viewport: { width: 1280, height: 800 } } },
+    { name: 'reduced-motion', testMatch: ['motion.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' } },
+    { name: 'prod-dist', testMatch: ['csp.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, baseURL: PROD_BASE, viewport: { width: 1280, height: 800 } } },
+    ...(process.env.ENVANTER === '1'
+      ? [{ name: 'envanter', testMatch: ['inventory.spec.ts'], timeout: 1_800_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 } } }]
+      : []),
+  ],
+  webServer: [
+    {
+      name: 'api',
+      command: 'node server/src/main.ts',
+      cwd: ROOT,
+      url: `http://127.0.0.1:${API_PORT}/api/health`,
+      reuseExistingServer: reuse,
+      timeout: 60_000,
+      env: { NODE_ENV: 'development', PORT: String(API_PORT), DATABASE_URL: DB_URL, PUBLIC_URL: BASE, PAY_ENC_KEY: '', WEB_DIST_DIR: '', FRONT_DOOR_ID: '' },
+    },
+    {
+      name: 'web',
+      command: `pnpm --filter ./web exec vite --port ${WEB_PORT} --strictPort`,
+      cwd: ROOT,
+      url: BASE,
+      reuseExistingServer: reuse,
+      timeout: 60_000,
+      env: { E2E_API_PORT: String(API_PORT) },
+    },
+    {
+      name: 'prod',
+      // Paket her koşuda yeniden derlenir: CSP denetimi güncel kodla yapılır.
+      command: 'pnpm --filter ./web build && node e2e/support/prod-server.ts',
+      cwd: ROOT,
+      url: `http://127.0.0.1:${PROD_PORT}/api/health`,
+      reuseExistingServer: reuse,
+      timeout: 120_000,
+      env: { NODE_ENV: 'production' },
+    },
+  ],
+});

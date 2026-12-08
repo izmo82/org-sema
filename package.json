@@ -12,12 +12,13 @@
     "admin:add": "node server/src/cli/addAdmin.ts",
     "dev:api": "node --watch server/src/main.ts",
     "dev:web": "pnpm --filter ./web dev",
-    "e2e": "playwright test",
+    "e2e": "playwright test -c e2e/playwright.config.ts",
     "audit:deps": "pnpm audit --audit-level high",
-    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json --noEmit && tsc -p e2e/tsconfig.json --noEmit",
     "test": "vitest run"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@os/cost": "workspace:*",
     "@os/domain": "workspace:*",
     "@playwright/test": "^1.65.2",
