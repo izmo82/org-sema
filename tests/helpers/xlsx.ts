@@ -28,6 +28,8 @@ export interface BookSpec {
   numFmt?: Record<string, string>;
   /** Bu sayfalar dosyaya hiç eklenmez. */
   omit?: SheetName[];
+  /** Personel sayfasına 14. sütun başlığı eklenir (isteğe bağlı ARGE % sütunu); satırlar `personRow({ arge })` ile gelir. */
+  personelExtraHeader?: string;
 }
 
 /** Başlık satırı + verilen satırlar; `undefined` hücre boş kalır. */
@@ -36,7 +38,7 @@ export async function buildBook(spec: BookSpec): Promise<Buffer> {
   for (const name of Object.keys(HEADERS) as SheetName[]) {
     if (spec.omit?.includes(name)) continue;
     const ws = wb.addWorksheet(name);
-    ws.addRow([...HEADERS[name]]);
+    ws.addRow([...HEADERS[name], ...(name === 'Personel' && spec.personelExtraHeader !== undefined ? [spec.personelExtraHeader] : [])]);
     for (const r of spec[name] ?? []) ws.addRow(r);
   }
   for (const [ref, fmt] of Object.entries(spec.numFmt ?? {})) {
@@ -68,10 +70,12 @@ export function sheetRows(wb: ExcelJS.Workbook, name: string): Cell[][] {
 /** Tipik geçerli bir kişi satırı (Personel sütun sırasıyla). */
 export function personRow(o: {
   no: string; first?: Cell; last?: Cell; title?: string; dept: string; unit?: string | null; manager?: string | null;
-  hospital: string; start?: Cell; payType?: string; amount?: Cell; sgk?: Cell; special?: string | null;
+  hospital: string; start?: Cell; payType?: string; amount?: Cell; sgk?: Cell; special?: string | null; arge?: Cell;
 }): Cell[] {
-  return [
+  const row: Cell[] = [
     o.no, o.first ?? 'Ad', o.last ?? 'Soyad', o.title ?? 'Uzman', o.dept, o.unit ?? null, o.manager ?? null, o.hospital,
     o.start ?? '01.03.2019', o.payType ?? 'Net', o.amount ?? '30.000,00', o.sgk ?? 'Hayır', o.special ?? null,
   ];
+  if (o.arge !== undefined) row.push(o.arge);
+  return row;
 }

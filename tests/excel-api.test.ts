@@ -66,6 +66,16 @@ describe('GET /api/excel/template', () => {
     expect(wb.worksheets.map((w) => w.name)).toContain('Açıklama');
     expect((await get('/api/excel/template', user)).statusCode).toBe(403);
   });
+
+  it('Personel başlığında 14. hücre "ARGE %" (isteğe bağlı sütun); şablon hatasız içe aktarılır', async () => {
+    const r = await get('/api/excel/template', admin);
+    const wb = await readBook(r.rawPayload);
+    const head = sheetRows(wb, 'Personel')[0]!;
+    expect(head).toHaveLength(14);
+    expect(head[13]).toBe('ARGE %');
+    const help = sheetRows(wb, 'Açıklama').flat().filter((x) => typeof x === 'string').join('\n');
+    expect(help).toContain('ARGE %');
+  });
 });
 
 describe('POST /api/excel/import/preview', () => {
@@ -358,6 +368,40 @@ describe('GET /api/excel/staff', () => {
     const au = await auditRows(db, 'excel.export');
     expect(au).toHaveLength(1);
     expect(au[0]!.detail).toEqual({ kind: 'staff', rows: 8 });
+  });
+
+  it('ARGE % sütunu var; dışa aktarılan değerler yeniden içe aktarılınca rdBp aynı (gidiş-dönüş)', async () => {
+    const org = await getOrg(t.app, admin);
+    const a = org.people.find((x) => x.employeeNo === 'S000103')!;
+    const b = org.people.find((x) => x.employeeNo === 'S000104')!;
+    for (const [p, rdBp] of [[a, 4000], [b, 1250]] as const) {
+      const pr = await t.app.inject({ method: 'PATCH', url: `/api/people/${p.id}`, headers: admin.headers, payload: { rdBp } });
+      expect(pr.statusCode, pr.body).toBe(200);
+    }
+    const r = await get('/api/excel/staff');
+    const wb = await readBook(r.rawPayload);
+    const ws = wb.getWorksheet('Personel')!;
+    const rows = sheetRows(wb, 'Personel');
+    const header = rows[0]!;
+    const noCol = header.indexOf('Sicil No');
+    const argeCol = header.indexOf('ARGE %');
+    expect(argeCol).toBeGreaterThan(-1);
+    // Dışa aktarılan her kişinin ARGE değerini içe aktarma dosyasına olduğu gibi (değer + hücre biçimi) taşı.
+    const people = rows.map((x, i) => ({ x, i })).filter(({ x }) => typeof x[noCol] === 'string' && /^S\d+$/.test(x[noCol] as string));
+    expect(people).toHaveLength(8);
+    const spec: BookSpec = {
+      Hastaneler: [['GM', 'Genel Müdürlük', 'Evet', 0]], Departmanlar: [], Birimler: [], personelExtraHeader: 'ARGE %', numFmt: {},
+      Personel: people.map(({ x }) => personRow({ no: x[noCol] as string, dept: 'Bilgi Teknolojileri', hospital: 'GM', arge: x[argeCol] ?? null })),
+    };
+    people.forEach(({ i }, k) => { spec.numFmt![`Personel!N${k + 2}`] = ws.getRow(i + 1).getCell(argeCol + 1).numFmt; });
+    const { parseWorkbook } = await import('../server/src/excel/parse.ts');
+    const parsed = await parseWorkbook(await buildBook(spec));
+    expect(parsed.errors).toEqual([]);
+    const got = new Map(parsed.org.people.map((p) => [p.employeeNo, p.rdBp]));
+    const want = new Map((await getOrg(t.app, admin)).people.map((p) => [p.employeeNo, p.rdBp]));
+    expect(got.get('S000103')).toBe(4000);
+    expect(got.get('S000104')).toBe(1250);
+    for (const [no, bp] of got) expect(bp, no).toBe(want.get(no));
   });
 
   it('senaryo: artış oranıyla yıllık maliyet büyür; bilinmeyen senaryo 404', async () => {

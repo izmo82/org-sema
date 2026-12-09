@@ -35,7 +35,7 @@ const P = COLS.people;
 const FIELD_LABELS: [keyof Person, string][] = [
   ['employeeNo', 'Sicil No'], ['firstName', 'Ad'], ['lastName', 'Soyad'], ['title', 'Görev'], ['departmentId', 'Departman'],
   ['unitId', 'Birim'], ['managerId', 'Yönetici Sicil No'], ['payrollHospitalId', 'Kadro Hastanesi Kodu'], ['startDate', 'İşe Başlama'],
-  ['payType', 'Ücret Tipi'], ['payAmount', 'Tutar'], ['sgkIncentive', 'SGK Teşviki'], ['specialCase', 'Özel Durum'],
+  ['payType', 'Ücret Tipi'], ['payAmount', 'Tutar'], ['sgkIncentive', 'SGK Teşviki'], ['specialCase', 'Özel Durum'], ['rdBp', 'ARGE %'],
 ];
 const effortKey = (e: EffortShare[]) => e.map((x) => `${x.hospitalId}:${x.bp}`).sort().join(',');
 const pct = (bp: number) => (bp / 100).toLocaleString('tr-TR', { maximumFractionDigits: 2 });
@@ -144,9 +144,9 @@ export function mergeImport(
     if (old) {
       p = stateById.get(old.id)!;
       if (!old.active) reactivated.push(r.employeeNo);
-      Object.assign(p, fields, { sgkIncentive: r.sgkIncentive ?? old.sgkIncentive });
+      Object.assign(p, fields, { sgkIncentive: r.sgkIncentive ?? old.sgkIncentive, rdBp: r.rdBp ?? old.rdBp });
     } else {
-      p = { ...fields, id: newId(), sgkIncentive: r.sgkIncentive ?? false, hasPhoto: false, effort: [], rdBp: 0 };
+      p = { ...fields, id: newId(), sgkIncentive: r.sgkIncentive ?? false, hasPhoto: false, effort: [], rdBp: r.rdBp ?? 0 };
       s.people.push(p);
       stateById.set(p.id, p);
     }

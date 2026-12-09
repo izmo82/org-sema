@@ -4,7 +4,7 @@ import type { OrgState } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import { buildBook, personRow, readBook, sheetRows } from '../../../tests/helpers/xlsx.ts';
 import { safeCell } from './export.ts';
-import { parseWorkbook, toBool, toIsoDate, toKurus, toPayType } from './parse.ts';
+import { parseWorkbook, toBool, toIsoDate, toKurus, toPayType, toRdBp } from './parse.ts';
 import { buildTemplate } from './template.ts';
 import { mergeImport } from './validate.ts';
 import { assertSafeXlsx } from './zip.ts';
@@ -407,7 +407,7 @@ describe('şablon', () => {
     expect(wb.worksheets.map((w) => w.name)).toEqual(['Hastaneler', 'Departmanlar', 'Birimler', 'Personel', 'Efor', 'Açıklama']);
     expect(sheetRows(wb, 'Personel')[0]).toEqual([
       'Sicil No', 'Ad', 'Soyad', 'Görev', 'Departman', 'Birim', 'Yönetici Sicil No', 'Kadro Hastanesi Kodu',
-      'İşe Başlama (GG.AA.YYYY)', 'Ücret Tipi', 'Tutar (₺, aylık)', 'SGK Teşviki (Evet/Hayır)', 'Özel Durum',
+      'İşe Başlama (GG.AA.YYYY)', 'Ücret Tipi', 'Tutar (₺, aylık)', 'SGK Teşviki (Evet/Hayır)', 'Özel Durum', 'ARGE %',
     ]);
     const help = sheetRows(wb, 'Açıklama').flat().filter((x) => typeof x === 'string').join('\n');
     expect(help).toContain('TC kimlik');
@@ -452,5 +452,106 @@ describe('işe başlama boş bırakılabilir (kullanıcı kararı 2026-12-09)', 
     const byNo = new Map(r.state.people.map((p) => [p.employeeNo, p]));
     expect(byNo.get('S1')!.startDate).toBe('2015-01-01');
     expect(byNo.get('S2')!.startDate).toBeNull();
+  });
+});
+
+describe('isteğe bağlı ARGE % sütunu (14. sütun)', () => {
+  const DEPT = 'Bilgi Teknolojileri';
+  const liveWith = (rdBp: number): OrgState => ({
+    version: 1, rootName: 'Genel Müdürlük',
+    hospitals: [{ id: 'h-gm', code: 'GM', name: 'Genel Müdürlük', isDistributor: false, sortOrder: 0 }],
+    departments: [{ id: 'd-bt', name: DEPT, description: '', accent: '', headPersonId: null }],
+    units: [],
+    people: [{ id: 'p-1', employeeNo: 'S1', firstName: 'Ali', lastName: 'Kaya', title: 'Müdür', payType: 'net', payAmount: 3_000_000,
+      sgkIncentive: false, specialCase: null, departmentId: 'd-bt', unitId: null, managerId: null, payrollHospitalId: 'h-gm',
+      startDate: '2015-01-01', hasPhoto: false, active: true, effort: [{ hospitalId: 'h-gm', bp: 10000 }], rdBp }],
+  });
+  const base = { Hastaneler: [['GM', 'Genel Müdürlük', 'Hayır', 0]], Departmanlar: [[DEPT, '', null]], Birimler: [] };
+
+  it('Personel 13 sütun: hata yok, rdBp null', async () => {
+    const { org, errors } = await parseWorkbook(await buildBook({
+      ...base, Personel: [personRow({ no: 'S1', dept: DEPT, hospital: 'GM' }), personRow({ no: 'S2', dept: DEPT, hospital: 'GM' })],
+    }));
+    expect(errors).toEqual([]);
+    expect(org.people.map((p) => p.rdBp)).toEqual([null, null]);
+  });
+
+  it('Personel 14 sütun ARGE %: "40" → 4000, "%12,5" → 1250, 0,25 (yüzde hücre) → 2500, 0 → 0, boş → null', async () => {
+    const { org, errors } = await parseWorkbook(await buildBook({
+      ...base, personelExtraHeader: 'ARGE %',
+      Personel: [
+        personRow({ no: 'S1', dept: DEPT, hospital: 'GM', arge: '40' }),
+        personRow({ no: 'S2', dept: DEPT, hospital: 'GM', arge: '%12,5' }),
+        personRow({ no: 'S3', dept: DEPT, hospital: 'GM', arge: 0.25 }),
+        personRow({ no: 'S4', dept: DEPT, hospital: 'GM', arge: 0 }),
+        personRow({ no: 'S5', dept: DEPT, hospital: 'GM', arge: null }),
+        personRow({ no: 'S6', dept: DEPT, hospital: 'GM', arge: 12.5 }),
+        personRow({ no: 'S7', dept: DEPT, hospital: 'GM', arge: '100' }),
+      ],
+      numFmt: { 'Personel!N4': '0%' },
+    }));
+    expect(errors).toEqual([]);
+    expect(org.people.map((p) => p.rdBp)).toEqual([4000, 1250, 2500, 0, null, 1250, 10000]);
+  });
+
+  it('ARGE % 101, -5, "12,55", "abc" → format hatası, satır ve sütun adıyla; tutar hata iletisinde yok', async () => {
+    const { org, errors } = await parseWorkbook(await buildBook({
+      ...base, personelExtraHeader: 'ARGE %',
+      Personel: ['101', '-5', '12,55', 'abc'].map((arge, i) => personRow({ no: `S${i}`, dept: DEPT, hospital: 'GM', arge, amount: '77.777,77' })),
+    }));
+    expect(org.people).toEqual([]);
+    expect(errors.map((e) => [e.sheet, e.row, e.column, e.code])).toEqual([2, 3, 4, 5].map((row) => ['Personel', row, 'ARGE %', 'format']));
+    for (const e of errors) { expect(e.message).toMatch(/ARGE/); expect(e.message).not.toMatch(/77\.?777/); }
+  });
+
+  it('14. sütun başlığı farklıysa ("ARGE") hata; satırlar okunmaz', async () => {
+    const { org, errors } = await parseWorkbook(await buildBook({
+      ...base, personelExtraHeader: 'ARGE', Personel: [personRow({ no: 'S1', dept: DEPT, hospital: 'GM', arge: '40' })],
+    }));
+    expect(errors).toEqual([expect.objectContaining({ sheet: 'Personel', row: 1, column: 'ARGE %', code: 'format' })]);
+    expect(org.people).toEqual([]);
+  });
+
+  it('başlık büyük/küçük harf ve boşluk farkı kabul edilir ("arge  %")', async () => {
+    const { org, errors } = await parseWorkbook(await buildBook({
+      ...base, personelExtraHeader: ' arge  % ', Personel: [personRow({ no: 'S1', dept: DEPT, hospital: 'GM', arge: '40' })],
+    }));
+    expect(errors).toEqual([]);
+    expect(org.people[0]!.rdBp).toBe(4000);
+  });
+
+  it('var olan kişi, sütun yok → rdBp korunur; boş hücre de korur; değer varsa değişir ve önizlemede "ARGE %" listelenir', async () => {
+    const live = liveWith(3000);
+    const same = await parseAndMerge({ ...base, Personel: [personRow({ no: 'S1', first: 'Ali', last: 'Kaya', title: 'Müdür', dept: DEPT, hospital: 'GM', start: '01.01.2015' })] }, live);
+    expect(same.errors).toEqual([]);
+    expect(same.state.people[0]!.rdBp).toBe(3000);
+    expect(same.summary).toMatchObject({ update: 0, unchanged: 1 });
+    const blank = await parseAndMerge({ ...base, personelExtraHeader: 'ARGE %', Personel: [personRow({ no: 'S1', first: 'Ali', last: 'Kaya', title: 'Müdür', dept: DEPT, hospital: 'GM', start: '01.01.2015', arge: null })] }, live);
+    expect(blank.state.people[0]!.rdBp).toBe(3000);
+    expect(blank.summary).toMatchObject({ update: 0, unchanged: 1 });
+    const set = await parseAndMerge({ ...base, personelExtraHeader: 'ARGE %', Personel: [personRow({ no: 'S1', first: 'Ali', last: 'Kaya', title: 'Müdür', dept: DEPT, hospital: 'GM', start: '01.01.2015', arge: '55' })] }, live);
+    expect(set.state.people[0]!.rdBp).toBe(5500);
+    expect(set.summary.changes).toEqual([{ employeeNo: 'S1', fields: ['ARGE %'] }]);
+    const zero = await parseAndMerge({ ...base, personelExtraHeader: 'ARGE %', Personel: [personRow({ no: 'S1', first: 'Ali', last: 'Kaya', title: 'Müdür', dept: DEPT, hospital: 'GM', start: '01.01.2015', arge: 0 })] }, live);
+    expect(zero.state.people[0]!.rdBp).toBe(0);
+  });
+
+  it('yeni kişi, sütun yok → 0; sütun var → değer', async () => {
+    const none = await parseAndMerge({ ...base, Personel: [personRow({ no: 'S9', dept: DEPT, hospital: 'GM' })] });
+    expect(none.errors).toEqual([]);
+    expect(none.state.people[0]!.rdBp).toBe(0);
+    const some = await parseAndMerge({ ...base, personelExtraHeader: 'ARGE %', Personel: [personRow({ no: 'S9', dept: DEPT, hospital: 'GM', arge: '%12,5' })] });
+    expect(some.state.people[0]!.rdBp).toBe(1250);
+  });
+
+  it('ARGE % ayrıştırıcı: en çok bir ondalık, 0 dahil, 100 üst sınır', () => {
+    expect(toRdBp('0')).toBe(0);
+    expect(toRdBp('%100')).toBe(10000);
+    expect(toRdBp('100,1')).toBeNull();
+    expect(toRdBp('12.5')).toBe(1250);
+    expect(toRdBp('12,50')).toBeNull();
+    expect(toRdBp(0.125, true)).toBe(1250);
+    expect(toRdBp(0.1234, true)).toBeNull();
+    expect(toRdBp(true)).toBeNull();
   });
 });

@@ -31,6 +31,8 @@ export interface ImportedPerson {
   /** null: hücre boş (mevcut kişide korunur, yeni kişide Hayır). */
   sgkIncentive: boolean | null;
   specialCase: string | null;
+  /** ARGE süresi payı (baz puan, 0..10000). null: sütun yok ya da hücre boş (var olan kişide korunur, yeni kişide 0). */
+  rdBp: number | null;
 }
 export interface ImportedEffort { row: number; employeeNo: string; hospitalCode: string; bp: number }
 export interface ImportedOrg {
@@ -60,6 +62,11 @@ export const COLS = {
     'İşe Başlama (GG.AA.YYYY)', 'Ücret Tipi', 'Tutar (₺, aylık)', 'SGK Teşviki (Evet/Hayır)', 'Özel Durum',
   ],
   effort: ['Sicil No', 'Hastane Kodu', 'Yüzde'],
+} as const;
+
+/** İsteğe bağlı sondaki sütunlar (`COLS`'tan sonra gelir): başlık hücresi boşsa sütun yok sayılır, doluysa adı eşleşmeli. */
+export const OPTIONAL_COLS = {
+  people: ['ARGE %'],
 } as const;
 
 export const SHEET_ORDER: readonly string[] = Object.values(SHEET);
@@ -182,25 +189,34 @@ export function toPayType(v: Scalar): PayType | null {
 }
 
 /**
- * Efor yüzdesi → baz puan (1..10000). Sayı (yüzde biçimli hücrede 0,6 = %60), "%60", "60", "59,5".
- * En çok 2 ondalık yüzde (1 bp hassasiyet).
+ * Yüzde → baz puan ortak ayrıştırıcısı. Sayı (yüzde biçimli hücrede 0,6 = %60), "%60", "60", "59,5".
+ * `decimals`: yüzdede izin verilen en çok ondalık; `min`: en küçük baz puan.
  */
-export function toBp(v: Scalar, percentFormat = false): number | null {
+function percentToBp(v: Scalar, percentFormat: boolean, decimals: number, min: number): number | null {
   let pct: number;
   if (typeof v === 'number') {
     pct = percentFormat ? v * 100 : v;
   } else if (typeof v === 'string') {
-    const s = v.replace(/[%\s ]/g, '');
-    if (!/^\d{1,3}(?:[.,]\d{1,2})?$/.test(s)) return null;
+    const s = v.replace(/[%\s ]/g, '');
+    if (!new RegExp(`^\\d{1,3}(?:[.,]\\d{1,${decimals}})?$`).test(s)) return null;
     pct = Number(s.replace(',', '.'));
   } else {
     return null;
   }
   if (!Number.isFinite(pct)) return null;
   const bp = Math.round(pct * 100);
-  if (Math.abs(pct * 100 - bp) > 1e-6 || bp < 1 || bp > 10000) return null;
+  if (Math.abs(pct * 100 - bp) > 1e-6 || bp < min || bp > 10000) return null;
+  // Ondalık sınırı sayı hücresinde de geçerli (ör. 12,34 → en çok 1 ondalık için hata).
+  const unit = 10 ** (2 - decimals);
+  if (bp % unit !== 0) return null;
   return bp;
 }
+
+/** Efor yüzdesi → baz puan (1..10000). En çok 2 ondalık yüzde (1 bp hassasiyet). */
+export const toBp = (v: Scalar, percentFormat = false): number | null => percentToBp(v, percentFormat, 2, 1);
+
+/** ARGE % → baz puan (0..10000). 0 dahil; en çok 1 ondalık yüzde ("12,5" tamam, "12,55" hata). */
+export const toRdBp = (v: Scalar, percentFormat = false): number | null => percentToBp(v, percentFormat, 1, 0);
 
 // ---- Çalışma kitabı ----
 
@@ -229,7 +245,8 @@ const LONG_MAX = 2000;
  * `fn` her veri satırı için çağrılır.
  */
 function readSheet(
-  wb: ExcelJS.Workbook, sheet: string, cols: readonly string[], out: Collector, fn: (r: RowReader) => void, o: { optional?: boolean } = {},
+  wb: ExcelJS.Workbook, sheet: string, requiredCols: readonly string[], out: Collector, fn: (r: RowReader) => void,
+  optionalCols: readonly string[] = [], o: { optional?: boolean } = {},
 ): void {
   const ws = wb.worksheets.find((w) => normKey(w.name) === normKey(sheet));
   if (!ws) {
@@ -238,12 +255,23 @@ function readSheet(
   }
   const head = ws.getRow(1);
   let headerOk = true;
-  cols.forEach((c, i) => {
+  const cols: string[] = [...requiredCols];
+  requiredCols.forEach((c, i) => {
     const v = cellScalar(head.getCell(i + 1).value);
     if (typeof v !== 'string' || headerKey(v) !== headerKey(c)) {
       out.add(sheet, 1, c, 'format', `${i + 1}. sütunun başlığı "${c}" olmalı`);
       headerOk = false;
     }
+  });
+  // İsteğe bağlı sondaki sütunlar: başlık hücresi boşsa sütun yok (satırlarda `get` → null); doluysa adı eşleşmeli.
+  optionalCols.forEach((c, j) => {
+    const i = requiredCols.length + j;
+    const v = cellScalar(head.getCell(i + 1).value);
+    if (v === null || (typeof v === 'string' && v.trim() === '')) return;
+    if (typeof v !== 'string' || headerKey(v) !== headerKey(c)) {
+      out.add(sheet, 1, c, 'format', `${i + 1}. sütunun başlığı "${c}" olmalı (sütun kullanılmıyorsa başlığı boş bırakın)`);
+      headerOk = false;
+    } else cols.push(c);
   });
   if (!headerOk) return;
 
@@ -261,6 +289,7 @@ function readSheet(
       row: n,
       get(col) {
         const i = cols.indexOf(col);
+        if (i < 0) return null; // sütun dosyada yok
         const s = cellScalar(vals[i]);
         if (s === undefined && !reported.has(col)) {
           reported.add(col);
@@ -380,6 +409,7 @@ export async function parseWorkbook(buf: Buffer): Promise<{ org: ImportedOrg; er
   {
     const sh = SHEET.people;
     const [cNo, cFirst, cLast, cTitle, cDept, cUnit, cMgr, cHosp, cStart, cType, cAmount, cSgk, cSpecial] = COLS.people;
+    const [cRd] = OPTIONAL_COLS.people;
     const seen = new Map<string, number>();
     readSheet(wb, sh, COLS.people, out, (r) => {
       const f = fields(sh, r, out);
@@ -415,8 +445,19 @@ export async function parseWorkbook(buf: Buffer): Promise<{ org: ImportedOrg; er
         }
       }
 
+      let rdBp: number | null = null;
+      let rdOk = true;
+      if (!f.isBlank(cRd)) {
+        const v = r.get(cRd);
+        rdOk = v !== undefined;
+        if (v !== undefined) {
+          rdBp = toRdBp(v, r.numFmt(cRd).includes('%'));
+          if (rdBp === null) { out.add(sh, r.row, cRd, 'format', 'ARGE % için 0 ile 100 arasında yüzde yazın (en çok 1 ondalık, ör. 12,5)'); rdOk = false; }
+        }
+      }
+
       if (!employeeNo || !firstName || !lastName || title === undefined || !dept || unit === undefined || mgr === undefined || !hosp
-        || special === undefined || startDate === undefined || payType === undefined || payAmount === undefined || !sgkOk) {
+        || special === undefined || startDate === undefined || payType === undefined || payAmount === undefined || !sgkOk || !rdOk) {
         if (employeeNo && !seen.has(employeeNo)) seen.set(employeeNo, r.row); // sonraki yinelenme yine raporlansın
         return;
       }
@@ -424,9 +465,9 @@ export async function parseWorkbook(buf: Buffer): Promise<{ org: ImportedOrg; er
       seen.set(employeeNo, r.row);
       org.people.push({
         row: r.row, employeeNo, firstName, lastName, title: title ?? '', departmentName: dept, unitName: unit, managerEmployeeNo: mgr,
-        payrollHospitalCode: hosp, startDate, payType, payAmount, sgkIncentive, specialCase: special,
+        payrollHospitalCode: hosp, startDate, payType, payAmount, sgkIncentive, specialCase: special, rdBp,
       });
-    });
+    }, OPTIONAL_COLS.people);
   }
 
   // Efor
@@ -453,7 +494,7 @@ export async function parseWorkbook(buf: Buffer): Promise<{ org: ImportedOrg; er
       if (seen.has(k)) { out.add(sh, r.row, cHosp, 'duplicate', `${employeeNo} için bu hastane ${seen.get(k)}. satırda da var`); return; }
       seen.set(k, r.row);
       org.efforts.push({ row: r.row, employeeNo, hospitalCode, bp });
-    }, { optional: true }); // Efor sayfası yoksa var olan kişilerin eforu korunur
+    }, [], { optional: true }); // Efor sayfası yoksa var olan kişilerin eforu korunur
   }
 
   return { org, errors: out.errors };
