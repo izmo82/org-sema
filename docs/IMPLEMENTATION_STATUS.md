@@ -1056,25 +1056,25 @@ Kişi başına ayrı "ARGE süresi %" (kişinin çalışma süresinin ARGE'ye gi
 
 | Ekran | Öğe | Önce | Sonra | Gerçek yürüyüşte doğrulandı |
 |---|---|---|---|---|
-| Liste | Sütunlar: Kişi, Görev, Birim, Kadro hastanesi, Ücret tipi, Aylık ortalama, Yıllık maliyet (12 ay), (yönetici) Düzenle | var | aynı sırada, aynı genişlikte; ≥1536 px'te sağa iki sütun eklenir (ARGE %, ARGE maliyeti; düzenle sütunu en sağda kalır) | bekliyor |
-| Liste | Sıralama başlıkları (ad, görev, birim, ücret tipi, aylık, yıllık), süzgeçler, arama, grup başlıkları ve açma/kapama, grup ve genel toplam satırı | var | değişmedi; ≥1536 px'te yeni sütunlar da sıralanır (ARGE %, ARGE maliyeti), toplam satırlarında ARGE kişi-yıl ve maliyeti | bekliyor |
-| Liste | Görev hücresi | yalnız görev | görev; ARGE'si olan kişide <1536 px'te "ARGE {pct}" rozeti (ARGE %0 ise yok) | bekliyor |
-| Liste | Excel'e aktar, Yeni kişi (işe giriş), "{ad}: düzenle", kişi/birim/departman düzeltme, boş durumlar, az kayıt yönlendirmesi | var | değişmedi (yönetici denetimleri aynı; kullanıcıda yok) | bekliyor |
-| Kişi düzenleme penceresi | Ad, Soyad, Görev, İşe başlama, Özel durum, fotoğraf yükle/değiştir/kaldır, İşten ayrıldı, Kişinin verisini indir, senaryo bağlantısı, Kaydet/Vazgeç | var | hepsi aynı; Özel durum'dan sonra "ARGE süresi (%)" alanı eklendi (değişmediyse istek gövdesine girmez) | bekliyor |
-| Yeni kişi (işe giriş) penceresi | Mevcut tüm alanlar ve önizleme | var | aynı; en sona "ARGE süresi (%)" (varsayılan 0) eklendi | bekliyor |
-| Şema | Düğümler, arama, yakınlaştırma, görünüm anahtarı, senaryo komutları, sürükleme | var | değişmedi | bekliyor |
-| Şema | Kişi kartı: yıllık maliyet, aylık ortalama, işe başlama, kadro hastanesi, departman, efor dağılımı, Düzenle | var | aynı; ARGE'li kişide maliyet satırının altına "ARGE: %x · tutar/yıl" (parametre yoksa yalnız oran) | bekliyor |
-| Şema | Departman/birim kartı: kişi sayısı, aylık ortalama, yıllık maliyet, hizmet verilen hastaneler | var | aynı; grupta ARGE varsa "ARGE kişi-yıl" ve "ARGE maliyeti" istatistikleri | bekliyor |
-| Hastane özeti | Matris (kadro yeri × hizmet verilen hastane), satır/sütun/genel toplam, süzme düğmeleri, kişi × hastane tablosu, arama, senaryo seçici, fark şeridi, değişiklik listesi, Onayla/Arşivle, "Hastane kadroları" bağlantısı | var | değişmedi | bekliyor |
-| Hastane özeti | Başlık altı | yok | ARGE girilmişse CEO cümlesi ("BT kadrosunda ARGE payı …"); matris altında "ARGE payı" satırı (hastane başına, genel toplam) | bekliyor |
-| Hastaneler | Hastane sütunları, kadro/efor maliyeti başlığı, birim grupları, kişi satırı menüsü, sürükle-bırak, "Başka hastaneye taşı…", efor düzenleyici, Eşit böl, senaryo seçici, hastane işlemleri | var | değişmedi | bekliyor |
-| Hastaneler | Sütun başlığı rakamları | kadro maliyeti, efor maliyeti | aynı iki rakam; ARGE girilmişse üçüncü "ARGE payı" | bekliyor |
-| Dağıtım | Kurulum, kaynak hastane, dağıtıcı anahtarı, Dağıt, matris sonucu, Excel indirme | var | değişmedi (dosya değişikliği yok; e2e `allocation.spec.ts`) | bekliyor |
-| İçe aktar | 13 sütunlu personel dosyası (eski şablon) | var | aynı sonuçla içe aktarılır; ARGE'ye dokunulmaz (var olan kişide değer korunur, yeni kişide 0) | bekliyor |
-| İçe aktar | 14 sütunlu dosya ("ARGE %") | yok | sütun okunur: 0..100, en çok 1 ondalık; boş hücre eski değeri korur; hatalı hücre satır hatası verir | bekliyor |
-| İçe aktar | Şablon indirme, önizleme, hata listesi, onay | var | aynı; şablona isteğe bağlı "ARGE %" sütunu ve açıklaması eklendi | bekliyor |
-| Excel dışa aktarım | `/api/excel/staff` ve liste "Excel'e aktar" sütunları | 12 sütun | aynı 12 sütunun konumları aynı; 13. sütun "ARGE %" en sonda | bekliyor |
-| Roller | `user` her şeyi görür, hiçbir şey yazamaz | var | aynı; ARGE değerlerini görür, düzenleme girişi yok, PATCH 403 (e2e `arge.spec.ts` 4. test) | bekliyor |
+| Liste | Sütunlar: Kişi, Görev, Birim, Kadro hastanesi, Ücret tipi, Aylık ortalama, Yıllık maliyet (12 ay), (yönetici) Düzenle | var | aynı sırada, aynı genişlikte; ≥1536 px'te sağa iki sütun eklenir (ARGE %, ARGE maliyeti; düzenle sütunu en sağda kalır) | evet (dev, 800 ve 1600 px; 1600'de iki sütun) |
+| Liste | Sıralama başlıkları (ad, görev, birim, ücret tipi, aylık, yıllık), süzgeçler, arama, grup başlıkları ve açma/kapama, grup ve genel toplam satırı | var | değişmedi; ≥1536 px'te yeni sütunlar da sıralanır (ARGE %, ARGE maliyeti), toplam satırlarında ARGE kişi-yıl ve maliyeti | kısmen: ≥1536'da ARGE sütun başlıkları ve grup satırlarında "ARGE kişi-yıl" görüldü; sıralama elle denenmedi |
+| Liste | Görev hücresi | yalnız görev | görev; ARGE'si olan kişide <1536 px'te "ARGE {pct}" rozeti (ARGE %0 ise yok) | evet ("ARGE %40" rozeti, 800 px) |
+| Liste | Excel'e aktar, Yeni kişi (işe giriş), "{ad}: düzenle", kişi/birim/departman düzeltme, boş durumlar, az kayıt yönlendirmesi | var | değişmedi (yönetici denetimleri aynı; kullanıcıda yok) | evet (yönetici: Düzenle var; kullanıcı: Düzenle 0, Yeni kişi yok) |
+| Kişi düzenleme penceresi | Ad, Soyad, Görev, İşe başlama, Özel durum, fotoğraf yükle/değiştir/kaldır, İşten ayrıldı, Kişinin verisini indir, senaryo bağlantısı, Kaydet/Vazgeç | var | hepsi aynı; Özel durum'dan sonra "ARGE süresi (%)" alanı eklendi (değişmediyse istek gövdesine girmez) | evet (101 → "0 ile 100 arasında…" hatası, kaydetmedi; 40 → kaydetti; 0'a geri alındı) |
+| Yeni kişi (işe giriş) penceresi | Mevcut tüm alanlar ve önizleme | var | aynı; en sona "ARGE süresi (%)" (varsayılan 0) eklendi | hayır (e2e ve birim testleri) |
+| Şema | Düğümler, arama, yakınlaştırma, görünüm anahtarı, senaryo komutları, sürükleme | var | değişmedi | evet (arama ile kişiye gidildi) |
+| Şema | Kişi kartı: yıllık maliyet, aylık ortalama, işe başlama, kadro hastanesi, departman, efor dağılımı, Düzenle | var | aynı; ARGE'li kişide maliyet satırının altına "ARGE: %x · tutar/yıl" (parametre yoksa yalnız oran) | evet ("ARGE: %40 · tutar") |
+| Şema | Departman/birim kartı: kişi sayısı, aylık ortalama, yıllık maliyet, hizmet verilen hastaneler | var | aynı; grupta ARGE varsa "ARGE kişi-yıl" ve "ARGE maliyeti" istatistikleri | evet (BT kartında "ARGE kişi-yıl", "ARGE maliyeti") |
+| Hastane özeti | Matris (kadro yeri × hizmet verilen hastane), satır/sütun/genel toplam, süzme düğmeleri, kişi × hastane tablosu, arama, senaryo seçici, fark şeridi, değişiklik listesi, Onayla/Arşivle, "Hastane kadroları" bağlantısı | var | değişmedi | evet: ARGE %40 iken ve 0 iken matrisin 138 satırının özeti birebir aynı; yalnız 1 "ARGE payı" satırı eklendi |
+| Hastane özeti | Başlık altı | yok | ARGE girilmişse CEO cümlesi ("BT kadrosunda ARGE payı …"); matris altında "ARGE payı" satırı (hastane başına, genel toplam) | evet (yönetici ve kullanıcı: "BT kadrosunda ARGE payı %0,3: 0,4 kişi-yıl, …"; ARGE 0 iken cümle yok) |
+| Hastaneler | Hastane sütunları, kadro/efor maliyeti başlığı, birim grupları, kişi satırı menüsü, sürükle-bırak, "Başka hastaneye taşı…", efor düzenleyici, Eşit böl, senaryo seçici, hastane işlemleri | var | değişmedi | açıldı, hata yok |
+| Hastaneler | Sütun başlığı rakamları | kadro maliyeti, efor maliyeti | aynı iki rakam; ARGE girilmişse üçüncü "ARGE payı" | hayır (ARGE 0 iken açıldı; e2e) |
+| Dağıtım | Kurulum, kaynak hastane, dağıtıcı anahtarı, Dağıt, matris sonucu, Excel indirme | var | değişmedi (dosya değişikliği yok; e2e `allocation.spec.ts`) | evet: Dağıtım sayfa metni ARGE %40 öncesi ve sonrası birebir aynı (özet karşılaştırma) |
+| İçe aktar | 13 sütunlu personel dosyası (eski şablon) | var | aynı sonuçla içe aktarılır; ARGE'ye dokunulmaz (var olan kişide değer korunur, yeni kişide 0) | hayır, tarayıcıda dosya yüklenmedi (tests/excel-api.test.ts) |
+| İçe aktar | 14 sütunlu dosya ("ARGE %") | yok | sütun okunur: 0..100, en çok 1 ondalık; boş hücre eski değeri korur; hatalı hücre satır hatası verir | hayır, tarayıcıda dosya yüklenmedi (tests/excel-api.test.ts, excel-parse.test.ts) |
+| İçe aktar | Şablon indirme, önizleme, hata listesi, onay | var | aynı; şablona isteğe bağlı "ARGE %" sütunu ve açıklaması eklendi | kısmen: sayfa açıldı; şablonun Personel sayfası 14 sütun, sonuncusu "ARGE %" (dosya okundu) |
+| Excel dışa aktarım | `/api/excel/staff` ve liste "Excel'e aktar" sütunları | 12 sütun | aynı 12 sütunun konumları aynı; 13. sütun "ARGE %" en sonda | hayır (tests/excel-api.test.ts) |
+| Roller | `user` her şeyi görür, hiçbir şey yazamaz | var | aynı; ARGE değerlerini görür, düzenleme girişi yok, PATCH 403 (e2e `arge.spec.ts` 4. test) | evet (kullanıcı: rozet ve CEO cümlesi görünür, düzenle düğmesi yok) |
 
 ### Değişen eski testler
 
@@ -1099,4 +1099,4 @@ Yalnız yeni alanı (`rdBp`, `rdAnnual`) yansıtmak için; hiçbir eski beklenti
 - `pnpm e2e` (kendi portları 4390/5390, veritabanı `org_sema_e2e`): 554 test planlı; 411 geçti, 142 atlandı (Firefox bu makinede açılamıyor, 88 test; diğerleri projeye göre tanımsız ya da `test.skip` koşullu), 1 düştü.
 - Yeni `e2e/arge.spec.ts` (4 test; `playwright.config.ts` `CORE` listesine eklendi): chromium 1280, 768, 375, webkit 1280 ve 768'de 4/4 geçti (20/20); Firefox atlandı.
 - Düşen test: `move-dialog.spec.ts:101` webkit-768-touch ("bilgi kartından: kişi … ve birim … taşınır"), `searchPerson` seçeneği 10 sn içinde görünmedi. Tek başına yeniden koşunca (`--project=webkit-768-touch`) 3/3 geçti; ARGE verisi içermeyen akış, ARGE ile ilgisi görülmedi (kesintili; ARGE'den önceki koşularda aynı testin düşüp düşmediği bu dalda ölçülmedi).
-- Gerçek tarayıcı yürüyüşü (dev 4380/5380, admin ve user; 13 ve 14 sütunlu içe aktarma) denetleyici tarafından yapılacak; yukarıdaki envanterin son sütunu o zaman doldurulur ("bekliyor").
+- Gerçek tarayıcı yürüyüşü (dev 4380/5380, admin ve user; içe aktarma dosyası tarayıcıdan yüklenmedi) denetleyici tarafından 2026-12-09 yapıldı (dev veritabanında tek kişiye %40 girildi, denetim kaydına düştü ve 0'a geri alındı); tarayıcıda yapılmayan satırlar son sütunda "hayır" ve kanıtı olan testle yazılı.
