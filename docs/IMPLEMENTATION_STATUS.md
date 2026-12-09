@@ -749,6 +749,7 @@ Task 16 sonunda da doğrulanmamış olanlar:
   gerçek iPad mini'de değil emülasyonda; hata raporu Excel'i Excel uygulamasında açılmadı (exceljs ile geri okundu).
 - **Hukuk:** `docs/KVKK.md` hukuki dayanak sütunu "avukat onayı bekler"; aydınlatma metni yok; özel durum alanı (m.6 riski)
   açık karar (ipucu ve şablondaki sağlık örneği kaldırıldı; alanın kendisi ve hukuki karar duruyor).
+- **ARGE (2026-12-09, son dal incelemesi):** 13 ve 14 sütunlu Excel dosyası tarayıcıdan yüklenmedi (kapsam `tests/excel-api.test.ts` ve `server/src/excel/excel-parse.test.ts`); canlı "Yeni kişi" penceresindeki ARGE alanı tarayıcıda yürünmedi (birim + e2e); Hastaneler üçüncü rakamı (ARGE payı) ARGE > 0 ile tarayıcıda yürünmedi.
 
 ## Bilinen sınırlar / ertelenenler
 
@@ -980,6 +981,7 @@ Task 17
   zaman zaman 120 ms'yi aşar (`pos:root`, `pos:per:…`); fix round 3 tabanında (0b70aef) 5 tekrarda 2 kez, round 3 ile
   1 kez (`task-17-evidence/round3-motion-repeat5*.txt`) — son dal incelemesinde değerlendirilecek.
 - 768 personel listesi tüm sütunları sığdırmak için 12 px dar yazı kullanır; senaryo antedi ad sarınca yükselir.
+- ARGE (2026-12-09): senaryo "Kişi ekle" formunda ARGE alanı yok (işe girenler %0 ile başlar; onaydan sonra canlıda düzenlenir). Etkin efor dizisi boşsa hastane ARGE toplamları toplamın altında kalır (yıllık maliyetteki önceden var olan boşlukla aynı). Ertelenen küçük bulgular: `rdHeadline` baz puan yuvarlamasında `roundKurus` adını kullanır (yalnız adlandırma); `rd.test` pasif kişi ve çok departmanlı toplam durumunu içermiyor; büyük tohum testi önceden var olan değerleri sabitlemiyor; `rd_bp` check kısıtının adı verilmemiş; denetim "maaş yok" doğrulaması zayıf alt dize denetimi; senaryo işe giriş penceresinde odak, ulaşılamayan bir hata yolunda ARGE alanına düşer.
 
 ## İşe başlama tarihi isteğe bağlı (2026-12-09, kullanıcı kararı)
 
@@ -1068,7 +1070,7 @@ Kişi başına ayrı "ARGE süresi %" (kişinin çalışma süresinin ARGE'ye gi
 | Hastane özeti | Matris (kadro yeri × hizmet verilen hastane), satır/sütun/genel toplam, süzme düğmeleri, kişi × hastane tablosu, arama, senaryo seçici, fark şeridi, değişiklik listesi, Onayla/Arşivle, "Hastane kadroları" bağlantısı | var | değişmedi | evet: ARGE %40 iken ve 0 iken matrisin 138 satırının özeti birebir aynı; yalnız 1 "ARGE payı" satırı eklendi |
 | Hastane özeti | Başlık altı | yok | ARGE girilmişse CEO cümlesi ("BT kadrosunda ARGE payı …"); matris altında "ARGE payı" satırı (hastane başına, genel toplam) | evet (yönetici ve kullanıcı: "BT kadrosunda ARGE payı %0,3: 0,4 kişi-yıl, …"; ARGE 0 iken cümle yok) |
 | Hastaneler | Hastane sütunları, kadro/efor maliyeti başlığı, birim grupları, kişi satırı menüsü, sürükle-bırak, "Başka hastaneye taşı…", efor düzenleyici, Eşit böl, senaryo seçici, hastane işlemleri | var | değişmedi | açıldı, hata yok |
-| Hastaneler | Sütun başlığı rakamları | kadro maliyeti, efor maliyeti | aynı iki rakam; ARGE girilmişse üçüncü "ARGE payı" | hayır (ARGE 0 iken açıldı; e2e) |
+| Hastaneler | Sütun başlığı rakamları | kadro maliyeti, efor maliyeti | aynı iki rakam; ARGE girilmişse üçüncü "ARGE payı" | hayır (ARGE 0 iken açıldı); dolaylı kanıt: büyük tohumda ARGE'li kişiler var, hospitals.spec / tablet-fit / hospital-summary e2e'leri geçti |
 | Dağıtım | Kurulum, kaynak hastane, dağıtıcı anahtarı, Dağıt, matris sonucu, Excel indirme | var | değişmedi (dosya değişikliği yok; e2e `allocation.spec.ts`) | evet: Dağıtım sayfa metni ARGE %40 öncesi ve sonrası birebir aynı (özet karşılaştırma) |
 | İçe aktar | 13 sütunlu personel dosyası (eski şablon) | var | aynı sonuçla içe aktarılır; ARGE'ye dokunulmaz (var olan kişide değer korunur, yeni kişide 0) | hayır, tarayıcıda dosya yüklenmedi (tests/excel-api.test.ts) |
 | İçe aktar | 14 sütunlu dosya ("ARGE %") | yok | sütun okunur: 0..100, en çok 1 ondalık; boş hücre eski değeri korur; hatalı hücre satır hatası verir | hayır, tarayıcıda dosya yüklenmedi (tests/excel-api.test.ts, excel-parse.test.ts) |
@@ -1090,6 +1092,8 @@ Yalnız yeni alanı (`rdBp`, `rdAnnual`) yansıtmak için; hiçbir eski beklenti
 - Liste ARGE sütunları yalnız ≥1536 px'te çizilir; daha dar ekranlarda ARGE "ARGE {pct}" rozeti olarak Görev hücresinde görünür (maliyeti kişi kartında). ARGE'li satırlar rozet nedeniyle yaklaşık 12 px daha uzun olabilir.
 - API 0..10000 arası her tamsayıyı kabul eder (iki ondalıklı yüzde dahil); Excel en çok bir ondalık kabul eder. API'den iki ondalıklı değer verilen kişi, dışa aktarılan dosya geri yüklenirse o satırda hata verir.
 - Excel'de ARGE hücresi boşsa var olan değer korunur; silmek için 0 yazılır.
+- Personel sayfasında ilgisiz başlıklı 14. sütun (ör. "Not") eskisi gibi yok sayılır (hata yok, rdBp okunmaz); yalnız "ARGE %" okunur, "ARGE" ya da "ARGE oranı" gibi arge ile başlayan eşleşmeyen başlık biçim hatasıdır.
+- Liste sıralaması 1536 px altında (ARGE sütunları yok) ARGE anahtarındaysa ada göre artana düşer.
 - Hastane özetinde yıl için bordro parametresi yoksa ARGE cümlesi (maliyet) çizilmez; oran kişi kartında görünür.
 - `/api/excel/staff` dışa aktarımı bir rapordur; ARGE gidiş-dönüşü hücre düzeyinde doğrulandı (birim testleri), tam dosya gidiş-dönüşü bir yedekleme olarak tasarlanmadı.
 

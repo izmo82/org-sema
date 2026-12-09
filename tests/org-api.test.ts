@@ -220,6 +220,16 @@ describe('POST /api/people', () => {
     expect(JSON.stringify(rows[0]!.detail)).not.toMatch(/pay/i);
   });
 
+  it('denetim kaydı ARGE oranını (rdBp) içerir; maaş yine yok', async () => {
+    const s = await getOrg(t.app, admin);
+    const r = await send('POST', '/api/people', newHire(s, { rdBp: 3000 }));
+    expect(r.statusCode).toBe(201);
+    const rows = await auditRows(db, 'person.create');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.detail).toMatchObject({ rdBp: 3000 });
+    expect(JSON.stringify(rows[0]!.detail)).not.toContain('4500000');
+  });
+
   it('yinelenen sicil 409; bilinmeyen departman 400; eksik alan 400', async () => {
     const s = await getOrg(t.app, admin);
     const r1 = await send('POST', '/api/people', newHire(s, { employeeNo: byName(s, 'Kemal').employeeNo }));

@@ -263,15 +263,19 @@ function readSheet(
       headerOk = false;
     }
   });
-  // İsteğe bağlı sondaki sütunlar: başlık hücresi boşsa sütun yok (satırlarda `get` → null); doluysa adı eşleşmeli.
+  // İsteğe bağlı sondaki sütunlar: başlık hücresi boşsa sütun yok (satırlarda `get` → null); adı tam eşleşiyorsa okunur;
+  // adı sütunun ilk sözcüğüyle başlıyor ama eşleşmiyorsa ("ARGE", "ARGE oranı") biçim hatası; ilgisiz başlık (ör. "Not")
+  // eskisi gibi yok sayılır (sütun okunmaz, hata yok).
   optionalCols.forEach((c, j) => {
     const i = requiredCols.length + j;
     const v = cellScalar(head.getCell(i + 1).value);
     if (v === null || (typeof v === 'string' && v.trim() === '')) return;
-    if (typeof v !== 'string' || headerKey(v) !== headerKey(c)) {
+    const key = typeof v === 'string' ? headerKey(v) : null;
+    if (key !== null && key === headerKey(c)) { cols.push(c); return; }
+    if (key !== null && key.startsWith(headerKey(c).split(' ')[0]!)) {
       out.add(sheet, 1, c, 'format', `${i + 1}. sütunun başlığı "${c}" olmalı (sütun kullanılmıyorsa başlığı boş bırakın)`);
       headerOk = false;
-    } else cols.push(c);
+    }
   });
   if (!headerOk) return;
 

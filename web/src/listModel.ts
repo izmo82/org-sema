@@ -50,6 +50,11 @@ export interface ListTotal { count: number; monthlyAvg: number | null; annual: n
 export const LIST_SORT_KEYS = ['name', 'title', 'unit', 'payroll', 'served', 'payType', 'monthly', 'annual', 'rd', 'rdAnnual'] as const;
 export type ListSortKey = typeof LIST_SORT_KEYS[number];
 
+/** ARGE sütunları görünmüyorsa (dar ekran) gizli ARGE anahtarıyla sıralanmaz: ada göre artana (sayfa varsayılanı) dönülür. */
+export function effectiveSort(sort: SortState | null, rdColsShown: boolean): SortState | null {
+  return !rdColsShown && sort && (sort.key === 'rd' || sort.key === 'rdAnnual') ? { key: 'name', dir: 'asc' } : sort;
+}
+
 const collator = new Intl.Collator('tr', { sensitivity: 'base', numeric: true });
 
 const sumOf = (rows: readonly ListRow[], pick: (r: ListRow) => number | null): number | null => {

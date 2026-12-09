@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { largeOrg, smallOrg } from './chart/testFixtures.ts';
 import { EMPTY_FILTER } from './filter.ts';
 import { rdAnnualOf } from '@os/domain';
-import { buildList, exportScope, LIST_SORT_KEYS } from './listModel.ts';
+import { buildList, effectiveSort, exportScope, LIST_SORT_KEYS } from './listModel.ts';
 
 /** Sentetik maliyet: kişi sırası × 1000 kuruş aylık, ×12 yıllık (gerçek bordro hesabı değil). */
 function fakeCosts(ids: string[]): CostMap {
@@ -205,5 +205,15 @@ describe('liste boş durumu (fix round 2 Z6): filtre yokken kişi yoksa "Henüz 
     expect(listEmptyState({ activeTotal: 3, shown: 0, filtered: true, isAdmin: false, canHire: false }))
       .toEqual({ kind: 'noMatch', title: 'list.emptyTitle', body: 'list.emptyBody', actions: ['clearFilter'] });
     expect(listEmptyState({ activeTotal: 3, shown: 2, filtered: true, isAdmin: true, canHire: true })).toBeNull();
+  });
+});
+
+describe('effectiveSort (ARGE sütunları görünmüyorsa gizli anahtarla sıralanmaz)', () => {
+  it('ARGE sütunları yokken rd/rdAnnual → ada göre artan; diğer anahtarlar ve sütunlar varken olduğu gibi', () => {
+    expect(effectiveSort({ key: 'rd', dir: 'desc' }, false)).toEqual({ key: 'name', dir: 'asc' });
+    expect(effectiveSort({ key: 'rdAnnual', dir: 'asc' }, false)).toEqual({ key: 'name', dir: 'asc' });
+    expect(effectiveSort({ key: 'annual', dir: 'desc' }, false)).toEqual({ key: 'annual', dir: 'desc' });
+    expect(effectiveSort({ key: 'rd', dir: 'desc' }, true)).toEqual({ key: 'rd', dir: 'desc' });
+    expect(effectiveSort(null, false)).toBeNull();
   });
 });

@@ -89,7 +89,7 @@ export async function peopleRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
         audit: {
           action: 'person.create', resourceType: 'person', resourceId: person.id,
           detail: { employeeNo: person.employeeNo, firstName: person.firstName, lastName: person.lastName, title: person.title,
-            departmentId: person.departmentId, unitId: person.unitId, managerId: person.managerId, startDate: person.startDate },
+            departmentId: person.departmentId, unitId: person.unitId, managerId: person.managerId, startDate: person.startDate, rdBp: person.rdBp },
         },
       };
     });

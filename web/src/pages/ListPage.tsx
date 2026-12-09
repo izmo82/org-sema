@@ -25,7 +25,7 @@ import { fmt, fte, rdPct } from '../format.ts';
 import { useMediaQuery } from '../useMediaQuery.ts';
 import { t } from '../i18n/tr.ts';
 import { exportNoteVisible } from '../exportDisclosure.ts';
-import { buildList, exportScope, listBarCommands, listEmptyState, type ListRow } from '../listModel.ts';
+import { buildList, effectiveSort, exportScope, listBarCommands, listEmptyState, type ListRow } from '../listModel.ts';
 import { pickPayrollParams } from '../chart/payrollYear.ts';
 import { departmentTones } from '../chart/tones.ts';
 import { useSession } from '../session.tsx';
@@ -88,7 +88,9 @@ function ListScreen() {
   const cols = (liveEdits.enabled ? COLS + 1 : COLS) + (rdCols ? 2 : 0);
   const [filter, setFilter] = useUrlFilter();
   const shownFilter = useDeferredValue(filter);
-  const [sort, setSort] = useState<SortState | null>({ key: 'name', dir: 'asc' });
+  const [sortRaw, setSort] = useState<SortState | null>({ key: 'name', dir: 'asc' });
+  /** ARGE sütunları gizliyken (dar ekran) ARGE anahtarı geçersiz: ada göre artan. */
+  const sort = useMemo(() => effectiveSort(sortRaw, rdCols), [sortRaw, rdCols]);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
   const [selected, setSelected] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);

@@ -6,7 +6,7 @@ import { buildBook, personRow, readBook, sheetRows } from '../../../tests/helper
 import { safeCell } from './export.ts';
 import { parseWorkbook, toBool, toIsoDate, toKurus, toPayType, toRdBp } from './parse.ts';
 import { buildTemplate } from './template.ts';
-import { mergeImport } from './validate.ts';
+import { mergeImport, sortErrors } from './validate.ts';
 import { assertSafeXlsx } from './zip.ts';
 
 const EMPTY: OrgState = { version: 1, rootName: 'Genel Müdürlük', hospitals: [], departments: [], units: [], people: [] };
@@ -502,6 +502,27 @@ describe('isteğe bağlı ARGE % sütunu (14. sütun)', () => {
     expect(org.people).toEqual([]);
     expect(errors.map((e) => [e.sheet, e.row, e.column, e.code])).toEqual([2, 3, 4, 5].map((row) => ['Personel', row, 'ARGE %', 'format']));
     for (const e of errors) { expect(e.message).toMatch(/ARGE/); expect(e.message).not.toMatch(/77\.?777/); }
+  });
+
+  it('14. sütun ilgisiz başlıkla ("Not") eskisi gibi yok sayılır: hata yok, satırlar okunur, rdBp null', async () => {
+    const { org, errors } = await parseWorkbook(await buildBook({
+      ...base, personelExtraHeader: 'Not',
+      Personel: [personRow({ no: 'S1', dept: DEPT, hospital: 'GM', arge: 'bir not' }), personRow({ no: 'S2', dept: DEPT, hospital: 'GM', arge: 'abc' })],
+    }));
+    expect(errors).toEqual([]);
+    expect(org.people.map((p) => [p.employeeNo, p.rdBp])).toEqual([['S1', null], ['S2', null]]);
+  });
+
+  it('14. sütun "ARGE oranı" gibi arge ile başlayan ama tam eşleşmeyen başlıkta format hatası kalır', async () => {
+    const { errors } = await parseWorkbook(await buildBook({
+      ...base, personelExtraHeader: 'ARGE oranı', Personel: [personRow({ no: 'S1', dept: DEPT, hospital: 'GM', arge: '40' })],
+    }));
+    expect(errors).toEqual([expect.objectContaining({ sheet: 'Personel', row: 1, column: 'ARGE %', code: 'format' })]);
+  });
+
+  it('hata sıralaması: aynı satırda önceki sütunun hatası ARGE % hatasından önce gelir', () => {
+    const e = (column: string) => ({ sheet: 'Personel', row: 2, column, code: 'format' as const, message: 'x' });
+    expect(sortErrors([e('ARGE %'), e('Tutar (₺, aylık)'), e('Sicil No')]).map((x) => x.column)).toEqual(['Sicil No', 'Tutar (₺, aylık)', 'ARGE %']);
   });
 
   it('14. sütun başlığı farklıysa ("ARGE") hata; satırlar okunmaz', async () => {

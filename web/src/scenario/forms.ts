@@ -91,7 +91,7 @@ export function validatePerson(f: PersonForm, view: OrgState, live: OrgState, id
     active: true,
     // Efor varsayılanı: kadro hastanesine %100 (dağıtım ekranından değiştirilir)
     effort: [{ hospitalId: f.payrollHospitalId, bp: 10000 }],
-    rdBp: 0, // Task 5'te forma bağlanacak
+    rdBp: 0, // Senaryo işe girişinde ARGE alanı yok (bilerek): kişi %0 ile başlar, ARGE onaydan sonra canlıda düzenlenir
   };
   return { body: { kind: 'addPerson', person }, errors };
 }

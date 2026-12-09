@@ -15,7 +15,7 @@
 import { randomUUID } from 'node:crypto';
 import { validateState, type EffortShare, type Id, type OrgState, type Person } from '@os/domain';
 import {
-  COLS, SHEET, SHEET_ORDER, normKey,
+  COLS, OPTIONAL_COLS, SHEET, SHEET_ORDER, normKey,
   type ImportError, type ImportErrorCode, type ImportedOrg, type ImportedPerson,
 } from './parse.ts';
 
@@ -42,7 +42,7 @@ const pct = (bp: number) => (bp / 100).toLocaleString('tr-TR', { maximumFraction
 
 /** Hataları sayfa sırası, satır ve sütun sırasıyla dizer. */
 const COLS_BY_SHEET = new Map<string, readonly string[]>(
-  (Object.keys(SHEET) as (keyof typeof SHEET)[]).map((k) => [SHEET[k], COLS[k]]),
+  (Object.keys(SHEET) as (keyof typeof SHEET)[]).map((k) => [SHEET[k], [...COLS[k], ...(k === 'people' ? OPTIONAL_COLS.people : [])]]),
 );
 
 export function sortErrors(errors: ImportError[]): ImportError[] {
