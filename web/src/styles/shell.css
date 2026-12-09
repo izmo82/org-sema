@@ -221,6 +221,25 @@
   .shell[data-fullscreen] .title-block { top: 0; }
 }
 
+/* Tam ekran: gereksiz alanlar gizlenir (tasarım "Gizlenenler"); komutlar, süzgeçler, fark kutusu ve bildirimler yerinde
+   kalır. Gizlenen denetimler display: none (odaklanamaz); sayfa başlığı ekran okuyucu için ağaçta kalır. */
+.shell[data-fullscreen] :is(
+  .title-block__main, .title-cell--scope, .title-cell--session, .title-cell--context .title-cell__label,
+  .params-band, .scenario-switch, .sum-head-bar__link, .hosp-page__summary
+) { display: none; }
+.shell[data-fullscreen] :is(.page-title, .chart-page__title, .hosp-page__title) {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
+  white-space: nowrap; border: 0;
+}
+/* yalnız başlık ve senaryo seçiciyi taşıyan başlık satırları yer kaplamaz */
+.shell[data-fullscreen] :is(.list-head, .alloc-head, .sum-head-bar) { display: contents; }
+/* şeridin solunda küçük bağlam etiketi ("Canlı yapı" / "Senaryo: <ad> · Sürüm n"); eylemler ve çıkış sağda */
+.shell[data-fullscreen] .title-cell--context { flex: 1 1 auto; }
+.shell[data-fullscreen] .title-cell--context .title-cell__value { font-size: var(--fs-md); }
+
 /* Bağlam işareti: canlı = küçük mürekkep kare (nötr) */
 .context-mark { width: 8px; height: 8px; border-radius: 2px; flex: none; background: var(--ink); }
 

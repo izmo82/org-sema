@@ -1,5 +1,6 @@
 // Tam ekran çalışma (docs/superpowers/specs/2026-12-09-tam-ekran-design.md): beş çalışma ekranında "Tam ekran"
 // düğmesi; gereksiz alanlar gizlenir, komutlar kalır; Esc ve "Tam ekrandan çık" ile çıkılır; tercih hatırlanır.
+import AxeBuilder from '@axe-core/playwright';
 import type { Page, TestInfo } from '@playwright/test';
 import { announcement, settle, showCard } from './support/chart.ts';
 import { api, engine, expect, isPhone, press, seedOnce, test } from './support/fixtures.ts';
@@ -198,6 +199,166 @@ test.describe('tam ekran: kullanıcı rolü', () => {
       await enter(page, info);
       await press(page, info, toggle(page));
       await expect(shell(page), p).not.toHaveAttribute('data-fullscreen');
+    }
+  });
+});
+
+// --- Task 3: gizlenen ve kalan alanlar ---
+
+const HIDDEN = ['.rail', '.params-band', '.scenario-switch', '.title-cell--session', '.title-cell--scope', '.title-block__hint', '.sum-head-bar__link', '.hosp-page__summary'];
+const KEPT = ['.scenario-cmds', '.scenario-head', '.filter-bar', '.notice', '.title-block__actions'];
+const ACTIONS: Record<string, RegExp | null> = {
+  '/sema': /^Ekrana sığdır$/,
+  '/liste': null,
+  '/hastane-ozeti': null,
+  '/hastaneler': /^Tümünü /,
+  '/dagitim': null,
+};
+
+/** Seçicideki ilk öğe görünür mü (hiç yoksa false). */
+async function anyVisible(page: Page, sel: string): Promise<boolean> {
+  const l = page.locator(sel);
+  const n = await l.count();
+  for (let i = 0; i < n; i++) if (await l.nth(i).isVisible()) return true;
+  return false;
+}
+
+test.describe('tam ekran: gizlenen ve kalanlar', () => {
+  seedOnce('small');
+
+  for (const kind of ['canlı', 'senaryo'] as const) {
+    test(`${kind}: gizlenenler görünmez, kalanlar görünür, çıkınca hepsi geri`, async ({ page }, info) => {
+      let id = '';
+      if (kind === 'senaryo') { await open(page, '/liste'); id = await newScenario(page, `E2E tam ekran ${info.project.name}`); }
+      for (const p of WORK) {
+        const url = id ? `${p}?senaryo=${id}` : p;
+        await open(page, url);
+        await page.waitForTimeout(300);
+        const before = new Map<string, boolean>();
+        for (const s of HIDDEN) before.set(s, await anyVisible(page, s));
+        const action = ACTIONS[p] ? page.locator('.title-block__actions').getByRole('button', { name: ACTIONS[p]! }).first() : null;
+        const actionBefore = action ? await action.isVisible() : false;
+        const keptBefore = new Map<string, boolean>();
+        for (const s of KEPT) keptBefore.set(s, await anyVisible(page, s));
+        await enter(page, info);
+        await page.waitForTimeout(200);
+        for (const s of HIDDEN) expect(await anyVisible(page, s), `${url}: ${s} gizli`).toBe(false);
+        // sayfa başlığı erişilebilirlik ağacında kalır, görünmez
+        const h1 = page.getByRole('heading', { level: 1 });
+        await expect(h1, url).toHaveCount(1);
+        const box = await h1.boundingBox();
+        expect((box?.width ?? 0) <= 1 && (box?.height ?? 0) <= 1, `${url}: başlık görsel olarak gizli`).toBe(true);
+        // bağlam etiketi
+        const ctx = page.locator('.title-cell--context .title-cell__value');
+        await expect(ctx, url).toBeVisible();
+        if (id) await expect(ctx, url).toContainText('Senaryo:'); else await expect(ctx, url).toContainText('Canlı yapı');
+        await expect(page.locator('.title-cell--context .title-cell__label'), url).toBeHidden();
+        // ekran eylemleri yuvası (varsa) görünür
+        const actions = page.locator('.title-block__actions');
+        if (await actions.evaluate((e) => !(e as HTMLElement).hidden)) await expect(actions, url).toBeVisible();
+        if (action && actionBefore) await expect(action, url).toBeVisible();
+        // tam ekrandan önce görünen her "kalan" öğe tam ekranda da görünür (senaryo komutları, fark kutusu, süzgeçler, bildirimler)
+        for (const [s, was] of keptBefore) if (was) expect(await anyVisible(page, s), `${url}: ${s} kalır`).toBe(true);
+        if (id && keptBefore.get('.scenario-cmds')) {
+          const cmds = page.locator('.scenario-cmds');
+          await expect(cmds.getByRole('button', { name: /^Değişiklikler/ }), url).toBeVisible();
+          if (!isPhone(info)) await expect(cmds.getByRole('button', { name: 'Onayla' }), url).toBeVisible();
+        }
+        // çık: tam ekrandan önce görünen her şey geri
+        await press(page, info, toggle(page));
+        await expect(shell(page)).not.toHaveAttribute('data-fullscreen');
+        for (const [s, was] of before) expect(await anyVisible(page, s), `${url}: ${s} geri`).toBe(was);
+        await expect(page.locator('.title-cell--context .title-cell__label'), url).toBeVisible();
+      }
+    });
+  }
+
+  test('senaryo komutları tam ekranda çalışır: Değişiklikler ve Onayla', async ({ page }, info) => {
+    await open(page, '/hastaneler');
+    const id = await newScenario(page, 'E2E tam ekran komut');
+    await open(page, `/hastaneler?senaryo=${id}`);
+    await enter(page, info);
+    const changes = page.locator('.scenario-cmds').getByRole('button', { name: /^Değişiklikler/ });
+    const was = await changes.getAttribute('aria-expanded');
+    await press(page, info, changes);
+    await expect(changes).toHaveAttribute('aria-expanded', was === 'true' ? 'false' : 'true');
+    if (was !== 'true' && !isPhone(info)) await press(page, info, changes); // geniş ekranda yan panel düğmeyle kapanır
+    else if (was !== 'true') {
+      // telefonda liste tüm ekranı kaplar ve Esc ile kapanır; Esc'i panel kullandığı için tam ekran sürer
+      await page.keyboard.press('Escape');
+      await expect(changes).toHaveAttribute('aria-expanded', 'false');
+      await page.waitForTimeout(100);
+      await expect(shell(page)).toHaveAttribute('data-fullscreen', '1');
+    }
+    await press(page, info, page.locator('.scenario-cmds').getByRole('button', { name: 'Onayla' }));
+    const dlg = page.locator('dialog[open]');
+    await expect(dlg).toBeVisible();
+    await press(page, info, dlg.getByRole('button', { name: 'Vazgeç' }));
+    await expect(dlg).toHaveCount(0);
+    await expect(shell(page)).toHaveAttribute('data-fullscreen', '1');
+  });
+
+  test('tuval görüntü alanını doldurur (Şema, Hastaneler)', async ({ page }, info) => {
+    for (const [p, sel] of [['/sema', '.page--chart'], ['/hastaneler', '.page--hospitals']] as const) {
+      await open(page, p);
+      await page.waitForTimeout(400);
+      const gap = () => page.locator(sel).evaluate((e) => Math.abs(window.innerHeight - e.getBoundingClientRect().bottom));
+      const base = await gap();
+      await enter(page, info);
+      await page.waitForTimeout(400);
+      expect(await gap(), `${p} tam ekranda alt kenar`).toBeLessThanOrEqual(Math.max(2, base));
+      await press(page, info, toggle(page));
+      await page.waitForTimeout(400);
+      expect(await gap(), `${p} çıkınca alt kenar`).toBeLessThanOrEqual(Math.max(2, base));
+    }
+  });
+
+  test('gizli denetimlere Tab ile gidilmez', async ({ page }, info) => {
+    test.skip(isPhone(info), 'klavye yürüyüşü geniş ekranda');
+    for (const p of WORK) {
+      await open(page, p);
+      await enter(page, info);
+      await page.locator('body').focus();
+      for (let i = 0; i < 30; i++) {
+        await page.keyboard.press('Tab');
+        const bad = await page.evaluate(() => Boolean(document.activeElement?.closest('.rail, .scenario-switch, .title-cell--session, .params-band')));
+        expect(bad, `${p}: Tab ${i + 1}`).toBe(false);
+      }
+      await press(page, info, toggle(page)); // tercih hatırlanır: sonraki ekran normal görünümde açılsın
+    }
+  });
+
+  test('axe temiz (beş ekran)', async ({ page }, info) => {
+    for (const p of WORK) {
+      await open(page, p);
+      await enter(page, info);
+      await page.waitForTimeout(400);
+      const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']).analyze();
+      const bad = r.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+      expect(bad.map((v) => `${v.id}: ${v.nodes.slice(0, 3).map((n) => n.target.join(' ')).join(' | ')}`), `${p}: ciddi/kritik axe ihlali`).toEqual([]);
+      await press(page, info, toggle(page));
+    }
+  });
+
+  test('şerit: telefonda en çok iki satır, tablette tek satır, yatay taşma yok', async ({ page }, info) => {
+    const w = page.viewportSize()!.width;
+    test.skip(w > 1024, 'dar ekran denetimi');
+    for (const p of WORK) {
+      await open(page, p);
+      await enter(page, info);
+      await page.waitForTimeout(200);
+      const m = await page.locator('.title-block').evaluate((e) => {
+        const rows = new Set<number>();
+        for (const c of Array.from(e.querySelectorAll<HTMLElement>(':scope > *, :scope > .title-block__slot > *'))) {
+          const cs = getComputedStyle(c);
+          if (cs.display === 'none' || cs.display === 'contents' || c.hidden) continue;
+          rows.add(Math.round(c.getBoundingClientRect().top));
+        }
+        return { rows: rows.size, over: e.scrollWidth - e.clientWidth };
+      });
+      expect(m.rows, `${p}: şerit satırı`).toBeLessThanOrEqual(w <= 720 ? 2 : 1);
+      expect(m.over, `${p}: yatay taşma`).toBeLessThanOrEqual(0);
+      await press(page, info, toggle(page));
     }
   });
 });
