@@ -12,7 +12,7 @@ export { validateState } from './validate.ts';
 export type { StateProblem } from './validate.ts';
 export { costPeople, splitByBp } from './costs.ts';
 export type { CostMap } from './costs.ts';
-export { summarize } from './rollup.ts';
+export { summarize, hospitalOrder, effortSplit } from './rollup.ts';
 export type { Rollup, Summary } from './rollup.ts';
 export { allocate, inAllocationScope, isUndistributable } from './allocation.ts';
 export type { Allocation, AllocationRow } from './allocation.ts';
