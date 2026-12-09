@@ -53,9 +53,9 @@ export async function staffWorkbook(s: OrgState, costs: CostMap, ctx: ExportCont
   wb.creator = 'Organizasyon Şeması';
   const ws = wb.addWorksheet('Personel', { views: [{ state: 'frozen', ySplit: 1 }] });
   const cols = ['Sicil No', 'Ad', 'Soyad', 'Görev', 'Departman', 'Birim', 'Kadro Hastanesi', 'Efor Dağılımı', 'Ücret Tipi', 'Özel Durum',
-    'ARGE %', 'Aylık ortalama (₺)', 'Yıllık maliyet (12 ay)'];
+    'Aylık ortalama (₺)', 'Yıllık maliyet (12 ay)', 'ARGE %'];
   headerRow(ws, cols);
-  ws.columns = [12, 16, 16, 22, 24, 24, 22, 28, 16, 18, 10, 18, 20].map((width) => ({ width }));
+  ws.columns = [12, 16, 16, 22, 24, 24, 22, 28, 16, 18, 18, 20, 10].map((width) => ({ width }));
 
   const dept = new Map(s.departments.map((d, i) => [d.id, { name: d.name, i }]));
   const unit = new Map(s.units.map((u) => [u.id, u.name]));
@@ -76,16 +76,16 @@ export async function staffWorkbook(s: OrgState, costs: CostMap, ctx: ExportCont
       safeCell(p.employeeNo), safeCell(p.firstName), safeCell(p.lastName), safeCell(p.title),
       safeCell(dept.get(p.departmentId)?.name ?? ''), safeCell(p.unitId ? unit.get(p.unitId) ?? '' : ''),
       safeCell(hosp.get(p.payrollHospitalId)?.name ?? ''), safeCell(effort), safeCell(PAY_TYPE_LABELS[p.payType]),
-      safeCell(p.specialCase ?? ''), p.rdBp / 10000, tl(c.monthlyAvg), tl(c.annual),
+      safeCell(p.specialCase ?? ''), tl(c.monthlyAvg), tl(c.annual), p.rdBp / 10000,
     ]);
-    row.getCell(11).numFmt = PERCENT_FMT;
+    row.getCell(11).numFmt = MONEY_FMT;
     row.getCell(12).numFmt = MONEY_FMT;
-    row.getCell(13).numFmt = MONEY_FMT;
+    row.getCell(13).numFmt = PERCENT_FMT;
   }
-  const total = ws.addRow(['Toplam', '', '', '', '', '', '', '', '', '', '', tl(Math.round(annual / 12)), tl(annual)]);
+  const total = ws.addRow(['Toplam', '', '', '', '', '', '', '', '', '', tl(Math.round(annual / 12)), tl(annual)]);
   total.font = { bold: true };
+  total.getCell(11).numFmt = MONEY_FMT;
   total.getCell(12).numFmt = MONEY_FMT;
-  total.getCell(13).numFmt = MONEY_FMT;
 
   infoSheet(wb, ctx, [['Kişi sayısı', people.length]]);
   return { buf: Buffer.from(await wb.xlsx.writeBuffer()), rows: people.length };

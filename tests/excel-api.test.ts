@@ -385,7 +385,8 @@ describe('GET /api/excel/staff', () => {
     const header = rows[0]!;
     const noCol = header.indexOf('Sicil No');
     const argeCol = header.indexOf('ARGE %');
-    expect(argeCol).toBeGreaterThan(-1);
+    expect(argeCol).toBe(header.length - 1); // mevcut sütunlar yerinde, ARGE % en sonda
+    expect(header.indexOf('Yıllık maliyet (12 ay)')).toBe(11);
     // Dışa aktarılan her kişinin ARGE değerini içe aktarma dosyasına olduğu gibi (değer + hücre biçimi) taşı.
     const people = rows.map((x, i) => ({ x, i })).filter(({ x }) => typeof x[noCol] === 'string' && /^S\d+$/.test(x[noCol] as string));
     expect(people).toHaveLength(8);
