@@ -129,6 +129,18 @@ describe('buildList: ARGE (ayrı oran; eforu ve maliyeti değiştirmez)', () => 
     expect(f.total.rdBp).toBe(10000);
     expect(f.total.rdAnnual).toBe(costs.get('p8')!.annual);
   });
+
+  it('dar ekran rozeti: rdBp > 0 iken "ARGE %x", 0 iken null (maliyet olmasa da)', () => {
+    const s = withRd();
+    for (const costs of [fakeCosts(s.people.map((p) => p.id)), null]) {
+      const rows = buildList(s, costs, EMPTY_FILTER, null).groups.flatMap((g) => g.rows);
+      const chip = (id: string) => rows.find((r) => r.person.id === id)!.rdChip;
+      expect(chip('p2')).toBe('ARGE %40');
+      expect(chip('p3')).toBe('ARGE %12,5');
+      expect(chip('p8')).toBe('ARGE %100');
+      expect(chip('p1')).toBeNull();
+    }
+  });
 });
 
 describe('exportScope (dışa aktarılan dosyanın kapsamı görünür)', () => {

@@ -1205,7 +1205,8 @@ export const tr = {
   'rd.fteValue': '{fte} kişi-yıl',
   'rd.hospitalCol': 'ARGE payı',
   'rd.hospitalColHint': "Kişilerin ARGE maliyetinin, hastane eforu oranlarıyla bu hastaneye düşen kısmı (12\u00a0ay).",
-  'rd.headline': "BT kadrosunun {pct}'i ({fte} kişi-yıl, {cost}) ARGE'ye gidiyor.",
+  'rd.headline': 'BT kadrosunda ARGE payı {pct}: {fte} kişi-yıl, {cost}.',
+  'rd.chip': 'ARGE {pct}',
 
   // Excel satır hataları
   'importErr.required': 'Zorunlu alan boş.',

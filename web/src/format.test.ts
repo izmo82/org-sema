@@ -201,4 +201,9 @@ describe('ARGE gösterimi: rdPct ve fte (kişi-yıl)', () => {
     expect(fte(123456)).toBe('12,35');
     expect(fte(Number.NaN)).toBe('—');
   });
+  it('Hastane özeti CEO cümlesi: sayıdan sonra ek yok', () => {
+    expect(t('rd.headline', { pct: rdPct(1750), fte: fte(349500), cost: '51,8 Mn ₺' }))
+      .toBe('BT kadrosunda ARGE payı %17,5: 34,95 kişi-yıl, 51,8 Mn ₺.');
+    expect(t('rd.headline', { pct: rdPct(4000), fte: fte(10000), cost: 'x' })).toBe('BT kadrosunda ARGE payı %40: 1 kişi-yıl, x.');
+  });
 });

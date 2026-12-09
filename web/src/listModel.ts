@@ -7,7 +7,8 @@ import { rdAnnualOf, type CostMap, type Id, type OrgState, type Person } from '@
 import type { SortState } from './components/sort.ts';
 import { matchPerson, type OrgFilter } from './filter.ts';
 import { exportDisclosure, type DisclosureNote, type ExportSide } from './exportDisclosure.ts';
-import type { TrKey } from './i18n/tr.ts';
+import { t, type TrKey } from './i18n/tr.ts';
+import { rdPct } from './format.ts';
 
 export interface ServedShare { hospitalId: Id; code: string; name: string; bp: number }
 
@@ -24,6 +25,8 @@ export interface ListRow {
   annual: number | null;
   /** ARGE maliyeti (kuruş); bordro parametresi yoksa null. */
   rdAnnual: number | null;
+  /** Dar ekranda görev hücresindeki rozet metni ("ARGE %40"); ARGE %0 ise null. */
+  rdChip: string | null;
 }
 
 export interface ListGroup {
@@ -115,6 +118,7 @@ export function buildList(
       monthlyAvg: c ? c.monthlyAvg : null,
       annual: c ? c.annual : null,
       rdAnnual: c ? rdAnnualOf(c.annual, p.rdBp) : null,
+      rdChip: p.rdBp > 0 ? t('rd.chip', { pct: rdPct(p.rdBp) }) : null,
     };
     const key = unit ? unit.id : `dep:${p.departmentId}`;
     const list = byGroup.get(key);
