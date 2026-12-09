@@ -41,6 +41,14 @@ const send = (method: 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?
   t.app.inject({ method, url, headers: s.headers, ...(payload === undefined ? {} : { payload: payload as object }) });
 
 describe('GET /api/org', () => {
+  it('GET /api/org kişilerde rdBp döner', async () => {
+    const s = (await t.app.inject({ method: 'GET', url: '/api/org', headers: { cookie: user.cookie } })).json() as OrgState;
+    for (const p of s.people) expect(p.rdBp).toBe(0);
+    await db.query('update people set rd_bp = 3000 where id = $1', [s.people[0]!.id]);
+    const s2 = (await t.app.inject({ method: 'GET', url: '/api/org', headers: { cookie: user.cookie } })).json() as OrgState;
+    expect(s2.people.find((p) => p.id === s.people[0]!.id)!.rdBp).toBe(3000);
+  });
+
   it('canlı yapı: sürüm, kök ad, çözülmüş ücret; user rolü görür; no-store', async () => {
     const r = await t.app.inject({ method: 'GET', url: '/api/org', headers: { cookie: user.cookie } });
     expect(r.statusCode).toBe(200);

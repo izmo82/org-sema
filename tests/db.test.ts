@@ -63,6 +63,32 @@ describe('migrate', () => {
   });
 });
 
+describe('012: rd_bp', () => {
+  it('012: rd_bp varsayılan 0 ve sınır denetimi', async () => {
+    await seed(db, { size: 'small', payKey: key });
+    const id = (await db.query<{ id: string }>('select id from people limit 1')).rows[0]!.id;
+    expect((await db.query<{ rd_bp: number }>('select rd_bp from people where id = $1', [id])).rows[0]!.rd_bp).toBe(0);
+    await expect(db.query('update people set rd_bp = 10001 where id = $1', [id])).rejects.toThrow();
+    await expect(db.query('update people set rd_bp = -1 where id = $1', [id])).rejects.toThrow();
+    await db.query('update people set rd_bp = 10000 where id = $1', [id]);
+  });
+
+  it('büyük tohum: her 5. aktif kişi (departman sırası) {2000,4000,5000} döngüsüyle; küçük tohum hepsi 0', () => {
+    const active = buildSeedState('large').people.filter((p) => p.active);
+    active.forEach((p, i) => expect(p.rdBp).toBe(i % 5 === 4 ? [2000, 4000, 5000][Math.floor(i / 5) % 3]! : 0));
+    expect(active.some((p) => p.rdBp > 0)).toBe(true);
+    expect(buildSeedState('large').people.filter((p) => !p.active).every((p) => p.rdBp === 0)).toBe(true);
+    expect(buildSeedState('small').people.every((p) => p.rdBp === 0)).toBe(true);
+  });
+
+  it('büyük tohum DB\'ye yazılır ve geri okunur', async () => {
+    await seed(db, { size: 'large', payKey: key });
+    const n = await count('select count(*) n from people where rd_bp > 0');
+    expect(n).toBe(buildSeedState('large').people.filter((p) => p.rdBp > 0).length);
+    expect(n).toBeGreaterThan(0);
+  });
+});
+
 describe('seed', () => {
   it('large: 4 hastane, 8 departman, 180–220 aktif kişi, validateState boş', async () => {
     await seed(db, { size: 'large', payKey: key });

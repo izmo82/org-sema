@@ -329,6 +329,12 @@ function generate(size: 'large' | 'small'): { state: OrgState; leftAt: Map<strin
     eligible[Math.floor((j * eligible.length) / nSpecial)]!.specialCase = j % 2 === 0 ? 'Yarı zamanlı' : 'Stajyer';
   }
 
+  // ARGE payı (yalnız büyük tohum): departman sırasına göre her 5. aktif kişi, {2000, 4000, 5000} döngüsü. Rastgele sayı tüketmez.
+  if (size === 'large') {
+    const rdCycle = [2000, 4000, 5000];
+    people.filter((p) => p.active).forEach((p, i) => { if (i % 5 === 4) p.rdBp = rdCycle[Math.floor(i / 5) % rdCycle.length]!; });
+  }
+
   const state: OrgState = { version: 1, rootName: 'Genel Müdürlük', hospitals, departments, units, people };
   const problems = validateState(state);
   if (problems.length) {
@@ -395,10 +401,10 @@ export async function seed(db: Db, o: { size: 'large' | 'small'; payKey?: Buffer
     for (const p of state.people) {
       await c.query(
         `insert into people(id, employee_no, first_name, last_name, title, pay_type, pay_amount_enc, sgk_incentive, special_case,
-           department_id, unit_id, manager_id, payroll_hospital_id, start_date, has_photo, active, left_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+           department_id, unit_id, manager_id, payroll_hospital_id, start_date, has_photo, active, left_at, rd_bp)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
         [p.id, p.employeeNo, p.firstName, p.lastName, p.title, p.payType, encryptPay(key, p.payAmount), p.sgkIncentive, p.specialCase,
-          p.departmentId, p.unitId, p.managerId, p.payrollHospitalId, p.startDate, p.hasPhoto, p.active, leftAt.get(p.id) ?? null]);
+          p.departmentId, p.unitId, p.managerId, p.payrollHospitalId, p.startDate, p.hasPhoto, p.active, leftAt.get(p.id) ?? null, p.rdBp]);
       for (const e of p.effort) {
         await c.query('insert into efforts(person_id, hospital_id, bp) values ($1,$2,$3)', [p.id, e.hospitalId, e.bp]);
       }

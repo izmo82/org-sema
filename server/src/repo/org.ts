@@ -6,7 +6,7 @@ import type { Queryable } from '../db.ts';
 interface PersonRow {
   id: string; employee_no: string; first_name: string; last_name: string; title: string; pay_type: Person['payType'];
   pay_amount_enc: Buffer; sgk_incentive: boolean; special_case: string | null; department_id: string; unit_id: string | null;
-  manager_id: string | null; payroll_hospital_id: string; start_date: string | null; has_photo: boolean; active: boolean;
+  manager_id: string | null; payroll_hospital_id: string; start_date: string | null; has_photo: boolean; active: boolean; rd_bp: number;
 }
 
 /** Canlı yapı (ayrılanlar dahil; onaydaki çakışma denetimi için gerekir). Ücret çözülür. Sıralama sabittir. */
@@ -33,14 +33,14 @@ export async function loadLive(q: Queryable, key: Buffer): Promise<OrgState> {
   }
   const people = (await q.query<PersonRow>(
     `select id, employee_no, first_name, last_name, title, pay_type, pay_amount_enc, sgk_incentive, special_case, department_id,
-            unit_id, manager_id, payroll_hospital_id, start_date, has_photo, active
+            unit_id, manager_id, payroll_hospital_id, start_date, has_photo, active, rd_bp
        from people order by employee_no, id`)).rows
     .map((p): Person => ({
       id: p.id, employeeNo: p.employee_no, firstName: p.first_name, lastName: p.last_name, title: p.title, payType: p.pay_type,
       payAmount: decryptPay(key, p.pay_amount_enc), sgkIncentive: p.sgk_incentive, specialCase: p.special_case,
       departmentId: p.department_id, unitId: p.unit_id, managerId: p.manager_id, payrollHospitalId: p.payroll_hospital_id,
       startDate: p.start_date, hasPhoto: p.has_photo, active: p.active, effort: effort.get(p.id) ?? [],
-      rdBp: 0, // TODO(Task 3): people tablosundaki rd_bp sütunundan okunacak
+      rdBp: p.rd_bp,
     }));
   return { version: meta.version, rootName: meta.root_name, hospitals, departments, units, people };
 }
@@ -59,7 +59,7 @@ export async function bumpVersion(q: Queryable): Promise<number> {
 const same = <T extends object>(a: T, b: T, keys: (keyof T)[]) => keys.every((k) => a[k] === b[k]);
 const effortKey = (e: EffortShare[]) => e.map((x) => `${x.hospitalId}:${x.bp}`).sort().join(',');
 const PERSON_FIELDS: (keyof Person)[] = ['employeeNo', 'firstName', 'lastName', 'title', 'payType', 'sgkIncentive', 'specialCase',
-  'departmentId', 'unitId', 'managerId', 'payrollHospitalId', 'startDate', 'hasPhoto', 'active'];
+  'departmentId', 'unitId', 'managerId', 'payrollHospitalId', 'startDate', 'hasPhoto', 'active', 'rdBp'];
 
 export interface DiffCounts { inserted: number; updated: number; deleted: number }
 
@@ -129,11 +129,11 @@ export async function persistStateDiff(
     if (!o) {
       await c.query(
         `insert into people(id, employee_no, first_name, last_name, title, pay_type, pay_amount_enc, sgk_incentive, special_case,
-           department_id, unit_id, manager_id, payroll_hospital_id, start_date, has_photo, active, left_at, left_recorded_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+           department_id, unit_id, manager_id, payroll_hospital_id, start_date, has_photo, active, left_at, left_recorded_at, rd_bp)
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
         [p.id, p.employeeNo, p.firstName, p.lastName, p.title, p.payType, encryptPay(key, p.payAmount), p.sgkIncentive, p.specialCase,
           p.departmentId, p.unitId, p.managerId, p.payrollHospitalId, p.startDate, p.hasPhoto, p.active,
-          p.active ? null : leftAt, p.active ? null : recordedAt]);
+          p.active ? null : leftAt, p.active ? null : recordedAt, p.rdBp]);
       for (const e of p.effort) await c.query('insert into efforts(person_id, hospital_id, bp) values ($1,$2,$3)', [p.id, e.hospitalId, e.bp]);
       n.inserted++;
       continue;
@@ -143,10 +143,10 @@ export async function persistStateDiff(
     if (fieldsChanged || payChanged) {
       const sets = [
         'employee_no = $2', 'first_name = $3', 'last_name = $4', 'title = $5', 'pay_type = $6', 'sgk_incentive = $7', 'special_case = $8',
-        'department_id = $9', 'unit_id = $10', 'manager_id = $11', 'payroll_hospital_id = $12', 'start_date = $13', 'has_photo = $14', 'active = $15',
+        'department_id = $9', 'unit_id = $10', 'manager_id = $11', 'payroll_hospital_id = $12', 'start_date = $13', 'has_photo = $14', 'active = $15', 'rd_bp = $16',
       ];
       const vals: unknown[] = [p.id, p.employeeNo, p.firstName, p.lastName, p.title, p.payType, p.sgkIncentive, p.specialCase,
-        p.departmentId, p.unitId, p.managerId, p.payrollHospitalId, p.startDate, p.hasPhoto, p.active];
+        p.departmentId, p.unitId, p.managerId, p.payrollHospitalId, p.startDate, p.hasPhoto, p.active, p.rdBp];
       if (o.active && !p.active) {
         vals.push(leftAt); sets.push(`left_at = $${vals.length}`);
         vals.push(recordedAt); sets.push(`left_recorded_at = $${vals.length}`);
