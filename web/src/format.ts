@@ -11,6 +11,8 @@ const wholeFmt = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: '
 const compactFmt = new Intl.NumberFormat('tr-TR', { notation: 'compact', maximumFractionDigits: 1 });
 const countFmt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
 const pctFmt = new Intl.NumberFormat('tr-TR', { style: 'percent', maximumFractionDigits: 2 });
+const rdPctFmt = new Intl.NumberFormat('tr-TR', { style: 'percent', maximumFractionDigits: 1 });
+const fteFmt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})/;
@@ -77,6 +79,18 @@ export const fmt = {
     return t('fmt.yearsMonths', { y, m });
   },
 };
+
+/** ARGE süresi payı (bp, en çok bir ondalık girilir): 4000 → "%40", 1250 → "%12,5". */
+export function rdPct(bp: number): string {
+  if (!Number.isSafeInteger(bp)) return EMPTY;
+  return rdPctFmt.format(bp / 10000);
+}
+
+/** ARGE kişi-yıl (tam zamanlı eşdeğer): bp toplamı / 10000, en çok iki ondalık. 6500 → "0,65", 12000 → "1,2". */
+export function fte(bp: number): string {
+  if (!Number.isSafeInteger(bp)) return EMPTY;
+  return fteFmt.format(bp / 10000);
+}
 
 const MONEY_INPUT = /^(\d+|\d{1,3}(?:\.\d{3})+)(?:,(\d{1,2}))?$/;
 

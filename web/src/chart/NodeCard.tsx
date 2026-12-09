@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react';
 import { CountUp } from '../components/CountUp.tsx';
 import { Icon, type IconName } from '../components/Icon.tsx';
-import { fmt } from '../format.ts';
+import { fmt, fte, rdPct } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import type { CardData, GroupCard, PersonCard } from './cardData.ts';
 import { PersonAvatar } from './ChartNode.tsx';
@@ -45,6 +45,13 @@ function GroupContent({ c }: { c: GroupCard }) {
         <Stat label={t('chart.monthlyAvg')}>{c.monthlyAvg === null ? EMPTY() : <CountUp value={c.monthlyAvg} format={money} />}</Stat>
         <Stat label={t('fmt.annualCost')}>{c.annual === null ? EMPTY() : <CountUp value={c.annual} format={money} />}</Stat>
       </dl>
+      {/* ARGE (ayrı oran; efor ve maliyetler değişmez): yalnız grupta ARGE payı varken */}
+      {c.rdBp > 0 && (
+        <dl className="ncard__stats ncard__stats--rd">
+          <Stat label={t('rd.groupFte')}>{fte(c.rdBp)}</Stat>
+          <Stat label={t('rd.colCost')}>{c.rdAnnual === null ? EMPTY() : <CountUp value={c.rdAnnual} format={money} />}</Stat>
+        </dl>
+      )}
       {c.headcount > 0 && (
         <div className="ncard__section">
           <p className="ncard__label">{t('chart.served')}</p>
@@ -97,6 +104,14 @@ function PersonContent({ c }: { c: PersonCard }) {
         <Stat label={t('fmt.annualCost')}>{c.annual === null ? EMPTY() : money(c.annual)}</Stat>
         <Stat label={t('chart.monthlyAvg')}>{c.monthlyAvg === null ? EMPTY() : money(c.monthlyAvg)}</Stat>
       </dl>
+      {/* ARGE satırı: oran %0 ise yok; maliyet görünmeyen yerde yalnız oran */}
+      {c.rd && (
+        <p className="ncard__rd num">
+          {c.rd.annual === null
+            ? t('rd.cardLineNoCost', { pct: rdPct(c.rd.bp) })
+            : t('rd.cardLine', { pct: rdPct(c.rd.bp), cost: fmt.moneyCompact(c.rd.annual) })}
+        </p>
+      )}
       <dl className="ncard__facts">
         <div><dt>{t('chart.startDate')}</dt><dd>{c.startDate ? `${fmt.date(c.startDate)} · ${fmt.tenure(c.startDate)}` : t('chart.startDateUnknown')}</dd></div>
         <div><dt>{t('chart.payrollHospital')}</dt><dd>{c.payrollHospital}</dd></div>

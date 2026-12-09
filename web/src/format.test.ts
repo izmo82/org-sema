@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayInputTR, fmt, formatPercentTR, parseDayTR, parseMoneyTR, parsePercentTR } from './format.ts';
+import { dayInputTR, fmt, formatPercentTR, fte, parseDayTR, parseMoneyTR, parsePercentTR, rdPct } from './format.ts';
 import { t, tr } from './i18n/tr.ts';
 
 // Node ICU (tr-TR) çıktıları: sayı ile birim arasında bölünmez boşluk (U+00A0).
@@ -182,5 +182,23 @@ describe('parseDayTR / dayInputTR (gg.aa.yyyy tarih alanı)', () => {
   });
   it('gidiş-dönüş', () => {
     expect(parseDayTR(dayInputTR('2019-03-01'))).toBe('2019-03-01');
+  });
+});
+
+describe('ARGE gösterimi: rdPct ve fte (kişi-yıl)', () => {
+  it('rdPct: baz puan → yüzde, tr-TR', () => {
+    expect(rdPct(4000)).toBe('%40');
+    expect(rdPct(1250)).toBe('%12,5');
+    expect(rdPct(0)).toBe('%0');
+    expect(rdPct(10000)).toBe('%100');
+    expect(rdPct(1.5)).toBe('—');
+  });
+  it('fte: baz puan toplamı → kişi-yıl (10000 = 1)', () => {
+    expect(fte(6500)).toBe('0,65');
+    expect(fte(12000)).toBe('1,2');
+    expect(fte(10000)).toBe('1');
+    expect(fte(0)).toBe('0');
+    expect(fte(123456)).toBe('12,35');
+    expect(fte(Number.NaN)).toBe('—');
   });
 });

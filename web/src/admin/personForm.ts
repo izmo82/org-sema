@@ -18,7 +18,7 @@ export interface PersonEditForm {
   /** '' = özel durum yok */
   specialCase: string;
 }
-export type PersonPatch = Partial<{ firstName: string; lastName: string; title: string; startDate: string | null; specialCase: string | null }>;
+export type PersonPatch = Partial<{ firstName: string; lastName: string; title: string; startDate: string | null; specialCase: string | null; rdBp: number }>;
 
 export function editFormOf(p: Person): PersonEditForm {
   return { firstName: p.firstName, lastName: p.lastName, title: p.title, startDate: p.startDate ?? '', specialCase: p.specialCase ?? '' };
@@ -70,6 +70,8 @@ export interface HireBody {
   managerId: Id | null;
   payrollHospitalId: Id;
   startDate: string;
+  /** ARGE süresi payı (bp); verilmezse sunucu 0 yazar. İşe giriş penceresi alanı ayrı tutar (rdInput). */
+  rdBp?: number;
 }
 
 /** Senaryodaki kişi ekleme formunun doğrulaması canlıya karşı; sicil iletileri canlının diliyle. */

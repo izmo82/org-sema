@@ -43,6 +43,22 @@ describe('buildBoard', () => {
     // p8: h2 kadrosunda, eforunun %60'ı h1'de → h2'nin efor payı kadro maliyetinden az
     expect(board[1]!.effortAnnual!).toBeLessThan(board[1]!.payrollAnnual!);
   });
+  it('hastane ARGE payı = byEffortHospital.rdAnnual', () => {
+    // p8: h2 kadrosunda, eforu h1 %60 / h2 %40, ARGE %50; p6: h2 %100, ARGE %20
+    const s2 = { ...s, people: s.people.map((p) => (p.id === 'p8' ? { ...p, rdBp: 5000 } : p.id === 'p6' ? { ...p, rdBp: 2000 } : p)) };
+    const c2 = costPeople(s2, P);
+    const sum = summarize(s2, c2);
+    const b = buildBoard(s2, c2, sum);
+    expect(b[0]!.effortRdAnnual).toBe(sum.byEffortHospital.get('h1')!.rdAnnual);
+    expect(b[1]!.effortRdAnnual).toBe(sum.byEffortHospital.get('h2')!.rdAnnual);
+    expect(b[0]!.effortRdAnnual! + b[1]!.effortRdAnnual!).toBe(sum.total.rdAnnual);
+    expect(b[0]!.effortRdAnnual!).toBeGreaterThan(0);
+    // efor ve kadro maliyetleri ARGE'den etkilenmez
+    expect(b.map((c) => [c.payrollAnnual, c.effortAnnual])).toEqual(board.map((c) => [c.payrollAnnual, c.effortAnnual]));
+    // ARGE yokken 0, maliyet yokken null
+    expect(board.map((c) => c.effortRdAnnual)).toEqual([0, 0]);
+    expect(buildBoard(s2, null, null).map((c) => c.effortRdAnnual)).toEqual([null, null]);
+  });
   it('maliyet yoksa rakamlar null', () => {
     const b = buildBoard(s, null, null);
     expect(b[0]!.payrollAnnual).toBeNull();

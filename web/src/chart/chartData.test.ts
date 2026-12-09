@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { costPeople, summarize } from '@os/domain';
+import { costPeople, rdAnnualOf, summarize } from '@os/domain';
 import type { PayrollParams } from '@os/cost';
 import { nodeCardData } from './cardData.ts';
 import { layoutChart } from './layout.ts';
@@ -140,6 +140,56 @@ describe('nodeCardData', () => {
     const p1 = nodeCardData({ kind: 'person', refId: 'p1' }, s, null, null)!;
     if (p1.kind !== 'person') throw new Error();
     expect(p1.annual).toBeNull();
+  });
+
+  it('kişi kartı rdBp 0 iken ARGE satırı yok, 4000 iken var', () => {
+    const base = smallOrg();
+    const s = { ...base, people: base.people.map((p) => (p.id === 'p2' ? { ...p, rdBp: 4000 } : p)) };
+    const costs = costPeople(s, P);
+    const sum = summarize(s, costs);
+    const p1 = nodeCardData({ kind: 'person', refId: 'p1' }, s, sum, costs)!;
+    if (p1.kind !== 'person') throw new Error();
+    expect(p1.rd).toBeNull();
+    const p2 = nodeCardData({ kind: 'person', refId: 'p2' }, s, sum, costs)!;
+    if (p2.kind !== 'person') throw new Error();
+    expect(p2.rd).toEqual({ bp: 4000, annual: rdAnnualOf(costs.get('p2')!.annual, 4000) });
+    // maliyet görünmeyen yerde ARGE maliyeti de yok; oran yine görünür
+    const bare = nodeCardData({ kind: 'person', refId: 'p2' }, s, null, null)!;
+    if (bare.kind !== 'person') throw new Error();
+    expect(bare.rd).toEqual({ bp: 4000, annual: null });
+    expect(bare.annual).toBeNull();
+  });
+
+  it('grup kartı ARGE kişi-yıl ve maliyet', () => {
+    const base = smallOrg();
+    const rd: Record<string, number> = { p2: 4000, p3: 2500, p8: 6500 };
+    const s = { ...base, people: base.people.map((p) => (rd[p.id] ? { ...p, rdBp: rd[p.id]! } : p)) };
+    const costs = costPeople(s, P);
+    const sum = summarize(s, costs);
+    const u1 = nodeCardData({ kind: 'unit', refId: 'u1' }, s, sum, costs)!;
+    if (u1.kind === 'person') throw new Error();
+    expect(u1.rdBp).toBe(6500);
+    expect(u1.rdAnnual).toBe(sum.byUnit.get('u1')!.rdAnnual);
+    expect(u1.rdAnnual).toBe(rdAnnualOf(costs.get('p2')!.annual, 4000) + rdAnnualOf(costs.get('p3')!.annual, 2500));
+    const d2 = nodeCardData({ kind: 'department', refId: 'd2' }, s, sum, costs)!;
+    if (d2.kind === 'person') throw new Error();
+    expect(d2.rdBp).toBe(6500);
+    expect(d2.rdAnnual).toBe(sum.byDepartment.get('d2')!.rdAnnual);
+    const root = nodeCardData({ kind: 'root', refId: null }, s, sum, costs)!;
+    if (root.kind === 'person') throw new Error();
+    expect(root.rdBp).toBe(13000);
+    expect(root.rdAnnual).toBe(sum.total.rdAnnual);
+    // ARGE'siz grup: 0
+    const u2 = nodeCardData({ kind: 'unit', refId: 'u2' }, s, sum, costs)!;
+    if (u2.kind === 'person') throw new Error();
+    expect(u2.rdBp).toBe(0);
+    expect(u2.rdAnnual).toBe(0);
+    // bordro parametresi yok: kişi-yıl görünür, ARGE maliyeti null; maliyet kartı değerleri değişmez
+    const bare = nodeCardData({ kind: 'unit', refId: 'u1' }, s, null, null)!;
+    if (bare.kind === 'person') throw new Error();
+    expect(bare.rdBp).toBe(6500);
+    expect(bare.rdAnnual).toBeNull();
+    expect(bare.annual).toBeNull();
   });
 
   it('bilinmeyen kayıt → null', () => {

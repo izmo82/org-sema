@@ -356,6 +356,9 @@
 .ncard__label { font-size: var(--fs-xs); color: var(--ink-3); font-weight: var(--fw-label); font-stretch: var(--wdth-label); }
 .ncard__stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: var(--s-1) var(--s-4); margin: 0; }
 .ncard__stats--two { grid-template-columns: repeat(2, auto); margin-top: calc(-1 * var(--s-2)); }
+/* ARGE: grup kartında kişi-yıl + maliyet (ana rakamların altında), kişi kartında tek satır */
+.ncard__stats--rd { grid-template-columns: repeat(2, auto); }
+.ncard__rd { margin: 0; color: var(--ink-2); font-size: var(--fs-sm); }
 .ncard__stat { display: grid; gap: 1px; }
 .ncard__stat dt { font-size: var(--fs-xs); color: var(--ink-3); white-space: nowrap; }
 .ncard__stat dd { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-label); }

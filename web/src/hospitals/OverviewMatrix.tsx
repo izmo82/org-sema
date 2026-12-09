@@ -2,6 +2,8 @@
 // hastaneler filtresiz görünür. Satır/sütun başlıkları ve hücreler düğmedir: tıklama efor tablosunu süzer (aria-pressed).
 // Senaryoda canlıya göre fark ikinci satırda (+ bordo artış, − yeşil azalış; metinle de söylenir). Bordro parametresi
 // yoksa tutar yerine "—". Tutarlar kuruş tamsayıdan fmt ile; hiçbiri URL'ye ya da depoya yazılmaz.
+// ARGE oranı girilmiş kuruluşta altta "ARGE payı" satırı: hizmet verilen hastane başına efora göre bölünmüş ARGE maliyeti
+// (hücre/satır/sütun tutarları değişmez; süzme düğmesi değildir).
 import type { Id } from '@os/domain';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
@@ -33,6 +35,11 @@ function Amount({ tally, d }: { tally: Tally; d: number | undefined }) {
       <Delta d={d} />
     </>
   );
+}
+
+function RdAmount({ v }: { v: number | null }) {
+  const zero = v === null || v === 0;
+  return <span className={zero ? 'sum-cell__value is-zero' : 'sum-cell__value'}>{zero ? t('fmt.empty') : fmt.moneyCompact(v)}</span>;
 }
 
 const samePick = (a: OverviewPick, b: OverviewPick) => JSON.stringify(a) === JSON.stringify(b);
@@ -153,6 +160,22 @@ export function OverviewMatrix({ m, delta, pick, onPick }: {
               <Amount tally={m.total} d={delta?.total} />
             </td>
           </tr>
+          {m.rdBp > 0 && (
+            <tr className="sum-matrix__rd">
+              <th scope="row" className="sum-matrix__row sum-matrix__total" title={t('rd.hospitalColHint')}>{t('rd.hospitalCol')}</th>
+              {m.hospitals.map((c) => {
+                const v = m.rd.get(c.id) ?? null;
+                return (
+                  <td key={c.id} className="num sum-cell sum-matrix__total" title={v === null ? undefined : fmt.money(v)}>
+                    <RdAmount v={v} />
+                  </td>
+                );
+              })}
+              <td className="num sum-cell sum-matrix__grand" title={m.rdTotal === null ? undefined : fmt.money(m.rdTotal)}>
+                <RdAmount v={m.rdTotal} />
+              </td>
+            </tr>
+          )}
         </tfoot>
       </table>
     </div>

@@ -1,6 +1,6 @@
 // Senaryo iletişim kutuları: kişi ekle (canlı maliyet önizlemesi), birim/departman ekle, onayla, arşivle.
 // Kişi ekle formu `hire` verilince canlıda yeni işe giriş (Task 15b, POST /api/people) için de kullanılır; verilmezse
-// senaryodaki davranış birebir aynıdır.
+// senaryodaki davranış birebir aynıdır. İşe girişte ek olarak "ARGE süresi (%)" alanı (varsayılan 0; senaryoda yok).
 // Tutar girişi parseMoneyTR ile kuruşa çevrilir; değer yalnız bellekte (form durumu), günlüğe/URL'ye yazılmaz.
 import { annualCost, type PayType } from '@os/cost';
 import type { OpBody, OrgState, Person } from '@os/domain';
@@ -17,6 +17,7 @@ import { blankPerson, blankUnit, defaultsFor, validatePerson, validateUnit, type
 import { shortName } from './model.ts';
 import { Link } from 'react-router';
 import { hireBody, hireGap, istanbulDay, type HireBody } from '../admin/personForm.ts';
+import { parseRdInput } from '../rdInput.ts';
 import type { DragSource } from '../chart/dnd.ts';
 import type { ApproveSummary } from './data.ts';
 import { moveDefaults, moveFormChange, moveOptions, movePlace, moveVerdict, type MoveForm } from './moveModel.ts';
@@ -75,6 +76,9 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
   const startDay = () => (hire ? istanbulDay() : today());
   const [f, setF] = useState<PersonForm>(() => blankPerson(startDay()));
   const [errors, setErrors] = useState<FormErrors<PersonForm>>({});
+  /** İşe giriş: ARGE süresi (%) alanı (senaryo formu ve doğrulaması değişmez). */
+  const [rd, setRd] = useState('0');
+  const [rdError, setRdError] = useState<TrKey | undefined>(undefined);
   const [personId, setPersonId] = useState(() => crypto.randomUUID());
   useEffect(() => {
     if (!open) return;
@@ -86,6 +90,8 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
     }
     setF({ ...blankPerson(startDay()), ...defaultsFor(view, selectedId) });
     setErrors({});
+    setRd('0');
+    setRdError(undefined);
     setPersonId(crypto.randomUUID());
     // yalnız açılışta doldurulur (açıkken senaryo değişirse form korunur)
   }, [open]);
@@ -118,14 +124,17 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
     if (hire) {
       if (busy) return;
       const h = hireBody(f, live, personId);
+      const rdBp = parseRdInput(rd);
+      const rdErr: TrKey | undefined = rdBp === 'invalid' ? 'rd.invalid' : undefined;
       setErrors(h.errors);
-      if (!h.body) {
-        const first = Object.keys(h.errors)[0];
-        if (first) document.getElementById(`${uid}-${first}`)?.focus();
+      setRdError(rdErr);
+      if (!h.body || rdBp === 'invalid') {
+        const first = Object.keys(h.errors)[0] ?? 'rdPct';
+        document.getElementById(`${uid}-${first}`)?.focus();
         return;
       }
       setBusy(true);
-      void hire.onHire(h.body, shortName({ firstName: f.firstName, lastName: f.lastName })).then((errs) => {
+      void hire.onHire({ ...h.body, rdBp: rdBp ?? 0 }, shortName({ firstName: f.firstName, lastName: f.lastName })).then((errs) => {
         setBusy(false);
         if (errs) setErrors(errs);
       });
@@ -285,6 +294,19 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
             <span className="cost-preview__meta">{t('person.previewNone')}</span>
           )}
         </output>
+        {/* işe giriş: ARGE süresi en sonda (mevcut alanların ve önizlemenin yeri değişmez) */}
+        {hire && (
+          <Field id={`${uid}-rdPct`} label={t('rd.field')} error={rdError} hint={t('rd.hint')}>
+            <input
+              className="input num"
+              inputMode="decimal"
+              autoComplete="off"
+              value={rd}
+              onChange={(e) => { setRd(e.target.value); setRdError(undefined); }}
+              {...inputProps(`${uid}-rdPct`, rdError, true)}
+            />
+          </Field>
+        )}
       </form>
     </Dialog>
   );

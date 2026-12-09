@@ -2,8 +2,9 @@
 // maliyet 12 ay), altında kişi × hastane efor tablosu. Canlı yapı ya da açık senaryo (`?senaryo=<id>`); senaryoda farklar
 // canlıya göre gösterilir. Yazma yalnız senaryo taslağında ve yöneticide (canEdit). Başlık düzeni Hastaneler sayfasıyla
 // aynı (parametre bandı, senaryo seçici, fark şeridi, değişiklik listesi, onay/arşiv). Tutarlar kuruş tamsayıdan fmt ile;
-// hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
-import { applyOps, type EffortShare, type Id, type ScenarioOp } from '@os/domain';
+// hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz. Başlığın altında CEO cümlesi (ARGE payı; `rdHeadline`): gösterilen
+// tarafın özetinden (senaryo açıksa senaryonun); ARGE girilmemişse ya da maliyet yoksa çizilmez.
+import { applyOps, rdHeadline, type EffortShare, type Id, type ScenarioOp } from '@os/domain';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -15,7 +16,7 @@ import { ParamsBand } from '../components/ParamsBand.tsx';
 import { BarScope, ScenarioMode, useGuarded } from '../components/Shell.tsx';
 import { carriedSearch } from '../components/shellModel.ts';
 import { pickPayrollParams } from '../chart/payrollYear.ts';
-import { fmt } from '../format.ts';
+import { fmt, fte, rdPct } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { useSession } from '../session.tsx';
 import { ChangeList } from '../scenario/ChangeList.tsx';
@@ -70,6 +71,7 @@ function SummaryScreen() {
   const state = shown?.state ?? live;
   const picked = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows) : null), [paramsRows]);
   const scenarioParams = scenario ? paramsForYear(paramsRows, scenario.paramsYear) : null;
+  const headline = useMemo(() => (shown?.summary ? rdHeadline(shown.summary) : null), [shown]);
   const matrix = useMemo(() => (state ? buildOverview(state, shown?.costs ?? null) : null), [state, shown]);
   const liveMatrix = useMemo(
     () => (scenario && liveBase ? buildOverview(liveBase.state, liveBase.costs) : null),
@@ -151,6 +153,11 @@ function SummaryScreen() {
           <Icon name="hospital" size={16} />{t('summary.toBoard')}
         </Link>
       </header>
+      {headline && (
+        <p className="sum-rd-headline" title={fmt.money(headline.annual)}>
+          {t('rd.headline', { pct: rdPct(headline.shareBp), fte: fte(headline.fteBp), cost: fmt.moneyCompact(headline.annual) })}
+        </p>
+      )}
       {picked === null && paramsRows !== undefined && (
         <div className="notice notice--warning sum-notice" role="status"><Icon name="alert" className="notice__icon" /><p>{t('err.noPayrollParams')}</p></div>
       )}

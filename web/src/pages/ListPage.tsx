@@ -3,7 +3,8 @@
 // canlıda artışlı görünüm açıksa artışlı tutarlar gösterilir. "Excel'e aktar" sunucunun personel dosyasını indirir
 // (senaryo açıksa senaryonun). Her iki rol filtreler, sıralar ve dışa aktarır. Yönetici canlı görünümde (senaryo kapalı)
 // satırdan kişiyi, grup başlığından birimi/departmanı düzeltir ve "Yeni kişi (işe giriş)" ekler (Task 15b); kullanıcıda
-// bu girişler çizilmez.
+// bu girişler çizilmez. ARGE: "ARGE %" ve "ARGE maliyeti" sütunları en sağda (mevcut sütunların yeri ve genişliği
+// değişmez; geniş ekranda tablo kendi kabında yana kayar); grup ve genel toplamda ARGE kişi-yıl ve ARGE maliyeti.
 // Tutarlar kuruş tamsayıdan fmt.money ile (Intl tr-TR TRY); hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
 import type { Person } from '@os/domain';
 import { Fragment, useCallback, useDeferredValue, useId, useMemo, useState } from 'react';
@@ -19,7 +20,7 @@ import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
 import { useToast } from '../components/Toast.tsx';
 import type { SortState } from '../components/sort.ts';
 import { EMPTY_FILTER, isEmptyFilter, matchPerson } from '../filter.ts';
-import { fmt } from '../format.ts';
+import { fmt, fte, rdPct } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { exportNoteVisible } from '../exportDisclosure.ts';
 import { buildList, exportScope, listBarCommands, listEmptyState, type ListRow } from '../listModel.ts';
@@ -34,7 +35,9 @@ import { useLiveEdits } from './admin/useLiveEdits.tsx';
 
 /** Az kayıtlı kadro (5–10 kişi): tablonun altında tek satır yönlendirme. */
 const FEW = 10;
-const COLS = 8;
+const COLS = 10;
+/** Toplam satırlarında etiketin kapladığı sütunlar (tutar sütunlarından önceki altı sütun). */
+const LABEL_COLS = 6;
 
 const money = (v: number | null) => (v === null ? t('fmt.empty') : fmt.money(v));
 const payTypeLabel = (p: Person) => t(`person.payType.${p.payType}`);
@@ -287,6 +290,8 @@ function ListScreen() {
                   <col className="list-col--pay" />
                   <col className="list-col--money" />
                   <col className="list-col--annual" />
+                  <col className="list-col--rd" />
+                  <col className="list-col--rdcost" />
                   {liveEdits.enabled && <col className="list-col--act" />}
                 </colgroup>
                 <thead>
@@ -299,6 +304,8 @@ function ListScreen() {
                     <SortHeader label={t('list.col.payType')} sortKey="payType" sort={sort} onSort={setSort} />
                     <SortHeader label={t('list.col.monthly')} sortKey="monthly" sort={sort} onSort={setSort} align="end" first="desc" />
                     <SortHeader label={t('fmt.annualCost')} sortKey="annual" sort={sort} onSort={setSort} align="end" first="desc" />
+                    <SortHeader label={t('rd.colPct')} sortKey="rd" sort={sort} onSort={setSort} align="end" first="desc" className="list-rd" />
+                    <SortHeader label={t('rd.colCost')} sortKey="rdAnnual" sort={sort} onSort={setSort} align="end" first="desc" className="list-rd" />
                     {liveEdits.enabled && <th scope="col" className="list-act"><span className="sr-only">{t('list.col.actions')}</span></th>}
                   </tr>
                 </thead>
@@ -367,6 +374,8 @@ function ListScreen() {
                             <td className="list-wrap">{payTypeLabel(p)}</td>
                             <td className="num">{money(r.monthlyAvg)}</td>
                             <td className="num">{money(r.annual)}</td>
+                            <td className="num list-rd">{rdPct(p.rdBp)}</td>
+                            <td className="num list-rd">{money(r.rdAnnual)}</td>
                             {/* yönetici: düzenle ayrı, sağa yapışık son sütunda (ad hücresini daraltmaz) */}
                             {liveEdits.enabled && (
                               <td className="list-act">
@@ -385,7 +394,7 @@ function ListScreen() {
                         );
                       })}
                       <tr className="list-group__total">
-                        <th scope="row" colSpan={COLS - 2}>
+                        <th scope="row" colSpan={LABEL_COLS}>
                           <span className="list-sticky-label">
                             {t('list.groupTotal', { name })}
                             <span className="list-group__count">{t('list.groupCount', { n: fmt.count(g.rows.length) })}</span>
@@ -393,6 +402,8 @@ function ListScreen() {
                         </th>
                         <td className="num">{money(g.monthlyAvg)}</td>
                         <td className="num">{money(g.annual)}</td>
+                        <td className="num list-rd list-rd-fte" title={t('rd.groupFte')}>{t('rd.fteValue', { fte: fte(g.rdBp) })}</td>
+                        <td className="num list-rd">{money(g.rdAnnual)}</td>
                         {liveEdits.enabled && <td className="list-act" />}
                       </tr>
                     </tbody>
@@ -400,7 +411,7 @@ function ListScreen() {
                 })}
                 <tfoot>
                   <tr className="list-total">
-                    <th scope="row" colSpan={COLS - 2}>
+                    <th scope="row" colSpan={LABEL_COLS}>
                       <span className="list-sticky-label">
                         {t('list.total')}
                         <span className="list-group__count">{t('list.groupCount', { n: fmt.count(list.total.count) })}</span>
@@ -408,6 +419,8 @@ function ListScreen() {
                     </th>
                     <td className="num">{money(list.total.monthlyAvg)}</td>
                     <td className="num">{money(list.total.annual)}</td>
+                    <td className="num list-rd list-rd-fte" title={t('rd.groupFte')}>{t('rd.fteValue', { fte: fte(list.total.rdBp) })}</td>
+                    <td className="num list-rd">{money(list.total.rdAnnual)}</td>
                     {liveEdits.enabled && <td className="list-act" />}
                   </tr>
                 </tfoot>

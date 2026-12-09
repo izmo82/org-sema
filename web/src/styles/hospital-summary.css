@@ -68,6 +68,10 @@
 .sum-cell__value.is-zero { color: var(--ink-3); }
 .sum-cell > .sum-cell__value.is-zero { padding: var(--s-2) var(--s-3); }
 .sum-cell__delta { display: block; font-size: var(--fs-xs, 0.75rem); }
+/* ARGE payı satırı (toplamların altında, ikincil): ince çizgi, ikincil mürekkep */
+.sum-matrix tfoot > tr.sum-matrix__rd > * { border-top: 1px solid var(--line); color: var(--ink-2); font-weight: var(--fw-text); }
+/* CEO cümlesi: başlığın altında, tek satır özet */
+.sum-rd-headline { margin: 0; max-width: 60rem; font-size: var(--fs-lg); line-height: var(--lh-snug); color: var(--ink); }
 
 /* --- Efor tablosu --- */
 .sum-panel--grid { scroll-margin-top: var(--s-4); }

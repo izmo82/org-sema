@@ -1191,6 +1191,22 @@ export const tr = {
   'opErr.invalidValue': 'Bu adımın bir değeri artık geçerli değil (boş ya da çok uzun ad, geçersiz renk, sicil ya da tutar). Adımı geri alıp yeniden ekleyin.',
   'opWarn.effortKept': 'Efor dağılımı korunuyor: elle girilmiş dağılım yeni hastaneye taşınmadı.',
 
+  // ARGE süresi (kişi başına ayrı oran; hastane eforunun parçası değildir)
+  'rd.field': 'ARGE süresi (%)',
+  'rd.hint': "Kişinin zamanının ARGE'ye giden kısmı. Hastane eforunu değiştirmez.",
+  'rd.invalid': '0 ile 100 arasında, en çok bir ondalıklı bir yüzde girin.',
+  'rd.colPct': 'ARGE %',
+  'rd.colCost': 'ARGE maliyeti',
+  'rd.cardLine': 'ARGE: {pct} · {cost}/yıl',
+  // maliyet görünmeyen yerde (bordro parametresi yok) yalnız oran
+  'rd.cardLineNoCost': 'ARGE: {pct}',
+  'rd.groupFte': 'ARGE kişi-yıl',
+  // liste grup/genel toplam satırında "ARGE %" sütunundaki kişi-yıl değeri
+  'rd.fteValue': '{fte} kişi-yıl',
+  'rd.hospitalCol': 'ARGE payı',
+  'rd.hospitalColHint': "Kişilerin ARGE maliyetinin, hastane eforu oranlarıyla bu hastaneye düşen kısmı (12\u00a0ay).",
+  'rd.headline': "BT kadrosunun {pct}'i ({fte} kişi-yıl, {cost}) ARGE'ye gidiyor.",
+
   // Excel satır hataları
   'importErr.required': 'Zorunlu alan boş.',
   'importErr.format': 'Değer biçimi geçersiz.',

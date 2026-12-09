@@ -1,6 +1,7 @@
 // Hastane sütunu: başlık (ad, dağıtıcı rozeti, kişi sayısı, iki yıllık tutar) ve kayan gövde (departman → birim grupları).
 // Başlık hep görünür (gövde kendi içinde kayar); sürüklemede kopya ve iniş etiketi başlığın altında kalır. Bırakma hedefi
 // sütunun tamamıdır; üzerinde durulan sütun [data-drop-over] ile işaretlenir (useHospitalDrag DOM'a yazar).
+// ARGE oranı girilmiş kuruluşta üçüncü satır "ARGE payı" (efora göre bölünmüş ARGE maliyeti).
 // Başlıklar panoda aynı yükseklikte (pano ızgarası, alt ızgara: gövdeler aynı çizgiden başlar); dar sütunda iki tutar
 // birlikte alt alta dizilir (kapsayıcı sorgusu, hospitals.css). Yöneticide başlığın sağında hastane işlemleri menüsü
 // (dağıtıcı işareti; onaylı akış allocation/DistributorToggle). Kullanıcı yalnız rozeti görür.
@@ -79,6 +80,13 @@ export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onT
             <dt>{t('hospitals.effortCost')}</dt>
             <dd className="num">{column.effortAnnual === null ? t('fmt.empty') : <CountUp value={column.effortAnnual} format={money} />}</dd>
           </div>
+          {/* ARGE payı: kuruluşta ARGE oranı girilmişse; efor ve iki tutar değişmez */}
+          {column.rdShown && (
+            <div className="hosp-fig" title={t('rd.hospitalColHint')}>
+              <dt>{t('rd.hospitalCol')}</dt>
+              <dd className="num">{column.effortRdAnnual === null ? t('fmt.empty') : <CountUp value={column.effortRdAnnual} format={money} />}</dd>
+            </div>
+          )}
         </dl>
       </header>
       <motion.div layoutScroll className="hosp-col__body">

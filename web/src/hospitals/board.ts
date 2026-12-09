@@ -2,7 +2,8 @@
  * Hastane kadro panosu (saf): hastane başına bir sütun. Sütun, o hastanenin kadrosundaki etkin kişilerin personel
  * listesidir (`buildList`, kadro hastanesi filtresiyle; gruplama ve sıralama listeyle aynı: departman sırası,
  * birimsizler önce, birimler ada göre, kişiler soyada göre). Başlık rakamları özetten gelir: kadro maliyeti
- * `byPayrollHospital`, efor payı maliyeti `byEffortHospital` (ikisi de yıllık, 12 ay, kuruş).
+ * `byPayrollHospital`, efor payı maliyeti `byEffortHospital` (ikisi de yıllık, 12 ay, kuruş). ARGE payı: kişilerin ARGE
+ * maliyetinin efor oranlarıyla bu hastaneye düşen kısmı (`byEffortHospital.rdAnnual`); efor ve maliyetler değişmez.
  */
 import type { CostMap, Hospital, Id, OpResult, OrgState, Person, ScenarioOp, Summary } from '@os/domain';
 import { EMPTY_FILTER } from '../filter.ts';
@@ -17,6 +18,10 @@ export interface BoardColumn {
   /** Parametre yoksa null. */
   payrollAnnual: number | null;
   effortAnnual: number | null;
+  /** ARGE payı (kuruş, 12 ay); parametre yoksa null. */
+  effortRdAnnual: number | null;
+  /** Kuruluşta ARGE oranı girilmiş etkin kişi var mı: yoksa başlıkta ARGE satırı çizilmez (önceki görünüm). */
+  rdShown: boolean;
   departments: BoardDepartment[];
 }
 
@@ -28,6 +33,7 @@ export const OPEN_LIMIT = 24;
 export const groupsOpenByDefault = (headcount: number) => headcount <= OPEN_LIMIT;
 
 export function buildBoard(s: OrgState, costs: CostMap | null, summary: Summary | null): BoardColumn[] {
+  const rdShown = s.people.some((p) => p.active && p.rdBp > 0);
   return s.hospitals.map((h) => {
     const list = buildList(s, costs, { ...EMPTY_FILTER, hospitalIds: [h.id] }, null);
     const departments: BoardDepartment[] = [];
@@ -45,6 +51,8 @@ export function buildBoard(s: OrgState, costs: CostMap | null, summary: Summary 
       headcount: list.total.count,
       payrollAnnual: summary?.byPayrollHospital.get(h.id)?.annual ?? (summary ? 0 : null),
       effortAnnual: summary?.byEffortHospital.get(h.id)?.annual ?? (summary ? 0 : null),
+      effortRdAnnual: summary?.byEffortHospital.get(h.id)?.rdAnnual ?? (summary ? 0 : null),
+      rdShown,
       departments,
     };
   });

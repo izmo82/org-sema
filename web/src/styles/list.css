@@ -161,7 +161,7 @@
 .list-table .list-wrap { white-space: normal; line-height: var(--lh-snug); }
 .list-code { font-weight: var(--fw-medium); }
 @media (min-width: 1025px) {
-  .list-table { table-layout: fixed; min-width: 70.5rem; }
+  .list-table { table-layout: fixed; min-width: 86rem; }
   .list-table td, .list-table thead th { padding-inline: var(--s-2); }
   .list-table thead th:first-child { padding-left: var(--s-3); }
   .list-col--person { width: 11.25rem; }
@@ -171,12 +171,17 @@
   .list-col--pay { width: 8.5rem; }
   .list-col--money { width: 7.75rem; }
   .list-col--annual { width: 10rem; }
+  /* ARGE sütunları en sağda: mevcut sütunların genişliği değişmez (Görev yine 7,75rem), tablo 70,5rem'den 86rem'e */
+  .list-col--rd { width: 6.5rem; }
+  .list-col--rdcost { width: 9rem; }
   .list-table thead th:nth-child(n + 7) { white-space: nowrap; }
   .list-table .list-wrap { overflow-wrap: anywhere; }
   .list-person__button { max-width: none; }
 }
-/* 1025–1279: sütunlar 1280 genişliğini korur, tablo kendi kabında yatay kayar (sayfa genişlemez); kişi sütunu yapışık */
-@media (min-width: 1025px) and (max-width: 1279px) {
+/* 1025–1535: sütunlar sabit genişliğini korur, tablo kendi kabında yatay kayar (sayfa genişlemez); kişi sütunu yapışık.
+   ARGE sütunlarıyla tablo 86rem: 1536 ve üstünde kaba sığar (kaydırma kabı yok, başlık sayfada yapışık kalır); altında
+   eskiden 1025–1279'da olduğu gibi kendi kabında kayar. */
+@media (min-width: 1025px) and (max-width: 1535px) {
   .page--list .table-wrap { position: relative; overflow-x: auto; overscroll-behavior-x: contain; }
   .page--list .table-wrap:focus-visible { outline: none; box-shadow: var(--focus-ring); }
   .page--list .table-wrap .table thead th { top: 0; }
@@ -309,6 +314,10 @@
   .list-table .list-group__total > *,
   .list-table .list-group__total .num,
   .list-table tfoot .list-total > * { font-size: var(--fs-xs); padding-inline: var(--s-1); }
+  /* GEÇİCİ (Task 5, karar bekliyor): mevcut sütunlar 768'de yalnız ~17 px boşlukla sığıyor; iki ARGE sütunu (~170 px)
+     eklenince liste yana kayardı ("yana kaymadan sığar" kuralı). Bu aralıkta ARGE sütunları çizilmez; ARGE bilgisi
+     kartlarda, hastane ekranlarında ve düzenleme penceresinde görünür. */
+  .list-table .list-rd { display: none; }
 }
 /* 721–767, yönetici (düzenle sütunlu) liste (final fix wave Z-744; iPad mini dikey 744 px): düzenle sütunu (dokunmatikte
    44 px) yüzünden tablo kabından ~23 px taşıyordu. Hiçbir sütun ya da öğe gizlenmez: sayfa kenar boşluğu 8 px'e iner ve

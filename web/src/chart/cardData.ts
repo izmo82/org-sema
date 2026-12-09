@@ -1,6 +1,7 @@
 // Bilgi kartı verisi (saf). Rakamlar doğrudan `summarize` / `costPeople` çıktısından okunur; burada yeniden
-// hesaplanmaz (kartta görünen her tutar tablo/liste ekranlarıyla aynı kaynaktan gelir).
-import type { CostMap, Id, OrgState, Person, Rollup, Summary } from '@os/domain';
+// hesaplanmaz (kartta görünen her tutar tablo/liste ekranlarıyla aynı kaynaktan gelir). ARGE maliyeti de oradan
+// (`Rollup.rdAnnual`, kişide `rdAnnualOf`); maliyet görünmeyen yerde (parametre yok) ARGE maliyeti null, oran dolu.
+import { rdAnnualOf, type CostMap, type Id, type OrgState, type Person, type Rollup, type Summary } from '@os/domain';
 import type { DeptTone } from '../components/Avatar.tsx';
 import type { ChartNodeKind } from './layout.ts';
 
@@ -17,6 +18,10 @@ export interface GroupCard {
   annual: number | null;
   /** Hizmet verilen hastaneler: efor-ağırlıklı maliyet payı (baz puan, toplam 10000). */
   served: ServedRow[];
+  /** ARGE payları toplamı (bp); kişi-yıl = rdBp / 10000. Parametre yoksa da dolu (etkin kişilerden). */
+  rdBp: number;
+  /** ARGE maliyeti (kuruş); bordro parametresi yoksa null. */
+  rdAnnual: number | null;
   head: { name: string; title: string } | null;
   departmentName: string | null;
   unitCount: number | null;
@@ -37,6 +42,8 @@ export interface PersonCard {
   payrollHospital: string;
   effort: EffortRow[];
   specialCase: string | null;
+  /** ARGE satırı: oran %0 ise null (satır gösterilmez); maliyet yoksa annual null. */
+  rd: { bp: number; annual: number | null } | null;
   /** Özel durum (yarı zamanlı, stajyer vb.; sağlık verisi değil) girilmişse maliyet yaklaşıktır (spec §6). */
   approximate: boolean;
   manager: { name: string; outside: boolean } | null;
@@ -71,24 +78,28 @@ export function nodeCardData(
     share: x.share,
     annual: x.annual,
   }));
-  const group = (kind: GroupCard['kind'], r: Rollup | undefined, count: number, rest: Omit<GroupCard, 'kind' | 'headcount' | 'monthlyAvg' | 'annual' | 'served'>): GroupCard => ({
+  type Members = (p: Person) => boolean;
+  const rdOf = (match: Members) => active.reduce((n, p) => n + (match(p) ? p.rdBp : 0), 0);
+  const group = (kind: GroupCard['kind'], r: Rollup | undefined, match: Members, rest: Omit<GroupCard, 'kind' | 'headcount' | 'monthlyAvg' | 'annual' | 'served' | 'rdBp' | 'rdAnnual'>): GroupCard => ({
     kind,
-    headcount: r ? r.headcount : count,
+    headcount: r ? r.headcount : active.filter(match).length,
     monthlyAvg: summary ? (r?.monthlyAvg ?? 0) : null,
     annual: summary ? (r?.annual ?? 0) : null,
     served: summary ? served(r) : [],
+    rdBp: r ? r.rdBp : rdOf(match),
+    rdAnnual: summary ? (r?.rdAnnual ?? 0) : null,
     ...rest,
   });
 
   switch (node.kind) {
     case 'root':
-      return group('root', summary?.total, active.length, {
+      return group('root', summary?.total, () => true, {
         name: s.rootName, description: '', head: null, departmentName: null, unitCount: null, tone: null,
       });
     case 'department': {
       const d = s.departments.find((x) => x.id === node.refId);
       if (!d) return null;
-      return group('department', summary?.byDepartment.get(d.id), active.filter((p) => p.departmentId === d.id).length, {
+      return group('department', summary?.byDepartment.get(d.id), (p) => p.departmentId === d.id, {
         name: d.name,
         description: d.description,
         head: head(d.headPersonId),
@@ -100,7 +111,7 @@ export function nodeCardData(
     case 'unit': {
       const u = s.units.find((x) => x.id === node.refId);
       if (!u) return null;
-      return group('unit', summary?.byUnit.get(u.id), active.filter((p) => p.unitId === u.id).length, {
+      return group('unit', summary?.byUnit.get(u.id), (p) => p.unitId === u.id, {
         name: u.name,
         description: u.description,
         head: head(u.headPersonId),
@@ -132,6 +143,7 @@ export function nodeCardData(
         payrollHospital: hospitals.get(p.payrollHospitalId)?.name ?? '',
         effort,
         specialCase: p.specialCase,
+        rd: p.rdBp > 0 ? { bp: p.rdBp, annual: c ? rdAnnualOf(c.annual, p.rdBp) : null } : null,
         // spec §6: yarı zamanlı / stajyer gibi özel durumlu kişiler net ya da brüt girilir, maliyet yaklaşıktır; SGDP ve
         // doğrudan maliyet kendi kuralıyla kesin hesaplanır (özel durum etiketi olsa da)
         approximate: p.specialCase !== null && p.specialCase.trim() !== '' && (p.payType === 'net' || p.payType === 'gross'),

@@ -1,4 +1,5 @@
-// Canlı kişi düzeltmesi (yalnız yönetici, senaryo kapalıyken): ad, soyad, görev, işe başlama, özel durum; fotoğraf
+// Canlı kişi düzeltmesi (yalnız yönetici, senaryo kapalıyken): ad, soyad, görev, işe başlama, özel durum, ARGE süresi
+// (%; değişmediyse PATCH gövdesine girmez); fotoğraf
 // yükle/kaldır (aydınlatma notuyla); "İşten ayrıldı" (sonuçları söyleyen onayla); "Kişinin verisini indir" (KVKK m.11).
 // Ücret, efor, birim ve yönetici burada yok: "Bu değişiklik için senaryo açın" bağlantısı ScenarioBar "Yeni senaryo"
 // akışını açar. Yeni işe giriş (oluşturma kipi) senaryodaki kişi ekleme formunu `hire` ile kullanır (HireDialog).
@@ -20,6 +21,7 @@ import { Icon } from '../../components/Icon.tsx';
 import { useToast } from '../../components/Toast.tsx';
 import { saveBlob } from '../../download.ts';
 import { t, type TrKey } from '../../i18n/tr.ts';
+import { formatRdInput, rdChange } from '../../rdInput.ts';
 import { keys } from '../../scenario/data.ts';
 import type { FormErrors, PersonForm } from '../../scenario/forms.ts';
 import { AddPersonDialog, Field, inputProps } from '../../scenario/ScenarioDialogs.tsx';
@@ -42,6 +44,9 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario }: {
   const toast = useToast();
   const [f, setF] = useState<PersonEditForm | null>(null);
   const [errors, setErrors] = useState<FormErrors<PersonEditForm>>({});
+  /** ARGE süresi (%) alanı: ad/görev formundan ayrı tutulur (personPatch sözleşmesi değişmez). */
+  const [rd, setRd] = useState('');
+  const [rdError, setRdError] = useState<TrKey | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [nothing, setNothing] = useState(false);
@@ -57,6 +62,8 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario }: {
     setFormFor(pid);
     if (person) {
       setF(editFormOf(person));
+      setRd(formatRdInput(person.rdBp));
+      setRdError(undefined);
       setErrors({});
       setProblem(null);
       setNothing(false);
@@ -77,22 +84,25 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario }: {
   const save = async () => {
     if (!current || !f || busy) return;
     const r = personPatch(f, current);
+    const rdc = rdChange(rd, current.rdBp);
     setErrors(r.errors);
+    setRdError(rdc.error);
     setProblem(null);
-    if (Object.keys(r.errors).length > 0) {
-      const first = Object.keys(r.errors)[0];
-      if (first) document.getElementById(`${uid}-${first}`)?.focus();
+    if (Object.keys(r.errors).length > 0 || rdc.error) {
+      const first = Object.keys(r.errors)[0] ?? 'rdPct';
+      document.getElementById(`${uid}-${first}`)?.focus();
       return;
     }
-    if (!r.patch) {
+    const patch = rdc.rdBp === undefined ? r.patch : { ...r.patch, rdBp: rdc.rdBp };
+    if (!patch) {
       setNothing(true);
       return;
     }
     setBusy(true);
     try {
-      await api.send('PATCH', `/api/people/${encodeURIComponent(current.id)}`, r.patch);
+      await api.send('PATCH', `/api/people/${encodeURIComponent(current.id)}`, patch);
       await qc.invalidateQueries({ queryKey: keys.org });
-      toast.show(t('personEdit.saved', { name: fullName({ firstName: r.patch.firstName ?? current.firstName, lastName: r.patch.lastName ?? current.lastName }) }), 'success');
+      toast.show(t('personEdit.saved', { name: fullName({ firstName: patch.firstName ?? current.firstName, lastName: patch.lastName ?? current.lastName }) }), 'success');
       onClose();
     } catch (e) {
       void qc.invalidateQueries({ queryKey: keys.org });
@@ -152,6 +162,16 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario }: {
               </Field>
               <Field id={fid('specialCase')} label={t('person.specialCase')} error={errors.specialCase} hint={t('person.specialCaseHint')} wide>
                 <input className="input" autoComplete="off" value={f.specialCase} onChange={(e) => set('specialCase', e.target.value)} {...inputProps(fid('specialCase'), errors.specialCase, true)} />
+              </Field>
+              <Field id={`${uid}-rdPct`} label={t('rd.field')} error={rdError} hint={t('rd.hint')}>
+                <input
+                  className="input num"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  value={rd}
+                  onChange={(e) => { setRd(e.target.value); setNothing(false); setRdError(undefined); }}
+                  {...inputProps(`${uid}-rdPct`, rdError, true)}
+                />
               </Field>
             </form>
             {nothing && <p className="field-hint live-edit__nothing" role="status">{t('live.nothing')}</p>}

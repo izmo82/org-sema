@@ -8,14 +8,17 @@ import { createPanelFocus } from './panelFocus.ts';
 import { ariaSort, nextSort, type SortDir, type SortState } from './sort.ts';
 
 /** Sıralanabilir tablo başlığı: <th aria-sort> içinde düğme. Sayısal sütunda align="end" ve first="desc". */
-export function SortHeader({ label, sortKey, sort, onSort, align = 'start', first = 'asc' }: {
+export function SortHeader({ label, sortKey, sort, onSort, align = 'start', first = 'asc', className }: {
   label: string; sortKey: string; sort: SortState | null; onSort: (s: SortState) => void;
   align?: 'start' | 'end'; first?: SortDir;
+  /** Ek sınıf (ör. sütun grubunu düzenden seçmek için); verilmezse önceki çıktı birebir aynı. */
+  className?: string;
 }) {
   const state = ariaSort(sort, sortKey);
   const icon = state === 'ascending' ? 'sortAsc' : state === 'descending' ? 'sortDesc' : 'sort';
+  const cls = [align === 'end' ? 'num' : '', className ?? ''].filter(Boolean).join(' ') || undefined;
   return (
-    <th scope="col" role="columnheader" aria-sort={state} className={align === 'end' ? 'num' : undefined}>
+    <th scope="col" role="columnheader" aria-sort={state} className={cls}>
       <button type="button" className="sort-button" onClick={() => onSort(nextSort(sort, sortKey, first))}>
         {label}
         <Icon name={icon} size={16} className="sort-button__icon" />

@@ -57,6 +57,31 @@ describe('buildOverview: kadro yeri × hizmet verilen hastane', () => {
   });
 });
 
+describe('buildOverview: ARGE payı (hizmet verilen hastaneye efora göre bölünmüş ARGE maliyeti)', () => {
+  it('sütun başına ARGE payı = byEffortHospital.rdAnnual; toplam = ARGE toplamı; maliyet sütunları değişmez', () => {
+    const base = largeOrg();
+    const s: OrgState = { ...base, people: base.people.map((p, i) => (i % 3 === 0 ? { ...p, rdBp: 1000 + (i % 7) * 1250 } : p)) };
+    const costs = costPeople(s, TEST_PARAMS);
+    const sum = summarize(s, costs);
+    const m = buildOverview(s, costs);
+    for (const h of s.hospitals) expect(m.rd.get(h.id)).toBe(sum.byEffortHospital.get(h.id)?.rdAnnual ?? 0);
+    expect(m.rdTotal).toBe(sum.total.rdAnnual);
+    expect(m.rdBp).toBe(sum.total.rdBp);
+    const plain = buildOverview(base, costPeople(base, TEST_PARAMS));
+    expect(m.total).toEqual(plain.total);
+    for (const h of s.hospitals) expect(m.col.get(h.id)).toEqual(plain.col.get(h.id));
+  });
+  it('ARGE yoksa rdBp 0; maliyet yoksa ARGE tutarları null, oran yine dolu', () => {
+    const s = smallOrg();
+    expect(buildOverview(s, costPeople(s, TEST_PARAMS)).rdBp).toBe(0);
+    s.people = s.people.map((p) => (p.id === 'p8' ? { ...p, rdBp: 5000 } : p));
+    const m = buildOverview(s, null);
+    expect(m.rdBp).toBe(5000);
+    expect(m.rdTotal).toBeNull();
+    expect(m.rd.get('h1')).toBeNull();
+  });
+});
+
 describe('overviewDelta', () => {
   it('kadro değişikliği iki satırı zıt yönde değiştirir; sütunlar ve toplam değişmez; sıfır farklar yazılmaz', () => {
     const live = smallOrg();

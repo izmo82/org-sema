@@ -1,7 +1,9 @@
 // Personel listesi (saf): filtrelenmiş etkin kişiler birim gruplarına ayrılır, grup içinde sıralanır; grup ve genel
 // toplamlar kişi maliyetlerinin toplamıdır (CostMap, kuruş tamsayı). Grup sırası sabit: departman sırası, departmanın
 // birimsiz kişileri önce, sonra birimler ada göre. Sıralama yalnız grup içindeki satırları değiştirir.
-import type { CostMap, Id, OrgState, Person } from '@os/domain';
+// ARGE: kişinin ayrı oranı (rdBp) ve ARGE maliyeti (yıllık maliyet × oran, `rdAnnualOf`); grup ve genel toplamda ARGE
+// kişi-yıl (rdBp toplamı) ve ARGE maliyeti. Maliyet görünmeyen yerde ARGE maliyeti de null; oran ve kişi-yıl yine dolu.
+import { rdAnnualOf, type CostMap, type Id, type OrgState, type Person } from '@os/domain';
 import type { SortState } from './components/sort.ts';
 import { matchPerson, type OrgFilter } from './filter.ts';
 import { exportDisclosure, type DisclosureNote, type ExportSide } from './exportDisclosure.ts';
@@ -20,6 +22,8 @@ export interface ListRow {
   /** Bordro parametresi yoksa null. */
   monthlyAvg: number | null;
   annual: number | null;
+  /** ARGE maliyeti (kuruş); bordro parametresi yoksa null. */
+  rdAnnual: number | null;
 }
 
 export interface ListGroup {
@@ -33,11 +37,14 @@ export interface ListGroup {
   rows: ListRow[];
   monthlyAvg: number | null;
   annual: number | null;
+  /** ARGE payları toplamı (bp); kişi-yıl = rdBp / 10000. */
+  rdBp: number;
+  rdAnnual: number | null;
 }
 
-export interface ListTotal { count: number; monthlyAvg: number | null; annual: number | null }
+export interface ListTotal { count: number; monthlyAvg: number | null; annual: number | null; rdBp: number; rdAnnual: number | null }
 
-export const LIST_SORT_KEYS = ['name', 'title', 'unit', 'payroll', 'served', 'payType', 'monthly', 'annual'] as const;
+export const LIST_SORT_KEYS = ['name', 'title', 'unit', 'payroll', 'served', 'payType', 'monthly', 'annual', 'rd', 'rdAnnual'] as const;
 export type ListSortKey = typeof LIST_SORT_KEYS[number];
 
 const collator = new Intl.Collator('tr', { sensitivity: 'base', numeric: true });
@@ -51,6 +58,8 @@ const sumOf = (rows: readonly ListRow[], pick: (r: ListRow) => number | null): n
   }
   return n;
 };
+
+const rdBpOf = (rows: readonly ListRow[]): number => rows.reduce((n, r) => n + r.person.rdBp, 0);
 
 function compareRows(key: string, payTypeLabel: (p: Person) => string): (a: ListRow, b: ListRow) => number {
   const byName = (a: ListRow, b: ListRow) => collator.compare(a.person.lastName, b.person.lastName)
@@ -67,6 +76,8 @@ function compareRows(key: string, payTypeLabel: (p: Person) => string): (a: List
     case 'payType': return text((r) => payTypeLabel(r.person));
     case 'monthly': return num((r) => r.monthlyAvg);
     case 'annual': return num((r) => r.annual);
+    case 'rd': return num((r) => r.person.rdBp);
+    case 'rdAnnual': return num((r) => r.rdAnnual);
     default: return byName;
   }
 }
@@ -103,6 +114,7 @@ export function buildList(
       served,
       monthlyAvg: c ? c.monthlyAvg : null,
       annual: c ? c.annual : null,
+      rdAnnual: c ? rdAnnualOf(c.annual, p.rdBp) : null,
     };
     const key = unit ? unit.id : `dep:${p.departmentId}`;
     const list = byGroup.get(key);
@@ -125,6 +137,8 @@ export function buildList(
       rows: ordered(rows),
       monthlyAvg: sumOf(rows, (r) => r.monthlyAvg),
       annual: sumOf(rows, (r) => r.annual),
+      rdBp: rdBpOf(rows),
+      rdAnnual: sumOf(rows, (r) => r.rdAnnual),
     });
   };
   for (const d of s.departments) {
@@ -138,7 +152,13 @@ export function buildList(
   const all = groups.flatMap((g) => g.rows);
   return {
     groups,
-    total: { count: all.length, monthlyAvg: sumOf(all, (r) => r.monthlyAvg), annual: sumOf(all, (r) => r.annual) },
+    total: {
+      count: all.length,
+      monthlyAvg: sumOf(all, (r) => r.monthlyAvg),
+      annual: sumOf(all, (r) => r.annual),
+      rdBp: rdBpOf(all),
+      rdAnnual: sumOf(all, (r) => r.rdAnnual),
+    },
   };
 }
 
