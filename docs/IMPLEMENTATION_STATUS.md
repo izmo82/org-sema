@@ -1042,3 +1042,61 @@ BT personel Excel'inde işe başlama tarihi yok; kullanıcı "alan boş kalabils
 | Hastaneler | — | yok | başlıkta "Hastane özeti" bağlantısı (bir tık) |
 | Dağıtım | Kurulum, kaynak hastane, Dağıt, matris sonucu | var | değişmedi (e2e `allocation.spec.ts` değişmeden geçer) |
 | Roller | `user` hiçbir yazma denetimi görmez | var | aynı; yeni sayfada da (e2e ve envanter 38) |
+
+## ARGE süresi (2026-12-09)
+
+Kişi başına ayrı "ARGE süresi %" (kişinin çalışma süresinin ARGE'ye giden payı). Tasarım: `docs/superpowers/specs/2026-12-09-arge-design.md`. Dal: `feat/arge`.
+- Hastane eforunu **değiştirmez**: ayrı alan (`people.rd_bp`, baz puan 0..10000, varsayılan 0), ayrı toplamlar. Dağıtım ve hastane efor/maliyet sayıları ARGE'den etkilenmez; kanıt: e2e `arge.spec.ts` 3. test (Hastane özeti maliyet hücreleri ARGE girişinden önce ve sonra aynı), mevcut `allocation.spec.ts`, `hospitals.spec.ts`, `hospital-summary.spec.ts` ve birim testleri (hiçbiri ARGE için değiştirilmedi; aşağıdaki "Değişen eski testler" yalnız yeni alanı ekler).
+- Giriş yolları: yönetici canlı yapıda kişi düzenleme penceresi ("ARGE süresi (%)"), işe giriş penceresi, `POST/PATCH /api/people`, Excel'de isteğe bağlı 14. sütun "ARGE %". Geçersiz giriş `rd.invalid` metniyle reddedilir.
+- Gösterim: Liste (≥1536 px sütunlar, daha dar ekranda rozet), Şema kişi ve grup kartları, Hastane özeti ("ARGE payı" satırı ve CEO cümlesi), Hastaneler sütun başlığı ("ARGE payı").
+
+### Önce / sonra işlev envanteri
+
+"Önce" = `main` (`git show main:<yol>`), "Sonra" = `feat/arge` HEAD; ikisi koddan karşılaştırıldı. "Gerçek yürüyüşte doğrulandı" sütununu denetleyici gerçek tarayıcı yürüyüşünden sonra doldurur.
+
+| Ekran | Öğe | Önce | Sonra | Gerçek yürüyüşte doğrulandı |
+|---|---|---|---|---|
+| Liste | Sütunlar: Kişi, Görev, Birim, Kadro hastanesi, Ücret tipi, Aylık ortalama, Yıllık maliyet (12 ay), (yönetici) Düzenle | var | aynı sırada, aynı genişlikte; ≥1536 px'te sağa iki sütun eklenir (ARGE %, ARGE maliyeti; düzenle sütunu en sağda kalır) | bekliyor |
+| Liste | Sıralama başlıkları (ad, görev, birim, ücret tipi, aylık, yıllık), süzgeçler, arama, grup başlıkları ve açma/kapama, grup ve genel toplam satırı | var | değişmedi; ≥1536 px'te yeni sütunlar da sıralanır (ARGE %, ARGE maliyeti), toplam satırlarında ARGE kişi-yıl ve maliyeti | bekliyor |
+| Liste | Görev hücresi | yalnız görev | görev; ARGE'si olan kişide <1536 px'te "ARGE {pct}" rozeti (ARGE %0 ise yok) | bekliyor |
+| Liste | Excel'e aktar, Yeni kişi (işe giriş), "{ad}: düzenle", kişi/birim/departman düzeltme, boş durumlar, az kayıt yönlendirmesi | var | değişmedi (yönetici denetimleri aynı; kullanıcıda yok) | bekliyor |
+| Kişi düzenleme penceresi | Ad, Soyad, Görev, İşe başlama, Özel durum, fotoğraf yükle/değiştir/kaldır, İşten ayrıldı, Kişinin verisini indir, senaryo bağlantısı, Kaydet/Vazgeç | var | hepsi aynı; Özel durum'dan sonra "ARGE süresi (%)" alanı eklendi (değişmediyse istek gövdesine girmez) | bekliyor |
+| Yeni kişi (işe giriş) penceresi | Mevcut tüm alanlar ve önizleme | var | aynı; en sona "ARGE süresi (%)" (varsayılan 0) eklendi | bekliyor |
+| Şema | Düğümler, arama, yakınlaştırma, görünüm anahtarı, senaryo komutları, sürükleme | var | değişmedi | bekliyor |
+| Şema | Kişi kartı: yıllık maliyet, aylık ortalama, işe başlama, kadro hastanesi, departman, efor dağılımı, Düzenle | var | aynı; ARGE'li kişide maliyet satırının altına "ARGE: %x · tutar/yıl" (parametre yoksa yalnız oran) | bekliyor |
+| Şema | Departman/birim kartı: kişi sayısı, aylık ortalama, yıllık maliyet, hizmet verilen hastaneler | var | aynı; grupta ARGE varsa "ARGE kişi-yıl" ve "ARGE maliyeti" istatistikleri | bekliyor |
+| Hastane özeti | Matris (kadro yeri × hizmet verilen hastane), satır/sütun/genel toplam, süzme düğmeleri, kişi × hastane tablosu, arama, senaryo seçici, fark şeridi, değişiklik listesi, Onayla/Arşivle, "Hastane kadroları" bağlantısı | var | değişmedi | bekliyor |
+| Hastane özeti | Başlık altı | yok | ARGE girilmişse CEO cümlesi ("BT kadrosunda ARGE payı …"); matris altında "ARGE payı" satırı (hastane başına, genel toplam) | bekliyor |
+| Hastaneler | Hastane sütunları, kadro/efor maliyeti başlığı, birim grupları, kişi satırı menüsü, sürükle-bırak, "Başka hastaneye taşı…", efor düzenleyici, Eşit böl, senaryo seçici, hastane işlemleri | var | değişmedi | bekliyor |
+| Hastaneler | Sütun başlığı rakamları | kadro maliyeti, efor maliyeti | aynı iki rakam; ARGE girilmişse üçüncü "ARGE payı" | bekliyor |
+| Dağıtım | Kurulum, kaynak hastane, dağıtıcı anahtarı, Dağıt, matris sonucu, Excel indirme | var | değişmedi (dosya değişikliği yok; e2e `allocation.spec.ts`) | bekliyor |
+| İçe aktar | 13 sütunlu personel dosyası (eski şablon) | var | aynı sonuçla içe aktarılır; ARGE'ye dokunulmaz (var olan kişide değer korunur, yeni kişide 0) | bekliyor |
+| İçe aktar | 14 sütunlu dosya ("ARGE %") | yok | sütun okunur: 0..100, en çok 1 ondalık; boş hücre eski değeri korur; hatalı hücre satır hatası verir | bekliyor |
+| İçe aktar | Şablon indirme, önizleme, hata listesi, onay | var | aynı; şablona isteğe bağlı "ARGE %" sütunu ve açıklaması eklendi | bekliyor |
+| Excel dışa aktarım | `/api/excel/staff` ve liste "Excel'e aktar" sütunları | 12 sütun | aynı 12 sütunun konumları aynı; 13. sütun "ARGE %" en sonda | bekliyor |
+| Roller | `user` her şeyi görür, hiçbir şey yazamaz | var | aynı; ARGE değerlerini görür, düzenleme girişi yok, PATCH 403 (e2e `arge.spec.ts` 4. test) | bekliyor |
+
+### Değişen eski testler
+
+Yalnız yeni alanı (`rdBp`, `rdAnnual`) yansıtmak için; hiçbir eski beklenti gevşetilmedi.
+- `packages/domain/src/rollup.test.ts`: boş `Rollup` için `toEqual` beklentisine `rdBp: 0, rdAnnual: 0` eklendi (yeni toplam alanları).
+- `server/src/excel/excel-parse.test.ts`: şablon başlık listesi beklentisine `'ARGE %'` eklendi (isteğe bağlı 14. sütun); üç beklenen kişi nesnesine `rdBp: 0` (tür gereği).
+- `web/src/listModel.test.ts`: `ListTotal` `toEqual` beklentisine `rdBp`, `rdAnnual` eklendi.
+- Yalnız tür (alan zorunlu oldu, davranış aynı): `rdBp: 0` `tests/scenarios-api.test.ts` (2 yer), `web/src/allocation/model.test.ts`, `web/src/chart/testFixtures.ts`; `rdBp: 0, rdAnnual: 0` `packages/domain/src/diff.test.ts` (elle kurulan `byDepartment` girdisi).
+- Doğrulama: `git diff main..HEAD --stat` ve test dosyalarının `-` satırları incelendi; yukarıdakiler dışında eski bir test satırı değişmedi (kalan farklar içe aktarma satırları ve eklenen yeni testlerdir). `tests/helpers/xlsx.ts` yardımcısına isteğe bağlı 14. sütun seçeneği eklendi (varsayılan davranış aynı).
+
+### Bilinen sınırlar
+
+- Liste ARGE sütunları yalnız ≥1536 px'te çizilir; daha dar ekranlarda ARGE "ARGE {pct}" rozeti olarak Görev hücresinde görünür (maliyeti kişi kartında). ARGE'li satırlar rozet nedeniyle yaklaşık 12 px daha uzun olabilir.
+- API 0..10000 arası her tamsayıyı kabul eder (iki ondalıklı yüzde dahil); Excel en çok bir ondalık kabul eder. API'den iki ondalıklı değer verilen kişi, dışa aktarılan dosya geri yüklenirse o satırda hata verir.
+- Excel'de ARGE hücresi boşsa var olan değer korunur; silmek için 0 yazılır.
+- Hastane özetinde yıl için bordro parametresi yoksa ARGE cümlesi (maliyet) çizilmez; oran kişi kartında görünür.
+- `/api/excel/staff` dışa aktarımı bir rapordur; ARGE gidiş-dönüşü hücre düzeyinde doğrulandı (birim testleri), tam dosya gidiş-dönüşü bir yedekleme olarak tasarlanmadı.
+
+### Sonuçlar (2026-12-09)
+
+- `pnpm test`: 77 dosya, 1143/1143 geçti. `pnpm typecheck`: temiz (kök, web, e2e).
+- `pnpm e2e` (kendi portları 4390/5390, veritabanı `org_sema_e2e`): 554 test planlı; 411 geçti, 142 atlandı (Firefox bu makinede açılamıyor, 88 test; diğerleri projeye göre tanımsız ya da `test.skip` koşullu), 1 düştü.
+- Yeni `e2e/arge.spec.ts` (4 test; `playwright.config.ts` `CORE` listesine eklendi): chromium 1280, 768, 375, webkit 1280 ve 768'de 4/4 geçti (20/20); Firefox atlandı.
+- Düşen test: `move-dialog.spec.ts:101` webkit-768-touch ("bilgi kartından: kişi … ve birim … taşınır"), `searchPerson` seçeneği 10 sn içinde görünmedi. Tek başına yeniden koşunca (`--project=webkit-768-touch`) 3/3 geçti; ARGE verisi içermeyen akış, ARGE ile ilgisi görülmedi (kesintili; ARGE'den önceki koşularda aynı testin düşüp düşmediği bu dalda ölçülmedi).
+- Gerçek tarayıcı yürüyüşü (dev 4380/5380, admin ve user; 13 ve 14 sütunlu içe aktarma) denetleyici tarafından yapılacak; yukarıdaki envanterin son sütunu o zaman doldurulur ("bekliyor").
