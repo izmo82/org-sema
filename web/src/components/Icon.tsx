@@ -28,6 +28,13 @@ const paths = {
       <path d="M8.5 17.5v-3h3v3" />
     </>
   ),
+  // Matris: 3×3 ızgara (hastane özeti)
+  matrix: (
+    <>
+      <rect x="3" y="3" width="14" height="14" rx="1.5" />
+      <path d="M7.67 3v14M12.33 3v14M3 7.67h14M3 12.33h14" />
+    </>
+  ),
   // Dağıtım: bir kaynaktan üç hedefe
   distribute: (
     <>

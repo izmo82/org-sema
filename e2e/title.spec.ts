@@ -6,6 +6,7 @@ const APP = 'Organizasyon şeması';
 const ROUTES: [string, string][] = [
   ['/sema', 'Şema'],
   ['/liste', 'Liste'],
+  ['/hastane-ozeti', 'Hastane özeti'],
   ['/hastaneler', 'Hastaneler'],
   ['/dagitim', 'Dağıtım'],
   ['/senaryolar', 'Senaryolar'],

@@ -71,6 +71,12 @@ describe('ray: şema ↔ liste bağlam taşıma', () => {
     expect(carriedSearch('/senaryolar', '/sema', '?senaryo=s1')).toBe('');
     expect(carriedSearch('/liste', '/senaryolar/karsilastir', '?a=canli&b=s1')).toBe('');
   });
+  it('Hastaneler ↔ Hastane özeti arasında açık senaryo taşınır; şema/liste ile karışmaz', () => {
+    expect(carriedSearch('/hastane-ozeti', '/hastaneler', '?senaryo=s1')).toBe('?senaryo=s1');
+    expect(carriedSearch('/hastaneler', '/hastane-ozeti', '?senaryo=s1')).toBe('?senaryo=s1');
+    expect(carriedSearch('/sema', '/hastane-ozeti', '?senaryo=s1')).toBe('');
+    expect(carriedSearch('/hastane-ozeti', '/liste', '?senaryo=s1')).toBe('');
+  });
 });
 
 describe('senaryodan çıkış ve aynı ekrana ray bağlantısı (Task 12 düzeltme 1)', () => {
@@ -164,5 +170,8 @@ describe('documentTitle', () => {
     expect(documentTitle('/yonetim/ice-aktar', null)).toBe('İçe aktar · Organizasyon şeması');
     expect(documentTitle('/yok', null)).toBe('Sayfa bulunamadı · Organizasyon şeması');
     expect(documentTitle('/hastaneler', { name: 'Plan A', revision: 3 })).toBe('Hastaneler · Senaryo: Plan A · Organizasyon şeması');
+  });
+  it('hastane özeti sayfasının başlığı', () => {
+    expect(documentTitle('/hastane-ozeti', null)).toBe('Hastane özeti · Organizasyon şeması');
   });
 });

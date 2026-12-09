@@ -904,3 +904,10 @@ BT personel Excel'inde işe başlama tarihi yok; kullanıcı "alan boş kalabils
 - Ayrılış tarihi kontrolü: tarih yoksa yalnız "bugün + 366 gün" sınırı uygulanır.
 - Eski test değişikliği: `tests/org-api.test.ts` iki satırda `kemal.startDate!` ve `dilara.startDate!` (yalnız tür: alan `string | null` oldu, testteki kişilerin tarihi var). Davranış beklentisi değişmedi.
 - Doğrulama: `pnpm test` 1066/1066, `pnpm typecheck` temiz. E2e bu değişiklikten sonra çalıştırılmadı.
+
+## Hastane özeti (2026-12-09, kullanıcı isteği; devam ediyor)
+
+- Yeni sayfa `/hastane-ozeti`, menüde "Hastaneler"in üstünde. Tasarım: `docs/superpowers/specs/2026-12-09-hastane-ozeti-design.md`; plan: `docs/superpowers/plans/2026-12-09-hastane-ozeti.md`.
+- Değiştirilen eski test: `web/src/components/nav.test.ts` ana menü beklenen listesi `/hastane-ozeti` ile güncellendi. Neden: kullanıcı yeni menü girişi istedi; mevcut girişlerin sırası ve varlığı aynı.
+- `carriedSearch`: Hastaneler ↔ Hastane özeti arasında açık senaryo taşınır (yeni grup; şema ↔ liste davranışı aynı).
+- `@os/domain` index'i `hospitalOrder` ve `effortSplit`'i de dışa açar (yalnız ekleme).

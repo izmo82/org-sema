@@ -9,13 +9,14 @@ import { DragDropProvider } from '@dnd-kit/react';
 import { applyOps, type EffortShare, type Hospital, type Id, type OpBody, type ScenarioOp } from '@os/domain';
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { describeError } from '../api.ts';
 import { Empty, Select, Skeleton } from '../components/Data.tsx';
 import { CHANGES_ICON, Icon } from '../components/Icon.tsx';
 import { ParamsBand } from '../components/ParamsBand.tsx';
 import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { BarActions, BarScope, ScenarioMode } from '../components/Shell.tsx';
+import { carriedSearch } from '../components/shellModel.ts';
 import { useToast } from '../components/Toast.tsx';
 import { DragCard } from '../chart/DragCard.tsx';
 import { pressCue } from '../chart/dragShared.ts';
@@ -100,6 +101,7 @@ function HospitalsScreen() {
   /** Pano ilk kez çizildi mi: ondan sonra doğan satır/grup/bölüm açılarak girer (entry.ts), ilk yüklemede girmez. */
   const ready = useRef(false);
   const phoneCmds = useScenarioPhoneCommands();
+  const { pathname, search } = useLocation();
   const distributor = useDistributorToggle();
   // Hastane düzelt / ekle (yönetici; canlı ana veri, senaryoda da: dağıtıcı işareti gibi)
   const liveEdits = useLiveEdits();
@@ -337,6 +339,9 @@ function HospitalsScreen() {
         <ParamsBand />
         <h1 className="hosp-page__title">{t('page.hastaneler')}</h1>
         {live && <ScenarioSwitcher />}
+        <Link className="button button--ghost button--sm hosp-page__summary" to={{ pathname: '/hastane-ozeti', search: carriedSearch('/hastane-ozeti', pathname, search) }}>
+          <Icon name="matrix" size={16} />{t('hospitals.toSummary')}
+        </Link>
         {picked === null && paramsRows !== undefined && (
           <div className="notice notice--warning" role="status"><Icon name="alert" className="notice__icon" /><p>{t('err.noPayrollParams')}</p></div>
         )}

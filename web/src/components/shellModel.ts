@@ -57,6 +57,7 @@ export function barHint(pathname: string, s: ScenarioRef | null, isAdmin: boolea
 const TITLE_KEYS: readonly (readonly [RegExp, TrKey])[] = [
   [/^\/sema\/?$/, 'nav.sema'],
   [/^\/liste\/?$/, 'nav.liste'],
+  [/^\/hastane-ozeti\/?$/, 'nav.hastaneOzeti'],
   [/^\/hastaneler\/?$/, 'nav.hastaneler'],
   [/^\/dagitim\/?$/, 'nav.dagitim'],
   [/^\/senaryolar\/?$/, 'nav.senaryolar'],
@@ -120,12 +121,15 @@ export function railScrollTarget(
   return Math.min(max, Math.max(0, centered));
 }
 
-/** Şema ve liste aynı bağlamı paylaşır: aralarında geçerken açık senaryo ve filtre (URL'deki kimlikler) taşınır. */
-const SHARED_CONTEXT = ['/sema', '/liste'];
+/**
+ * Aynı bağlamı paylaşan ekran grupları: grup içinde geçerken açık senaryo ve filtre (URL'deki kimlikler) taşınır.
+ * Şema ↔ liste; Hastaneler ↔ Hastane özeti (2026-12-09).
+ */
+const SHARED_CONTEXT: readonly (readonly string[])[] = [['/sema', '/liste'], ['/hastaneler', '/hastane-ozeti']];
 
-/** Ray bağlantısının arama dizesi: şema ↔ liste geçişinde geçerli dize ('?…'), diğer her yerde ''. */
+/** Ray bağlantısının arama dizesi: aynı gruptaki ekranlar arasında geçerli dize ('?…'), diğer her yerde ''. */
 export function carriedSearch(to: string, pathname: string, search: string): string {
-  return SHARED_CONTEXT.includes(to) && SHARED_CONTEXT.includes(pathname) ? search : '';
+  return SHARED_CONTEXT.some((g) => g.includes(to) && g.includes(pathname)) ? search : '';
 }
 
 /** "Canlıya dön" bağlantısının arama dizesi: senaryo parametresi düşer, filtre ve diğerleri kalır ('?…' ya da ''). */

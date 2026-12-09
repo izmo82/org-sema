@@ -1,0 +1,77 @@
+/* Hastane özeti (pages/HospitalSummaryPage.tsx, hospitals/OverviewMatrix.tsx, hospitals/EffortGrid.tsx).
+   Matris: satır kadro yeri, sütun hizmet verilen hastane; köşegen (kendi hastanesine hizmet) hafif gömük zeminle
+   ayrılır. Seçili satır/sütun/hücre bordo tonuyla; rengin yanında aria-pressed ve süzgeç çipi metni de söyler. */
+
+.page--summary { display: grid; align-content: start; gap: var(--s-4); }
+.sum-head-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); }
+.sum-head-bar .scenario-switch { margin-right: 0; }
+.sum-notice { max-width: 44rem; }
+.page--summary > .scenario-head { margin: 0; }
+
+.sum-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); min-width: 0; }
+.sum-main { display: grid; align-content: start; gap: var(--s-4); min-width: 0; }
+@media (min-width: 1280px) {
+  .sum-body.with-panel { grid-template-columns: minmax(0, 1fr) auto; }
+  .sum-body > .panel { position: relative; top: auto; align-self: start; border: 1px solid var(--line); border-radius: var(--r-surface); }
+}
+
+.sum-panel {
+  display: grid; gap: var(--s-3); min-width: 0; padding: var(--s-4) var(--s-5) var(--s-5);
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-surface); box-shadow: var(--shadow-1);
+}
+.sum-panel__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s-1) var(--s-4); }
+.sum-panel__title { font-size: var(--fs-lg); font-weight: var(--fw-heading); letter-spacing: var(--track-heading); line-height: var(--lh-snug); }
+.sum-panel__caption { color: var(--ink-2); font-size: var(--fs-sm); }
+
+/* --- Matris --- */
+.sum-matrix-scroll { overflow-x: auto; }
+.sum-matrix-scroll:focus-visible { outline: none; box-shadow: var(--focus-ring); border-radius: var(--r-control, 6px); }
+.sum-matrix { min-width: max-content; }
+.sum-matrix th, .sum-matrix td { padding: 0; height: auto; vertical-align: middle; }
+.sum-matrix thead th { vertical-align: bottom; white-space: nowrap; top: 0; }
+/* Matris kendi yatay kaydırma kabında: başlık sayfaya değil kaba göre; satır başlıkları dar ekranda sola yapışır. */
+.sum-matrix tbody th, .sum-matrix tfoot th, .sum-matrix thead .sum-matrix__corner { position: sticky; left: 0; z-index: 2; background: var(--surface); }
+.sum-matrix tbody th, .sum-matrix tfoot th { top: auto; }
+.sum-matrix thead .sum-matrix__corner { z-index: 3; }
+.sum-matrix tfoot td { position: static; }
+.sum-matrix__corner { padding: var(--s-2) var(--s-3) !important; text-align: left; min-width: 12rem; }
+.sum-matrix__axis { display: block; color: var(--ink-2); font-size: var(--fs-xs, 0.75rem); font-weight: var(--fw-label); }
+.sum-matrix__axis--col { text-align: right; }
+.sum-matrix__col { min-width: 6.5rem; }
+.sum-matrix__total, .sum-matrix__grand { border-left: 1px solid var(--line); font-weight: var(--fw-label); }
+.sum-matrix tfoot > tr > * { border-top: 1px solid var(--line-strong); }
+.sum-matrix thead .sum-matrix__total { padding: var(--s-2) var(--s-3); color: var(--ink); }
+.sum-matrix tfoot th { padding: var(--s-2) var(--s-3); text-align: left; }
+
+.sum-head, .sum-cell__btn {
+  display: grid; gap: 2px; width: 100%; min-height: 2.75rem; padding: var(--s-2) var(--s-3);
+  background: none; border: 0; border-radius: 0; color: inherit; font: inherit; text-align: inherit; cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.sum-head { justify-items: end; }
+.sum-head--row { justify-items: start; grid-template-columns: auto 1fr; column-gap: var(--s-2); align-items: baseline; }
+.sum-head--row .sum-head__meta { grid-column: 1 / -1; }
+.sum-head__code { font-weight: var(--fw-heading); color: var(--ink); }
+.sum-head__name { color: var(--ink-2); font-weight: var(--fw-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 14rem; }
+.sum-head__meta { color: var(--ink-2); font-size: var(--fs-xs, 0.75rem); font-weight: var(--fw-text); }
+.sum-head:hover, .sum-cell__btn:hover { background: var(--surface-sunken); }
+.sum-head:focus-visible, .sum-cell__btn:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--bordo); }
+.sum-head[aria-pressed='true'], .sum-cell__btn[aria-pressed='true'] { background: var(--bordo-tint); box-shadow: inset 0 -2px 0 var(--bordo); }
+
+.sum-cell { white-space: nowrap; }
+.sum-cell.is-diag { background: color-mix(in srgb, var(--surface-sunken) 55%, transparent); }
+.sum-cell__btn { justify-items: end; }
+.sum-cell > .sum-cell__value, .sum-matrix__total > .sum-cell__value, .sum-matrix__grand > .sum-cell__value { display: block; padding: var(--s-2) var(--s-3) 0; }
+.sum-matrix__total, .sum-matrix__grand { padding: var(--s-2) var(--s-3) !important; }
+.sum-matrix__total > .sum-cell__value, .sum-matrix__grand > .sum-cell__value { padding: 0; }
+.sum-cell__value { font-variant-numeric: tabular-nums lining-nums; }
+.sum-cell__value.is-zero { color: var(--ink-3); }
+.sum-cell > .sum-cell__value.is-zero { padding: var(--s-2) var(--s-3); }
+.sum-cell__delta { display: block; font-size: var(--fs-xs, 0.75rem); }
+
+@media (prefers-reduced-motion: reduce) {
+  .sum-head, .sum-cell__btn { transition: none; }
+}
+@media (forced-colors: active) {
+  .sum-head[aria-pressed='true'], .sum-cell__btn[aria-pressed='true'] { outline: 2px solid Highlight; }
+}

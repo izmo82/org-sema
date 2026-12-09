@@ -1,0 +1,197 @@
+// /hastane-ozeti: hastane özeti. Üstte bütün hastanelerin filtresiz matrisi (kadro yeri × hizmet verilen hastane, yıllık
+// maliyet 12 ay), altında kişi × hastane efor tablosu. Canlı yapı ya da açık senaryo (`?senaryo=<id>`); senaryoda farklar
+// canlıya göre gösterilir. Yazma yalnız senaryo taslağında ve yöneticide (canEdit). Başlık düzeni Hastaneler sayfasıyla
+// aynı (parametre bandı, senaryo seçici, fark şeridi, değişiklik listesi, onay/arşiv). Tutarlar kuruş tamsayıdan fmt ile;
+// hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
+import { useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router';
+import { describeError } from '../api.ts';
+import { Empty, Skeleton } from '../components/Data.tsx';
+import { CHANGES_ICON, Icon } from '../components/Icon.tsx';
+import { MenuButton, type MenuItem } from '../components/Menu.tsx';
+import { ParamsBand } from '../components/ParamsBand.tsx';
+import { BarScope, ScenarioMode } from '../components/Shell.tsx';
+import { carriedSearch } from '../components/shellModel.ts';
+import { pickPayrollParams } from '../chart/payrollYear.ts';
+import { fmt } from '../format.ts';
+import { t } from '../i18n/tr.ts';
+import { useSession } from '../session.tsx';
+import { ChangeList } from '../scenario/ChangeList.tsx';
+import { closedNotice } from '../scenario/closedNotice.ts';
+import { paramsForYear } from '../scenario/data.ts';
+import { DiffStrip } from '../scenario/DiffStrip.tsx';
+import { ScenarioSwitcher, useScenarioPhoneCommands } from '../scenario/ScenarioBar.tsx';
+import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
+import { ApproveDialog, ArchiveDialog } from '../scenario/ScenarioDialogs.tsx';
+import { buildOverview, overviewDelta, type OverviewPick } from '../hospitals/overview.ts';
+import { OverviewMatrix } from '../hospitals/OverviewMatrix.tsx';
+
+type DialogName = 'approve' | 'archive' | null;
+
+export function HospitalSummaryPage() {
+  return (
+    <ScenarioProvider>
+      <SummaryScreen />
+    </ScenarioProvider>
+  );
+}
+
+function SummaryScreen() {
+  const { isAdmin } = useSession();
+  const sc = useScenario();
+  const { pathname, search } = useLocation();
+  const phoneCmds = useScenarioPhoneCommands();
+  const [pick, setPick] = useState<OverviewPick>(null);
+  const [dialog, setDialog] = useState<DialogName>(null);
+  const [busy, setBusy] = useState(false);
+  const [approveStale, setApproveStale] = useState(false);
+  const [changesOpen, setChangesOpen] = useState(false);
+
+  const { live, paramsRows, scenario, shown, view, canEdit, diff, liveBase } = sc;
+  const state = shown?.state ?? live;
+  const picked = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows) : null), [paramsRows]);
+  const scenarioParams = scenario ? paramsForYear(paramsRows, scenario.paramsYear) : null;
+  const matrix = useMemo(() => (state ? buildOverview(state, shown?.costs ?? null) : null), [state, shown]);
+  const liveMatrix = useMemo(
+    () => (scenario && liveBase ? buildOverview(liveBase.state, liveBase.costs) : null),
+    [scenario, liveBase],
+  );
+  const delta = useMemo(() => (matrix && liveMatrix ? overviewDelta(liveMatrix, matrix) : null), [matrix, liveMatrix]);
+  const activePeople = useMemo(() => state?.people.filter((p) => p.active).length ?? 0, [state]);
+
+  const approve = async () => {
+    setBusy(true);
+    const r = await sc.approve();
+    setBusy(false);
+    if (r === 'stale') { setApproveStale(true); return; }
+    setApproveStale(false);
+    setDialog(null);
+    if (r === 'conflicts') setChangesOpen(true);
+  };
+  const archive = async () => {
+    setBusy(true);
+    await sc.archive();
+    setBusy(false);
+    setDialog(null);
+  };
+
+  const loading = sc.loading || (sc.requestedId && !scenario && !sc.notFound);
+  const editItems: MenuItem[] = [...phoneCmds.items];
+  if (canEdit) editItems.push({ key: 'archive', label: t('scenario.archive'), onSelect: () => setDialog('archive') });
+  const boardLink = { pathname: '/hastaneler', search: carriedSearch('/hastaneler', pathname, search) };
+
+  return (
+    <div className="page page--summary">
+      <ParamsBand />
+      <header className="sum-head-bar">
+        <h1 className="page-title">{t('summary.title')}</h1>
+        {live && <ScenarioSwitcher />}
+        <Link className="button button--ghost button--sm sum-head-bar__link" to={boardLink}>
+          <Icon name="hospital" size={16} />{t('summary.toBoard')}
+        </Link>
+      </header>
+      {picked === null && paramsRows !== undefined && (
+        <div className="notice notice--warning sum-notice" role="status"><Icon name="alert" className="notice__icon" /><p>{t('err.noPayrollParams')}</p></div>
+      )}
+      {scenario && paramsRows !== undefined && scenarioParams === null && (
+        <div className="notice notice--warning sum-notice" role="status"><Icon name="alert" className="notice__icon" /><p>{t('scenario.paramsMissing', { year: scenario.paramsYear })}</p></div>
+      )}
+      {sc.notFound && (
+        <div className="notice notice--warning sum-notice" role="status"><Icon name="info" className="notice__icon" /><p>{t('scenario.notFound')}</p></div>
+      )}
+      {scenario && scenario.status !== 'draft' && (
+        <div className="notice sum-notice" role="status"><Icon name="info" className="notice__icon" /><p>{closedNotice(scenario, sc.paramsRows, 'history')}</p></div>
+      )}
+      {!scenario && live && !loading && (
+        <div className="notice notice--neutral sum-notice" role="note"><Icon name="info" className="notice__icon" /><p>{isAdmin ? t('summary.liveHintAdmin') : t('summary.liveHintUser')}</p></div>
+      )}
+      {(diff || scenario) && live && (
+        <div className="scenario-head">
+          {diff && (
+            <DiffStrip
+              diff={diff}
+              live={live}
+              view={view ?? shown?.state ?? live}
+              raisePct={scenario ? scenario.raisePct : sc.liveRaise.pct}
+              label={scenario ? t('diff.scenario') : t('scenario.raiseView')}
+            />
+          )}
+          {scenario && (
+            <div className="scenario-cmds" role="group" aria-label={scenario.name}>
+              {editItems.length > 0 && <MenuButton className="phone-only" label={t('scenario.editMenu')} items={editItems} align="start" />}
+              <button type="button" className="button button--ghost button--sm" aria-expanded={changesOpen} onClick={() => setChangesOpen((v) => !v)}>
+                <Icon name={CHANGES_ICON} size={16} />
+                <span className="scenario-cmds__label">{t('scenario.changesCount', { n: sc.ops.length })}</span>
+              </button>
+              {canEdit && (
+                <>
+                  <button type="button" className="button button--ghost button--sm phone-fold" onClick={() => setDialog('archive')}>{t('scenario.archive')}</button>
+                  <button type="button" className="button button--primary button--sm" onClick={() => setDialog('approve')}>
+                    <Icon name="check" size={16} />{t('scenario.approve')}
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} status={scenario.status} />}
+      {state && <BarScope>{t('scenarioBar.scopeCount', { hospitals: fmt.count(state.hospitals.length), people: fmt.count(activePeople) })}</BarScope>}
+
+      {sc.error ? (
+        <div className="chart-page__state">
+          <div className="notice notice--danger" role="alert"><Icon name="alert" className="notice__icon" /><p>{describeError(sc.error)}</p></div>
+          <button type="button" className="button button--secondary" onClick={sc.retry}>{t('action.retry')}</button>
+        </div>
+      ) : loading || !state || !matrix ? (
+        <Skeleton rows={6} />
+      ) : state.hospitals.length === 0 ? (
+        <Empty title={t('hospitals.noHospitalsTitle')}><p>{t(isAdmin ? 'hospitals.noHospitalsBodyAdmin' : 'hospitals.noHospitalsBodyUser')}</p></Empty>
+      ) : (
+        <div className={changesOpen && scenario ? 'sum-body with-panel' : 'sum-body'}>
+          <div className="sum-main">
+            <section className="sum-panel" aria-labelledby="sum-matrix-title">
+              <header className="sum-panel__head">
+                <h2 id="sum-matrix-title" className="sum-panel__title">{t('summary.matrixRegion')}</h2>
+                <p className="sum-panel__caption">{t('fmt.annualCost')}</p>
+              </header>
+              <OverviewMatrix m={matrix} delta={delta} pick={pick} onPick={setPick} />
+            </section>
+          </div>
+          {changesOpen && live && scenario && (
+            <ChangeList
+              live={live}
+              ops={sc.ops}
+              results={sc.results}
+              conflicts={sc.conflicts}
+              pending={sc.pending}
+              canEdit={canEdit}
+              onUndo={(id) => { void sc.removeOp(id); }}
+              onShow={() => {}}
+              onClose={() => setChangesOpen(false)}
+            />
+          )}
+        </div>
+      )}
+
+      {phoneCmds.dialogs}
+      {canEdit && scenario && (
+        <>
+          <ApproveDialog
+            open={dialog === 'approve'}
+            onClose={() => { setApproveStale(false); setDialog(null); }}
+            name={scenario.name}
+            summary={sc.approveSum}
+            stale={approveStale}
+            pending={sc.pending.size > 0}
+            opCount={sc.ops.length}
+            failing={sc.results.filter((r) => !r.ok).length}
+            busy={busy}
+            onConfirm={() => { void approve(); }}
+          />
+          <ArchiveDialog open={dialog === 'archive'} onClose={() => setDialog(null)} name={scenario.name} busy={busy} onConfirm={() => { void archive(); }} />
+        </>
+      )}
+    </div>
+  );
+}

@@ -28,6 +28,7 @@ function page<K extends string>(load: () => Promise<Record<K, ComponentType>>, n
 const ChartPage = page(() => import('./pages/ChartPage.tsx'), 'ChartPage');
 const ListPage = page(() => import('./pages/ListPage.tsx'), 'ListPage');
 const HospitalsPage = page(() => import('./pages/HospitalsPage.tsx'), 'HospitalsPage');
+const HospitalSummaryPage = page(() => import('./pages/HospitalSummaryPage.tsx'), 'HospitalSummaryPage');
 const AllocationPage = page(() => import('./pages/AllocationPage.tsx'), 'AllocationPage');
 const ScenariosPage = page(() => import('./pages/ScenariosPage.tsx'), 'ScenariosPage');
 const ComparePage = page(() => import('./pages/ComparePage.tsx'), 'ComparePage');
@@ -76,6 +77,7 @@ export function App() {
         <Route index element={<Navigate to="/sema" replace />} />
         <Route path="sema" element={<ChartPage />} />
         <Route path="liste" element={<ListPage />} />
+        <Route path="hastane-ozeti" element={<HospitalSummaryPage />} />
         <Route path="hastaneler" element={<HospitalsPage />} />
         <Route path="dagitim" element={<AllocationPage />} />
         <Route path="senaryolar" element={<ScenariosPage />} />

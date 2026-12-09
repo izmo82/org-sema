@@ -15,7 +15,8 @@ describe('ray: role göre yönetim girişleri', () => {
   });
   it('kullanıcı yalnız Parametreler\'i görür; ana girişler iki rolde aynı', () => {
     expect(manageNav(false).map((i) => i.to)).toEqual(['/yonetim/parametreler']);
-    expect(MAIN_NAV.map((i) => i.to)).toEqual(['/sema', '/liste', '/hastaneler', '/dagitim', '/senaryolar']);
+    // Hastane özeti eklendi (kullanıcı isteği, 2026-12-09); mevcut girişlerin sırası ve varlığı aynı.
+    expect(MAIN_NAV.map((i) => i.to)).toEqual(['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/senaryolar']);
   });
   it('her yönetim girişinin rotası var; yalnız-yönetici girişlerin rotası <AdminOnly> ile korunur, diğerleri korunmaz', () => {
     for (const i of MANAGE_NAV) {

@@ -27,6 +27,7 @@ interface NavItem { to: string; label: TrKey; icon: IconName; adminOnly?: boolea
 export const MAIN_NAV: readonly NavItem[] = [
   { to: '/sema', label: 'nav.sema', icon: 'chart' },
   { to: '/liste', label: 'nav.liste', icon: 'list' },
+  { to: '/hastane-ozeti', label: 'nav.hastaneOzeti', icon: 'matrix' },
   { to: '/hastaneler', label: 'nav.hastaneler', icon: 'hospital' },
   { to: '/dagitim', label: 'nav.dagitim', icon: 'distribute' },
   { to: '/senaryolar', label: 'nav.senaryolar', icon: 'scenarios' },
