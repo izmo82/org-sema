@@ -1099,7 +1099,8 @@ Yalnız yeni alanı (`rdBp`, `rdAnnual`) yansıtmak için; hiçbir eski beklenti
 
 ### Sonuçlar (2026-12-09)
 
-- `pnpm test`: 77 dosya, 1143/1143 geçti. `pnpm typecheck`: temiz (kök, web, e2e).
+- `pnpm test`: 77 dosya, 1148/1148 geçti (son düzeltme turu sonrası; önce 1143). `pnpm typecheck`: temiz (kök, web, e2e).
+- Son düzeltme turu sonrası e2e: `arge.spec`, `import.spec`, `move-dialog.spec` (Chromium 1280/768/375, WebKit 1280/768) 45 geçti, 15 atlandı (Firefox bu makinede çalışmıyor), 0 başarısız; önceki tam koşuda bir kez düşen webkit-768 `move-dialog` testi burada geçti.
 - `pnpm e2e` (kendi portları 4390/5390, veritabanı `org_sema_e2e`): 554 test planlı; 411 geçti, 142 atlandı (Firefox bu makinede açılamıyor, 88 test; diğerleri projeye göre tanımsız ya da `test.skip` koşullu), 1 düştü.
 - Yeni `e2e/arge.spec.ts` (4 test; `playwright.config.ts` `CORE` listesine eklendi): chromium 1280, 768, 375, webkit 1280 ve 768'de 4/4 geçti (20/20); Firefox atlandı.
 - Düşen test: `move-dialog.spec.ts:101` webkit-768-touch ("bilgi kartından: kişi … ve birim … taşınır"), `searchPerson` seçeneği 10 sn içinde görünmedi. Tek başına yeniden koşunca (`--project=webkit-768-touch`) 3/3 geçti; ARGE verisi içermeyen akış, ARGE ile ilgisi görülmedi (kesintili; ARGE'den önceki koşularda aynı testin düşüp düşmediği bu dalda ölçülmedi).
