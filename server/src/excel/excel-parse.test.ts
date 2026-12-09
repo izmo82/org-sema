@@ -316,13 +316,13 @@ describe('içe aktarma birleştirme (canlıya karşı)', () => {
     people: [
       { id: 'p-1', employeeNo: 'S1', firstName: 'Ali', lastName: 'Kaya', title: 'Müdür', payType: 'net', payAmount: 5_000_000, sgkIncentive: false,
         specialCase: null, departmentId: 'd-bt', unitId: null, managerId: null, payrollHospitalId: 'h-gm', startDate: '2015-01-01', hasPhoto: true,
-        active: true, effort: [{ hospitalId: 'h-gm', bp: 10000 }] },
+        active: true, effort: [{ hospitalId: 'h-gm', bp: 10000 }], rdBp: 0 },
       { id: 'p-2', employeeNo: 'S2', firstName: 'Ayşe', lastName: 'Demir', title: 'Uzman', payType: 'net', payAmount: 3_000_000, sgkIncentive: false,
         specialCase: null, departmentId: 'd-bt', unitId: 'u-alt', managerId: 'p-1', payrollHospitalId: 'h-gm', startDate: '2018-01-01', hasPhoto: false,
-        active: true, effort: [{ hospitalId: 'h-gm', bp: 10000 }] },
+        active: true, effort: [{ hospitalId: 'h-gm', bp: 10000 }], rdBp: 0 },
       { id: 'p-3', employeeNo: 'S3', firstName: 'Can', lastName: 'Öz', title: 'Uzman', payType: 'net', payAmount: 2_000_000, sgkIncentive: false,
         specialCase: null, departmentId: 'd-bt', unitId: null, managerId: null, payrollHospitalId: 'h-gm', startDate: '2017-01-01', hasPhoto: false,
-        active: false, effort: [{ hospitalId: 'h-gm', bp: 10000 }] },
+        active: false, effort: [{ hospitalId: 'h-gm', bp: 10000 }], rdBp: 0 },
     ],
   });
 
@@ -437,7 +437,7 @@ describe('işe başlama boş bırakılabilir (kullanıcı kararı 2026-12-09)', 
       units: [],
       people: [{ id: 'p-1', employeeNo: 'S1', firstName: 'Ali', lastName: 'Kaya', title: 'Müdür', payType: 'net', payAmount: 3_000_000,
         sgkIncentive: false, specialCase: null, departmentId: 'd-bt', unitId: null, managerId: null, payrollHospitalId: 'h-gm',
-        startDate: '2015-01-01', hasPhoto: false, active: true, effort: [{ hospitalId: 'h-gm', bp: 10000 }] }],
+        startDate: '2015-01-01', hasPhoto: false, active: true, effort: [{ hospitalId: 'h-gm', bp: 10000 }], rdBp: 0 }],
     };
     const r = await parseAndMerge({
       Hastaneler: [['GM', 'Genel Müdürlük', 'Hayır', 0]],

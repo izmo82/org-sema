@@ -7,6 +7,10 @@ export interface Rollup {
   headcount: number;
   annual: number;
   monthlyAvg: number;
+  /** Kişilerin ARGE payı toplamı (bp); kişi-yıl = rdBp / 10000. */
+  rdBp: number;
+  /** ARGE'ye ayrılan yıllık maliyet (kuruş). */
+  rdAnnual: number;
   servedHospitals: { hospitalId: Id; share: number; annual: number }[];
 }
 export interface Summary {
@@ -14,13 +18,18 @@ export interface Summary {
   byDepartment: Map<Id, Rollup>;
   byUnit: Map<Id, Rollup>;
   byPayrollHospital: Map<Id, Rollup>;
-  byEffortHospital: Map<Id, { annual: number }>;
+  byEffortHospital: Map<Id, { annual: number; rdAnnual: number }>;
 }
 
 /** Hastane sırası (state.hospitals); bilinmeyen hastane sona. */
 export function hospitalOrder(s: OrgState): (id: Id) => number {
   const idx = new Map(s.hospitals.map((h, i) => [h.id, i]));
   return (id) => idx.get(id) ?? s.hospitals.length;
+}
+
+/** Kişinin ARGE maliyeti (kuruş): yıllık maliyet x rdBp / 10000, kuruşa yuvarlanır. */
+export function rdAnnualOf(annual: number, rdBp: number): number {
+  return roundKurus((annual * rdBp) / 10000);
 }
 
 /** Kişinin maliyetinin efora göre bölünmüş hali (en büyük kalan; sıfır paylar atılır). */
@@ -34,9 +43,14 @@ export function effortSplit(s: OrgState, person: Person, annual: number): { hosp
 function rollupOf(s: OrgState, costs: CostMap, people: Person[], splits: Map<Id, { hospitalId: Id; annual: number }[]>): Rollup {
   const ord = hospitalOrder(s);
   let annual = 0;
+  let rdBp = 0;
+  let rdAnnual = 0;
   const perHospital = new Map<Id, number>();
   for (const p of people) {
-    annual += costs.get(p.id)!.annual;
+    const cost = costs.get(p.id)!.annual;
+    annual += cost;
+    rdBp += p.rdBp;
+    rdAnnual += rdAnnualOf(cost, p.rdBp);
     for (const part of splits.get(p.id)!) perHospital.set(part.hospitalId, (perHospital.get(part.hospitalId) ?? 0) + part.annual);
   }
   const rows = [...perHospital.entries()]
@@ -48,6 +62,8 @@ function rollupOf(s: OrgState, costs: CostMap, people: Person[], splits: Map<Id,
     headcount: people.length,
     annual,
     monthlyAvg: roundKurus(annual / 12),
+    rdBp,
+    rdAnnual,
     servedHospitals: annual > 0 ? rows.map((r, i) => ({ hospitalId: r.hospitalId, share: shares[i]!, annual: r.annual })) : [],
   };
 }
@@ -58,11 +74,19 @@ export function summarize(s: OrgState, costs: CostMap): Summary {
   const splits = new Map(people.map((p) => [p.id, effortSplit(s, p, costs.get(p.id)!.annual)]));
   const group = (match: (p: Person) => boolean) => rollupOf(s, costs, people.filter(match), splits);
 
-  const byEffortHospital = new Map<Id, { annual: number }>(s.hospitals.map((h) => [h.id, { annual: 0 }]));
-  for (const parts of splits.values()) {
-    for (const part of parts) {
-      const e = byEffortHospital.get(part.hospitalId) ?? { annual: 0 };
+  const byEffortHospital = new Map<Id, { annual: number; rdAnnual: number }>(
+    s.hospitals.map((h) => [h.id, { annual: 0, rdAnnual: 0 }]),
+  );
+  for (const p of people) {
+    for (const part of splits.get(p.id)!) {
+      const e = byEffortHospital.get(part.hospitalId) ?? { annual: 0, rdAnnual: 0 };
       e.annual += part.annual;
+      byEffortHospital.set(part.hospitalId, e);
+    }
+    // ARGE kırılımı: kişinin ARGE tutarı aynı efor paylarıyla (aynı sıra, en büyük kalan) bölünür; toplam tam tutar.
+    for (const part of effortSplit(s, p, rdAnnualOf(costs.get(p.id)!.annual, p.rdBp))) {
+      const e = byEffortHospital.get(part.hospitalId) ?? { annual: 0, rdAnnual: 0 };
+      e.rdAnnual += part.annual;
       byEffortHospital.set(part.hospitalId, e);
     }
   }

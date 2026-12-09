@@ -10,7 +10,7 @@ function person(id: string, departmentId: string, unitId: string | null, effort:
   return {
     id, employeeNo: `S-${id}`, firstName: id, lastName: 'Test', title: 'Uzman', payType: 'net', payAmount: 1, sgkIncentive: false,
     specialCase: null, departmentId, unitId, managerId: null, payrollHospitalId: 'A', startDate: '2024-01-01', hasPhoto: false,
-    active: true, effort: effort.map(([hospitalId, bp]) => ({ hospitalId, bp })), ...over,
+    active: true, effort: effort.map(([hospitalId, bp]) => ({ hospitalId, bp })), rdBp: 0, ...over,
   };
 }
 

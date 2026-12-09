@@ -142,3 +142,20 @@ describe('işe başlama tarihi bilinmeyebilir (kullanıcı kararı 2026-12-09: B
     expect(personSchema.safeParse(p).success).toBe(true);
   });
 });
+
+describe('rdBp (ARGE süresi %)', () => {
+  const p = makeOrg().people[0]!;
+  const { rdBp: _yok, ...rdBpsiz } = p;
+  it('rdBp olmayan kişi gövdesi 0 ile kabul edilir', () => {
+    const r = personSchema.parse(rdBpsiz);
+    expect(r.rdBp).toBe(0);
+    const o = opBodySchema.safeParse({ kind: 'addPerson', person: rdBpsiz });
+    expect(o.success).toBe(true);
+    if (o.success && o.data.kind === 'addPerson') expect(o.data.person.rdBp).toBe(0);
+  });
+  it('0..10000 tamsayı kabul; 10001, -1, 12.5 reddedilir', () => {
+    expect(personSchema.safeParse({ ...p, rdBp: 10000 }).success).toBe(true);
+    expect(personSchema.safeParse({ ...p, rdBp: 0 }).success).toBe(true);
+    for (const bad of [10001, -1, 12.5]) expect(personSchema.safeParse({ ...p, rdBp: bad }).success).toBe(false);
+  });
+});

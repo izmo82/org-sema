@@ -74,6 +74,7 @@ export async function peopleRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
       effort: b.effort ?? [{ hospitalId: b.payrollHospitalId, bp: 10000 }],
       hasPhoto: false,
       active: true,
+      rdBp: 0, // Task 3'te istek gövdesinden gelecek
     };
     const { version } = await liveWrite(ctx, actor.id, (live) => {
       // Ayrılmış kişinin sicili: yeniden işe alım Excel içe aktarmayla (kayıt etkinleşir); burada ayrı hata kodu.

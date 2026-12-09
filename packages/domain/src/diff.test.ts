@@ -28,7 +28,7 @@ describe('diffSummaries', () => {
     expect(d.byDepartment.get('d3')).toEqual({ before: 0, after: 0, diff: 0 });
     const sa = summarize(a, costsOf({ p1: 10 }));
     const sb = summarize(a, costsOf({ p1: 10 }));
-    sb.byDepartment.set('dx', { headcount: 2, annual: 70, monthlyAvg: 6, servedHospitals: [] });
+    sb.byDepartment.set('dx', { headcount: 2, annual: 70, monthlyAvg: 6, rdBp: 0, rdAnnual: 0, servedHospitals: [] });
     const d2 = diffSummaries(sa, sb);
     expect(d2.byDepartment.get('dx')).toEqual({ before: 0, after: 70, diff: 70 });
     const d3 = diffSummaries(sb, sa);

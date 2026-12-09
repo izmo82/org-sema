@@ -146,7 +146,7 @@ export function mergeImport(
       if (!old.active) reactivated.push(r.employeeNo);
       Object.assign(p, fields, { sgkIncentive: r.sgkIncentive ?? old.sgkIncentive });
     } else {
-      p = { ...fields, id: newId(), sgkIncentive: r.sgkIncentive ?? false, hasPhoto: false, effort: [] };
+      p = { ...fields, id: newId(), sgkIncentive: r.sgkIncentive ?? false, hasPhoto: false, effort: [], rdBp: 0 };
       s.people.push(p);
       stateById.set(p.id, p);
     }

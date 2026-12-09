@@ -40,6 +40,7 @@ export async function loadLive(q: Queryable, key: Buffer): Promise<OrgState> {
       payAmount: decryptPay(key, p.pay_amount_enc), sgkIncentive: p.sgk_incentive, specialCase: p.special_case,
       departmentId: p.department_id, unitId: p.unit_id, managerId: p.manager_id, payrollHospitalId: p.payroll_hospital_id,
       startDate: p.start_date, hasPhoto: p.has_photo, active: p.active, effort: effort.get(p.id) ?? [],
+      rdBp: 0, // TODO(Task 3): people tablosundaki rd_bp sütunundan okunacak
     }));
   return { version: meta.version, rootName: meta.root_name, hospitals, departments, units, people };
 }

@@ -26,6 +26,8 @@ export interface Person {
   hasPhoto: boolean;
   active: boolean;
   effort: EffortShare[];
+  /** ARGE süresi payı, baz puan (%100 = 10000); eski kayıtlarda yok = 0. Eforun parçası değildir. */
+  rdBp: number;
 }
 export interface OrgState {
   version: number;
@@ -97,6 +99,9 @@ export const effortShareSchema: z.ZodType<EffortShare> = z.strictObject({
   bp: z.number().int().min(1).max(10000),
 });
 
+/** ARGE süresi payı: 0..10000 baz puan tamsayı. */
+export const rdBpSchema = z.number().int().min(0).max(10000);
+
 const personObject = z.strictObject({
   id: idSchema,
   employeeNo: employeeNoSchema,
@@ -115,8 +120,10 @@ const personObject = z.strictObject({
   hasPhoto: z.boolean(),
   active: z.boolean(),
   effort: z.array(effortShareSchema),
+  // Girdide isteğe bağlı (eski kayıtlar/işlemler), çıktıda zorunlu: yoksa 0.
+  rdBp: rdBpSchema.default(0),
 });
-export const personSchema: z.ZodType<Person> = personObject;
+export const personSchema: z.ZodType<Person, unknown> = personObject;
 
 export const unitSchema: z.ZodType<Unit> = z.strictObject({
   id: idSchema,
@@ -134,7 +141,7 @@ export const departmentSchema: z.ZodType<Department> = z.strictObject({
   headPersonId: nullableId,
 });
 
-function opBodyOf(p: { person: z.ZodType<Person>; unit: z.ZodType<Unit>; department: z.ZodType<Department>; payAmount: z.ZodType<number> }): z.ZodType<OpBody> {
+function opBodyOf(p: { person: z.ZodType<Person, unknown>; unit: z.ZodType<Unit>; department: z.ZodType<Department>; payAmount: z.ZodType<number> }): z.ZodType<OpBody, unknown> {
   return z.discriminatedUnion('kind', [
     z.strictObject({
       kind: z.literal('movePerson'),
@@ -168,7 +175,7 @@ function opBodyOf(p: { person: z.ZodType<Person>; unit: z.ZodType<Unit>; departm
  * Yeni senaryo işlemi ve onay: canlı doğrudan yazmalarla aynı sıkılık (kırpma, uzunluk, renk, sicil, ücret tavanı).
  * addPerson ile gelen fotoğraf işareti yok sayılır (yeni kişinin fotoğrafı yoktur; canlı işe girişle aynı).
  */
-export const opBodySchema: z.ZodType<OpBody> = opBodyOf({
+export const opBodySchema: z.ZodType<OpBody, unknown> = opBodyOf({
   person: personObject.extend({ hasPhoto: z.boolean().transform(() => false) }),
   unit: unitSchema,
   department: departmentSchema,
@@ -179,7 +186,7 @@ export const opBodySchema: z.ZodType<OpBody> = opBodyOf({
  * Kayıtlı (eski, gevşek doğrulamayla yazılmış olabilecek) işlemleri okumak için: senaryo açılabilsin ve geçersiz adım
  * geri alınabilsin. Onay her işlemi `opBodySchema` ile yeniden doğrular; geçmeyen `invalidValue` çakışması olur.
  */
-export const storedOpBodySchema: z.ZodType<OpBody> = opBodyOf({
+export const storedOpBodySchema: z.ZodType<OpBody, unknown> = opBodyOf({
   person: z.strictObject({
     id: idSchema,
     employeeNo: z.string().min(1),
@@ -198,6 +205,7 @@ export const storedOpBodySchema: z.ZodType<OpBody> = opBodyOf({
     hasPhoto: z.boolean(),
     active: z.boolean(),
     effort: z.array(effortShareSchema),
+    rdBp: rdBpSchema.default(0),
   }),
   unit: z.strictObject({ id: idSchema, departmentId: idSchema, name: z.string(), description: z.string(), headPersonId: nullableId }),
   department: z.strictObject({ id: idSchema, name: z.string(), description: z.string(), accent: z.string(), headPersonId: nullableId }),

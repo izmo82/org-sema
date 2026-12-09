@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { AnnualCost } from '@os/cost';
 import { makeOrg, makePerson } from './fixtures.ts';
-import { summarize } from './rollup.ts';
+import { roundKurus } from '@os/cost';
+import { rdAnnualOf, summarize } from './rollup.ts';
 import type { CostMap } from './costs.ts';
 import type { OrgState } from './types.ts';
 
@@ -70,7 +71,7 @@ describe('summarize', () => {
       { ...org, departments: [...org.departments, { id: 'd3', name: 'Boş', description: '', accent: '#000', headPersonId: null }] },
       costsOf({ p1: 100 }),
     );
-    expect(s.byDepartment.get('d3')).toEqual({ headcount: 0, annual: 0, monthlyAvg: 0, servedHospitals: [] });
+    expect(s.byDepartment.get('d3')).toEqual({ headcount: 0, annual: 0, monthlyAvg: 0, rdBp: 0, rdAnnual: 0, servedHospitals: [] });
     expect(s.byUnit.size).toBe(3);
     expect(s.byPayrollHospital.size).toBe(2);
     expect(s.byEffortHospital.size).toBe(2);
@@ -90,5 +91,60 @@ describe('summarize', () => {
     expect(sh.reduce((a, x) => a + x.annual, 0)).toBe(1001);
     expect(sh.reduce((a, x) => a + x.share, 0)).toBe(10000);
     expect(sh[0]).toEqual({ hospitalId: 'h1', annual: 601, share: 6004 });
+  });
+});
+
+describe('ARGE toplamları', () => {
+  const orgOf = (people: ReturnType<typeof makePerson>[]): OrgState => ({
+    version: 1,
+    rootName: 'X',
+    hospitals: ['X', 'Y'].map((id, i) => ({ id, code: id, name: id, isDistributor: false, sortOrder: i })),
+    departments: [{ id: 'bt', name: 'BT', description: '', accent: '#000', headPersonId: null }],
+    units: [],
+    people,
+  });
+
+  it('ARGE toplamları', () => {
+    const org = orgOf([
+      makePerson({ id: 'a', departmentId: 'bt', payrollHospitalId: 'X', rdBp: 4000, effort: [{ hospitalId: 'X', bp: 10000 }] }),
+      makePerson({
+        id: 'b', departmentId: 'bt', payrollHospitalId: 'X', rdBp: 2500,
+        effort: [{ hospitalId: 'X', bp: 5000 }, { hospitalId: 'Y', bp: 5000 }],
+      }),
+      makePerson({ id: 'c', departmentId: 'bt', payrollHospitalId: 'X', rdBp: 10000, active: false }),
+    ]);
+    // Pasif kişi maliyet haritasında yok (costPeople yalnız aktifleri verir).
+    const s = summarize(org, costsOf({ a: 12_000_000, b: 30_000_000 }));
+    expect(s.total.rdBp).toBe(6500);
+    expect(s.total.rdAnnual).toBe(4_800_000 + 7_500_000);
+    expect(s.byEffortHospital.get('X')!.rdAnnual).toBe(4_800_000 + 3_750_000);
+    expect(s.byEffortHospital.get('Y')!.rdAnnual).toBe(3_750_000);
+    const hospSum = [...s.byEffortHospital.values()].reduce((a, h) => a + h.rdAnnual, 0);
+    expect(hospSum).toBe(s.total.rdAnnual);
+    expect(s.byDepartment.get('bt')!.rdAnnual).toBe(s.total.rdAnnual);
+    // Mevcut sayılar değişmez.
+    expect(s.total.annual).toBe(42_000_000);
+    expect(s.byEffortHospital.get('X')!.annual).toBe(12_000_000 + 15_000_000);
+  });
+
+  it('ARGE kuruş tamlığı tek kuruş bölmede', () => {
+    for (const annual of [1, 7, 101, 999_999]) {
+      const org = orgOf([
+        makePerson({
+          id: 'a', departmentId: 'bt', rdBp: 3333,
+          effort: [{ hospitalId: 'X', bp: 3333 }, { hospitalId: 'Y', bp: 6667 }],
+        }),
+      ]);
+      const s = summarize(org, costsOf({ a: annual }));
+      const rd = rdAnnualOf(annual, 3333);
+      expect(s.total.rdAnnual).toBe(rd);
+      expect(s.byEffortHospital.get('X')!.rdAnnual + s.byEffortHospital.get('Y')!.rdAnnual).toBe(rd);
+    }
+  });
+
+  it('rdAnnualOf: roundKurus(annual * rdBp / 10000)', () => {
+    expect(rdAnnualOf(12_000_000, 4000)).toBe(4_800_000);
+    expect(rdAnnualOf(100, 0)).toBe(0);
+    expect(rdAnnualOf(5, 5000)).toBe(roundKurus(2.5));
   });
 });

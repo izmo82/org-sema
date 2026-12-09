@@ -179,7 +179,7 @@ describe('onay', () => {
         person: {
           id: newPersonId, employeeNo: 'S777777', firstName: 'Senaryo', lastName: 'Kişisi', title: 'Eğitmen', payType: 'net', payAmount: 3_000_000,
           sgkIncentive: false, specialCase: null, departmentId: deptId, unitId: newUnitId, managerId: null, payrollHospitalId: live.hospitals[0]!.id,
-          startDate: '2027-01-01', hasPhoto: false, active: true, effort: [{ hospitalId: live.hospitals[0]!.id, bp: 10000 }],
+          startDate: '2027-01-01', hasPhoto: false, active: true, effort: [{ hospitalId: live.hospitals[0]!.id, bp: 10000 }], rdBp: 0,
         },
       } as OpBody,
       { kind: 'setEffort', personId: omer.id, effort: [{ hospitalId: live.hospitals[0]!.id, bp: 10000 }] } as OpBody,
@@ -249,7 +249,7 @@ describe('onay', () => {
     const person = (employeeNo: string) => ({
       id: randomUUID(), employeeNo, firstName: 'Senaryo', lastName: 'Kişisi', title: 'Eğitmen', payType: 'net' as const, payAmount: 3_000_000,
       sgkIncentive: false, specialCase: null, departmentId: kemal.departmentId, unitId: null, managerId: null, payrollHospitalId: live.hospitals[0]!.id,
-      startDate: '2027-01-01', hasPhoto: false, active: true, effort: [{ hospitalId: live.hospitals[0]!.id, bp: 10000 }],
+      startDate: '2027-01-01', hasPhoto: false, active: true, effort: [{ hospitalId: live.hospitals[0]!.id, bp: 10000 }], rdBp: 0,
     });
     expect((await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: '2026-11-30' })).statusCode).toBe(200);
     const m = await create();

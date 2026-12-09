@@ -19,6 +19,7 @@ export function person(over: Partial<Person> & Pick<Person, 'id'>): Person {
     hasPhoto: false,
     active: true,
     effort: [{ hospitalId: over.payrollHospitalId ?? 'h1', bp: 10000 }],
+    rdBp: 0,
     ...over,
   };
 }

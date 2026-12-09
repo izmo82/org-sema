@@ -232,6 +232,7 @@ function generate(size: 'large' | 'small'): { state: OrgState; leftAt: Map<strin
       hasPhoto: false,
       active: true,
       effort: [],
+      rdBp: 0,
     };
     roleOf.set(p.id, role);
     people.push(p);
