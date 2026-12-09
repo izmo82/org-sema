@@ -21,7 +21,8 @@ export interface Person {
   unitId: Id | null;
   managerId: Id | null;
   payrollHospitalId: Id;
-  startDate: string; // YYYY-MM-DD
+  /** YYYY-MM-DD; null: bilinmiyor (kullanıcı kararı 2026-12-09). */
+  startDate: string | null;
   hasPhoto: boolean;
   active: boolean;
   effort: EffortShare[];
@@ -110,7 +111,7 @@ const personObject = z.strictObject({
   unitId: nullableId,
   managerId: nullableId,
   payrollHospitalId: idSchema,
-  startDate: dateSchema,
+  startDate: dateSchema.nullable(),
   hasPhoto: z.boolean(),
   active: z.boolean(),
   effort: z.array(effortShareSchema),
@@ -193,7 +194,7 @@ export const storedOpBodySchema: z.ZodType<OpBody> = opBodyOf({
     unitId: nullableId,
     managerId: nullableId,
     payrollHospitalId: idSchema,
-    startDate: dateSchema,
+    startDate: dateSchema.nullable(),
     hasPhoto: z.boolean(),
     active: z.boolean(),
     effort: z.array(effortShareSchema),

@@ -59,7 +59,7 @@ export function validateState(s: OrgState): StateProblem[] {
     }
     if (!hospitals.has(p.payrollHospitalId)) add(`${at}.payrollHospitalId`, 'unknownHospital');
     if (!Number.isSafeInteger(p.payAmount) || p.payAmount < 0) add(`${at}.payAmount`, 'invalidPayAmount');
-    if (!DATE_RE.test(p.startDate)) add(`${at}.startDate`, 'invalidStartDate');
+    if (p.startDate !== null && !DATE_RE.test(p.startDate)) add(`${at}.startDate`, 'invalidStartDate');
 
     let sum = 0;
     const seenH = new Set<string>();

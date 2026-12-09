@@ -23,7 +23,8 @@ export interface ImportedPerson {
   unitName: string | null;
   managerEmployeeNo: string | null;
   payrollHospitalCode: string;
-  startDate: string;
+  /** null: hücre boş (yeni kişide bilinmiyor, var olan kişide korunur). */
+  startDate: string | null;
   payType: PayType;
   /** Kuruş. */
   payAmount: number;
@@ -400,7 +401,7 @@ export async function parseWorkbook(buf: Buffer): Promise<{ org: ImportedOrg; er
         if (x === null) { out.add(sh, r.row, col, 'format', msg); return undefined; }
         return x;
       };
-      const startDate = typed(cStart, toIsoDate, 'Geçerli bir tarih yazın (GG.AA.YYYY)');
+      const startDate = f.isBlank(cStart) ? null : typed(cStart, toIsoDate, 'Geçerli bir tarih yazın (GG.AA.YYYY)');
       const payType = typed(cType, toPayType, 'Net, Emekli SGDP, Brüt ya da Doğrudan Maliyet yazın');
       const payAmount = typed(cAmount, toKurus, 'Tutar Türkçe biçimde olmalı (ör. 12.500,00); binlik ayırıcı nokta, ondalık virgül; en çok 1.000.000.000,00');
       let sgkIncentive: boolean | null = null;

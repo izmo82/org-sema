@@ -427,3 +427,30 @@ describe('safeCell', () => {
     expect(safeCell('')).toBe('');
   });
 });
+
+describe('işe başlama boş bırakılabilir (kullanıcı kararı 2026-12-09)', () => {
+  it('boş hücre: yeni kişide tarih null, var olan kişide eski tarih korunur; hata yok', async () => {
+    const live: OrgState = {
+      version: 1, rootName: 'Genel Müdürlük',
+      hospitals: [{ id: 'h-gm', code: 'GM', name: 'Genel Müdürlük', isDistributor: false, sortOrder: 0 }],
+      departments: [{ id: 'd-bt', name: 'Bilgi Teknolojileri', description: '', accent: '', headPersonId: null }],
+      units: [],
+      people: [{ id: 'p-1', employeeNo: 'S1', firstName: 'Ali', lastName: 'Kaya', title: 'Müdür', payType: 'net', payAmount: 3_000_000,
+        sgkIncentive: false, specialCase: null, departmentId: 'd-bt', unitId: null, managerId: null, payrollHospitalId: 'h-gm',
+        startDate: '2015-01-01', hasPhoto: false, active: true, effort: [{ hospitalId: 'h-gm', bp: 10000 }] }],
+    };
+    const r = await parseAndMerge({
+      Hastaneler: [['GM', 'Genel Müdürlük', 'Hayır', 0]],
+      Departmanlar: [['Bilgi Teknolojileri', '', null]],
+      Personel: [
+        personRow({ no: 'S1', first: 'Ali', last: 'Kaya', title: 'Müdür', dept: 'Bilgi Teknolojileri', hospital: 'GM', start: '', amount: '30.000,00' }),
+        personRow({ no: 'S2', first: 'Ayşe', last: 'Demir', dept: 'Bilgi Teknolojileri', hospital: 'GM', start: '' }),
+      ],
+    }, live);
+    expect(r.errors).toEqual([]);
+    expect(r.org.people.map((p) => p.startDate)).toEqual([null, null]);
+    const byNo = new Map(r.state.people.map((p) => [p.employeeNo, p]));
+    expect(byNo.get('S1')!.startDate).toBe('2015-01-01');
+    expect(byNo.get('S2')!.startDate).toBeNull();
+  });
+});

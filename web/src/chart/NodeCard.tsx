@@ -98,7 +98,7 @@ function PersonContent({ c }: { c: PersonCard }) {
         <Stat label={t('chart.monthlyAvg')}>{c.monthlyAvg === null ? EMPTY() : money(c.monthlyAvg)}</Stat>
       </dl>
       <dl className="ncard__facts">
-        <div><dt>{t('chart.startDate')}</dt><dd>{fmt.date(c.startDate)} · {fmt.tenure(c.startDate)}</dd></div>
+        <div><dt>{t('chart.startDate')}</dt><dd>{c.startDate ? `${fmt.date(c.startDate)} · ${fmt.tenure(c.startDate)}` : t('chart.startDateUnknown')}</dd></div>
         <div><dt>{t('chart.payrollHospital')}</dt><dd>{c.payrollHospital}</dd></div>
         <div><dt>{c.unitName ? t('chart.unit') : t('chart.department')}</dt><dd>{c.unitName ? `${c.departmentName} · ${c.unitName}` : c.departmentName}</dd></div>
         {c.manager && (

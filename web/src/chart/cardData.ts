@@ -33,7 +33,7 @@ export interface PersonCard {
   hasPhoto: boolean;
   monthlyAvg: number | null;
   annual: number | null;
-  startDate: string;
+  startDate: string | null;
   payrollHospital: string;
   effort: EffortRow[];
   specialCase: string | null;

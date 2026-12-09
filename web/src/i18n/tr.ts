@@ -148,6 +148,7 @@ export const tr = {
   'chart.servedNone': 'Maliyet olmadığı için hastane payı yok.',
   'chart.employerCost': 'İşveren maliyeti',
   'chart.startDate': 'İşe başlama',
+  'chart.startDateUnknown': 'Bilinmiyor',
   'chart.tenure': 'Kıdem',
   'chart.payrollHospital': 'Kadro hastanesi',
   'chart.effort': 'Efor dağılımı',
@@ -1072,6 +1073,7 @@ export const tr = {
   'fmt.empty': '—',
   'fmt.dayPlaceholder': 'gg.aa.yyyy',
   'fmt.dayHint': 'Gün.ay.yıl, ör. 15.01.2027',
+  'person.startDateOptionalHint': 'Gün.ay.yıl, ör. 15.01.2027. Bilinmiyorsa boş bırakın.',
   // "12" ile "ay" arasında bölünmez boşluk: dar sütunda "(12 / ay)" diye bölünmez (fix round 3 Z15)
   'fmt.annualCost': 'Yıllık maliyet (12\u00a0ay)',
   'fmt.monthlyCost': 'Aylık maliyet',

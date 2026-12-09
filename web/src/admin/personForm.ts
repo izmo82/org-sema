@@ -18,10 +18,10 @@ export interface PersonEditForm {
   /** '' = özel durum yok */
   specialCase: string;
 }
-export type PersonPatch = Partial<{ firstName: string; lastName: string; title: string; startDate: string; specialCase: string | null }>;
+export type PersonPatch = Partial<{ firstName: string; lastName: string; title: string; startDate: string | null; specialCase: string | null }>;
 
 export function editFormOf(p: Person): PersonEditForm {
-  return { firstName: p.firstName, lastName: p.lastName, title: p.title, startDate: p.startDate, specialCase: p.specialCase ?? '' };
+  return { firstName: p.firstName, lastName: p.lastName, title: p.title, startDate: p.startDate ?? '', specialCase: p.specialCase ?? '' };
 }
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -40,13 +40,15 @@ export function personPatch(f: PersonEditForm, p: Person): { patch: PersonPatch 
   if (!v.firstName) errors.firstName = 'person.err.required';
   if (!v.lastName) errors.lastName = 'person.err.required';
   for (const k of ['firstName', 'lastName', 'title', 'specialCase'] as const) if (!errors[k] && v[k].length > NAME_MAX) errors[k] = 'person.err.tooLong';
-  if (!validDay(f.startDate)) errors.startDate = 'person.err.date';
+  const start = f.startDate.trim();
+  if (start !== '' && !validDay(start)) errors.startDate = 'person.err.date';
   if (Object.keys(errors).length > 0) return { patch: null, errors };
   const patch: PersonPatch = {};
   if (v.firstName !== p.firstName) patch.firstName = v.firstName;
   if (v.lastName !== p.lastName) patch.lastName = v.lastName;
   if (v.title !== p.title) patch.title = v.title;
-  if (f.startDate !== p.startDate) patch.startDate = f.startDate;
+  const startDate = start === '' ? null : start;
+  if (startDate !== p.startDate) patch.startDate = startDate;
   const special = v.specialCase === '' ? null : v.specialCase;
   if (special !== p.specialCase) patch.specialCase = special;
   return { patch: Object.keys(patch).length > 0 ? patch : null, errors };
@@ -83,7 +85,7 @@ export function hireBody(f: PersonForm, live: OrgState, id: Id): { body: HireBod
     body: {
       id: p.id, employeeNo: p.employeeNo, firstName: p.firstName, lastName: p.lastName, title: p.title, payType: p.payType,
       payAmount: p.payAmount, sgkIncentive: p.payType === 'direct' ? false : p.sgkIncentive, specialCase: p.specialCase,
-      departmentId: p.departmentId, unitId: p.unitId, managerId: p.managerId, payrollHospitalId: p.payrollHospitalId, startDate: p.startDate,
+      departmentId: p.departmentId, unitId: p.unitId, managerId: p.managerId, payrollHospitalId: p.payrollHospitalId, startDate: p.startDate ?? f.startDate,
     },
     errors,
   };
@@ -100,9 +102,9 @@ export const LEAVE_MAX_AHEAD_DAYS = 366;
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400_000).toISOString().slice(0, 10);
 
 /** Ayrılış tarihi: geçerli gün, işe başlamadan önce değil, bugün + 366 günden sonra değil (sunucuyla aynı kural). */
-export function leaveProblem(leftAt: string, startDate: string, today: string = istanbulDay()): TrKey | null {
+export function leaveProblem(leftAt: string, startDate: string | null, today: string = istanbulDay()): TrKey | null {
   if (!validDay(leftAt)) return 'person.err.date';
-  if (leftAt < startDate) return 'leave.err.beforeStart';
+  if (startDate !== null && leftAt < startDate) return 'leave.err.beforeStart';
   if (leftAt > addDays(today, LEAVE_MAX_AHEAD_DAYS)) return 'leave.err.tooFar';
   return null;
 }

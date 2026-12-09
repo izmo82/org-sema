@@ -442,7 +442,7 @@ describe('ayrılış tarihi sınırları ve saklama saati (F-A3)', () => {
     const kemal = byName(s, 'Kemal');
     const tolga = byName(s, 'Tolga');
     const today = istanbulDay(new Date());
-    const before = await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: plusDays(kemal.startDate, -1) });
+    const before = await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: plusDays(kemal.startDate!, -1) });
     expect(before.statusCode).toBe(400);
     expect(before.json()).toEqual({ error: 'leftAtRange' });
     const far = await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: plusDays(today, 367) });
@@ -459,7 +459,7 @@ describe('ayrılış tarihi sınırları ve saklama saati (F-A3)', () => {
     const now = new Date();
     const dilara = byName(await getOrg(t.app, admin), 'Dilara');
     // İşe başlamadan sonra ama saklama süresinden (365 gün) çok önce.
-    const oldLeave = plusDays(dilara.startDate, 30);
+    const oldLeave = plusDays(dilara.startDate!, 30);
     expect((await send('POST', `/api/people/${dilara.id}/leave`, { leftAt: oldLeave })).statusCode).toBe(200);
     await send('PUT', '/api/settings/retention', { leaverPurgeDays: 365 });
     const blobs = new LocalBlobStore(join(data.dir, 'photos'), 'test');

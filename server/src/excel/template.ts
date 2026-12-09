@@ -24,7 +24,7 @@ const HELP: [string, string, string, string][] = [
   [SHEET.people, 'Birim', 'Kişinin birimi (isteğe bağlı; boşsa doğrudan departmana bağlı).', 'Bu departmandaki bir birimin adı'],
   [SHEET.people, 'Yönetici Sicil No', 'Bağlı olduğu kişinin sicil numarası (isteğe bağlı). Döngü olamaz.', 'Aktif bir sicil'],
   [SHEET.people, 'Kadro Hastanesi Kodu', 'Kişinin kadrosunun bulunduğu hastane (zorunlu).', 'Hastane kodu'],
-  [SHEET.people, 'İşe Başlama (GG.AA.YYYY)', 'İşe başlama tarihi (zorunlu).', 'GG.AA.YYYY (ör. 01.03.2019), YYYY-AA-GG ya da Excel tarih hücresi'],
+  [SHEET.people, 'İşe Başlama (GG.AA.YYYY)', 'İşe başlama tarihi. Boş bırakılabilir: yeni kişide "Bilinmiyor" görünür, var olan kişinin tarihi korunur.', 'GG.AA.YYYY (ör. 01.03.2019), YYYY-AA-GG ya da Excel tarih hücresi'],
   [SHEET.people, 'Ücret Tipi', 'Çalışma/ücret tipi (zorunlu).',
     `${Object.values(PAY_TYPE_LABELS).join(' / ')}. Net: aylık net ücret; Emekli SGDP: emekli çalışanın aylık neti; Brüt: aylık brüt; Doğrudan Maliyet: faturalı/hizmet alımı aylık maliyet`],
   [SHEET.people, 'Tutar (₺, aylık)', 'Ücret tipine göre aylık tutar (zorunlu).', 'Türkçe biçim: 12.500,00 ya da 12500 ya da 12500,5. "12,500.00" biçimi kabul edilmez'],

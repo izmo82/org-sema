@@ -147,7 +147,7 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario }: {
               <Field id={fid('title')} label={t('person.title')} error={errors.title}>
                 <input className="input" autoComplete="off" value={f.title} onChange={(e) => set('title', e.target.value)} {...inputProps(fid('title'), errors.title)} />
               </Field>
-              <Field id={fid('startDate')} label={t('person.startDate')} error={errors.startDate} hint={t('fmt.dayHint')}>
+              <Field id={fid('startDate')} label={t('person.startDate')} error={errors.startDate} hint={t('person.startDateOptionalHint')}>
                 <DayInput value={f.startDate} onChange={(v) => set('startDate', v)} {...inputProps(fid('startDate'), errors.startDate, true)} />
               </Field>
               <Field id={fid('specialCase')} label={t('person.specialCase')} error={errors.specialCase} hint={t('person.specialCaseHint')} wide>

@@ -131,3 +131,14 @@ describe('opBodySchema', () => {
     expect(personSchema.safeParse({ ...p, unitId: '' }).success).toBe(false);
   });
 });
+
+describe('işe başlama tarihi bilinmeyebilir (kullanıcı kararı 2026-12-09: BT Excel\'inde tarih yok)', () => {
+  it('startDate null geçerli; dolu ama bozuk tarih yine hata', () => {
+    expect(validateState(mutate((s) => { s.people[0]!.startDate = null; }))).toEqual([]);
+    expect(has(mutate((s) => { s.people[0]!.startDate = '2026-1-1'; }), 'people[0].startDate', 'invalidStartDate')).toBe(true);
+  });
+  it('kişi şeması null tarihi kabul eder', () => {
+    const p = { ...makeOrg().people[0]!, startDate: null };
+    expect(personSchema.safeParse(p).success).toBe(true);
+  });
+});

@@ -18,7 +18,7 @@ const personPatch = z
     firstName: nameText,
     lastName: nameText,
     title: shortText,
-    startDate: dateSchema,
+    startDate: dateSchema.nullable(),
     specialCase: shortText.nullable(),
   })
   .partial()
@@ -104,7 +104,7 @@ export async function peopleRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
       if (!r.ok) throw opError(r.error!);
       const p = live.people.find((x) => x.id === id)!;
       // Ayrılış işe başlamadan önce ya da bugün + 366 günden sonra olamaz (arayüz formuyla aynı kural).
-      if (leftAt < p.startDate || leftAt > addDays(istanbulToday(), LEAVE_MAX_AHEAD_DAYS)) throw new AppError(400, 'leftAtRange');
+      if ((p.startDate !== null && leftAt < p.startDate) || leftAt > addDays(istanbulToday(), LEAVE_MAX_AHEAD_DAYS)) throw new AppError(400, 'leftAtRange');
       const reports = live.people.filter((x) => x.managerId === id).length;
       return {
         after: state, leftAt, result: null,

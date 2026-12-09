@@ -6,7 +6,7 @@ import type { Queryable } from '../db.ts';
 interface PersonRow {
   id: string; employee_no: string; first_name: string; last_name: string; title: string; pay_type: Person['payType'];
   pay_amount_enc: Buffer; sgk_incentive: boolean; special_case: string | null; department_id: string; unit_id: string | null;
-  manager_id: string | null; payroll_hospital_id: string; start_date: string; has_photo: boolean; active: boolean;
+  manager_id: string | null; payroll_hospital_id: string; start_date: string | null; has_photo: boolean; active: boolean;
 }
 
 /** Canlı yapı (ayrılanlar dahil; onaydaki çakışma denetimi için gerekir). Ücret çözülür. Sıralama sabittir. */

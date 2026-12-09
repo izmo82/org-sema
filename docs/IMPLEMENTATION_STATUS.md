@@ -894,3 +894,13 @@ Task 17
   zaman zaman 120 ms'yi aşar (`pos:root`, `pos:per:…`); fix round 3 tabanında (0b70aef) 5 tekrarda 2 kez, round 3 ile
   1 kez (`task-17-evidence/round3-motion-repeat5*.txt`) — son dal incelemesinde değerlendirilecek.
 - 768 personel listesi tüm sütunları sığdırmak için 12 px dar yazı kullanır; senaryo antedi ad sarınca yükselir.
+
+## İşe başlama tarihi isteğe bağlı (2026-12-09, kullanıcı kararı)
+
+BT personel Excel'inde işe başlama tarihi yok; kullanıcı "alan boş kalabilsin" dedi.
+- Migration `011_start_date_optional.sql`: `people.start_date` boş olabilir. Dolu tarih yine geçerli gün olmalı (`validateState`).
+- Excel içe aktarma: "İşe Başlama" boşsa yeni kişide tarih yok, var olan kişinin tarihi korunur.
+- Kişi kartı tarih yoksa "İşe başlama: Bilinmiyor" gösterir; düzeltme formunda tarih silinebilir. Senaryoda yeni kişi ekleme ve canlı işe giriş formunda tarih zorunlu kaldı.
+- Ayrılış tarihi kontrolü: tarih yoksa yalnız "bugün + 366 gün" sınırı uygulanır.
+- Eski test değişikliği: `tests/org-api.test.ts` iki satırda `kemal.startDate!` ve `dilara.startDate!` (yalnız tür: alan `string | null` oldu, testteki kişilerin tarihi var). Davranış beklentisi değişmedi.
+- Doğrulama: `pnpm test` 1066/1066, `pnpm typecheck` temiz. E2e bu değişiklikten sonra çalıştırılmadı.

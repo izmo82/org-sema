@@ -138,7 +138,7 @@ export function mergeImport(
     const fields = {
       employeeNo: r.employeeNo, firstName: r.firstName, lastName: r.lastName, title: r.title, payType: r.payType, payAmount: r.payAmount,
       specialCase: r.specialCase, departmentId: d?.id ?? '', unitId, managerId: null, payrollHospitalId: h?.id ?? '',
-      startDate: r.startDate, active: true,
+      startDate: r.startDate ?? old?.startDate ?? null, active: true,
     };
     let p: Person;
     if (old) {

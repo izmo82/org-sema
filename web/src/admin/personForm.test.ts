@@ -139,3 +139,22 @@ describe('leaveProblem: üst sınır (F-A3)', () => {
     expect(leaveProblem('2027-12-11', '2024-01-15', '2026-12-09')).toBe('leave.err.tooFar');
   });
 });
+
+describe('işe başlama tarihi bilinmeyebilir (kullanıcı kararı 2026-12-09)', () => {
+  it('tarihsiz kişinin formu boş tarihle açılır; boş bırakmak değişiklik değildir', () => {
+    const p = { ...smallOrg().people[0]!, startDate: null };
+    const f = editFormOf(p);
+    expect(f.startDate).toBe('');
+    expect(personPatch(f, p)).toEqual({ patch: null, errors: {} });
+  });
+  it('tarihi silmek null yazar; tarih girmek tarihi yazar', () => {
+    const p = smallOrg().people.find((x) => x.id === 'p1')!;
+    expect(personPatch({ ...editFormOf(p), startDate: '' }, p).patch).toEqual({ startDate: null });
+    const q = { ...p, startDate: null };
+    expect(personPatch({ ...editFormOf(q), startDate: '2021-05-03' }, q).patch).toEqual({ startDate: '2021-05-03' });
+  });
+  it('tarihsiz kişide ayrılış yalnız gelecek sınırına bakar', () => {
+    expect(leaveProblem('2000-01-01', null, '2026-12-09')).toBeNull();
+    expect(leaveProblem('2028-12-09', null, '2026-12-09')).toBe('leave.err.tooFar');
+  });
+});
