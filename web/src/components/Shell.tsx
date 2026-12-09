@@ -9,7 +9,7 @@
 //   <BarScope>…</BarScope>          "Kapsam" hücresinin değeri (ör. "12 hastane · 214 kişi")
 //   <BarActions>…</BarActions>      ekran eylemleri hücresi (araç çubuğu yerine)
 //   <ScenarioBar>…</ScenarioBar>    serbest alan (varsayılan ipucunun yerine)
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { t, type TrKey } from '../i18n/tr.ts';
@@ -65,6 +65,20 @@ const ShellContext = createContext<ShellApi>({
   guardLeave: () => () => {},
   leaveGuard: () => null,
 });
+
+/**
+ * Ekran içi gezinme ve sayfa durumunu değiştiren eylemler (senaryo seçici, "Canlıya dön", onay) için aynı koruma:
+ * dönen işlev, koruma varsa önce sorar (onaylanınca go), yoksa go'yu hemen çağırır. true: koruma araya girdi.
+ */
+export function useGuarded(): (go: () => void) => boolean {
+  const { leaveGuard } = useContext(ShellContext);
+  return useCallback((go: () => void) => {
+    const guard = leaveGuard();
+    if (guard && guard(go)) return true;
+    go();
+    return false;
+  }, [leaveGuard]);
+}
 
 /**
  * Kaydedilmemiş değişiklik varken raydan başka ekrana geçişi ve çıkışı durdurur; onBlocked(go) onay penceresini açar,

@@ -147,6 +147,16 @@ export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, on
     setFlash(p.id);
     onPayroll(p.id, hid);
   };
+  /** Odaklanan alan yapışkan kişi sütununun altında kalmasın (WebKit klavyeyle geri gelişte alanı sol kenara kaydırıyor). */
+  const keepClear = (e: FocusEvent<HTMLDivElement>) => {
+    const el = e.target;
+    const box = e.currentTarget;
+    if (el === box || !(el instanceof HTMLElement) || el.closest('th')) return;
+    const sticky = el.closest('tr')?.querySelector('th');
+    if (!sticky) return;
+    const gap = sticky.getBoundingClientRect().right - el.getBoundingClientRect().left;
+    if (gap > 0) box.scrollLeft -= gap + 8;
+  };
   const footer = useMemo(() => gridFooter(rows, hospitals), [rows, hospitals]);
   const liveFooter = useMemo(() => {
     if (!live || !liveCosts) return null;
@@ -212,7 +222,7 @@ export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, on
         </p>
       </div>
 
-      <div className="table-scroll sum-grid-scroll" role="region" aria-labelledby={`${id}-cap`} tabIndex={0}>
+      <div className="table-scroll sum-grid-scroll" role="region" aria-labelledby={`${id}-cap`} tabIndex={0} onFocus={keepClear}>
         <table className="table sum-grid__table">
           <caption id={`${id}-cap`} className="sr-only">{t('summary.gridCaption')}</caption>
           <thead>
@@ -304,9 +314,11 @@ export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, on
           </tbody>
           <tfoot>
             <tr>
-              <th scope="row" colSpan={3} className="sum-grid__foot-label">
+              {/* Etiket yalnız yapışkan kişi sütununda: yatay kaydırınca hastane toplamlarının üstüne binmez */}
+              <th scope="row" className="sum-grid__foot-label">
                 {filtered ? t('summary.footerFiltered', { n: fmt.count(rows.length) }) : t('summary.footerAll')}
               </th>
+              <td colSpan={2} />
               {hospitals.map((h) => {
                 const v = footer.get(h.id) ?? null;
                 return (

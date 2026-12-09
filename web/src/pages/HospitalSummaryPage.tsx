@@ -4,15 +4,15 @@
 // aynı (parametre bandı, senaryo seçici, fark şeridi, değişiklik listesi, onay/arşiv). Tutarlar kuruş tamsayıdan fmt ile;
 // hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
 import { applyOps, type EffortShare, type Id, type ScenarioOp } from '@os/domain';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { describeError } from '../api.ts';
 import { Empty, Skeleton } from '../components/Data.tsx';
 import { CHANGES_ICON, Icon } from '../components/Icon.tsx';
 import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { ParamsBand } from '../components/ParamsBand.tsx';
-import { BarScope, ScenarioMode } from '../components/Shell.tsx';
+import { BarScope, ScenarioMode, useGuarded } from '../components/Shell.tsx';
 import { carriedSearch } from '../components/shellModel.ts';
 import { pickPayrollParams } from '../chart/payrollYear.ts';
 import { fmt } from '../format.ts';
@@ -48,6 +48,18 @@ function SummaryScreen() {
   const reduce = useReducedMotion() ?? false;
   const [query, setQuery] = useState<GridQuery>(DEFAULT_QUERY);
   const gridRef = useRef<HTMLElement>(null);
+  const navigate = useNavigate();
+  // Kaydedilmemiş yüzde taslağı varken ekran içi bağlantı ve onay önce sorar (raydaki korumayla aynı pencere)
+  const guarded = useGuarded();
+  const [reveal, setReveal] = useState<string | null>(null);
+  useEffect(() => {
+    if (reveal === null) return;
+    setReveal(null);
+    const row = document.querySelector<HTMLElement>(`.sum-grid__table tr[data-person="${CSS.escape(reveal)}"]`);
+    if (!row) return;
+    row.scrollIntoView({ block: 'center', behavior: 'instant' });
+    (row.querySelector<HTMLElement>('select, input') ?? row.querySelector<HTMLElement>('th'))?.focus({ preventScroll: true });
+  }, [reveal]);
   const liveRef = useRef<HTMLParagraphElement>(null);
   const [dialog, setDialog] = useState<DialogName>(null);
   const [busy, setBusy] = useState(false);
@@ -113,6 +125,13 @@ function SummaryScreen() {
   const editItems: MenuItem[] = [...phoneCmds.items];
   if (canEdit) editItems.push({ key: 'archive', label: t('scenario.archive'), onSelect: () => setDialog('archive') });
   const boardLink = { pathname: '/hastaneler', search: carriedSearch('/hastaneler', pathname, search) };
+  /** Değişiklik listesindeki "Şemada göster": süzgeç temizlenir (sıralama kalır), kişinin satırı gösterilir ve odaklanır. */
+  const onShowChange = (nodeId: string) => {
+    const pid = nodeId.startsWith('per:') ? nodeId.slice(4) : null;
+    if (!pid) return;
+    setQuery((q) => ({ ...DEFAULT_QUERY, sort: q.sort, dir: q.dir }));
+    setReveal(pid);
+  };
 
   return (
     <div className="page page--summary">
@@ -120,7 +139,15 @@ function SummaryScreen() {
       <header className="sum-head-bar">
         <h1 className="page-title">{t('summary.title')}</h1>
         {live && <ScenarioSwitcher />}
-        <Link className="button button--ghost button--sm sum-head-bar__link" to={boardLink}>
+        <Link
+          className="button button--ghost button--sm sum-head-bar__link"
+          to={boardLink}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            guarded(() => { void navigate(boardLink); });
+          }}
+        >
           <Icon name="hospital" size={16} />{t('summary.toBoard')}
         </Link>
       </header>
@@ -160,7 +187,7 @@ function SummaryScreen() {
               {canEdit && (
                 <>
                   <button type="button" className="button button--ghost button--sm phone-fold" onClick={() => setDialog('archive')}>{t('scenario.archive')}</button>
-                  <button type="button" className="button button--primary button--sm" onClick={() => setDialog('approve')}>
+                  <button type="button" className="button button--primary button--sm" onClick={() => { guarded(() => setDialog('approve')); }}>
                     <Icon name="check" size={16} />{t('scenario.approve')}
                   </button>
                 </>
@@ -219,7 +246,7 @@ function SummaryScreen() {
               pending={sc.pending}
               canEdit={canEdit}
               onUndo={(id) => { void sc.removeOp(id); }}
-              onShow={() => {}}
+              onShow={onShowChange}
               onClose={() => setChangesOpen(false)}
             />
           )}

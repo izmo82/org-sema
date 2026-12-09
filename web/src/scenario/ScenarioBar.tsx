@@ -2,12 +2,13 @@
 // Senaryo açıkken artış senaryonun kalıcı alanıdır (yönetici taslakta düzenler, kullanıcı yalnız okur); canlıdayken
 // "artışlı görünüm" anahtarı ve yüzdesi yalnız bellekte tutulur (URL'ye, depoya yazılmaz).
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Dialog } from '../components/Dialog.tsx';
 import type { MenuItem } from '../components/Menu.tsx';
 import { Select, Switch } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { liveSearch } from '../components/shellModel.ts';
+import { useGuarded } from '../components/Shell.tsx';
 import { formatPercentTR, parsePercentTR } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { pickPayrollParams, type ParamsRow } from '../chart/payrollYear.ts';
@@ -198,12 +199,16 @@ export function ScenarioSwitcher() {
   const closed = scenarios.filter((s) => s.status !== 'draft');
   const listed = new Set(scenarios.map((s) => s.id));
   const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  // Kaydedilmemiş değişiklik (ör. hastane özetindeki yüzde taslağı) varken senaryo değiştirme ve canlıya dönüş önce sorar
+  const guarded = useGuarded();
+  const liveTo = { pathname, search: liveSearch(search) };
 
   return (
     <div className="scenario-switch">
       <span className="scenario-switch__pick">
         <label htmlFor={selectId} className="scenario-switch__label">{t('scenario.selectLabel')}</label>
-        <Select id={selectId} className="select--compact" value={value} onChange={(e) => open(e.target.value || null)}>
+        <Select id={selectId} className="select--compact" value={value} onChange={(e) => { const v = e.target.value || null; guarded(() => open(v)); }}>
           <option value={LIVE}>{t('scenario.live')}</option>
           {scenario && !listed.has(scenario.id) && <option value={scenario.id}>{scenario.name}</option>}
           {drafts.map((s) => <option key={s.id} value={s.id}>{optionLabel(s)}</option>)}
@@ -212,7 +217,15 @@ export function ScenarioSwitcher() {
       </span>
       {/* Senaryodan tek dokunuşla çıkış (her iki rol, telefonda da görünür): yalnız senaryo düşer, filtre kalır */}
       {(scenario || requestedId) && (
-        <Link className="button button--ghost button--sm scenario-switch__live" to={{ pathname, search: liveSearch(search) }}>
+        <Link
+          className="button button--ghost button--sm scenario-switch__live"
+          to={liveTo}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            guarded(() => { void navigate(liveTo); });
+          }}
+        >
           <Icon name="arrowLeft" size={16} />
           {t('scenario.backToLive')}
         </Link>

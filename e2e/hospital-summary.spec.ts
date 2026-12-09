@@ -16,7 +16,7 @@ const totalCell = (row: Locator) => row.locator('td').nth(-2);
 async function footOf(page: Page, hospitalName: string): Promise<string | null> {
   const heads = await grid(page).locator('thead th').evaluateAll((xs) => xs.map((x) => x.getAttribute('title')));
   const i = heads.indexOf(hospitalName) - 3;
-  return grid(page).locator('tfoot td').nth(i).getAttribute('title');
+  return grid(page).locator('tfoot td.num').nth(i).getAttribute('title');
 }
 
 async function openSummary(page: Page, scenarioId?: string) {
@@ -210,6 +210,98 @@ test.describe('hastane özeti, büyük tohum', () => {
     await expect(page).toHaveURL(new RegExp(`/hastaneler\\?senaryo=${id}`));
     await press(page, info, page.locator('.hosp-page__summary'));
     await expect(page).toHaveURL(new RegExp(`/hastane-ozeti\\?senaryo=${id}`));
+  });
+
+  /** Noktadaki en üst öğe verilen öğenin içinde mi (yapışkan sütun/başlık/alt satır altında kalmamış). */
+  const onTop = (l: Locator) => l.evaluate((el) => {
+    const b = el.getBoundingClientRect();
+    const top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+    return Boolean(top && (el === top || el.contains(top)));
+  });
+
+  test('alt satır: yatay kaydırınca hastane toplamları yapışkan etiketin altında kalmaz (F-I1)', async ({ page }) => {
+    await openSummary(page);
+    const o = await org(page);
+    const scroller = page.locator('.sum-grid-scroll');
+    await scroller.scrollIntoViewIfNeeded();
+    // İlk hastane sütununun gövde hücresi yapışkan kişi sütununun hemen sağına gelecek kadar kaydır
+    await scroller.evaluate((el) => {
+      const th = el.querySelector('tbody th')!.getBoundingClientRect();
+      const firstHosp = el.querySelector('thead th.sum-grid__hosp')!.getBoundingClientRect();
+      el.scrollLeft += firstHosp.left - th.right;
+    });
+    await page.waitForTimeout(200);
+    const foot = grid(page).locator('tfoot td.num').first();
+    await expect(foot).toHaveAttribute('title', /₺/);
+    expect(await onTop(foot), `${o.hospitals[0]!.name} alt toplamı görünür`).toBe(true);
+  });
+
+  test('klavye: satırda Shift+Tab ile geri gelinen alan yapışkan sütunun altında kalmaz (F-I2)', async ({ page }) => {
+    await page.goto('/hastane-ozeti');
+    const o = await org(page);
+    const p = o.people.find((x) => x.active && x.effort.length === 1 && x.effort[0]!.hospitalId === x.payrollHospitalId)!;
+    const id = await newScenario(page, 'E2E özet klavye');
+    await openSummary(page, id);
+    await findRow(page, p);
+    const last = o.hospitals[o.hospitals.length - 1]!;
+    await pctInput(page, p, last.name).focus();
+    const select = page.getByRole('combobox', { name: `${fullName(p)}, kadro yeri` });
+    for (let i = 0; i < o.hospitals.length + 2; i++) {
+      await page.keyboard.press('Shift+Tab');
+      if (await select.evaluate((el) => el === document.activeElement)) break;
+    }
+    await expect(select).toBeFocused();
+    await page.waitForTimeout(200);
+    expect(await onTop(select), 'kadro seçici görünür').toBe(true);
+  });
+
+  test('gönderilmemiş taslak varken "Hastane kadroları", senaryo seçici ve Onayla önce uyarır (F-I3)', async ({ page }, info) => {
+    await page.goto('/hastane-ozeti');
+    const o = await org(page);
+    const p = o.people.find((x) => x.active && x.effort.length === 1 && x.effort[0]!.hospitalId === x.payrollHospitalId)!;
+    const own = o.hospitals.find((h) => h.id === p.payrollHospitalId)!;
+    const id = await newScenario(page, 'E2E özet çıkış');
+    await openSummary(page, id);
+    await findRow(page, p);
+    await pctInput(page, p, own.name).fill('95');
+    await leaveRow(page);
+    const dlg = page.locator('dialog[open]');
+    const cancel = async () => {
+      await expect(dlg).toContainText('Gönderilmemiş yüzde değişikliği');
+      await press(page, info, dlg.getByRole('button', { name: 'Vazgeç' }));
+      await expect(dlg).toHaveCount(0);
+      await expect(page).toHaveURL(new RegExp(`/hastane-ozeti\\?senaryo=${id}`));
+      await expect(pctInput(page, p, own.name)).toHaveValue('95');
+    };
+    await press(page, info, page.getByRole('link', { name: 'Hastane kadroları' }));
+    await cancel();
+    await page.getByRole('combobox', { name: /^Senaryo/ }).first().selectOption({ label: 'Canlı yapı' });
+    await cancel();
+    await press(page, info, page.getByRole('link', { name: 'Canlıya dön' }));
+    await cancel();
+    await press(page, info, page.locator('.scenario-cmds').getByRole('button', { name: 'Onayla', exact: true }));
+    await cancel();
+  });
+
+  test('değişiklik listesinde "Şemada göster" kişiyi tabloda gösterir (F-I4)', async ({ page }, info) => {
+    await page.goto('/hastane-ozeti');
+    const o = await org(page);
+    const p = o.people.find((x) => x.active && x.effort.length === 1 && x.effort[0]!.hospitalId === x.payrollHospitalId)!;
+    const own = o.hospitals.find((h) => h.id === p.payrollHospitalId)!;
+    const other = o.hospitals.find((h) => h.id !== p.payrollHospitalId)!;
+    const id = await newScenario(page, 'E2E özet göster');
+    await openSummary(page, id);
+    await findRow(page, p);
+    await pctInput(page, p, own.name).fill('50');
+    await pctInput(page, p, other.name).fill('50');
+    await leaveRow(page);
+    await expect(changesCount(page)).toHaveText(/\(1\)/);
+    await page.getByRole('searchbox', { name: 'Ad ara' }).fill('zzzz-yok');
+    await expect(rowOf(page, p)).toHaveCount(0);
+    await openChanges(page, info);
+    await press(page, info, page.getByRole('button', { name: /^Şemada göster:/ }).first());
+    await expect(rowOf(page, p)).toBeVisible();
+    await expect(rowOf(page, p)).toBeInViewport();
   });
 
   test.describe('kullanıcı (user)', () => {

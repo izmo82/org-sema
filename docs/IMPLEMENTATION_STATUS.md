@@ -613,6 +613,8 @@ Kaynak: `.superpowers/sdd/2026-12-07-organizasyon-semasi/final-fix-wave.md`; rap
 
 ## Doğrulanmamış
 
+- Hastane özeti: 500 kişide tarayıcı çizimi dahil yeniden hesap süresi (yalnız saf hesaplar ölçüldü, 70 ms).
+
 CLAUDE.md'den taşındı (Task 16):
 - `server/src/storage/azure.ts` (Azure Blob fotoğraf deposu, `@azure/storage-blob` + `DefaultAzureCredential`): gerçek Azure
   hesabında ya da Azurite'ta **denenmedi**; testler yalnız yerel depoyu kullanır. Kapsayıcı özel olmalı; API fotoğrafı kendi
@@ -672,6 +674,10 @@ Task 16 sonunda da doğrulanmamış olanlar:
   açık karar (ipucu ve şablondaki sağlık örneği kaldırıldı; alanın kendisi ve hukuki karar duruyor).
 
 ## Bilinen sınırlar / ertelenenler
+
+- Hastane özeti (2026-12-09 dal incelemesi, küçük): tablo satır sırası canlıya dönüp başka artışlı senaryoya geçince eski
+  senaryonun maliyet sırasında kalabilir (sayfa yenilenince düzelir); kadro yeri değişikliği başarısız olsa da satır
+  kısa vurgulanır ve süzgeçte görünür kalır; taslak varken kadro değişince satır %200 gösterebilir (işlem gitmez).
 
 Görev incelemelerinde "minor (deferred)" olarak işaretlenen bulgular, görev başına bir satır. Hiçbiri bu dalda düzeltilmedi
 (aksi yazılmadıkça); her biri **son dal incelemesinde değerlendirilecek**.
@@ -919,8 +925,8 @@ BT personel Excel'inde işe başlama tarihi yok; kullanıcı "alan boş kalabils
   Telefon emülasyonunda tam sayfa ekran görüntüsü kayan kaptaki yapışkan sütunu bozuk çizdiği için envanter 42 görüntü alanıyla alınır.
 - Başarım: `node tests/perf/summary-grid.ts` — 500 kişi, 9 hastane, yarısı dağıtılmış eforlu sentetik yapı; ölçülen,
   her çizimdeki saf hesaplar (maliyet + matris + tablo satırları + alt satır). İlk çizim medyan 69 ms / p95 72 ms; tek
-  `setEffort` sonrası (applyOps dahil) medyan 70 ms / p95 73 ms. Hedef < 100 ms tutuldu; satır sanallaştırma gerekmedi.
-  React çizimi bu ölçüme dahil değil; gerçek BT verisi (125 kişi) ile tarayıcıda gecikme gözle fark edilmedi.
+  `setEffort` sonrası (applyOps dahil) medyan 70 ms / p95 73 ms (Mac Studio). Hesap payı < 100 ms; **sayfa çizimi dahil 500 kişide < 100 ms doğrulanmadı**
+  (React çizimi ölçülmedi; "Doğrulanmamış"a bakın). Gerçek BT verisi (125 kişi) ile tarayıcıda gecikme gözle fark edilmedi.
 - Testler: birim 1088/1088. E2e `hospital-summary.spec.ts` (9 test) chromium 1280/768/375, webkit 1280/768 ve
   reduced-motion projelerinde geçiyor; a11y (`/hastane-ozeti` canlı ve senaryo) temiz. Firefox bu makinede açılamadığı
   için atlanır (eski durum). İlk tam koşuda `toast-layer.spec.ts` "× bildirimi kapatır" 375'te bir kez zaman aşımına
@@ -934,12 +940,22 @@ BT personel Excel'inde işe başlama tarihi yok; kullanıcı "alan boş kalabils
   giriş alanı, Onayla/Arşivle yok, 125 satır ve matris görünür. Denemede açılan "Deneme – hastane özeti" senaryosu
   arşivlendi.
 
+### Dal incelemesi düzeltmeleri (2026-12-09, önce kırmızı test)
+
+| Bulgu | Düzeltme | Test |
+|---|---|---|
+| I-1 Alt satır etiketi (yapışkan, 3 sütun) yatay kaydırınca hastane toplamlarını örtüyordu; 375'te hiç görünmüyordu | Etiket yalnız kişi sütununda; birim/kadro hücreleri boş | `alt satır: … (F-I1)` 375'te kırmızı → yeşil |
+| I-2 Klavyeyle geri gelinen kadro seçici yapışkan kişi sütununun altında kalıyordu (WebKit) | Kaydırma alanı odaklanan alanı sütunun sağına çeker | `klavye: … (F-I2)` webkit-768'de kırmızı → yeşil (Chromium zaten doğruydu) |
+| I-3 Gönderilmemiş taslak "Hastane kadroları", senaryo seçici, "Canlıya dön" ve Onayla ile sessizce kayboluyordu | Hepsi raydaki ayrılma uyarısından geçer (`useGuarded`); koruma yokken davranış aynı | `gönderilmemiş taslak varken … (F-I3)` kırmızı → yeşil; `scenario`, `hospitals`, `chart`, `move-dialog` e2e değişmeden geçer |
+| I-4 Değişiklik listesindeki "Şemada göster" bu sayfada hiçbir şey yapmıyordu | Süzgeç temizlenir (sıralama kalır), kişinin satırı ortalanıp odaklanır | `… "Şemada göster" … (F-I4)` kırmızı → yeşil |
+
 ### Sıfır gerileme: önce / sonra işlev envanteri
 
 | Ekran | Öğe | Önce | Sonra |
 |---|---|---|---|
 | Menü (ray, telefon üst çubuğu) | Şema, Liste, Hastaneler, Dağıtım, Senaryolar, Yönetim girişleri | var | aynı yerde, aynı sırada; Hastaneler'in üstüne "Hastane özeti" eklendi |
 | Menü | Senaryo bağlamı bağlantıda taşınır (şema ↔ liste) | var | aynı; ek olarak Hastaneler ↔ Hastane özeti |
+| Menü | `/hastaneler?senaryo=…` açıkken raydaki "Hastaneler"e basmak | canlıya dönerdi | senaryoda kalır (şema/liste ile aynı davranış); canlıya dönüş başlıktaki "Canlıya dön" ile, bir tık |
 | Hastaneler | Hastane sütunları, kadro maliyeti, birim grupları, kişi satırı menüsü | var | değişmedi (e2e `hospitals.spec.ts` değişmeden geçer) |
 | Hastaneler | Senaryoda sürükle-bırak / "Başka hastaneye taşı…", efor düzenleyici, "Eşit böl" | var | değişmedi |
 | Hastaneler | Senaryo seçici, Yeni senaryo, Artışlı görünüm, telefon hastane seçici | var | değişmedi |
