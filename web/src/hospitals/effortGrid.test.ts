@@ -1,7 +1,7 @@
 import { costPeople, type EffortShare } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import { person, smallOrg } from '../chart/testFixtures.ts';
-import { changedFields, DEFAULT_QUERY, draftEffort, gridFooter, gridRows, sameEffort } from './effortGrid.ts';
+import { changedFields, DEFAULT_QUERY, draftEffort, gridFooter, gridRows, hasFilter, nextGridSort, sameEffort } from './effortGrid.ts';
 import { TEST_PARAMS } from './testParams.ts';
 
 describe('gridRows', () => {
@@ -80,5 +80,32 @@ describe('sameEffort ve changedFields', () => {
     expect(changedFields(live, view)).toEqual(new Set(['payroll', 'h1', 'h2']));
     expect(changedFields(live, live)).toEqual(new Set());
     expect(changedFields(undefined, view)).toEqual(new Set());
+  });
+});
+
+describe('nextGridSort: başlık tıklaması', () => {
+  it('ilk tık sütunun ilk yönü, ikinci tık ters yön, üçüncü tık varsayılan sıra', () => {
+    const q1 = nextGridSort(DEFAULT_QUERY, 'annual');
+    expect([q1.sort, q1.dir]).toEqual(['annual', 'desc']);
+    const q2 = nextGridSort(q1, 'annual');
+    expect([q2.sort, q2.dir]).toEqual(['annual', 'asc']);
+    const q3 = nextGridSort(q2, 'annual');
+    expect([q3.sort, q3.dir]).toEqual(['default', 'asc']);
+    const n = nextGridSort(q2, 'name');
+    expect([n.sort, n.dir]).toEqual(['name', 'asc']);
+  });
+  it('süzgeçleri korur', () => {
+    expect(nextGridSort({ ...DEFAULT_QUERY, text: 'ali', unitId: 'u1' }, 'name')).toMatchObject({ text: 'ali', unitId: 'u1' });
+  });
+});
+
+describe('hasFilter', () => {
+  it('sıralama süzgeç sayılmaz; metin, birim, kadro ve matris seçimi sayılır', () => {
+    expect(hasFilter({ ...DEFAULT_QUERY, sort: 'name' })).toBe(false);
+    expect(hasFilter({ ...DEFAULT_QUERY, text: ' ' })).toBe(false);
+    expect(hasFilter({ ...DEFAULT_QUERY, text: 'a' })).toBe(true);
+    expect(hasFilter({ ...DEFAULT_QUERY, unitId: 'none' })).toBe(true);
+    expect(hasFilter({ ...DEFAULT_QUERY, payrollId: 'h1' })).toBe(true);
+    expect(hasFilter({ ...DEFAULT_QUERY, pick: { kind: 'row', payrollId: 'h1' } })).toBe(true);
   });
 });

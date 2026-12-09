@@ -22,6 +22,21 @@ export interface GridQuery {
 
 export const DEFAULT_QUERY: GridQuery = Object.freeze({ text: '', unitId: 'all', payrollId: 'all', pick: null, sort: 'default', dir: 'asc' });
 
+/** Sayısal sütun (yıllık maliyet) büyükten küçüğe başlar; diğerleri A→Z. */
+const FIRST_DIR: Record<Exclude<GridSortKey, 'default'>, 'asc' | 'desc'> = { name: 'asc', unit: 'asc', payroll: 'asc', annual: 'desc' };
+
+/** Başlık tıklaması: yeni sütun ilk yönüyle; aynı sütunda ilk yön → ters yön → varsayılan sıra. Süzgeçler korunur. */
+export function nextGridSort(q: GridQuery, key: Exclude<GridSortKey, 'default'>): GridQuery {
+  if (q.sort !== key) return { ...q, sort: key, dir: FIRST_DIR[key] };
+  if (q.dir === FIRST_DIR[key]) return { ...q, dir: FIRST_DIR[key] === 'asc' ? 'desc' : 'asc' };
+  return { ...q, sort: 'default', dir: 'asc' };
+}
+
+/** Süzgeç var mı (sıralama sayılmaz). */
+export function hasFilter(q: GridQuery): boolean {
+  return q.text.trim() !== '' || q.unitId !== 'all' || q.payrollId !== 'all' || q.pick !== null;
+}
+
 export interface GridRow {
   person: Person;
   unitName: string | null;

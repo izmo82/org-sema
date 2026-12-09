@@ -3,7 +3,8 @@
 // canlıya göre gösterilir. Yazma yalnız senaryo taslağında ve yöneticide (canEdit). Başlık düzeni Hastaneler sayfasıyla
 // aynı (parametre bandı, senaryo seçici, fark şeridi, değişiklik listesi, onay/arşiv). Tutarlar kuruş tamsayıdan fmt ile;
 // hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
+import { useReducedMotion } from 'motion/react';
 import { Link, useLocation } from 'react-router';
 import { describeError } from '../api.ts';
 import { Empty, Skeleton } from '../components/Data.tsx';
@@ -23,6 +24,8 @@ import { DiffStrip } from '../scenario/DiffStrip.tsx';
 import { ScenarioSwitcher, useScenarioPhoneCommands } from '../scenario/ScenarioBar.tsx';
 import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
 import { ApproveDialog, ArchiveDialog } from '../scenario/ScenarioDialogs.tsx';
+import { DEFAULT_QUERY, type GridQuery } from '../hospitals/effortGrid.ts';
+import { EffortGrid } from '../hospitals/EffortGrid.tsx';
 import { buildOverview, overviewDelta, type OverviewPick } from '../hospitals/overview.ts';
 import { OverviewMatrix } from '../hospitals/OverviewMatrix.tsx';
 
@@ -41,7 +44,9 @@ function SummaryScreen() {
   const sc = useScenario();
   const { pathname, search } = useLocation();
   const phoneCmds = useScenarioPhoneCommands();
-  const [pick, setPick] = useState<OverviewPick>(null);
+  const reduce = useReducedMotion() ?? false;
+  const [query, setQuery] = useState<GridQuery>(DEFAULT_QUERY);
+  const gridRef = useRef<HTMLElement>(null);
   const [dialog, setDialog] = useState<DialogName>(null);
   const [busy, setBusy] = useState(false);
   const [approveStale, setApproveStale] = useState(false);
@@ -57,6 +62,10 @@ function SummaryScreen() {
     [scenario, liveBase],
   );
   const delta = useMemo(() => (matrix && liveMatrix ? overviewDelta(liveMatrix, matrix) : null), [matrix, liveMatrix]);
+  const onPick = useCallback((pick: OverviewPick) => {
+    setQuery((q) => ({ ...q, pick }));
+    if (pick) gridRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'instant' : 'smooth' });
+  }, [reduce]);
   const activePeople = useMemo(() => state?.people.filter((p) => p.active).length ?? 0, [state]);
 
   const approve = async () => {
@@ -155,7 +164,22 @@ function SummaryScreen() {
                 <h2 id="sum-matrix-title" className="sum-panel__title">{t('summary.matrixRegion')}</h2>
                 <p className="sum-panel__caption">{t('fmt.annualCost')}</p>
               </header>
-              <OverviewMatrix m={matrix} delta={delta} pick={pick} onPick={setPick} />
+              <OverviewMatrix m={matrix} delta={delta} pick={query.pick} onPick={onPick} />
+            </section>
+            <section ref={gridRef} className="sum-panel sum-panel--grid" aria-labelledby="sum-grid-title">
+              <header className="sum-panel__head">
+                <h2 id="sum-grid-title" className="sum-panel__title">{t('summary.gridTitle')}</h2>
+                <p className="sum-panel__caption">{t('fmt.annualCost')}</p>
+              </header>
+              <EffortGrid
+                state={state}
+                live={scenario ? liveBase?.state : undefined}
+                costs={shown?.costs ?? null}
+                liveCosts={scenario ? liveBase?.costs ?? null : null}
+                hospitals={matrix.hospitals}
+                query={query}
+                onQuery={setQuery}
+              />
             </section>
           </div>
           {changesOpen && live && scenario && (
