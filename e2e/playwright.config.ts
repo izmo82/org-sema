@@ -80,9 +80,9 @@ export default defineConfig({
     { name: 'prod-dist', testMatch: ['csp.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, baseURL: PROD_BASE, viewport: { width: 1280, height: 800 } } },
     ...(process.env.ENVANTER === '1'
       ? [
-        { name: 'envanter-1280', testMatch: ['inventory.spec.ts', 'lazy-route.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 } } },
-        { name: 'envanter-768-touch', testMatch: ['inventory.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true } },
-        { name: 'envanter-375-touch', testMatch: ['inventory.spec.ts', 'lazy-route.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },
+        { name: 'envanter-1280', testMatch: ['inventory.spec.ts', 'fullscreen-inventory.spec.ts', 'lazy-route.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 } } },
+        { name: 'envanter-768-touch', testMatch: ['inventory.spec.ts', 'fullscreen-inventory.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true } },
+        { name: 'envanter-375-touch', testMatch: ['inventory.spec.ts', 'fullscreen-inventory.spec.ts', 'lazy-route.spec.ts'], timeout: 300_000, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },
       ]
       : []),
   ],

@@ -611,6 +611,68 @@ Kaynak: `.superpowers/sdd/2026-12-07-organizasyon-semasi/final-fix-wave.md`; rap
   iletisi); düzeltildi, önce kırmızı test (`import.spec` "hata tablosu kartın içinde kalır"), envanter yeniden çekildi.
   Kanıtlar `final-fix-evidence/{test,typecheck,build,e2e,envanter-run}.txt`.
 
+## Tam ekran çalışma (2026-12-09)
+
+Tasarım `docs/superpowers/specs/2026-12-09-tam-ekran-design.md`, plan `docs/superpowers/plans/2026-12-09-tam-ekran.md`.
+Şema, Liste, Hastane özeti, Hastaneler ve Dağıtım'da antetin sağında (oturum hücresinin solunda) "Tam ekran" düğmesi
+(tablet ve telefonda yalnız simge; erişilebilir ad metin). Kabuk `.shell[data-fullscreen="1"]` yazar, gizleme yalnız
+CSS'tir (`web/src/styles/shell.css`); sayfa bileşenleri değişmedi. Kurallar `web/src/components/fullscreenModel.ts`.
+
+- **Çıkış:** aynı düğme ("Tam ekrandan çık", şeridin sağ ucunda) ya da Esc. Esc; açık pencere ya da bilgi kartı varken,
+  odak yazı alanındayken (arama, yüzde taslağı) ya da Esc'i başka öğe kullandıysa (menü, süzgeç paneli, telefonda
+  değişiklik listesi, klavye sürüklemesi iptali) çıkarmaz.
+- **Hatırlama:** tercih `localStorage` `orgSema.tamEkran` = `'1'`/`'0'` (yalnız açık/kapalı). Çalışma ekranları arasında
+  ve yenilemede sürer; Senaryolar, Karşılaştır ve Yönetim ekranları normal çizilir, düğme orada yok.
+- **Tarayıcı tam ekranı (karar):** yalnız Esc'i sayfaya bırakabilen tarayıcıda istenir (Keyboard Lock: Chrome, Edge
+  masaüstü); oradan tarayıcının yoluyla çıkılırsa uygulama içi tam ekran da kapanır. Safari (iPad dahil) ve Firefox
+  tarayıcı tam ekranında Esc'i kendileri yutuyor (WebKit'te denendi: yüzde taslağı geri alınmadı, menü kapanmadı);
+  sıfır gerileme için orada yalnız uygulama içi gizleme yapılır, adres çubuğu görünür kalır.
+
+### Önce / sonra işlev envanteri
+
+Her satır beş ekranın her biri için geçerlidir (o ekranda varsa). "Gizli" olan her şey "Tam ekrandan çık" ile tek
+dokunuşta geri gelir; tam ekrana girmeden normal görünüm eskisiyle aynıdır (yalnız düğme eklendi).
+
+| Öğe | Önce | Tam ekranda | Çıkınca |
+|---|---|---|---|
+| Sol ray (telefonda üst menü şeridi), çıkış düğmesi | görünür | gizli | görünür |
+| Antet: Çalışma bağlamı hücresi | etiket + değer | yalnız değer ("Canlı yapı" / "Senaryo: ad · Sürüm n") | aynı |
+| Antet: Kapsam, ipucu, Oturum (rol, salt okunur notu, telefonda çıkış) | görünür | gizli | görünür |
+| Antet: ekran eylemleri (arama, yakınlaştırma, Tümünü daralt/aç, Hastane ekle, dışa aktar, İşlemler menüsü…) | görünür | görünür, yerinde | görünür |
+| Parametre uyarısı ("bordro parametreleri henüz doğrulanmadı") | görünür | gizli | görünür |
+| Sayfa başlığı (h1) | görünür | görsel gizli, ekran okuyucuda var | görünür |
+| Senaryo seçici satırı (seçim, Yeni senaryo, ücret artışı, Artışlı görünüm, Canlıya dön) | görünür | gizli | görünür |
+| "Hastane kadroları" / "Hastane özeti" bağlantıları | görünür | gizli | görünür |
+| Maliyet farkı kutusu (canlı → senaryo) | görünür | görünür | görünür |
+| Senaryo komutları (Kişi ekle, Birim ekle, Taşı…, Değişiklikler, Arşivle, Onayla, telefonda Düzenle) | görünür | görünür, çalışır (e2e: liste açılır, Onayla penceresi açılır) | görünür |
+| Süzgeç çubuğu, sonuç metni, sayfa bildirimleri (kapalı senaryo, eksik parametre, ipucu notları) | görünür | görünür | görünür |
+| Tuval (Şema, Hastaneler) | ekranın altına kadar | ekranın altına kadar, daha yüksek | eski yükseklik |
+
+Dokunuş sayısı: gizlenen her öğeye erişim tam ekrandayken +1 (çıkış); tam ekran isteğe bağlıdır, varsayılan kapalıdır.
+Normal görünümde hiçbir öğenin yeri ve erişim yolu değişmedi (envanter görüntüleri `tam-ekran-*-sema-canli-once/sonra`).
+Not: 768'de uzun adlı bir senaryo varken seçim kutusu genişler ve "Filtre" alt satıra iner; tam ekrandan önce de böyle
+(denendi: kısa adlarla aynı satır).
+
+### Doğrulama
+
+- `web/src/components/fullscreenModel.test.ts` (Vitest): çalışma ekranları, tercih okuma/yazma, Esc kuralı, metin, simge.
+- `e2e/fullscreen.spec.ts` (CORE: 1280, 768 ve 375 dokunmatik, WebKit 1280 ve 768): düğme yalnız çalışma
+  ekranlarında; giriş/çıkış ve klavyede odak; beş ekranda Esc; Esc menüde, bilgi kartında, yazı alanında, yüzde
+  taslağında, klavye sürüklemesinde ve telefonda değişiklik listesinde tam ekranı kapatmaz; yenileme ve ekran geçişi;
+  Keyboard Lock yokken tarayıcı tam ekranı istenmez; Chromium'da tarayıcı tam ekranından çıkış uygulamayı da çıkarır
+  (Chromium'da tarayıcı tam ekranı gerçekten açıldı); kullanıcı rolü; beş ekranda canlı ve senaryoda gizlenen/kalan
+  öğeler ve çıkınca geri gelişi; tuval yüksekliği; gizli denetimlere Tab ile gidilmez; axe (serious/critical 0);
+  telefonda şerit en çok iki, tablette bir satır, yatay taşma yok.
+- Envanter `e2e/fullscreen-inventory.spec.ts` (ENVANTER=1, 1280/768/375): `docs/evidence/envanter/tam-ekran-*.png`,
+  yönetici canlı + senaryo, kullanıcı canlı; görüntüler tek tek gözle denetlendi.
+- Sonuçlar (2026-12-09): `pnpm test` 74 dosya / 1097 test, çıkış 0 (+37; eski testler değişmedi); tür denetimi temiz;
+  web derlemesi temiz (giriş 148,85 kB); `pnpm e2e` tam koşu 356 geçti, 126 atlandı (76'sı `firefox-1280`: Firefox bu
+  makinede açılmıyor; kalanlar projeye göre gerekçeli atlamalar), başarısız ve kararsız yok; tam ekran envanteri 6/6.
+  Eski `title.spec` ve `tablet-fit.spec` antede eklenen düğmeyle değiştirilmeden geçti.
+- Gerçek yürüyüş (geliştirme sunucusu, gerçek veri, 1280): yönetici Hastaneler'de giriş; tercih Şema'ya geçince sürdü;
+  bilgi kartı açıkken ilk Esc kartı kapattı, ikinci Esc tam ekrandan çıkardı; kullanıcı rolüyle Liste'de giriş,
+  Dağıtım'da sürdü, Senaryolar'da normal çizim ve düğme yok.
+
 ## Doğrulanmamış
 
 - Hastane özeti: 500 kişide tarayıcı çizimi dahil yeniden hesap süresi (yalnız saf hesaplar ölçüldü, 70 ms).
@@ -675,6 +737,9 @@ Task 16 sonunda da doğrulanmamış olanlar:
 
 ## Bilinen sınırlar / ertelenenler
 
+- Tam ekran (2026-12-09): Safari, iPad Safari ve Firefox'ta tarayıcının kendi tam ekranı kullanılmaz (Esc'i yutuyorlar);
+  orada adres çubuğu görünür kalır, uygulama içi gizleme çalışır. WebKit'te fareyle açılan süzgeç menüsü Esc ile kapanmaz
+  (düğme odak almadığı için Esc menüye ulaşmaz; tam ekrandan önce de böyle); tam ekrandayken bu Esc tam ekrandan çıkarır.
 - Hastane özeti (2026-12-09 dal incelemesi, küçük): tablo satır sırası canlıya dönüp başka artışlı senaryoya geçince eski
   senaryonun maliyet sırasında kalabilir (sayfa yenilenince düzelir); kadro yeri değişikliği başarısız olsa da satır
   kısa vurgulanır ve süzgeçte görünür kalır; taslak varken kadro değişince satır %200 gösterebilir (işlem gitmez).
