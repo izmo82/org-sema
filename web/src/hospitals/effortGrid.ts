@@ -135,3 +135,16 @@ export function changedFields(live: Person | undefined, view: Person): Set<Id | 
   for (const h of new Set([...a.keys(), ...b.keys()])) if ((a.get(h) ?? 0) !== (b.get(h) ?? 0)) out.add(h);
   return out;
 }
+
+/**
+ * Düzenleme sırasında satır sırası sabit: sorgu (süzgeç/sıralama) değişmedikçe önceki sıra korunur, artık görünmeyen
+ * kişiler çıkar, yeni görünenler sona eklenir. Sorgu değişince yeni sıra.
+ */
+export function frozenOrder(prev: readonly Id[] | null, rows: readonly Pick<GridRow, 'person'>[], queryChanged: boolean): Id[] {
+  const ids = rows.map((r) => r.person.id);
+  if (prev === null || queryChanged) return ids;
+  const now = new Set(ids);
+  const kept = prev.filter((id) => now.has(id));
+  const had = new Set(kept);
+  return [...kept, ...ids.filter((id) => !had.has(id))];
+}

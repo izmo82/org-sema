@@ -1,7 +1,7 @@
 import { costPeople, type EffortShare } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import { person, smallOrg } from '../chart/testFixtures.ts';
-import { changedFields, DEFAULT_QUERY, draftEffort, gridFooter, gridRows, hasFilter, nextGridSort, sameEffort } from './effortGrid.ts';
+import { changedFields, DEFAULT_QUERY, draftEffort, gridFooter, frozenOrder, gridRows, hasFilter, nextGridSort, sameEffort } from './effortGrid.ts';
 import { TEST_PARAMS } from './testParams.ts';
 
 describe('gridRows', () => {
@@ -107,5 +107,15 @@ describe('hasFilter', () => {
     expect(hasFilter({ ...DEFAULT_QUERY, unitId: 'none' })).toBe(true);
     expect(hasFilter({ ...DEFAULT_QUERY, payrollId: 'h1' })).toBe(true);
     expect(hasFilter({ ...DEFAULT_QUERY, pick: { kind: 'row', payrollId: 'h1' } })).toBe(true);
+  });
+});
+
+describe('frozenOrder', () => {
+  const r = (...ids: string[]) => ids.map((id) => ({ person: { id } }) as never);
+  it('frozenOrder: sorgu değişmedikçe sıra korunur; yeni kişi sona, giden çıkar; sorgu değişince yeni sıra', () => {
+    expect(frozenOrder(null, r('a', 'b', 'c'), false)).toEqual(['a', 'b', 'c']);
+    expect(frozenOrder(['a', 'b', 'c'], r('c', 'a', 'b'), false)).toEqual(['a', 'b', 'c']);
+    expect(frozenOrder(['a', 'b', 'c'], r('c', 'a', 'd'), false)).toEqual(['a', 'c', 'd']);
+    expect(frozenOrder(['a', 'b', 'c'], r('c', 'a', 'b'), true)).toEqual(['c', 'a', 'b']);
   });
 });

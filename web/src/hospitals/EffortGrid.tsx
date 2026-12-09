@@ -2,15 +2,25 @@
 // (12 ay)". Süzgeç satırı (ad, birim, kadro yeri, matris seçimi), başlıkta sıralama (ilk yön → ters → varsayılan),
 // yapışkan alt satır (hastane başına maliyet payı; senaryoda canlıya göre fark). Kişi sütunu sola yapışır, tablo kabı
 // yatay kayar. Tutarlar kuruş tamsayıdan fmt ile; hiçbiri URL'ye ya da depoya yazılmaz.
-import type { CostMap, Hospital, Id, OrgState } from '@os/domain';
-import { useId, useMemo } from 'react';
+// Senaryoda (yönetici, editable): kadro yeri seçim kutusu (setPayrollHospital); yüzde hücreleri giriş alanı. Satır taslağı
+// istemcide; yalnız odak satırdan çıkınca ya da Enter'da, toplam tam %100 ise setEffort gönderilir. Esc taslağı geri
+// alır. Düzenleme sırasında satır sırası sabit (frozenOrder); düzenlenen kişi süzgeçten çıksa da sorgu değişene dek
+// görünür kalır. Gönderilmemiş taslakla ekrandan ayrılırken onay sorulur.
+import type { CostMap, EffortShare, Hospital, Id, OrgState, Person } from '@os/domain';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
+import { Dialog } from '../components/Dialog.tsx';
+import { useLeaveGuard } from '../components/Shell.tsx';
 import { Avatar } from '../components/Avatar.tsx';
 import { Select } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { signedCompact } from '../scenario/DiffStrip.tsx';
-import { gridFooter, gridRows, hasFilter, nextGridSort, DEFAULT_QUERY, type GridQuery, type GridSortKey } from './effortGrid.ts';
+import {
+  changedFields, draftEffort, frozenOrder, gridFooter, gridRows, hasFilter, nextGridSort, sameEffort, DEFAULT_QUERY,
+  type GridQuery, type GridSortKey, type RowDraft,
+} from './effortGrid.ts';
+import { formatEffortInput } from './effortInput.ts';
 import type { OverviewPick } from './overview.ts';
 
 type SortKey = Exclude<GridSortKey, 'default'>;
@@ -36,7 +46,7 @@ export function pickLabel(pick: OverviewPick, byId: ReadonlyMap<Id, Hospital>): 
   return t('summary.pickChip', { row: name(pick.payrollId), col: name(pick.servedId) });
 }
 
-export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, onQuery }: {
+export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, onQuery, editable = false, onPayroll, onEffort }: {
   state: OrgState;
   /** Senaryo açıkken canlı yapı (alt satır farkı için); canlıda undefined. */
   live: OrgState | undefined;
@@ -45,9 +55,98 @@ export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, on
   hospitals: Hospital[];
   query: GridQuery;
   onQuery: (q: GridQuery) => void;
+  /** Senaryo taslağı ve yönetici: hücreler düzenlenebilir. */
+  editable?: boolean;
+  onPayroll?: (personId: Id, hospitalId: Id) => void;
+  onEffort?: (personId: Id, effort: EffortShare[]) => Promise<boolean>;
 }) {
   const id = useId();
-  const rows = useMemo(() => gridRows(state, costs, query), [state, costs, query]);
+  const liveRef = useRef<HTMLParagraphElement>(null);
+  const [drafts, setDrafts] = useState<ReadonlyMap<Id, RowDraft>>(() => new Map());
+  const [flash, setFlash] = useState<Id | null>(null);
+  const [leave, setLeave] = useState<(() => void) | null>(null);
+  // Sorgu değişene dek düzenlenen kişiler süzgeçten çıksa da görünür; satır sırası sabit (yazar kararı 5).
+  const touched = useRef<{ q: GridQuery; ids: Set<Id> }>({ q: query, ids: new Set() });
+  if (touched.current.q !== query) touched.current = { q: query, ids: new Set() };
+  const order = useRef<{ q: GridQuery; ids: Id[] } | null>(null);
+  const baseRows = useMemo(() => gridRows(state, costs, query), [state, costs, query]);
+  const rows = useMemo(() => {
+    if (!editable) return baseRows;
+    let list = baseRows;
+    const have = new Set(list.map((r) => r.person.id));
+    const missing = [...touched.current.ids].filter((x) => !have.has(x));
+    if (missing.length > 0) {
+      const extra = new Set(missing);
+      list = [...list, ...gridRows(state, costs, DEFAULT_QUERY).filter((r) => extra.has(r.person.id))];
+    }
+    const prev = order.current;
+    const ids = frozenOrder(prev?.ids ?? null, list, !prev || prev.q !== query);
+    order.current = { q: query, ids };
+    const by = new Map(list.map((r) => [r.person.id, r]));
+    return ids.flatMap((x) => (by.has(x) ? [by.get(x)!] : []));
+  }, [baseRows, editable, query, state, costs]);
+  const livePeople = useMemo(() => new Map(live?.people.map((p) => [p.id, p]) ?? []), [live]);
+  useEffect(() => {
+    if (flash === null) return;
+    const h = window.setTimeout(() => setFlash(null), 700);
+    return () => window.clearTimeout(h);
+  }, [flash]);
+  // Senaryodan çıkınca ya da düzenleme kapanınca taslaklar düşer
+  useEffect(() => { if (!editable) setDrafts(new Map()); }, [editable]);
+  useLeaveGuard(editable && drafts.size > 0, (go) => setLeave(() => go));
+
+  const announce = useCallback((msg: string) => {
+    const el = liveRef.current;
+    if (!el) return;
+    el.textContent = '';
+    requestAnimationFrame(() => { el.textContent = msg; });
+  }, []);
+  const dropDraft = useCallback((pid: Id) => setDrafts((m) => {
+    if (!m.has(pid)) return m;
+    const n = new Map(m);
+    n.delete(pid);
+    return n;
+  }), []);
+  const setText = (pid: Id, hid: Id, text: string) => setDrafts((m) => {
+    const n = new Map(m);
+    const texts = new Map(m.get(pid)?.texts ?? []);
+    texts.set(hid, text);
+    n.set(pid, { personId: pid, texts });
+    return n;
+  });
+  const commit = useCallback(async (p: Person) => {
+    const d = drafts.get(p.id);
+    if (!d || !onEffort) return;
+    const r = draftEffort(p, d, hospitals);
+    if (r.effort === null) {
+      announce(r.problem === 'format'
+        ? t('summary.badFormat', { name: `${p.firstName} ${p.lastName}` })
+        : t('summary.totalNot100Live', { name: `${p.firstName} ${p.lastName}`, pct: fmt.pct(r.totalBp ?? 0) }));
+      return;
+    }
+    dropDraft(p.id);
+    if (sameEffort(r.effort, p.effort)) return;
+    touched.current.ids.add(p.id);
+    const ok = await onEffort(p.id, r.effort);
+    if (ok) {
+      setFlash(p.id);
+      announce(t('summary.effortSaved', { name: `${p.firstName} ${p.lastName}` }));
+    }
+  }, [drafts, onEffort, hospitals, announce, dropDraft]);
+  const onRowBlur = (p: Person) => (e: FocusEvent<HTMLTableRowElement>) => {
+    if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return;
+    void commit(p);
+  };
+  const onCellKey = (p: Person) => (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') { e.preventDefault(); void commit(p); }
+    else if (e.key === 'Escape' && drafts.has(p.id)) { e.preventDefault(); e.stopPropagation(); dropDraft(p.id); }
+  };
+  const changePayroll = (p: Person, hid: Id) => {
+    if (!onPayroll || hid === p.payrollHospitalId) return;
+    touched.current.ids.add(p.id);
+    setFlash(p.id);
+    onPayroll(p.id, hid);
+  };
   const footer = useMemo(() => gridFooter(rows, hospitals), [rows, hospitals]);
   const liveFooter = useMemo(() => {
     if (!live || !liveCosts) return null;
@@ -134,30 +233,68 @@ export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, on
             )}
             {rows.map((r) => {
               const p = r.person;
-              const sum = [...r.bp.values()].reduce((a, b) => a + b, 0);
+              const draft = editable ? drafts.get(p.id) : undefined;
+              const check = draft ? draftEffort(p, draft, hospitals) : null;
+              const sum = check ? check.totalBp : [...r.bp.values()].reduce((a, b) => a + b, 0);
+              const changed = live ? changedFields(livePeople.get(p.id), p) : null;
+              const name = `${p.firstName} ${p.lastName}`;
+              const mark = (k: Id | 'payroll') => (changed?.has(k) ? ' is-changed' : '');
+              const changedNote = <span className="sr-only">{t('summary.changed')}</span>;
               return (
-                <tr key={p.id} data-person={p.id}>
+                <tr key={p.id} data-person={p.id} className={flash === p.id ? 'is-flash' : undefined} onBlur={editable ? onRowBlur(p) : undefined}>
                   <th scope="row" className="sum-grid__person">
                     <span className="sum-grid__who">
                       <Avatar person={p} size="sm" />
                       <span className="sum-grid__names">
-                        <span className="sum-grid__name">{p.firstName} {p.lastName}</span>
+                        <span className="sum-grid__name">{name}</span>
                         <span className="sum-grid__title">{p.title}</span>
                       </span>
                     </span>
                   </th>
                   <td className="sum-grid__unit">{r.unitName ?? t('list.noUnit')}</td>
-                  <td title={byId.get(p.payrollHospitalId)?.name}>{byId.get(p.payrollHospitalId)?.code ?? '—'}</td>
+                  <td className={`sum-grid__payroll${mark('payroll')}`} title={byId.get(p.payrollHospitalId)?.name}>
+                    {editable ? (
+                      <Select
+                        className="select--sm sum-grid__payroll-select"
+                        aria-label={t('summary.payrollLabel', { name })}
+                        value={p.payrollHospitalId}
+                        onChange={(e) => changePayroll(p, e.target.value)}
+                      >
+                        {hospitals.map((h) => <option key={h.id} value={h.id}>{h.code}</option>)}
+                      </Select>
+                    ) : (byId.get(p.payrollHospitalId)?.code ?? t('fmt.empty'))}
+                    {mark('payroll') && changedNote}
+                  </td>
                   {hospitals.map((h) => {
                     const bp = r.bp.get(h.id) ?? 0;
                     const part = r.split.get(h.id);
+                    const text = draft?.texts.get(h.id);
                     return (
-                      <td key={h.id} className="num sum-grid__pct" title={part !== undefined && bp > 0 ? fmt.money(part) : undefined}>
-                        {bp > 0 ? fmt.pct(bp) : <span className="sum-cell__value is-zero">{t('fmt.empty')}</span>}
+                      <td key={h.id} className={`num sum-grid__pct${mark(h.id)}`} title={part !== undefined && bp > 0 ? fmt.money(part) : undefined}>
+                        {editable ? (
+                          <input
+                            className="input input--sm sum-grid__input"
+                            inputMode="decimal"
+                            autoComplete="off"
+                            aria-label={t('summary.pctLabel', { name, hospital: h.name })}
+                            value={text ?? (bp > 0 ? formatEffortInput(bp) : '')}
+                            placeholder="0"
+                            onChange={(e) => setText(p.id, h.id, e.target.value)}
+                            onKeyDown={onCellKey(p)}
+                          />
+                        ) : bp > 0 ? fmt.pct(bp) : <span className="sum-cell__value is-zero">{t('fmt.empty')}</span>}
+                        {mark(h.id) && changedNote}
                       </td>
                     );
                   })}
-                  <td className={sum === 10000 ? 'num' : 'num sum-grid__bad'}>{fmt.pct(sum)}</td>
+                  <td className={check && check.effort === null ? 'num sum-grid__bad' : 'num'}>
+                    {check && check.effort === null ? (
+                      <span className="sum-grid__warn">
+                        <Icon name="alert" size={14} />
+                        {check.problem === 'format' ? t('summary.badFormatShort') : t('summary.totalNot100', { pct: fmt.pct(sum ?? 0) })}
+                      </span>
+                    ) : fmt.pct(sum ?? 0)}
+                  </td>
                   <td className="num" title={r.annual === null ? undefined : fmt.money(r.annual)}>
                     {r.annual === null ? t('fmt.empty') : fmt.moneyWhole(r.annual)}
                   </td>
@@ -188,6 +325,32 @@ export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, on
           </tfoot>
         </table>
       </div>
+      <p className="sr-only" aria-live="polite" aria-atomic="true" ref={liveRef} />
+      <Dialog
+        open={leave !== null}
+        onClose={() => setLeave(null)}
+        size="sm"
+        title={t('summary.leaveTitle')}
+        actions={(
+          <>
+            <button type="button" className="button button--ghost" onClick={() => setLeave(null)}>{t('action.cancel')}</button>
+            <button
+              type="button"
+              className="button button--secondary"
+              onClick={() => {
+                const go = leave!;
+                setLeave(null);
+                setDrafts(new Map());
+                setTimeout(go, 0);
+              }}
+            >
+              {t('summary.leaveConfirm')}
+            </button>
+          </>
+        )}
+      >
+        <p>{t('summary.leaveDraft')}</p>
+      </Dialog>
     </div>
   );
 }

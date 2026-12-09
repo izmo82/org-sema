@@ -3,6 +3,7 @@
 // canlıya göre gösterilir. Yazma yalnız senaryo taslağında ve yöneticide (canEdit). Başlık düzeni Hastaneler sayfasıyla
 // aynı (parametre bandı, senaryo seçici, fark şeridi, değişiklik listesi, onay/arşiv). Tutarlar kuruş tamsayıdan fmt ile;
 // hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
+import { applyOps, type EffortShare, type Id, type ScenarioOp } from '@os/domain';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { Link, useLocation } from 'react-router';
@@ -47,6 +48,7 @@ function SummaryScreen() {
   const reduce = useReducedMotion() ?? false;
   const [query, setQuery] = useState<GridQuery>(DEFAULT_QUERY);
   const gridRef = useRef<HTMLElement>(null);
+  const liveRef = useRef<HTMLParagraphElement>(null);
   const [dialog, setDialog] = useState<DialogName>(null);
   const [busy, setBusy] = useState(false);
   const [approveStale, setApproveStale] = useState(false);
@@ -66,6 +68,29 @@ function SummaryScreen() {
     setQuery((q) => ({ ...q, pick }));
     if (pick) gridRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'instant' : 'smooth' });
   }, [reduce]);
+  const announce = useCallback((msg: string) => {
+    const el = liveRef.current;
+    if (!el) return;
+    el.textContent = '';
+    requestAnimationFrame(() => { el.textContent = msg; });
+  }, []);
+  const editable = Boolean(scenario) && canEdit && Boolean(view);
+  const onPayroll = useCallback((personId: Id, hospitalId: Id) => {
+    if (!view) return;
+    const body = { kind: 'setPayrollHospital' as const, personIds: [personId], hospitalId };
+    const op: ScenarioOp = { id: 'preview', createdAt: '', createdBy: '', body };
+    const res = applyOps(view, [op]).results[0];
+    const p = view.people.find((x) => x.id === personId);
+    const h = view.hospitals.find((x) => x.id === hospitalId);
+    void sc.addOp(body).then((ok) => {
+      if (!ok || !p || !h) return;
+      const name = `${p.firstName} ${p.lastName}`;
+      announce(res?.ok && res.warning === 'effortKept'
+        ? t('summary.payrollKept', { name, to: h.code, warning: t('opWarn.effortKept') })
+        : t('summary.payrollMoved', { name, to: h.code }));
+    });
+  }, [view, sc, announce]);
+  const onEffort = useCallback((personId: Id, effort: EffortShare[]) => sc.addOp({ kind: 'setEffort', personId, effort }), [sc]);
   const activePeople = useMemo(() => state?.people.filter((p) => p.active).length ?? 0, [state]);
 
   const approve = async () => {
@@ -179,6 +204,9 @@ function SummaryScreen() {
                 hospitals={matrix.hospitals}
                 query={query}
                 onQuery={setQuery}
+                editable={editable}
+                onPayroll={onPayroll}
+                onEffort={onEffort}
               />
             </section>
           </div>
@@ -198,6 +226,7 @@ function SummaryScreen() {
         </div>
       )}
 
+      <p className="sr-only" aria-live="polite" aria-atomic="true" ref={liveRef} />
       {phoneCmds.dialogs}
       {canEdit && scenario && (
         <>
