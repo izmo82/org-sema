@@ -364,6 +364,7 @@ function useTitleFold(bar: HTMLElement | null, hint: boolean) {
 type KeyboardLock = { lock?: (codes: string[]) => Promise<void>; unlock?: () => void };
 const keyboardApi = (): KeyboardLock | undefined => (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
 const prefStore = (): Storage | null => {
+  // nosemgrep: localstorage-erisimi — yalnız tam ekran tercihi ('1'/'0', fullscreenModel.FULLSCREEN_KEY); maaş/maliyet verisi değil
   try { return window.localStorage; } catch { return null; }
 };
 
@@ -385,17 +386,39 @@ function useFullscreen(pathname: string) {
     writeFullscreenPref(prefStore(), on);
   }, [on]);
 
+  // Her giriş/çıkış kuşağı artırır: geç sonuçlanan requestFullscreen/lock eski kuşaksa geri alınır (çift tıklama,
+  // tarayıcı animasyonu sırasında Esc ya da çalışma ekranından ayrılma)
+  const gen = useRef(0);
+  /** Tarayıcı tam ekranını ve Esc kilidini bırakır; uygulama içi tercihe dokunmaz. */
+  const release = useCallback(() => {
+    gen.current += 1;
+    keyboardApi()?.unlock?.();
+    if (browserFs.current) {
+      browserFs.current = false;
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
   const enter = useCallback(() => {
     setOn(true);
     const el = document.documentElement;
     const kb = keyboardApi();
     if (document.fullscreenElement || typeof el.requestFullscreen !== 'function' || typeof kb?.lock !== 'function') return;
+    const my = ++gen.current;
     try {
       const p = el.requestFullscreen() as Promise<void> | undefined;
       if (!p || typeof p.then !== 'function') return;
       p.then(() => {
+        if (gen.current !== my) {
+          // istek sonuçlanmadan çıkıldı: açılan tarayıcı tam ekranını geri kapat, Esc kilitlenmez
+          if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+          return;
+        }
         browserFs.current = true;
-        kb.lock!(['Escape']).catch(() => {
+        kb.lock!(['Escape']).then(() => {
+          if (gen.current !== my) kb.unlock?.(); // kilit, çıkıştan sonra oturdu
+        }, () => {
+          if (gen.current !== my) return;
           // Esc sayfaya bırakılamadı: tarayıcı tam ekranından geri çık, uygulama içi tam ekran sürer
           browserFs.current = false;
           if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
@@ -406,12 +429,14 @@ function useFullscreen(pathname: string) {
 
   const exit = useCallback(() => {
     setOn(false);
-    keyboardApi()?.unlock?.();
-    if (browserFs.current) {
-      browserFs.current = false;
-      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    }
-  }, []);
+    release();
+  }, [release]);
+
+  // Çalışma ekranından ayrılınca (geri düğmesi, bağlantı, yönlendirme) tarayıcı tam ekranı ve Esc kilidi bırakılır:
+  // orada çıkış düğmesi yok. Tercih sürer; dönünce uygulama içi tam ekran geri gelir. Kabuk kalkınca da bırakılır.
+  const onWork = isWorkScreen(pathname);
+  useEffect(() => { if (!onWork) release(); }, [onWork, release]);
+  useEffect(() => release, [release]);
 
   useEffect(() => {
     const onChange = () => {

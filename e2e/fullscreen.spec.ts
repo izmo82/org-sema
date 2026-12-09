@@ -362,3 +362,177 @@ test.describe('tam ekran: gizlenen ve kalanlar', () => {
     }
   });
 });
+
+// --- Dal incelemesi düzeltmeleri (final-review I1, I2, M1, M2) ---
+
+/**
+ * Tarayıcı tam ekranı ve Keyboard Lock taklidi (her motorda aynı): `__fs.el` belge tam ekran öğesi, `__fs.locked` Esc
+ * kilidi. `deferred` açıkken requestFullscreen sözü `__fs.resolve()` çağrılana kadar bekler.
+ */
+async function stubBrowserFullscreen(page: Page, deferred = false) {
+  await page.addInitScript((d) => {
+    type FsState = { el: Element | null; locked: boolean; requests: number; deferred: boolean; resolve: (() => void) | null };
+    const w = window as unknown as { __fs: FsState };
+    w.__fs = { el: null, locked: false, requests: 0, deferred: d, resolve: null };
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, get: () => w.__fs.el });
+    const request = function (this: Element) {
+      w.__fs.requests++;
+      return new Promise<void>((res) => {
+        const done = () => { w.__fs.el = this; document.dispatchEvent(new Event('fullscreenchange')); res(); };
+        if (w.__fs.deferred) w.__fs.resolve = done; else done();
+      });
+    };
+    // WebKit'in dokunmatik taklidinde düz atama tutmuyor (özellik yok sayılıyor): defineProperty ile
+    for (const proto of [Element.prototype, HTMLElement.prototype]) Object.defineProperty(proto, 'requestFullscreen', { configurable: true, writable: true, value: request });
+    Object.defineProperty(document, 'exitFullscreen', {
+      configurable: true, writable: true,
+      value: () => { w.__fs.el = null; document.dispatchEvent(new Event('fullscreenchange')); return Promise.resolve(); },
+    });
+    Object.defineProperty(navigator, 'keyboard', {
+      configurable: true,
+      value: { lock: () => { w.__fs.locked = true; return Promise.resolve(); }, unlock: () => { w.__fs.locked = false; } },
+    });
+  }, deferred);
+}
+const fsState = (page: Page) => page.evaluate(() => {
+  const s = (window as unknown as { __fs: { el: Element | null; locked: boolean; requests: number } }).__fs;
+  return { browser: s.el !== null, locked: s.locked, requests: s.requests };
+});
+
+test.describe('tam ekran: inceleme düzeltmeleri', () => {
+  seedOnce('small');
+
+  test('tarayıcı tam ekranı isteği çıkıştan sonra sonuçlanırsa geri alınır, Esc kilitli kalmaz', async ({ page }, info) => {
+    await stubBrowserFullscreen(page, true);
+    await open(page, '/liste');
+    await enter(page, info);
+    expect((await fsState(page)).requests).toBe(1);
+    await press(page, info, toggle(page)); // istek sonuçlanmadan çık (çift tıklama, animasyon sırasında Esc)
+    await expect(shell(page)).not.toHaveAttribute('data-fullscreen');
+    await page.evaluate(() => (window as unknown as { __fs: { resolve: () => void } }).__fs.resolve());
+    await expect.poll(() => fsState(page)).toEqual({ browser: false, locked: false, requests: 1 });
+    await expect(shell(page)).not.toHaveAttribute('data-fullscreen');
+  });
+
+  test('çalışma ekranından ayrılınca tarayıcı tam ekranı ve Esc kilidi bırakılır; dönünce uygulama içi tam ekran sürer', async ({ page }, info) => {
+    await stubBrowserFullscreen(page);
+    await open(page, '/senaryolar');
+    await press(page, info, page.locator('.rail').getByRole('link', { name: 'Liste' }));
+    await expect(page).toHaveURL(/\/liste$/);
+    await enter(page, info);
+    await expect.poll(() => fsState(page)).toEqual({ browser: true, locked: true, requests: 1 });
+    await page.goBack(); // tarayıcının geri düğmesi: Senaryolar'da tam ekran düğmesi yok
+    await expect(page).toHaveURL(/\/senaryolar$/);
+    await expect(shell(page)).not.toHaveAttribute('data-fullscreen');
+    await expect.poll(() => fsState(page)).toEqual({ browser: false, locked: false, requests: 1 });
+    await page.goForward();
+    await expect(page).toHaveURL(/\/liste$/);
+    await expect(shell(page)).toHaveAttribute('data-fullscreen', '1');
+  });
+
+  test('Esc açık pencereyi kapatır, tam ekran sürer (uygulama içi ve taklit tarayıcı tam ekranı)', async ({ page }, info) => {
+    await stubBrowserFullscreen(page);
+    await open(page, '/hastaneler');
+    const id = await newScenario(page, 'E2E tam ekran pencere');
+    await open(page, `/hastaneler?senaryo=${id}`);
+    await enter(page, info);
+    await press(page, info, page.locator('.scenario-cmds').getByRole('button', { name: 'Onayla' }));
+    const dlg = page.locator('dialog[open]');
+    await expect(dlg).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    await page.waitForTimeout(150);
+    await expect(shell(page)).toHaveAttribute('data-fullscreen', '1');
+    expect((await fsState(page)).browser).toBe(true);
+  });
+
+  test('Chromium tarayıcı tam ekranında Esc pencereyi kapatır, iki tam ekran da sürer', async ({ page }, info) => {
+    test.skip(engine(info) !== 'chromium', 'Keyboard Lock yalnız Chromium');
+    await open(page, '/hastaneler');
+    const id = await newScenario(page, 'E2E tam ekran pencere gerçek');
+    await open(page, `/hastaneler?senaryo=${id}`);
+    await enter(page, info);
+    const browserFs = await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null), { timeout: 2000 }).toBe(true).then(() => true, () => false);
+    if (!browserFs) info.annotations.push({ type: 'tarayıcı tam ekranı', description: 'headless tarayıcı tam ekranı vermedi; yalnız uygulama içi kip doğrulandı' });
+    await press(page, info, page.locator('.scenario-cmds').getByRole('button', { name: 'Onayla' }));
+    const dlg = page.locator('dialog[open]');
+    await expect(dlg).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(dlg).toHaveCount(0);
+    await page.waitForTimeout(150);
+    await expect(shell(page)).toHaveAttribute('data-fullscreen', '1');
+    if (browserFs) expect(await page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+  });
+
+  test('Esc fark kutusu ayrıntısını kapatır, tam ekran sürer', async ({ page }, info) => {
+    await open(page, '/sema');
+    const id = await newScenario(page, 'E2E tam ekran fark');
+    await open(page, `/sema?senaryo=${id}`);
+    await enter(page, info);
+    const strip = page.locator('.diff-strip');
+    const btn = strip.getByRole('button', { name: /^Ayrıntı/ });
+    await btn.focus();
+    await page.keyboard.press('Enter');
+    await expect(strip).toHaveClass(/is-open/);
+    await page.keyboard.press('Escape');
+    await expect(strip).not.toHaveClass(/is-open/);
+    await page.waitForTimeout(150);
+    await expect(shell(page)).toHaveAttribute('data-fullscreen', '1');
+  });
+
+  test('Esc değişiklik panelini kapatır, tam ekran sürer (1280 altı)', async ({ page }, info) => {
+    test.skip((info.project.use.viewport?.width ?? 1280) >= 1280, '1280 ve üstünde panel yan sütun; düğmeyle kapanır');
+    await open(page, '/hastaneler');
+    const id = await newScenario(page, 'E2E tam ekran panel');
+    await open(page, `/hastaneler?senaryo=${id}`);
+    await enter(page, info);
+    const changes = page.locator('.scenario-cmds').getByRole('button', { name: /^Değişiklikler/ });
+    await changes.focus();
+    await page.keyboard.press('Enter');
+    await expect(changes).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(changes).toHaveAttribute('aria-expanded', 'false');
+    await page.waitForTimeout(150);
+    await expect(shell(page)).toHaveAttribute('data-fullscreen', '1');
+  });
+
+  test('hareket azaltılmışken Esc bilgi kartını kapatır, tam ekran sürer', async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await open(page, '/sema');
+    await page.locator('.chart .node').first().waitFor();
+    await settle(page);
+    await enter(page, info);
+    await settle(page);
+    const card = page.locator('.hovercard--node');
+    if (!(await card.isVisible())) await showCard(page, info, page.locator('.chart .node').first());
+    await page.keyboard.press('Escape');
+    await expect(card).toBeHidden();
+    await page.waitForTimeout(150);
+    await expect(shell(page)).toHaveAttribute('data-fullscreen', '1');
+  });
+});
+
+// Hastaneler'de sürükleme en az iki hastane ister (küçük tohumda tek hastane var)
+/** Hastaneler sayfasının sürükle-bırak duyurusu (şemanınkinden ayrı canlı bölge). */
+const hospitalAnnouncement = (page: Page): Promise<string> =>
+  page.evaluate(() => document.querySelector('.page--hospitals > p.sr-only[aria-live]')?.textContent ?? '');
+
+test.describe('tam ekran: Hastaneler sürüklemesi', () => {
+  seedOnce('large');
+
+  test('Esc Hastaneler klavye sürüklemesini iptal eder, tam ekran sürer', async ({ page }, info) => {
+    await open(page, '/hastaneler');
+    const id = await newScenario(page, 'E2E tam ekran hastane sürükleme');
+    await open(page, `/hastaneler?senaryo=${id}`);
+    await enter(page, info);
+    const group = page.locator('.page--hospitals [data-draggable="true"]').first();
+    await expect(group).toBeVisible();
+    await group.focus();
+    await page.keyboard.press('Space');
+    await expect.poll(() => hospitalAnnouncement(page)).toContain('kaldırıldı');
+    await page.keyboard.press('Escape');
+    await expect.poll(() => hospitalAnnouncement(page)).not.toContain('kaldırıldı');
+    await page.waitForTimeout(150);
+    await expect(shell(page)).toHaveAttribute('data-fullscreen', '1');
+  });
+});

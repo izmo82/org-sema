@@ -628,6 +628,13 @@ CSS'tir (`web/src/styles/shell.css`); sayfa bileşenleri değişmedi. Kurallar `
   tarayıcı tam ekranında Esc'i kendileri yutuyor (WebKit'te denendi: yüzde taslağı geri alınmadı, menü kapanmadı);
   sıfır gerileme için orada yalnız uygulama içi gizleme yapılır, adres çubuğu görünür kalır.
 
+- **Tarayıcı deposu istisnası:** tercih `localStorage`'a yalnız `'1'`/`'0'` olarak yazılır (maaş/maliyet verisi değil).
+  CI'da yeni semgrep kuralı `localstorage-erisimi` web/src'deki her localStorage erişimini yakalar; tek izinli erişim
+  `Shell.tsx`'te gerekçeli `nosemgrep` yorumuyla. `web/src/storagePolicy.test.ts` aynı kuralı yerelde denetler.
+- **Dal incelemesi düzeltmeleri:** tarayıcı tam ekranı isteği çıkıştan sonra sonuçlanırsa geri alınır, Esc kilitli
+  kalmaz (çift tıklama); çalışma ekranından ayrılınca (geri düğmesi, bağlantı) tarayıcı tam ekranı ve Esc kilidi
+  bırakılır, tercih sürer, dönünce uygulama içi tam ekran gelir.
+
 ### Önce / sonra işlev envanteri
 
 Her satır beş ekranın her biri için geçerlidir (o ekranda varsa). "Gizli" olan her şey "Tam ekrandan çık" ile tek
@@ -663,18 +670,26 @@ Not: 768'de uzun adlı bir senaryo varken seçim kutusu genişler ve "Filtre" al
   (Chromium'da tarayıcı tam ekranı gerçekten açıldı); kullanıcı rolü; beş ekranda canlı ve senaryoda gizlenen/kalan
   öğeler ve çıkınca geri gelişi; tuval yüksekliği; gizli denetimlere Tab ile gidilmez; axe (serious/critical 0);
   telefonda şerit en çok iki, tablette bir satır, yatay taşma yok.
+  Dal incelemesinden sonra eklenenler: açık pencerede Esc (uygulama içi, taklit tarayıcı tam ekranı ve Chromium'da gerçek
+  tarayıcı tam ekranı), fark kutusu ayrıntısında, 1280 altı değişiklik panelinde, Hastaneler klavye sürüklemesinde ve
+  azaltılmış harekette bilgi kartında Esc tam ekranı kapatmaz; geç sonuçlanan istek; çalışma ekranından ayrılma.
 - Envanter `e2e/fullscreen-inventory.spec.ts` (ENVANTER=1, 1280/768/375): `docs/evidence/envanter/tam-ekran-*.png`,
   yönetici canlı + senaryo, kullanıcı canlı; görüntüler tek tek gözle denetlendi.
 - Sonuçlar (2026-12-09): `pnpm test` 74 dosya / 1097 test, çıkış 0 (+37; eski testler değişmedi); tür denetimi temiz;
   web derlemesi temiz (giriş 148,85 kB); `pnpm e2e` tam koşu 356 geçti, 126 atlandı (76'sı `firefox-1280`: Firefox bu
   makinede açılmıyor; kalanlar projeye göre gerekçeli atlamalar), başarısız ve kararsız yok; tam ekran envanteri 6/6.
   Eski `title.spec` ve `tablet-fit.spec` antede eklenen düğmeyle değiştirilmeden geçti.
+- Dal incelemesi düzeltmelerinden sonra (2026-12-09): `pnpm test` 75 dosya / 1099 test, çıkış 0; tür denetimi temiz;
+  web derlemesi temiz (giriş 149,15 kB); `pnpm e2e` tam koşu 392 geçti, 138 atlandı (84'ü `firefox-1280`), başarısız ve
+  kararsız yok.
 - Gerçek yürüyüş (geliştirme sunucusu, gerçek veri, 1280): yönetici Hastaneler'de giriş; tercih Şema'ya geçince sürdü;
   bilgi kartı açıkken ilk Esc kartı kapattı, ikinci Esc tam ekrandan çıkardı; kullanıcı rolüyle Liste'de giriş,
   Dağıtım'da sürdü, Senaryolar'da normal çizim ve düğme yok.
 
 ## Doğrulanmamış
 
+- Tam ekran (2026-12-09): semgrep kuralı `localstorage-erisimi` bu makinede koşturulmadı (semgrep kurulu değil); CI'da
+  ilk koşuda doğrulanacak. Aynı kural `web/src/storagePolicy.test.ts` ile yerelde denetleniyor.
 - Hastane özeti: 500 kişide tarayıcı çizimi dahil yeniden hesap süresi (yalnız saf hesaplar ölçüldü, 70 ms).
 
 CLAUDE.md'den taşındı (Task 16):

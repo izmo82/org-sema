@@ -9,3 +9,18 @@ rules:
     severity: ERROR
     message: localStorage'a yazılamaz; maaş verisi istemcide saklanmaz.
     pattern: localStorage.setItem(...)
+  - id: localstorage-erisimi
+    languages: [typescript, javascript]
+    severity: ERROR
+    message: >-
+      İstemcide localStorage'a erişim yalnız gerekçeli istisnayla: maaş/maliyet verisi tarayıcıda saklanmaz. İzin verilen
+      erişimin satırına `// nosemgrep: localstorage-erisimi — <ne saklanır, neden maaş verisi değil>` yazılır
+      (web/src/storagePolicy.test.ts aynı kuralı yerelde denetler).
+    pattern-either:
+      - pattern: localStorage
+      - pattern: window.localStorage
+    paths:
+      include:
+        - web/src
+      exclude:
+        - '*.test.ts'
