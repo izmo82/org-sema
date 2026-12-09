@@ -107,6 +107,57 @@ describe('PATCH /api/people/:id', () => {
   });
 });
 
+describe('ARGE oranı (rdBp) kişi uçları', () => {
+  it('PATCH rdBp: admin 200, kişi güncel, denetimde rdBp önce/sonra', async () => {
+    const p = byName(await getOrg(t.app, admin), 'Dilara');
+    const r = await send('PATCH', `/api/people/${p.id}`, { rdBp: 3000 });
+    expect(r.statusCode).toBe(200);
+    const q = (await getOrg(t.app, admin)).people.find((x) => x.id === p.id)!;
+    expect(q.rdBp).toBe(3000);
+    const rows = await auditRows(db, 'person.update');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.detail).toMatchObject({ before: { rdBp: 0 }, after: { rdBp: 3000 } });
+    expect(JSON.stringify(rows[0]!.detail)).not.toContain(String(p.payAmount));
+  });
+
+  it('PATCH rdBp: user 403', async () => {
+    const p = byName(await getOrg(t.app, admin), 'Dilara');
+    expect((await send('PATCH', `/api/people/${p.id}`, { rdBp: 3000 }, user)).statusCode).toBe(403);
+    expect(await version()).toBe(1);
+  });
+
+  it('PATCH rdBp: CSRF yok 403', async () => {
+    const p = byName(await getOrg(t.app, admin), 'Dilara');
+    const r = await t.app.inject({ method: 'PATCH', url: `/api/people/${p.id}`, headers: { cookie: admin.cookie, origin: TEST_ORIGIN }, payload: { rdBp: 3000 } });
+    expect(r.statusCode).toBe(403);
+    expect(await version()).toBe(1);
+  });
+
+  it('PATCH rdBp 10001 → 400, -1 → 400, 12.5 → 400', async () => {
+    const p = byName(await getOrg(t.app, admin), 'Dilara');
+    for (const v of [10001, -1, 12.5]) expect((await send('PATCH', `/api/people/${p.id}`, { rdBp: v })).statusCode).toBe(400);
+    expect(await version()).toBe(1);
+  });
+
+  it('POST kişi rdBp verilmezse 0, 3000 verilirse 3000', async () => {
+    const s = await getOrg(t.app, admin);
+    const burcu = byName(s, 'Burcu');
+    const hire = (employeeNo: string, over: object = {}) => ({
+      employeeNo, firstName: 'Yeni', lastName: 'Kişi', title: 'Teknisyen',
+      payType: 'net', payAmount: 4_500_000, sgkIncentive: false, specialCase: null,
+      departmentId: burcu.departmentId, unitId: burcu.unitId, managerId: burcu.id,
+      payrollHospitalId: s.hospitals[0]!.id, startDate: '2026-12-01', ...over,
+    });
+    const r1 = await send('POST', '/api/people', hire('S900101'));
+    const r2 = await send('POST', '/api/people', hire('S900102', { rdBp: 3000 }));
+    expect([r1.statusCode, r2.statusCode]).toEqual([201, 201]);
+    const after = await getOrg(t.app, admin);
+    expect(after.people.find((x) => x.id === (r1.json() as { id: string }).id)!.rdBp).toBe(0);
+    expect(after.people.find((x) => x.id === (r2.json() as { id: string }).id)!.rdBp).toBe(3000);
+    expect((await send('POST', '/api/people', hire('S900103', { rdBp: 10001 }))).statusCode).toBe(400);
+  });
+});
+
 describe('POST /api/people/:id/leave', () => {
   it('kişi pasifleşir, ekibi üst yöneticiye geçer, sorumluluğu boşalır; sürüm artar', async () => {
     const s0 = await getOrg(t.app, admin);

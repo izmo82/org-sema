@@ -1,7 +1,7 @@
 // Kişi doğrudan düzeltmeleri (ad, unvan, işe başlama, özel durum), yeni işe giriş, ayrılış, fotoğraf, KVKK m.11 dışa aktarma.
 // Yapı (birim/yönetici), ücret ve efor değişiklikleri burada yok: yalnız senaryo + onay ile.
 import { randomUUID } from 'node:crypto';
-import { applyOps, employeeNoSchema, payAmountSchema, type Person } from '@os/domain';
+import { applyOps, employeeNoSchema, payAmountSchema, rdBpSchema, type Person } from '@os/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit } from '../audit.ts';
@@ -20,6 +20,7 @@ const personPatch = z
     title: shortText,
     startDate: dateSchema.nullable(),
     specialCase: shortText.nullable(),
+    rdBp: rdBpSchema,
   })
   .partial()
   .refine((b) => Object.keys(b).length > 0, 'empty');
@@ -40,6 +41,8 @@ const newPerson = z.strictObject({
   managerId: z.guid().nullable(),
   payrollHospitalId: z.guid(),
   startDate: dateSchema,
+  /** ARGE süresi payı (bp); verilmezse 0. */
+  rdBp: rdBpSchema.default(0),
   /** Verilmezse kadro hastanesine %100. */
   effort: effortSchema.optional(),
 });
@@ -47,7 +50,7 @@ const newPerson = z.strictObject({
 const leaveBody = z.strictObject({ leftAt: dateSchema });
 
 /** Denetimde önce/sonra gösterilen kişi alanları (ücret yok). */
-const P_FIELDS = ['firstName', 'lastName', 'title', 'startDate', 'specialCase'] as const satisfies readonly (keyof Person)[];
+const P_FIELDS = ['firstName', 'lastName', 'title', 'startDate', 'specialCase', 'rdBp'] as const satisfies readonly (keyof Person)[];
 
 export async function peopleRoutes(app: FastifyInstance, ctx: AppCtx): Promise<void> {
   app.patch('/api/people/:id', async (req) => {
@@ -74,7 +77,6 @@ export async function peopleRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
       effort: b.effort ?? [{ hospitalId: b.payrollHospitalId, bp: 10000 }],
       hasPhoto: false,
       active: true,
-      rdBp: 0, // Task 3'te istek gövdesinden gelecek
     };
     const { version } = await liveWrite(ctx, actor.id, (live) => {
       // Ayrılmış kişinin sicili: yeniden işe alım Excel içe aktarmayla (kayıt etkinleşir); burada ayrı hata kodu.
