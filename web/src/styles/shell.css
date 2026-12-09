@@ -185,6 +185,42 @@
 }
 .title-block__actions[hidden] { display: none; }
 
+/* Tam ekran düğmesi (yalnız çalışma ekranları; oturum hücresinin solunda, tam ekranda şeridin sağ ucunda) */
+.title-block__fs {
+  display: flex;
+  align-items: center;
+  padding: 0 var(--s-3);
+  border-left: 1px solid var(--line-strong);
+  flex: none;
+}
+.fullscreen-toggle { gap: var(--s-2); white-space: nowrap; }
+/* tablet ve telefonda yalnız simge (erişilebilir ad metin olarak kalır); dokunma hedefi 44 px */
+@media (max-width: 1024px) {
+  .fullscreen-toggle { min-width: 2.75rem; min-height: 2.75rem; justify-content: center; padding-inline: var(--s-2); }
+  .fullscreen-toggle__label {
+    position: absolute;
+    width: 1px; height: 1px;
+    padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%);
+    white-space: nowrap; border: 0;
+  }
+}
+@media (max-width: 720px) {
+  .title-block__fs { padding: 0 var(--s-2); }
+}
+
+/* Tam ekran: ray (telefonda üst menü şeridi) yok, antet tek sütunda en üstte */
+.shell[data-fullscreen] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: 'bar' 'main';
+}
+.shell[data-fullscreen] > .rail { display: none; }
+@media (max-width: 720px) {
+  .shell[data-fullscreen] { grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'bar' 'main'; }
+  .shell[data-fullscreen] .title-block { top: 0; }
+}
+
 /* Bağlam işareti: canlı = küçük mürekkep kare (nötr) */
 .context-mark { width: 8px; height: 8px; border-radius: 2px; flex: none; background: var(--ink); }
 

@@ -18,6 +18,9 @@ import { useLogout, useSession } from '../session.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Icon, type IconName } from './Icon.tsx';
 import {
+  OVERLAY_SELECTOR, escExitsFullscreen, isEditableTarget, isWorkScreen, readFullscreenPref, writeFullscreenPref,
+} from './fullscreenModel.ts';
+import {
   EMPTY_SLOTS, adjustSlot, carriedSearch, contextParts, contextText, currentScenario, documentTitle, foldTitleBlock, nameMinCh, popScenario, pushScenario, railScrollTarget, barHint,
   type ScenarioRef, type SlotCounts, type SlotName,
 } from './shellModel.ts';
@@ -356,6 +359,100 @@ function useTitleFold(bar: HTMLElement | null, hint: boolean) {
   }, [bar, hint]);
 }
 
+// --- Tam ekran çalışma (docs/superpowers/specs/2026-12-09-tam-ekran-design.md) ---
+
+type KeyboardLock = { lock?: (codes: string[]) => Promise<void>; unlock?: () => void };
+const keyboardApi = (): KeyboardLock | undefined => (navigator as Navigator & { keyboard?: KeyboardLock }).keyboard;
+const prefStore = (): Storage | null => {
+  try { return window.localStorage; } catch { return null; }
+};
+
+/**
+ * Tercih (açık/kapalı) tarayıcıda hatırlanır; yalnız çalışma ekranında uygulanır (active). Tarayıcının kendi tam ekranı
+ * yalnız Esc'i sayfaya bırakabilen tarayıcıda (Keyboard Lock: Chrome, Edge) istenir: Safari ve Firefox tam ekranda Esc'i
+ * kendileri yutar (yüzde taslağını geri alma, menü kapatma Esc'i çalışmazdı); orada yalnız uygulama içi gizleme olur.
+ * Tarayıcı tam ekranından tarayıcının yoluyla (uzun Esc, F11) çıkılırsa uygulama içi tam ekran da kapanır.
+ * Esc: açık pencere/bilgi kartı yoksa, odak yazı alanında değilse ve Esc'i başka öğe kullanmadıysa çıkar. Karar olay
+ * bittikten sonra verilir (setTimeout): sonradan çalışan ve Esc'i kullanan dinleyiciler de sayılır.
+ */
+function useFullscreen(pathname: string) {
+  const [on, setOn] = useState(() => readFullscreenPref(prefStore()));
+  const browserFs = useRef(false);
+  const active = on && isWorkScreen(pathname);
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; } // açılışta depoya yazılmaz; yalnız değişince
+    writeFullscreenPref(prefStore(), on);
+  }, [on]);
+
+  const enter = useCallback(() => {
+    setOn(true);
+    const el = document.documentElement;
+    const kb = keyboardApi();
+    if (document.fullscreenElement || typeof el.requestFullscreen !== 'function' || typeof kb?.lock !== 'function') return;
+    try {
+      const p = el.requestFullscreen() as Promise<void> | undefined;
+      if (!p || typeof p.then !== 'function') return;
+      p.then(() => {
+        browserFs.current = true;
+        kb.lock!(['Escape']).catch(() => {
+          // Esc sayfaya bırakılamadı: tarayıcı tam ekranından geri çık, uygulama içi tam ekran sürer
+          browserFs.current = false;
+          if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+        });
+      }, () => { /* reddedildi: yalnız uygulama içi */ });
+    } catch { /* desteklenmiyor: yalnız uygulama içi */ }
+  }, []);
+
+  const exit = useCallback(() => {
+    setOn(false);
+    keyboardApi()?.unlock?.();
+    if (browserFs.current) {
+      browserFs.current = false;
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  useEffect(() => {
+    const onChange = () => {
+      if (!browserFs.current || document.fullscreenElement) return;
+      browserFs.current = false;
+      keyboardApi()?.unlock?.();
+      setOn(false);
+    };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => document.removeEventListener('fullscreenchange', onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      const editableTarget = isEditableTarget(e.target);
+      const overlayOpen = document.querySelector(OVERLAY_SELECTOR) !== null;
+      window.setTimeout(() => {
+        if (escExitsFullscreen({ key: e.key, defaultPrevented: e.defaultPrevented, isComposing: e.isComposing, editableTarget, overlayOpen })) exit();
+      }, 0);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [active, exit]);
+
+  return { active, enter, exit };
+}
+
+function FullscreenToggle({ active, onEnter, onExit }: { active: boolean; onEnter: () => void; onExit: () => void }) {
+  const label = active ? t('fullscreen.exit') : t('fullscreen.enter');
+  return (
+    <div className="title-block__fs">
+      <button type="button" className="button button--ghost button--sm fullscreen-toggle" title={label} onClick={active ? onExit : onEnter}>
+        <Icon name={active ? 'collapse' : 'expand'} size={18} />
+        <span className="fullscreen-toggle__label">{label}</span>
+      </button>
+    </div>
+  );
+}
+
 export function Shell({ children }: { children?: ReactNode }) {
   const [scopeEl, setScopeEl] = useState<HTMLElement | null>(null);
   const [mainEl, setMainEl] = useState<HTMLElement | null>(null);
@@ -384,17 +481,19 @@ export function Shell({ children }: { children?: ReactNode }) {
   const { isAdmin } = useSession();
   const { pathname } = useLocation();
   const hint = barHint(pathname, scenario, isAdmin);
+  const fs = useFullscreen(pathname);
   const title = documentTitle(pathname, scenario);
   useEffect(() => { document.title = title; }, [title]);
   useActiveRailItemInView(railEl);
   useStickyTop(barEl);
-  useTitleFold(barEl, counts.main === 0 && hint !== '');
+  // tam ekranda ipucu gizli: katlama ölçümü yapılmaz (giriş/çıkışta ResizeObserver içinde katlama döngüsü olmasın)
+  useTitleFold(barEl, counts.main === 0 && hint !== '' && !fs.active);
   const value = { ...api, slots: { scope: scopeEl, main: mainEl, actions: actionsEl } };
 
   return (
     <ShellContext.Provider value={value}>
       <a className="skip-link" href="#main">{t('app.skipToContent')}</a>
-      <div className="shell" data-context={scenario ? 'scenario' : 'live'}>
+      <div className="shell" data-context={scenario ? 'scenario' : 'live'} data-fullscreen={fs.active ? '1' : undefined}>
         <nav className="rail" aria-label={t('nav.label')} ref={setRailEl}>
           <div className="rail__mark" aria-hidden="true">
             <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="square">
@@ -434,6 +533,7 @@ export function Shell({ children }: { children?: ReactNode }) {
             aria-label={t('scenarioBar.actions')}
             hidden={counts.actions === 0}
           />
+          {isWorkScreen(pathname) && <FullscreenToggle active={fs.active} onEnter={fs.enter} onExit={fs.exit} />}
           <SessionCell />
         </header>
         <main id="main" className="main" tabIndex={-1}>
