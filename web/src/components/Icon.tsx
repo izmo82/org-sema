@@ -129,6 +129,9 @@ const paths = {
   minus: <path d="M4 10h12" />,
   // Ekrana sığdır: dört köşe işareti
   fit: <path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" />,
+  // Tam ekran: köşelerden dışa açılan oklar; çıkış: köşelere içe dönen oklar
+  expand: <path d="M3.5 8V3.5H8M3.5 3.5l4.5 4.5M16.5 8V3.5H12M16.5 3.5L12 8M3.5 12v4.5H8M3.5 16.5L8 12M16.5 12v4.5H12M16.5 16.5L12 12" />,
+  collapse: <path d="M8 3.5V8H3.5M8 8L3.5 3.5M12 3.5V8h4.5M12 8l4.5-4.5M8 16.5V12H3.5M8 12l-4.5 4.5M12 16.5V12h4.5M12 12l4.5 4.5" />,
   // Sürükleme tutamağı: iki sütun üç nokta
   grip: (
     <>

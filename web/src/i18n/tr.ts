@@ -63,6 +63,8 @@ export const tr = {
   'scenarioBar.scopeLabel': 'Kapsam',
   'scenarioBar.scopeCount': '{hospitals} hastane · {people} kişi',
   'scenarioBar.actions': 'Ekran eylemleri',
+  'fullscreen.enter': 'Tam ekran',
+  'fullscreen.exit': 'Tam ekrandan çık',
 
   // Oturum
   'session.user': 'Oturum',
