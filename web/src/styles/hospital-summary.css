@@ -88,6 +88,8 @@
   position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: inset -1px 0 0 var(--line);
 }
 .sum-grid__table thead th:first-child { z-index: 3; }
+/* Gövde hücreleri kendi katmanında (z 0): içindeki seçici/kutu yapışkan kişi sütununun (z 1) üstüne çizilemez */
+.sum-grid__table tbody td { position: relative; z-index: 0; }
 .sum-grid__who { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
 .sum-grid__names { display: grid; min-width: 0; }
 .sum-grid__name { font-weight: var(--fw-medium); max-width: 14rem; overflow: hidden; text-overflow: ellipsis; }
@@ -111,14 +113,24 @@
 .sum-grid__payroll-select { min-width: 7rem; }
 .sum-grid__table td.is-changed { box-shadow: inset 0 0 0 1.5px var(--bordo); background: var(--bordo-tint); }
 .sum-grid__warn { display: inline-flex; align-items: center; gap: var(--s-1); white-space: nowrap; }
-.sum-grid__table tbody tr.is-flash > * { animation: sum-flash 700ms var(--ease-out); }
+.sum-grid__table tbody tr.is-flash > td { animation: sum-flash 700ms var(--ease-out); }
 @keyframes sum-flash { from { background-color: var(--bordo-tint); } to { background-color: transparent; } }
+/* Yapışkan kişi hücresinin zemini hep opak kalır (yoksa yatay kaydırılmış içerik vurgu sırasında altından görünür);
+   vurgu gölgeyle üstüne çizilir */
+.sum-grid__table tbody tr.is-flash > th { animation: sum-flash-solid 700ms var(--ease-out); }
+@keyframes sum-flash-solid {
+  from { box-shadow: inset -1px 0 0 var(--line), inset 0 0 0 100vmax var(--bordo-tint); }
+  to { box-shadow: inset -1px 0 0 var(--line), inset 0 0 0 100vmax transparent; }
+}
 
 @media (max-width: 720px) {
   .sum-filters__search { width: 100%; }
   .sum-filters__field { flex: 1 1 100%; }
   .sum-filters__count { margin-left: 0; }
   .sum-panel { padding: var(--s-3); }
+  /* Telefonda kişi sütunu dar: rozet gizli, ad ve görev kısaltılır (tam metin title'da); yüzde sütunlarına yer kalır */
+  .sum-grid__who .avatar { display: none; }
+  .sum-grid__name, .sum-grid__title { max-width: 7.5rem; white-space: nowrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {

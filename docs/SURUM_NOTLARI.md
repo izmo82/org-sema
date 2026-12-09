@@ -1,5 +1,23 @@
 # Sürüm notları
 
+## Hastane özeti (2026-12-09) — henüz yayında değil
+
+Yeni ekran **Hastane özeti** (menüde Hastaneler'in hemen üstünde):
+
+- **Matris:** satırlar kadro yeri (maaşı ödeyen hastane), sütunlar hizmet verilen hastane. Bütün hastaneler süzgeçsiz
+  görünür. Her hücre o kadrodan o hastaneye giden yıllık maliyet (12 ay) ve kişi sayısıdır; satır, sütun ve genel
+  toplam var. Senaryo açıkken her tutarın altında canlıya göre fark yazar.
+- **Kişi ve hastane yüzdeleri tablosu:** her kişi bir satır, her hastane bir sütun. Ada göre arama, birim ve kadro
+  yeri süzgeci, sıralama; alt satır süzülen kişilerin hastane başına toplamıdır. Matriste bir hücreye, satıra ya da
+  sütuna dokununca tablo o kişilere süzülür.
+- **Senaryoda düzenleme (yalnız yönetici):** yüzdeyi yazıp satırdan çıkınca (ya da Enter) değişiklik senaryoya eklenir;
+  matris, alt satır ve değişiklik listesi hemen güncellenir. Toplam %100 değilse hiçbir şey gönderilmez, satırda uyarı
+  çıkar; Esc yazılanı geri alır. Kadro yeri satırdaki seçiciden değiştirilir; yüzdeler hiç elle girilmemişse yeni
+  hastaneye taşınır, elle girilmişse korunur ve bu söylenir. Canlıya yazmak yine yalnız "Onayla ve uygula" ile olur.
+- `user` rolü her şeyi görür, hiçbir giriş alanı görmez.
+- Hastaneler sayfasından bir tıkla Hastane özeti'ne, oradan bir tıkla Hastaneler'e geçilir; açık senaryo taşınır.
+  Mevcut ekranların hiçbiri kaldırılmadı.
+
 ## İlk sürüm adayı (2026-12-08) — henüz yayında değil
 
 Bu sürüm bilgisayarda yapıldı ve test edildi; henüz kurumun bulut hesabına kurulmadı. Kurulum adımları

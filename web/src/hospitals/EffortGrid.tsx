@@ -245,7 +245,7 @@ export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, on
                   <th scope="row" className="sum-grid__person">
                     <span className="sum-grid__who">
                       <Avatar person={p} size="sm" />
-                      <span className="sum-grid__names">
+                      <span className="sum-grid__names" title={`${name} · ${p.title}`}>
                         <span className="sum-grid__name">{name}</span>
                         <span className="sum-grid__title">{p.title}</span>
                       </span>

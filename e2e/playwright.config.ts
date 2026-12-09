@@ -50,7 +50,7 @@ if (process.env.E2E_DB_READY !== '1') {
 const common = { locale: 'tr-TR', timezoneId: 'Europe/Istanbul', baseURL: BASE, deviceScaleFactor: 1 } as const;
 
 /** Her tarayıcı projesinde koşan çekirdek: şema, senaryo (fare/dokunma + klavye), hastaneler, roller. */
-const CORE = ['chart.spec.ts', 'scenario.spec.ts', 'hospitals.spec.ts', 'roles.spec.ts', 'quiet-focus.spec.ts', 'move-dialog.spec.ts', 'drop-reveal.spec.ts', 'tablet-fit.spec.ts', 'toast-layer.spec.ts', 'live-edits.spec.ts'];
+const CORE = ['chart.spec.ts', 'scenario.spec.ts', 'hospitals.spec.ts', 'roles.spec.ts', 'quiet-focus.spec.ts', 'move-dialog.spec.ts', 'drop-reveal.spec.ts', 'tablet-fit.spec.ts', 'toast-layer.spec.ts', 'live-edits.spec.ts', 'hospital-summary.spec.ts'];
 /**
  * Dağıtım (Excel indirme) ve içe aktarma (dosya yükleme) tarayıcıdan bağımsız sunucu yollarını sınar: masaüstü Chromium,
  * WebKit ve Firefox 1280. Dokunmatik projelerde koşmaz (aynı akış; düzen 15b yürüyüşlerinde 768/375'te görüldü).
@@ -76,7 +76,7 @@ export default defineConfig({
     { name: 'webkit-1280', testMatch: DESKTOP, use: { ...devices['Desktop Safari'], ...common, viewport: { width: 1280, height: 800 } } },
     { name: 'webkit-768-touch', testMatch: CORE, use: { ...devices['Desktop Safari'], ...common, viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true } },
     { name: 'firefox-1280', testMatch: DESKTOP, use: { ...devices['Desktop Firefox'], ...common, viewport: { width: 1280, height: 800 } } },
-    { name: 'reduced-motion', testMatch: ['motion.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' } },
+    { name: 'reduced-motion', testMatch: ['motion.spec.ts', 'hospital-summary.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' } },
     { name: 'prod-dist', testMatch: ['csp.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, baseURL: PROD_BASE, viewport: { width: 1280, height: 800 } } },
     ...(process.env.ENVANTER === '1'
       ? [

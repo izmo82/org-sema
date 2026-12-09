@@ -69,11 +69,13 @@ export function OverviewMatrix({ m, delta, pick, onPick }: {
                     className="sum-head"
                     aria-pressed={samePick(p, pick)}
                     title={h.name}
-                    aria-label={t('summary.colLabel', { name: h.name, money: money(tally.annual), people: people(tally.people) }) + deltaText(delta?.col.get(h.id))}
                     onClick={() => toggle(p)}
                   >
+                    {/* Erişilebilir ad görünen metinle başlar (axe label-content-name-mismatch); ek bilgi yalnız ekran okuyucuya */}
                     <span className="sum-head__code">{h.code}</span>
+                    <span className="sr-only">{' '}{h.name !== h.code ? t('summary.nameSr', { name: h.name }) + ' ' : ''}{t('summary.colSr', { money: money(tally.annual) })}{' '}</span>
                     <span className="sum-head__meta">{people(tally.people)}</span>
+                    <span className="sr-only">{deltaText(delta?.col.get(h.id))}</span>
                   </button>
                 </th>
               );
@@ -92,12 +94,13 @@ export function OverviewMatrix({ m, delta, pick, onPick }: {
                     type="button"
                     className="sum-head sum-head--row"
                     aria-pressed={samePick(rp, pick)}
-                    aria-label={t('summary.rowLabel', { name: r.name, money: money(rowTally.annual), people: people(rowTally.people) }) + deltaText(delta?.row.get(r.id))}
                     onClick={() => toggle(rp)}
                   >
                     <span className="sum-head__code">{r.code}</span>
-                    {r.name !== r.code && <span className="sum-head__name">{r.name}</span>}
+                    {r.name !== r.code && <>{' '}<span className="sum-head__name">{r.name}</span></>}
+                    <span className="sr-only">{' '}{t('summary.rowSr', { money: money(rowTally.annual) })}{' '}</span>
                     <span className="sum-head__meta">{rowTally.people === 0 ? t('summary.noStaff') : people(rowTally.people)}</span>
+                    <span className="sr-only">{deltaText(delta?.row.get(r.id))}</span>
                   </button>
                 </th>
                 {m.hospitals.map((c) => {
@@ -115,10 +118,13 @@ export function OverviewMatrix({ m, delta, pick, onPick }: {
                           className="sum-cell__btn"
                           aria-pressed={samePick(p, pick)}
                           title={tip(tally)}
-                          aria-label={t('summary.cellLabel', { row: r.name, col: c.name, money: money(tally.annual), people: people(tally.people) }) + deltaText(d)}
                           onClick={() => toggle(p)}
                         >
-                          <Amount tally={tally} d={d} />
+                          {/* Ad içerikten: görünen tutar adın içinde (axe label-content-name-mismatch); fark bir kez okunur */}
+                          <span className="sr-only">{t('summary.cellLabel', { row: r.name, col: c.name })}{' '}</span>
+                          <span className="sum-cell__value">{tally.annual === null ? t('fmt.empty') : fmt.moneyCompact(tally.annual)}</span>
+                          <span className="sr-only">{' '}{t('summary.cellRest', { money: money(tally.annual), people: people(tally.people) })}{deltaText(d)}</span>
+                          <span aria-hidden="true"><Delta d={d} /></span>
                         </button>
                       )}
                     </td>

@@ -73,3 +73,12 @@ Uygulayıcının son dalgada verdiği üç karar:
 - Çakışma uyarısından sonra yeniden kaydetmek bilinçli üzerine yazmadır.
 - Onay, her değişikliği sıkı kurallarla yeniden denetler; geçersizse hiçbir şey yazmaz.
 - Eski ayrılış kayıtlarında silme süresi ayrılış tarihinden sayılır.
+
+## Hastane özeti (2026-12-09)
+54. **Hastane özeti, kişi başına taslak:** Tabloda her kişinin yazılmamış yüzdeleri ayrı tutulur. Başka satıra geçince geçersiz bir taslak kaybolmaz; sayfadan çıkarken hepsi için uyarı çıkar. Yanlışsa maliyeti yok.
+55. **Hastane özeti, ekran okuyucu adı:** Yüzde kutularının adı "Ad Soyad, AH yüzdesi" biçimindedir; matris hücresiyle aynı metin kullanılmadı. Yanlışsa maliyeti yok.
+56. **Hastane özeti, düzenlenen satır:** Süzgeç açıkken düzenlenen kişi, kadro yeri süzgeçten çıksa bile süzgeç değişene dek tabloda kalır. Yanlışsa maliyeti: satır süzgeç değişince düşer.
+57. **Hastane özeti, vurgu:** Kaydedilen satır kısa süre bordo tonla parlar (CSS); hareket azaltılmışsa parlamaz. Yanlışsa maliyeti yok.
+58. **Hastane özeti, süzgeç adreste değil:** Tablo süzgeci ve sıralaması sayfa yenilenince sıfırlanır; yalnız açık senaryo adreste taşınır. Yanlışsa maliyeti: yenilemede süzgeci yeniden seçmek.
+59. **Hastane özeti, tam hastane adı:** BT verisinde tam hastane adları bilinmediği için ad kodla aynıysa ikinci kez yazılmaz. Yanlışsa maliyeti yok.
+60. **Hastane özeti ↔ Hastaneler:** İki sayfa arasında geçerken açık senaryo taşınır (şema ↔ liste gibi). Yanlışsa maliyeti: senaryoyu yeniden seçmek.

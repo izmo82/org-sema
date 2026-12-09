@@ -905,9 +905,44 @@ BT personel Excel'inde işe başlama tarihi yok; kullanıcı "alan boş kalabils
 - Eski test değişikliği: `tests/org-api.test.ts` iki satırda `kemal.startDate!` ve `dilara.startDate!` (yalnız tür: alan `string | null` oldu, testteki kişilerin tarihi var). Davranış beklentisi değişmedi.
 - Doğrulama: `pnpm test` 1066/1066, `pnpm typecheck` temiz. E2e bu değişiklikten sonra çalıştırılmadı.
 
-## Hastane özeti (2026-12-09, kullanıcı isteği; devam ediyor)
+## Hastane özeti (2026-12-09, kullanıcı isteği)
 
 - Yeni sayfa `/hastane-ozeti`, menüde "Hastaneler"in üstünde. Tasarım: `docs/superpowers/specs/2026-12-09-hastane-ozeti-design.md`; plan: `docs/superpowers/plans/2026-12-09-hastane-ozeti.md`.
 - Değiştirilen eski test: `web/src/components/nav.test.ts` ana menü beklenen listesi `/hastane-ozeti` ile güncellendi. Neden: kullanıcı yeni menü girişi istedi; mevcut girişlerin sırası ve varlığı aynı.
 - `carriedSearch`: Hastaneler ↔ Hastane özeti arasında açık senaryo taşınır (yeni grup; şema ↔ liste davranışı aynı).
 - `@os/domain` index'i `hospitalOrder` ve `effortSplit`'i de dışa açar (yalnız ekleme).
+- Erişilebilirlik: matris başlık ve hücre düğmelerinin adı içerikten gelir (görünen kod/tutar + yalnız ekran okuyucuya
+  ek bilgi); axe `label-content-name-mismatch` ihlali e2e'de yakalandı ve giderildi.
+- Telefonda (≤ 720 px) tablodaki kişi sütunu dar: baş harf rozeti gizli, ad ve görev kısaltılır (tam metin `title`'da).
+- Kaydedilen satırın vurgusu yapışkan kişi hücresinin zeminini saydamlaştırıyordu (yatay kaydırılmış seçici altından
+  görünüyordu; envanter 375 görüntüsünde yakalandı). Kişi hücresi artık gölgeyle vurgulanır, zemini hep opak.
+  Telefon emülasyonunda tam sayfa ekran görüntüsü kayan kaptaki yapışkan sütunu bozuk çizdiği için envanter 42 görüntü alanıyla alınır.
+- Başarım: `node tests/perf/summary-grid.ts` — 500 kişi, 9 hastane, yarısı dağıtılmış eforlu sentetik yapı; ölçülen,
+  her çizimdeki saf hesaplar (maliyet + matris + tablo satırları + alt satır). İlk çizim medyan 69 ms / p95 72 ms; tek
+  `setEffort` sonrası (applyOps dahil) medyan 70 ms / p95 73 ms. Hedef < 100 ms tutuldu; satır sanallaştırma gerekmedi.
+  React çizimi bu ölçüme dahil değil; gerçek BT verisi (125 kişi) ile tarayıcıda gecikme gözle fark edilmedi.
+- Testler: birim 1088/1088. E2e `hospital-summary.spec.ts` (9 test) chromium 1280/768/375, webkit 1280/768 ve
+  reduced-motion projelerinde geçiyor; a11y (`/hastane-ozeti` canlı ve senaryo) temiz. Firefox bu makinede açılamadığı
+  için atlanır (eski durum). İlk tam koşuda `toast-layer.spec.ts` "× bildirimi kapatır" 375'te bir kez zaman aşımına
+  uğradı (Hastaneler'deki "Hastane ekle" kutusu); yeniden koşuda geçti, bu işle ilgisi yok (dokunulmayan akış).
+- Envanter: `inventory.spec.ts`'e 40–42 (yönetici: matris, süzülmüş tablo, senaryoda düzenleme) ve 38 (kullanıcı) adımları
+  eklendi; görüntüler `docs/evidence/envanter/` altında 1280/768/375 için yenilendi ve tek tek incelendi.
+- Gerçek BT verisiyle yürüyüş (geliştirme veritabanı, 125 kişi, 9 hastane): yönetici olarak canlı matris/tablo, senaryoda
+  geçerli yüzde değişikliği (Değişiklikler 0→1, matris ve alt satır farkı), %95'te işlem gönderilmedi ve duyuruldu, Esc
+  geri aldı, varsayılan eforlu kişide kadro yeri değişince efor taşındı, dağıtılmış eforlu kişide korundu ve duyuruldu,
+  gönderilmemiş taslakla sayfadan çıkarken uyarı açıldı; 1280, 768 ve 375'te bakıldı. Kullanıcı olarak senaryo açıkken
+  giriş alanı, Onayla/Arşivle yok, 125 satır ve matris görünür. Denemede açılan "Deneme – hastane özeti" senaryosu
+  arşivlendi.
+
+### Sıfır gerileme: önce / sonra işlev envanteri
+
+| Ekran | Öğe | Önce | Sonra |
+|---|---|---|---|
+| Menü (ray, telefon üst çubuğu) | Şema, Liste, Hastaneler, Dağıtım, Senaryolar, Yönetim girişleri | var | aynı yerde, aynı sırada; Hastaneler'in üstüne "Hastane özeti" eklendi |
+| Menü | Senaryo bağlamı bağlantıda taşınır (şema ↔ liste) | var | aynı; ek olarak Hastaneler ↔ Hastane özeti |
+| Hastaneler | Hastane sütunları, kadro maliyeti, birim grupları, kişi satırı menüsü | var | değişmedi (e2e `hospitals.spec.ts` değişmeden geçer) |
+| Hastaneler | Senaryoda sürükle-bırak / "Başka hastaneye taşı…", efor düzenleyici, "Eşit böl" | var | değişmedi |
+| Hastaneler | Senaryo seçici, Yeni senaryo, Artışlı görünüm, telefon hastane seçici | var | değişmedi |
+| Hastaneler | — | yok | başlıkta "Hastane özeti" bağlantısı (bir tık) |
+| Dağıtım | Kurulum, kaynak hastane, Dağıt, matris sonucu | var | değişmedi (e2e `allocation.spec.ts` değişmeden geçer) |
+| Roller | `user` hiçbir yazma denetimi görmez | var | aynı; yeni sayfada da (e2e ve envanter 38) |

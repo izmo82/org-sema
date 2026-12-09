@@ -411,6 +411,40 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
     await shot(page, info, '22-dagitim-sonuc-tek-tik', 'Tek tıkla dağıtım sonucu (hastane başına)', 'Dağıtım matrisi tablosu');
   });
 
+  test('hastane özeti: matris (kadro × hizmet), kişi × hastane tablosu, senaryoda yüzde ve kadro yeri düzenleme', async ({ page }, info) => {
+    await page.goto('/hastane-ozeti');
+    await page.locator('.sum-grid__table').waitFor();
+    const o = await org(page);
+    await expect(page.locator('.sum-matrix tbody th')).toHaveCount(o.hospitals.length);
+    await expect(page.locator('.sum-grid__table').locator('input, select')).toHaveCount(0);
+    await shot(page, info, '40-hastane-ozeti-matris', 'Hastane özeti: matris, bütün hastaneler süzgeçsiz; canlı salt okunur', 'satır = kadro yeri, sütun = hizmet verilen; satır/sütun/genel toplam; giriş alanı yok', true);
+    // Matris hücresi tabloyu süzer
+    const p = o.people.find((x) => x.active && x.effort.length === 1 && x.effort[0]!.hospitalId === x.payrollHospitalId)!;
+    const own = o.hospitals.find((h) => h.id === p.payrollHospitalId)!;
+    const other = o.hospitals.find((h) => h.id !== p.payrollHospitalId)!;
+    await press(page, info, page.getByRole('button', { name: new RegExp(`^${own.name} kadrosundan ${own.name} hastanesine:`) }));
+    await expect(page.locator('.sum-filters .filter-chip')).toBeVisible();
+    await shot(page, info, '41-hastane-ozeti-tablo-suzulmus', 'Hastane özeti: matris hücresine dokununca kişi × hastane tablosu süzülür', 'süzgeç çipi; alt satır "Süzülen N kişi için"');
+    await press(page, info, page.locator('.sum-filters .filter-chip'));
+    // Senaryoda yüzde ve kadro yeri düzenleme
+    await press(page, info, page.getByRole('button', { name: 'Yeni senaryo' }).first());
+    const nd = page.locator('dialog[open]');
+    await nd.getByLabel('Ad', { exact: true }).fill('Envanter hastane özeti');
+    await press(page, info, nd.getByRole('button', { name: 'Oluştur' }));
+    await expect(page).toHaveURL(/senaryo=/);
+    if (!/\/hastane-ozeti/.test(page.url())) await page.goto(`/hastane-ozeti?senaryo=${new URL(page.url()).searchParams.get('senaryo')}`);
+    await page.locator('.sum-grid__table input').first().waitFor();
+    await page.getByRole('searchbox', { name: 'Ad ara' }).fill(fullName(p));
+    await page.getByRole('textbox', { name: `${fullName(p)}, ${own.name} yüzdesi`, exact: true }).fill('70');
+    await page.getByRole('textbox', { name: `${fullName(p)}, ${other.name} yüzdesi`, exact: true }).fill('30');
+    await page.getByRole('searchbox', { name: 'Ad ara' }).focus();
+    await expect(changesCount(page)).toHaveText(/\(1\)/);
+    await expect(page.locator('.sum-grid__table td.is-changed')).toHaveCount(2);
+    // Görüntü alanı (tam sayfa değil): telefon emülasyonunda tam sayfa yakalama kayan kaptaki yapışkan sütunu bozuk çiziyor
+    await page.locator('.sum-grid-scroll').scrollIntoViewIfNeeded();
+    await shot(page, info, '42-hastane-ozeti-senaryo-duzenleme', 'Hastane özeti (senaryo): yüzde yazılıp satırdan çıkınca senaryoya eklenir; matris ve alt satırda fark', 'Değişiklikler (1); değişen hücreler işaretli; toplam %100');
+  });
+
   test('bordro parametreleri (net → işveren maliyeti) ve Excel içe aktarma', async ({ page }, info) => {
     await page.goto('/yonetim/parametreler');
     await page.locator('main').first().waitFor();
@@ -530,6 +564,7 @@ test.describe('envanter, kullanıcı rolü', () => {
       const pages: [string, string, string, string][] = [
         ['/liste', '.list-table', '31-liste', 'Kullanıcı: liste'],
         ['/hastaneler', '.hosp-col', '32-hastaneler', 'Kullanıcı: hastaneler'],
+        ['/hastane-ozeti', '.sum-grid__table', '38-hastane-ozeti', 'Kullanıcı: hastane özeti (salt okunur, giriş alanı yok)'],
         ['/dagitim', '.alloc-setup', '33-dagitim', 'Kullanıcı: dağıtım (görür)'],
         ['/senaryolar', 'main', '34-senaryolar', 'Kullanıcı: senaryolar (salt okunur)'],
         ['/yonetim/parametreler', 'main', '35-parametreler-salt-okunur', 'Kullanıcı: parametreler (salt okunur)'],
