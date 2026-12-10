@@ -1169,10 +1169,34 @@ Hiçbir eski testin doğrulaması değiştirilmedi ya da zayıflatılmadı.
 - Gerçek cihazlar (telefon, tablet) ve ekran okuyucular (VoiceOver, NVDA); yalnız Chromium/WebKit emülasyonu ve ARIA ağacı denetlendi.
 - 2028 yılı akışı (yıl seçici ile ikinci yıl): e2e yalnız 2027'yi yürür.
 - Zorlanmış renkler (forced-colors) görünümü gözle denetlenmedi.
-- Gerçek (özel) Excel dosyalarıyla yürüyüş bu işte yapılmadı; testler yalnız sentetik dosya kullanır.
+- Gerçek (özel) Excel dosyalarıyla yürüyüş yalnız geliştirme veritabanında, yalnız bu makinede yapıldı (aşağıda); repo
+  testleri yalnız sentetik dosya kullanır.
+- `014_budget_item_seq` göçü veri olan veritabanında `seq`'i fiziksel satır sırasıyla doldurur; birebir aynı (ikiz)
+  kalemlerin düzenlemeleri ilk yeniden yüklemede bir kez yer değiştirebilir (ikizler aynı olduğu için tutar değişmez).
 - Geliştirme sunucusu 5380 çalışırken e2e'nin Vite'ı kilit nedeniyle başlamaz (Vite 8 komut kilidi); bu işte elle
   `vite --port 5390 --bypass-lock` + `E2E_REUSE=1` ile aşıldı. Kalıcı çözüm: `playwright.config.ts` web komutuna `--bypass-lock`.
 
-**GERÇEK YÜRÜYÜŞ:** (denetleyici dolduracak)
+**GERÇEK YÜRÜYÜŞ (2026-12-10, geliştirme veritabanı, kullanıcının iki dosyası, yerel):**
+- CAPEX: 161 kalem okundu, 0 atlandı; 9 sayfa öneki önerilen hastaneyle eşlendi; sürüm ₺532.312.890,43 (beklenen ≈532 Mn).
+- OPEX: ilk denemede bütün dosya 400 `invalidFile` (bir sayfada başlıktan önce boş satır) → Task 13b düzeltmesi
+  (başlık satırı sayfadan bulunur). Sonra 16 sayfa, 425 kalem okundu; 1 satır atlandı ("AH BT Bakım" 94. satır: kalem
+  adı boş, tutarlı — önizlemede "Yüklenmeyecek satırlar"da görünür); Excel TL'si boş 2 kalem hesaplanan tutarla alındı.
+  8 fark sorusu kullanıcının kararlarıyla ekrandan cevaplandı (Excel ×3, hesaplanan ×3, elle 250.000 TL Şubat ×1,
+  çıkar ×1); onay sonrası OPEX ₺897.382.169,40 (beklenen ≈897 Mn), listede 424 kalem + 1 çıkarılan.
+- Pano: OPEX 897,4 Mn + CAPEX 532,3 Mn + Personel 307,1 Mn = 1,7 Mr ₺; altı sekme yönetici ve kullanıcı olarak açıldı,
+  konsol hatası yok; kullanıcıda dosya seçici, "Firmaları yönet", "Kalem ekle" yok.
+- Deneme dağıtımı (bir AH kalemi %60 AH / %40 KUH): AH −₺4.151.301, KUH +₺4.151.301, genel toplam aynı; dağıtım
+  kaldırılınca hastane toplamları önceki değerlere birebir döndü.
+- Aynı OPEX dosyası yeniden: ilk denemede 10 anlamsız "belirsiz eşleşme" sorusu (dosyada 5 çift birebir aynı satır) →
+  Task 13c düzeltmesi (ikizler kaynak sırasıyla eşleşir). Sonra 0 yeni / 0 değişen / 0 kaldırılan / 0 soru, toplam aynı.
+- Açık soru kullanıcıda: "Koç Verify Informatica Lisans" dosyada EUR 21.385 × Kasım kuru = ₺1.503.091,77 (Excel TL ile
+  aynı, soru çıkmaz); karar notundaki 660.000 TL komşu "Komtaş Danışmanlık" satırının tutarı.
 
-**ENVANTER:** (denetleyici dolduracak)
+**ENVANTER (2026-12-10, canlı, iki rol):**
+- Ana menü sırası: Şema > Liste > Hastane özeti > Hastaneler > Dağıtım > Bütçe > Senaryolar; yönetim girişleri aynı
+  (kullanıcıda yalnız Parametreler). Yalnız "Bütçe" eklendi, diğerlerinin yeri değişmedi.
+- 12 ekran (Şema, Liste, Hastane özeti, Hastaneler, Dağıtım, Bütçe, Senaryolar, Kullanıcılar, Parametreler, İçe aktar,
+  Denetim, Ayarlar) yönetici olarak başlığıyla açıldı; kullanıcı olarak yönetici ekranları "Bu ekran yalnız yöneticilere
+  açık" gösterdi; konsol hatası yok.
+- Kadro ekranlarının kodu (`web/src/pages/{Chart,List,Hospitals,HospitalSummary,Allocation,Scenarios}Page.tsx`,
+  `web/src/allocation`, `packages/domain/src/{allocation,costs,rollup}.ts`) bu dalda değişmedi (`git diff main`).
