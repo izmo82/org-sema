@@ -28,6 +28,8 @@ export interface Person {
   effort: EffortShare[];
   /** ARGE süresi payı, baz puan (%100 = 10000); eski kayıtlarda yok = 0. Eforun parçası değildir. */
   rdBp: number;
+  /** Yalnız senaryo durumunda: kişi bu senaryoda çıkıyor, maliyeti 0 sayılır (yok = false). Veritabanına yazılmaz. */
+  costZeroed?: boolean;
 }
 export interface OrgState {
   version: number;
@@ -42,6 +44,7 @@ export type OpBody =
   | { kind: 'movePerson'; personId: Id; toDepartmentId: Id; toUnitId: Id | null; toManagerId: Id | null }
   | { kind: 'addPerson'; person: Person }
   | { kind: 'removePerson'; personId: Id }
+  | { kind: 'setCostZero'; personId: Id; on: boolean }
   | { kind: 'moveUnit'; unitId: Id; toDepartmentId: Id }
   | { kind: 'addUnit'; unit: Unit }
   | { kind: 'removeUnit'; unitId: Id; moveMembersToUnitId: Id | null }
@@ -152,6 +155,7 @@ function opBodyOf(p: { person: z.ZodType<Person, unknown>; unit: z.ZodType<Unit>
     }),
     z.strictObject({ kind: z.literal('addPerson'), person: p.person }),
     z.strictObject({ kind: z.literal('removePerson'), personId: idSchema }),
+    z.strictObject({ kind: z.literal('setCostZero'), personId: idSchema, on: z.boolean() }),
     z.strictObject({ kind: z.literal('moveUnit'), unitId: idSchema, toDepartmentId: idSchema }),
     z.strictObject({ kind: z.literal('addUnit'), unit: p.unit }),
     z.strictObject({ kind: z.literal('removeUnit'), unitId: idSchema, moveMembersToUnitId: nullableId }),

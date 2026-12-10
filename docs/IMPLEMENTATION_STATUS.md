@@ -1224,3 +1224,56 @@ Hiçbir eski testin doğrulaması değiştirilmedi ya da zayıflatılmadı.
 - Önizleme ile onay arasında kalem başına yapılan düzenlemeler algılanmaz (T6); önizleme GET okuması anlık görüntü değildir (T7).
 - Esc kalem panelini kaydedilmemiş düzenlemeyi sormadan kapatır (T11); kalan erişilebilirlik cilası (T9/T11).
 - Gerçek cihaz, Firefox ve zorlanmış renk görünümleri gözle denetlenmedi (yukarıdaki "Doğrulanmamış" ile aynı).
+
+## Maliyeti sıfırla (2026-12-10)
+
+Senaryoda bir kişinin maliyetini 0 yapar (çıkış); onayda kişi canlıdan çıkar. Tasarım: `docs/superpowers/specs/2026-12-10-maliyet-sifirla-design.md`, plan: `docs/superpowers/plans/2026-12-10-maliyet-sifirla.md`. Dal: `feat/maliyet-sifirla`.
+- Yazma yolu: senaryo işlemi `setCostZero` (`on: true/false`); kutu yalnız yönetici + taslak senaryoda. `user` rozeti ve "Sıfırlanan maliyet" satırını görür, kutuyu görmez.
+- Gösterim: Hastane özeti (kişi tablosunda kutu + "Çıkış (senaryo)" rozeti + "{tutar} sıfırlandı" notu; matris altında "Sıfırlanan maliyet" satırı, başlıkta "{n} kişi", toplamlara dahil değil), Hastane kadroları (satırda kutu, rozet, not), değişiklik listesi ("{ad}: maliyet sıfırlandı (çıkış)").
+- Kanıt: `e2e/cost-zero.spec.ts` (6 test, `CORE`'a eklendi) + `ENVANTER=1` yürüyüşü.
+
+### Önce / sonra işlev envanteri
+
+"Önce" = `db08393`'ten önceki durum (`ff22240`, tasarım belgesi commit'i; arayüz değişmemişti), "Sonra" = bu commit. Kanıt sütunu: **E** = `e2e/cost-zero.spec.ts`, **İ** = `ENVANTER=1` yürüyüşü (`inventory.spec.ts`, 1280/768/375: 40 geçti), **R** = varsayılan `pnpm e2e` (eski spec'ler değişmeden), **B** = birim testi.
+
+| Ekran | Öğe | Önce | Sonra | Kanıt |
+|---|---|---|---|---|
+| Hastane özeti | Matris (kadro yeri × hizmet verilen hastane), satır/sütun/genel toplam, süzme düğmeleri, ARGE payı satırı, CEO cümlesi | var | değişmedi; toplamlar sıfırlanan kişiyi 0 sayar | R (`hospital-summary`, `arge`), İ 40–41 |
+| Hastane özeti | Kişi × hastane tablosu: ad/görev, birim, kadro yeri seçici, hastane % girişleri, toplam %, yıllık maliyet, arama, süzgeçler, sıralama başlıkları | var | değişmedi; maliyet hücresine kutu, rozet ve not eklendi (yalnız bayraklıda rozet) | R (`hospital-summary`), İ 41–42, E (1. test) |
+| Hastane özeti | Senaryo seçici, fark şeridi, değişiklik listesi, Onayla/Arşivle, "Hastane kadroları" bağlantısı, Esc/%95 uyarısı | var | değişmedi | R (`hospital-summary`, `approve-summary`, `scenario`), E (2. test: değişiklik listesi + Onayla) |
+| Hastane özeti | `user` rolü: giriş alanı, Onayla/Arşivle yok | var | aynı; ek: kutu yok | R (`roles`), E (6. test) |
+| Hastane özeti | "Sıfırlanan maliyet" satırı, "{n} kişi", "Çıkış (senaryo)" rozeti, "Maliyeti sıfırla: {ad}" kutusu | yok | var | E (1., 2., 4., 5., 6. test), İ 42 görüntüsü |
+| Hastane kadroları | Hastane sütunları, kadro/efor maliyeti, birim grupları, kişi satırı, satır menüsü ("Başka hastaneye taşı…", "Eforu düzenle…"), grup menüsü | var | değişmedi | R (`hospitals`, `tablet-fit`), İ 17–20 |
+| Hastane kadroları | Sürükle-bırak (fare), dokunmatikte uzun basış, klavye Boşluk, "Efor korundu" rozeti, "Taşındı" rozeti | var | değişmedi; kutu etiketinden başlayan sürükleme kutuyu değiştirmez | R (`hospitals`), E (3. test) |
+| Hastane kadroları | Telefon hastane seçici, senaryo seçici, Yeni senaryo, Artışlı görünüm, hastane işlemleri | var | değişmedi | R (`hospitals`, `roles`), İ 17–19 |
+| Hastane kadroları | "Maliyeti sıfırla: {ad}" kutusu, "Çıkış (senaryo)" rozeti, "sıfırlandı" notu | yok | var (kutu yalnız yönetici + taslak) | E (2., 3., 5., 6. test) |
+| Senaryolar | Liste, Yeni senaryo, aç, onayla (özet iletişim kutusu, "Onayla ve uygula"), arşivle, geri al/işlem silme, "Değişiklikler (n)" paneli | var | değişmedi; `setCostZero` işlemi listede "{ad}: maliyet sıfırlandı (çıkış)" yazar, "Geri al" ile silinir; onayda kişi canlıdan çıkar | R (`scenario`, `approve-summary`, `live-edits`), İ 9–16, E (2. test) |
+| Şema | Düğümler, kartlar, arama, yakınlaştırma, görünüm anahtarı, senaryo komutları, sürükle-bırak taşıma | var | değişmedi (kutu yok; onaydan sonra kişi canlıdan çıkar) | R (`chart`, `scenario`, `fullscreen`), İ 1–16 |
+| Şema | Kişi/grup kartlarındaki yıl ve ARGE rakamı | var | kişi yok sayılır; bayraklı kişi payı satırda aynı (Task 2 fix 1) | B (`chartData.test`, `listModel.test`) |
+| Liste | Sütunlar, sıralama, süzgeçler, arama, gruplama, toplam satırları, Excel'e aktar, Yeni kişi, "{ad}: düzenle" | var | değişmedi | R (`hospital-summary`, `arge`), İ 7–8 |
+| Liste | Kişi başına ARGE % (kişinin kendi payı) | var | aynı (bayraklıda da kişinin kendi payı; tasarım gereği) | B (`listModel.test`) |
+| Roller | `user` hiçbir yazma denetimi görmez | var | aynı; yeni kutu da yok | R (`roles`), İ 38, E (6. test) |
+| Canlı görünüm | Kutu ve rozet | yok | canlıda hiç görünmez (bayrak yalnız senaryoda) | E (2. test, onay sonrası) |
+
+Özellik anahtarı yok (işlem türü eklendi); eski işlevlerin tamamı hem kutu işaretliyken hem işaretsizken erişilebilir (E 2. test aynı kişide iki durumu yürür).
+
+### E2E özeti (bu görev)
+
+- `cost-zero.spec.ts` (6 test, büyük tohum): (1) özette kutu → "Sıfırlanan maliyet" satırı, "1 kişi", hastane tutarı (sayfadaki title'dan, koda gömülü para yok), hastane toplamı o kadar düşer, kadro sayısı aynı; (2) uçtan uca özet → kadrolar (rozet, işaretli kutu) → kaldır (değişiklik 0, "geri alındı" yok) → yeniden işaretle → değişiklik listesi → onay → canlıda kişi yok, kutu/rozet yok; (3) etiketten başlayan fare sürüklemesi kutuyu değiştirmez (dokunmatikte atlanır); (4) dokunma alanı ≥ 40 px, dokunuşla işaretlenir, yapışkan kişi sütunu genişlemez (tüm satırlar süzülmeden); (5) komşu denetim: alt alta iki kutunun dokunma alanları çakışmaz (kenar tıklamaları yalnız kendi kutusunu değiştirir), kadro satırında menü düğmesinin kutuya yakın kenarı tıklanınca menü açılır, kutu değişmez; (6) `user`: rozet ve satır var, kutu yok (özet ve kadrolar).
+- Projeler (cost-zero, altı tarayıcı projesi): ilk koşuda 24 geçti, 3 düştü, 9 atlandı (6 Firefox + dokunmatikte sürükleme testi 3); düşenler 768/375/webkit-768 "uçtan uca" testiydi (dar ekranda değişiklik paneli Onayla düğmesini örtüyordu; test `closeChanges` ile düzeltildi), yeniden koşuda 3/3 geçti. Sürükleme testi sonradan keskinleştirilip tam `pnpm e2e` koşusunda (aşağıda) chromium 1280 ve webkit 1280'de geçti. Firefox bu makinede açılamıyor.
+- Tam `pnpm e2e` (varsayılan projeler, özel Postgres 5499, `org_sema_e2e`): 590 test planlı, **439 geçti, 151 atlandı, 0 düştü** (31,5 dk).
+- `ENVANTER=1 --project 'envanter-*'`: 40 geçti, 0 düştü. Tüm görüntüler yeniden alındı; yalnız yeni arayüzü gösteren 9 görüntü (admin 17, 19, 42 × 1280/768/375) commit'te yenilendi, kalanların yalnız bayt farkı vardı (geri alındı).
+- `pnpm test`: 79 dosya, 1191 test geçti. `pnpm typecheck`: temiz.
+
+### Değişen eski testler
+
+Yok. `playwright.config.ts` `CORE` listesine `cost-zero.spec.ts` eklendi (yeni spec; hiçbir eski beklenti değişmedi).
+
+### Bilinen sınırlar / ertelenenler
+
+- Excel dışa aktarımda "çıkış" işareti yok (dışa aktarım canlı kadroyu yazar; bayrak yalnız senaryoda).
+- Liste'deki kişi başına ARGE % kişinin kendi payını gösterir (bayraklıda da); toplamlar ve kişi-yıl bayraklıyı saymaz.
+- Sürükleme koruması (`afterDragGuard`): e2e tarayıcıda sonucu doğrular ama korumayı çıkarınca kırmızı olmuyor (sürükleme sırasındaki gölge öğe yüzünden bırakma etiket üzerinde tıklama üretmiyor); kırmızı→yeşil kanıtı birim düzeyinde (`costZero.test`). Koruma ek güvence olarak kaldı.
+- Yapışkan kişi sütunu, süzgeç tek satıra indirilince (ör. adla arama) rozet adın/görevin en genişinden geniş olursa ~2,5 px genişleyebilir (1280'de; sütun genişliği içeriğe göre). Tüm satırlar görünürken (ya da 375'te, ad 7,5 rem sınırlı) genişlemez; e2e tam tabloda ölçer.
+- 40 px dokunma alanı komşu denetimi çalmıyor (alt alta kutular, kadro menü düğmesi); CSS düzeltmesi gerekmedi. "Efor korundu" rozet düğmesine komşuluk özel olarak sınanmadı (aynı satırda üstte; kutu düzen yüksekliği 1,75 rem).
+- Kadro satırında kutu etiketi CSS'ten okunduğuna göre sütun genişliğinde uzanıyor olabilir (boş sağ kısmına tıklamak kutuyu değiştirebilir; menü düğmesine taşmadığı e2e'de doğrulandı, boş kısım tıklaması sınanmadı).

@@ -217,3 +217,16 @@ describe('effectiveSort (ARGE sütunları görünmüyorsa gizli anahtarla sıral
     expect(effectiveSort(null, false)).toBeNull();
   });
 });
+
+describe('buildList: ARGE kişi-yıl ve maliyeti sıfırlanan kişi', () => {
+  it('grup ve genel toplam rdBp bayraklı kişiyi saymaz; kişi satırındaki pay aynı kalır', () => {
+    const base = smallOrg();
+    const rd: Record<string, number> = { p2: 4000, p3: 2500 };
+    const s = { ...base, people: base.people.map((p) => (rd[p.id] ? { ...p, rdBp: rd[p.id]!, ...(p.id === 'p3' ? { costZeroed: true } : {}) } : p)) };
+    const { groups, total } = buildList(s, fakeCosts(s.people.map((p) => p.id)), EMPTY_FILTER, null);
+    expect(total.rdBp).toBe(4000);
+    const u1 = groups.find((g) => g.unitName === 'Muhasebe')!;
+    expect(u1.rdBp).toBe(4000);
+    expect(u1.rows.find((r) => r.person.id === 'p3')!.person.rdBp).toBe(2500);
+  });
+});

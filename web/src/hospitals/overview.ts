@@ -5,6 +5,8 @@
  * ve sütun olarak görünür (filtresiz); bordro parametresi yoksa tutarlar null, kişi sayıları yine dolu.
  * ARGE payı: hizmet verilen hastane başına, kişilerin ARGE maliyetinin (`rdAnnualOf`) aynı efor paylarıyla bölünmüşü
  * (`summarize` byEffortHospital.rdAnnual ile birebir). Hücre, satır ve sütun tutarlarını değiştirmez.
+ * Sıfırlanan maliyet (senaryoda çıkış): bayraklı kişilerin özgün tutarı efor paylarıyla hastaneye bölünür; toplamlara girmez
+ * (bayraklı kişi 0 maliyetle sayılır, kişi sayıları değişmez). Kimse sıfırlanmadıysa `zeroed` null.
  */
 import { effortSplit, hospitalOrder, rdAnnualOf, type CostMap, type Hospital, type Id, type OrgState, type Person } from '@os/domain';
 
@@ -28,11 +30,13 @@ export interface OverviewMatrix {
   rdTotal: number | null;
   /** Etkin kişilerin ARGE payları toplamı (bp); 0 ise ARGE satırı gösterilmez. */
   rdBp: number;
+  /** Sıfırlanan maliyet: hastane başına tutar (efor bölüşümü), toplam ve kişi sayısı; sıfırlanan yoksa null. */
+  zeroed: { byHospital: Map<Id, number>; total: number; people: number } | null;
 }
 
 const zero = (money: boolean): Tally => ({ annual: money ? 0 : null, people: 0 });
 
-export function buildOverview(s: OrgState, costs: CostMap | null): OverviewMatrix {
+export function buildOverview(s: OrgState, costs: CostMap | null, zeroedCostMap: CostMap | null = null): OverviewMatrix {
   const ord = hospitalOrder(s);
   const hospitals = [...s.hospitals].sort((a, b) => ord(a.id) - ord(b.id));
   const money = costs !== null;
@@ -49,6 +53,9 @@ export function buildOverview(s: OrgState, costs: CostMap | null): OverviewMatri
     for (const c of hospitals) cells.set(cellKey(r.id, c.id), zero(money));
   }
   const total = zero(money);
+  const zByHospital = new Map<Id, number>();
+  let zTotal = 0;
+  let zPeople = 0;
   const add = (t: Tally | undefined, annual: number | null, people: number) => {
     if (!t) return;
     t.people += people;
@@ -67,7 +74,16 @@ export function buildOverview(s: OrgState, costs: CostMap | null): OverviewMatri
       add(col.get(part.hospitalId), part.annual, 1);
       add(cells.get(cellKey(p.payrollHospitalId, part.hospitalId)), part.annual, 1);
     }
-    rdBp += p.rdBp;
+    if (p.costZeroed && costs !== null) {
+      const z = zeroedCostMap?.get(p.id);
+      if (z) {
+        zPeople += 1;
+        zTotal += z.annual;
+        for (const part of effortSplit(s, p, z.annual)) zByHospital.set(part.hospitalId, (zByHospital.get(part.hospitalId) ?? 0) + part.annual);
+      }
+    }
+    // Senaryoda çıkış: ARGE payı da 0 (maliyeti zaten 0)
+    rdBp += p.costZeroed ? 0 : p.rdBp;
     if (annual !== null && p.rdBp > 0) {
       const rdAnnual = rdAnnualOf(annual, p.rdBp);
       rdTotal = (rdTotal ?? 0) + rdAnnual;
@@ -77,7 +93,8 @@ export function buildOverview(s: OrgState, costs: CostMap | null): OverviewMatri
       }
     }
   }
-  return { hospitals, cells, row, col, total, rd, rdTotal, rdBp };
+  const zeroed = zPeople > 0 ? { byHospital: zByHospital, total: zTotal, people: zPeople } : null;
+  return { hospitals, cells, row, col, total, rd, rdTotal, rdBp, zeroed };
 }
 
 export interface OverviewDelta { cells: Map<string, number>; row: Map<Id, number>; col: Map<Id, number>; total: number }

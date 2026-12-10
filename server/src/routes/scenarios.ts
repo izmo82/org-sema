@@ -1,6 +1,6 @@
 // Senaryolar: işlem günlüğü (revizyon kapısıyla), onay (çakışma denetimi, tek transaction), arşiv.
 // Canlı tablolara yalnız onayda yazılır.
-import { applyOps, opBodySchema, validateState, type OpBody, type OpResult, type OrgState } from '@os/domain';
+import { applyOps, finalizeForApproval, opBodySchema, validateState, type OpBody, type OpResult, type OrgState } from '@os/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit } from '../audit.ts';
@@ -157,7 +157,10 @@ export async function scenarioRoutes(app: FastifyInstance, ctx: AppCtx): Promise
           return { ...o, body: p.data };
         });
         if (invalid.length > 0) throw new AppError(409, 'conflicts', { conflicts: invalid });
-        const { state, results } = applyOps(live, ops);
+        const applied = applyOps(live, ops);
+        const { results } = applied;
+        // Senaryoda maliyeti sıfırlanan (çıkış) kişiler canlıda removePerson ile aynı biçimde çıkar; bayrak canlıya yazılmaz.
+        const state = finalizeForApproval(applied.state);
         // Sicil tabloda tüm kayıtlar arasında tekil: ayrılmış (ya da senaryoda çıkarılmış) kişinin sicilini kullanan
         // addPerson, toplu 23505 yerine işlem bazında employeeNoTaken çakışması olur.
         const conflicts = results.map((r, i): OpResult => {

@@ -130,4 +130,10 @@ describe('dağıtım kapsamı ve dağıtılamayan kuralı (ekranın kişi sayıl
     expect(allocate(s, costs, 'A').total).toBe(100 + 200 + 400);
     expect(allocate(s, costs, 'A').undistributable).toBe(200);
   });
+  it('maliyeti sıfırlanan (costZeroed) kişi kapsam dışı: ₺0 dağıtılamayan sayılmaz', () => {
+    const s = org([split('a', [['A', 10000]], { costZeroed: true }), split('b', [['A', 10000]])]);
+    const costs = costsOf({ a: 0, b: 200 });
+    expect(s.people.filter((p) => inAllocationScope(p, costs, 'A')).map((p) => p.id)).toEqual(['b']);
+    expect(allocate(s, costs, 'A')).toMatchObject({ total: 200, undistributable: 200 });
+  });
 });

@@ -6,7 +6,7 @@
 // Yerleşim: ≥1025 sütunlar yan yana; 721–1024 yatay kayar (yakın tutunma); ≤720 tek sütun + hastane seçici.
 // Tutarlar kuruş tamsayıdan fmt ile; hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
 import { DragDropProvider } from '@dnd-kit/react';
-import { applyOps, type EffortShare, type Hospital, type Id, type OpBody, type ScenarioOp } from '@os/domain';
+import { applyOps, type EffortShare, type Hospital, type Id, type OpBody, type Person, type ScenarioOp } from '@os/domain';
 import { LayoutGroup, motion, useReducedMotion } from 'motion/react';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
@@ -29,6 +29,8 @@ import { t } from '../i18n/tr.ts';
 import { reducedTransition, springs } from '../motion.ts';
 import { useSession } from '../session.tsx';
 import { ChangeList } from '../scenario/ChangeList.tsx';
+import { useCostZeroToggle } from '../scenario/CostZero.tsx';
+import { costZeroPending } from '../scenario/costZero.ts';
 import { paramsForYear } from '../scenario/data.ts';
 import { DiffStrip } from '../scenario/DiffStrip.tsx';
 import { describeOps } from '../scenario/model.ts';
@@ -229,6 +231,14 @@ function HospitalsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, sc.addOp, toast]);
 
+  const toggleCostZero = useCostZeroToggle();
+  const costZeroBusy = useMemo(() => costZeroPending(sc.ops, sc.pending), [sc.ops, sc.pending]);
+  const onCostZero = useCallback((p: Person, on: boolean) => {
+    const name = `${p.firstName} ${p.lastName}`.trim();
+    void toggleCostZero(p, on).then((ok) => { if (ok) toast.show(t(on ? 'costZero.on' : 'costZero.off', { name }), 'success'); });
+  }, [toggleCostZero, toast]);
+  const zeroedMap = shown?.zeroed ?? null;
+
   const layoutTransition = reduce ? reducedTransition : springs.gentle;
   const enter = useMemo(() => enterTransition(reduce), [reduce]);
   const entering = useCallback(() => ready.current, []);
@@ -239,7 +249,8 @@ function HospitalsScreen() {
   const ctxFor = useMemo(() => (hospitalId: Id): RosterCtx => ({
     hospitalId, canEdit, canMove, tones, hospitals: hospitalsById, livePayroll, kept, helpId, layoutTransition,
     enterTransition: enter, entering, onMove, onEffort: setEffortOf,
-  }), [canEdit, canMove, tones, hospitalsById, livePayroll, kept, helpId, layoutTransition, enter, entering, onMove]);
+    zeroed: zeroedMap, costZeroPending: costZeroBusy, ...(canEdit ? { onCostZero } : {}),
+  }), [canEdit, canMove, tones, hospitalsById, livePayroll, kept, helpId, layoutTransition, enter, entering, onMove, zeroedMap, costZeroBusy, onCostZero]);
   const ctxs = useMemo(() => new Map(order.map((id) => [id, ctxFor(id)])), [order, ctxFor]);
 
   // Telefonda gösterilen sütun: kaydırma konumundan; seçici kaydırır

@@ -160,6 +160,19 @@ describe('nodeCardData', () => {
     expect(bare.annual).toBeNull();
   });
 
+  it('ARGE yedek yolu (özet yok): maliyeti sıfırlanan kişi kişi-yıla girmez; özet yoluyla aynı', () => {
+    const base = smallOrg();
+    const rd: Record<string, number> = { p2: 4000, p3: 2500 };
+    const s = { ...base, people: base.people.map((p) => (rd[p.id] ? { ...p, rdBp: rd[p.id]!, ...(p.id === 'p3' ? { costZeroed: true } : {}) } : p)) };
+    const u1 = nodeCardData({ kind: 'unit', refId: 'u1' }, s, null, null)!;
+    if (u1.kind === 'person') throw new Error();
+    expect(u1.rdBp).toBe(4000);
+    const costs = costPeople(s, P);
+    const withSum = nodeCardData({ kind: 'unit', refId: 'u1' }, s, summarize(s, costs), costs)!;
+    if (withSum.kind === 'person') throw new Error();
+    expect(withSum.rdBp).toBe(4000);
+  });
+
   it('grup kartı ARGE kişi-yıl ve maliyet', () => {
     const base = smallOrg();
     const rd: Record<string, number> = { p2: 4000, p3: 2500, p8: 6500 };

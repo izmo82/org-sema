@@ -116,6 +116,15 @@ function apply(state: OrgState, body: OpBody): Outcome {
       return {};
     }
 
+    case 'setCostZero': {
+      const p = person(body.personId);
+      if (!p) return fail('notFound');
+      if (!p.active) return fail('inactive');
+      if (body.on) p.costZeroed = true;
+      else delete p.costZeroed;
+      return {};
+    }
+
     case 'moveUnit': {
       const u = unit(body.unitId);
       if (!u) return fail('notFound');
@@ -218,4 +227,19 @@ export function applyOps(live: OrgState, ops: ScenarioOp[]): { state: OrgState; 
     else results.push({ opId: o.id, ok: true });
   }
   return { state, results };
+}
+
+/**
+ * Onaydan hemen önce: senaryo sonunda `costZeroed` olan her aktif kişi `removePerson` ile aynı biçimde çıkar
+ * (yönetici/birim başı/departman başı bağları aynı kuralla düzelir) ve bayrak temizlenir. Saf; girdiyi değiştirmez.
+ */
+export function finalizeForApproval(state: OrgState): OrgState {
+  const out = structuredClone(state);
+  const flagged = out.people.filter((p) => p.costZeroed);
+  for (const p of flagged) {
+    if (p.active) apply(out, { kind: 'removePerson', personId: p.id });
+    delete p.costZeroed;
+  }
+  for (const p of out.people) if (p.costZeroed !== undefined) delete p.costZeroed;
+  return out;
 }

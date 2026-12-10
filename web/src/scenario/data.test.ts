@@ -127,3 +127,37 @@ describe('approveSummary: onayın canlıya yazdığı (artışsız) ve yazmadı�
     expect(approveSummary(live, undefined, { paramsYear: 2026, raisePct: 10, status: 'draft' }, ops(live))).toBeNull();
   });
 });
+
+describe('scenarioSide / approveSummary: maliyeti sıfırla', () => {
+  const flagged = () => {
+    const live = largeOrg();
+    const p = live.people.find((x) => x.active && x.rdBp === 0)!;
+    const o: ScenarioOp[] = [{ id: 'z1', createdAt: '2026-12-10T00:00:00Z', createdBy: 'u1', body: { kind: 'setCostZero', personId: p.id, on: true } }];
+    return { live, o, p };
+  };
+  const meta = { paramsYear: 2026, raisePct: 0, status: 'draft' as const };
+  it('senaryo tarafı: kişi 0, zeroedTotal özgün maliyet, toplam o kadar düşer', () => {
+    const { live, o } = flagged();
+    const before = liveSide(live, rows).summary!;
+    const side = scenarioSide(live, rows, meta, o).summary!;
+    expect(side.zeroedTotal).toBeGreaterThan(0);
+    expect(side.total.annual).toBe(before.total.annual - side.zeroedTotal);
+    expect(side.total.headcount).toBe(before.total.headcount);
+  });
+  it('onay özeti: kişi çıkmış sayılır (kadro -1), toplam özgün maliyet kadar düşer', () => {
+    const { live, o } = flagged();
+    const a = approveSummary(live, rows, meta, o)!;
+    const side = scenarioSide(live, rows, meta, o).summary!;
+    expect(a.applied.headcount.diff).toBe(-1);
+    expect(a.applied.total.diff).toBe(-side.zeroedTotal);
+  });
+  it('Side.zeroed: yalnız bayraklı kişilerin özgün tutarı (ekranda "sıfırlandı" notu); bayrak yoksa boş', () => {
+    const { live, o, p } = flagged();
+    const side = scenarioSide(live, rows, meta, o);
+    expect(side.costs!.get(p.id)!.annual).toBe(0);
+    expect(side.zeroed!.size).toBe(1);
+    expect(side.zeroed!.get(p.id)!.annual).toBe(side.summary!.zeroedTotal);
+    expect(liveSide(live, rows).zeroed!.size).toBe(0);
+    expect(liveSide(live, undefined).zeroed).toBeNull();
+  });
+});

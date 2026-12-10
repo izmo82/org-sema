@@ -5,6 +5,7 @@ import type { Db } from '../server/src/db.ts';
 import { cleanupTestUsers, closeApp, makeApp, type Session, type TestApp } from './helpers/app.ts';
 import { testDb } from './helpers/env.ts';
 import { auditRows, byName, getOrg, resetOrg, tempDataDir } from './helpers/org.ts';
+import { readBook, sheetRows } from './helpers/xlsx.ts';
 
 let db: Db;
 let t: TestApp;
@@ -396,5 +397,88 @@ describe('senaryo işlemi doğrulaması canlı yazmayla aynı (F-A2)', () => {
     const del = await send('DELETE', `/api/scenarios/${m.id}/ops/${legacy}`, { revision: a.revision + 1 });
     expect(del.statusCode).toBe(200);
     expect((await send('POST', `/api/scenarios/${m.id}/approve`, { revision: (del.json() as { revision: number }).revision })).statusCode).toBe(200);
+  });
+});
+
+describe('maliyeti sıfırla (setCostZero)', () => {
+  const zero = (personId: string, on = true): OpBody => ({ kind: 'setCostZero', personId, on });
+  const row = async (id: string) =>
+    (await db.query('select active, left_at, left_recorded_at, manager_id from people where id = $1', [id])).rows[0] as
+      { active: boolean; left_at: string | null; left_recorded_at: Date | null; manager_id: string | null };
+
+  it('yönetici ekler: 201, işlem günlükte; taslak maliyet çıktısında kişi 0, diğerleri aynı; denetimde tutar yok', async () => {
+    const m = await create();
+    const omer = byName(live, 'Ömer');
+    const baseRows = sheetRows(await readBook((await t.app.inject({ method: 'GET', url: `/api/excel/staff?scenarioId=${m.id}`, headers: { cookie: user.cookie } })).rawPayload), 'Personel');
+    const a = await addOp(m.id, zero(omer.id), 0);
+    expect(a.op.body).toEqual({ kind: 'setCostZero', personId: omer.id, on: true });
+    const r = await t.app.inject({ method: 'GET', url: `/api/excel/staff?scenarioId=${m.id}`, headers: { cookie: user.cookie } });
+    expect(r.statusCode).toBe(200);
+    const rows = sheetRows(await readBook(r.rawPayload), 'Personel');
+    const col = rows[0]!.indexOf('Yıllık maliyet (12 ay)');
+    const no = rows[0]!.indexOf('Sicil No');
+    const before = baseRows.find((x) => x[no] === omer.employeeNo)![col] as number;
+    expect(before).toBeGreaterThan(0);
+    expect(rows.find((x) => x[no] === omer.employeeNo)![col]).toBe(0);
+    const other = byName(live, 'Burcu');
+    expect(rows.find((x) => x[no] === other.employeeNo)![col]).toBe(baseRows.find((x) => x[no] === other.employeeNo)![col]);
+    const au = await auditRows(db, 'scenario.op.add');
+    expect(au).toHaveLength(1);
+    expect(au[0]!.detail).toMatchObject({ kind: 'setCostZero' });
+    expect(JSON.stringify(au[0]!.detail)).not.toMatch(/payAmount|annual|amount/i);
+  });
+
+  it('user rolü 403, işlem yazılmaz; geçersiz gövde 400', async () => {
+    const m = await create();
+    const omer = byName(live, 'Ömer');
+    const r = await send('POST', `/api/scenarios/${m.id}/ops`, { body: zero(omer.id), revision: 0 }, user);
+    expect(r.statusCode).toBe(403);
+    expect((await db.query('select count(*)::int n from scenario_ops where scenario_id = $1', [m.id])).rows[0].n).toBe(0);
+    expect((await send('POST', `/api/scenarios/${m.id}/ops`, { body: { kind: 'setCostZero', personId: omer.id, on: 'evet' }, revision: 0 })).statusCode).toBe(400);
+  });
+
+  it('onay: kişi canlıda aktif değil, removePerson ile aynı biçimde kayıtlı (bağlar, left_at, left_recorded_at); denetim var, tutar yok', async () => {
+    const burcu = byName(live, 'Burcu'); // birim sorumlusu; ekibi var
+    const kemal = byName(live, 'Kemal');
+    const m = await create();
+    let rev = (await addOp(m.id, zero(burcu.id), 0)).revision;
+    rev = (await addOp(m.id, { kind: 'removePerson', personId: kemal.id }, rev)).revision;
+    const r = await send('POST', `/api/scenarios/${m.id}/approve`, { revision: rev });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ applied: 2, version: 2 });
+    const b = await row(burcu.id);
+    const k = await row(kemal.id);
+    expect(b.active).toBe(false);
+    expect(b.left_at).not.toBeNull();
+    expect(b.left_recorded_at).not.toBeNull();
+    expect(b).toMatchObject({ active: k.active, left_at: k.left_at }); // removePerson ile aynı biçim
+    const s = await getOrg(t.app, user);
+    expect(s.people.find((p) => p.id === burcu.id)!.active).toBe(false);
+    expect(s.units.find((u) => u.headPersonId === burcu.id)).toBeUndefined();
+    for (const p of live.people.filter((p) => p.managerId === burcu.id && p.id !== kemal.id)) {
+      expect(s.people.find((x) => x.id === p.id)!.managerId).toBe(burcu.managerId);
+    }
+    expect(JSON.stringify(s)).not.toContain('costZeroed');
+    const a = await auditRows(db, 'scenario.approve');
+    expect(a).toHaveLength(1);
+    expect(a[0]!.detail).toMatchObject({ opCount: 2 });
+    expect(JSON.stringify(a[0]!.detail)).not.toMatch(/payAmount|annual/);
+  });
+
+  it('bayrak kapatılırsa onayda kişi canlıda aktif kalır', async () => {
+    const omer = byName(live, 'Ömer');
+    const m = await create();
+    let rev = (await addOp(m.id, zero(omer.id), 0)).revision;
+    rev = (await addOp(m.id, zero(omer.id, false), rev)).revision;
+    expect((await send('POST', `/api/scenarios/${m.id}/approve`, { revision: rev })).statusCode).toBe(200);
+    expect((await row(omer.id)).active).toBe(true);
+  });
+
+  it('eski işlem kayıtları (bayrak yok) aynen yüklenir', async () => {
+    const m = await create();
+    const rev = (await addOp(m.id, moveKemal(), 0)).revision;
+    const d = (await get(`/api/scenarios/${m.id}`)).json() as { ops: Op[]; revision: number };
+    expect(d.ops.map((o) => o.body.kind)).toEqual(['movePerson']);
+    expect((await send('POST', `/api/scenarios/${m.id}/approve`, { revision: rev })).statusCode).toBe(200);
   });
 });

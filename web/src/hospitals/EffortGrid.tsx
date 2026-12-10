@@ -6,6 +6,8 @@
 // istemcide; yalnız odak satırdan çıkınca ya da Enter'da, toplam tam %100 ise setEffort gönderilir. Esc taslağı geri
 // alır. Düzenleme sırasında satır sırası sabit (frozenOrder); düzenlenen kişi süzgeçten çıksa da sorgu değişene dek
 // görünür kalır. Gönderilmemiş taslakla ekrandan ayrılırken onay sorulur.
+// Maliyeti sıfırla (senaryoda çıkış): bayraklı kişide adın altında "Çıkış (senaryo)" rozeti, maliyet hücresinde 0 ve özgün
+// tutar "sıfırlandı" notuyla; yönetici + açık senaryoda (editable) maliyet hücresinde onay kutusu (kişi sütunu genişlemez).
 import type { CostMap, EffortShare, Hospital, Id, OrgState, Person } from '@os/domain';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
@@ -15,6 +17,7 @@ import { Select } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
+import { CostZeroBadge, CostZeroBox, CostZeroWas } from '../scenario/CostZero.tsx';
 import { signedCompact } from '../scenario/DiffStrip.tsx';
 import {
   changedFields, draftEffort, frozenOrder, gridFooter, gridRows, hasFilter, nextGridSort, sameEffort, DEFAULT_QUERY,
@@ -46,12 +49,16 @@ export function pickLabel(pick: OverviewPick, byId: ReadonlyMap<Id, Hospital>): 
   return t('summary.pickChip', { row: name(pick.payrollId), col: name(pick.servedId) });
 }
 
-export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, onQuery, editable = false, onPayroll, onEffort }: {
+export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, costZeroPending, hospitals, query, onQuery, editable = false, onPayroll, onEffort, onCostZero }: {
   state: OrgState;
   /** Senaryo açıkken canlı yapı (alt satır farkı için); canlıda undefined. */
   live: OrgState | undefined;
   costs: CostMap | null;
   liveCosts: CostMap | null;
+  /** Bayraklı kişilerin özgün maliyeti ("sıfırlandı" notu). */
+  zeroed?: CostMap | null;
+  /** Sunucuya gitmekte işlemi olan kişiler: kutu kilitli. */
+  costZeroPending?: ReadonlySet<Id>;
   hospitals: Hospital[];
   query: GridQuery;
   onQuery: (q: GridQuery) => void;
@@ -59,6 +66,8 @@ export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, on
   editable?: boolean;
   onPayroll?: (personId: Id, hospitalId: Id) => void;
   onEffort?: (personId: Id, effort: EffortShare[]) => Promise<boolean>;
+  /** "Maliyeti sıfırla" kutusu; yalnız editable iken çizilir. */
+  onCostZero?: (person: Person, on: boolean) => void;
 }) {
   const id = useId();
   const liveRef = useRef<HTMLParagraphElement>(null);
@@ -258,6 +267,7 @@ export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, on
                       <span className="sum-grid__names" title={`${name} · ${p.title}`}>
                         <span className="sum-grid__name">{name}</span>
                         <span className="sum-grid__title">{p.title}</span>
+                        {p.costZeroed && <CostZeroBadge />}
                       </span>
                     </span>
                   </th>
@@ -305,8 +315,10 @@ export function EffortGrid({ state, live, costs, liveCosts, hospitals, query, on
                       </span>
                     ) : fmt.pct(sum ?? 0)}
                   </td>
-                  <td className="num" title={r.annual === null ? undefined : fmt.money(r.annual)}>
+                  <td className="num sum-grid__cost" title={r.annual === null ? undefined : fmt.money(r.annual)}>
                     {r.annual === null ? t('fmt.empty') : fmt.moneyWhole(r.annual)}
+                    {p.costZeroed && zeroed?.get(p.id) && <CostZeroWas annual={zeroed.get(p.id)!.annual} />}
+                    {editable && onCostZero && <CostZeroBox name={name} checked={Boolean(p.costZeroed)} disabled={costZeroPending?.has(p.id)} onChange={(on) => onCostZero(p, on)} />}
                   </td>
                 </tr>
               );

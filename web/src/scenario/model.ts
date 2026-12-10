@@ -255,6 +255,8 @@ export function shortName(p: Pick<Person, 'firstName' | 'lastName'>): string {
 export interface ChangeRow {
   opId: string;
   kind: OpBody['kind'];
+  /** setCostZero için açma/kapama ayrımı (Task 2 arayüzü kullanır). */
+  variant?: 'costZeroOn' | 'costZeroOff';
   text: string;
   /** Şemada gösterilecek düğüm (satıra tıklanınca oraya gidilir). */
   focus: string | null;
@@ -292,6 +294,13 @@ function describeOne(s: OrgState, b: OpBody): { text: string; focus: string | nu
       const p = per(b.personId);
       return {
         text: p ? t('change.removePerson', { person: shortName(p), from: containerName(s, p) }) : t('change.unknown'),
+        focus: nodeIds.person(b.personId),
+      };
+    }
+    case 'setCostZero': {
+      const p = per(b.personId);
+      return {
+        text: p ? t(b.on ? 'change.costZeroOn' : 'change.costZeroOff', { person: shortName(p) }) : t('change.unknown'),
         focus: nodeIds.person(b.personId),
       };
     }
@@ -336,7 +345,7 @@ export function describeOps(live: OrgState, ops: readonly ScenarioOp[]): ChangeR
   const rows: ChangeRow[] = [];
   for (const o of ops) {
     const { text, focus } = describeOne(s, o.body);
-    rows.push({ opId: o.id, kind: o.body.kind, text, focus });
+    rows.push({ opId: o.id, kind: o.body.kind, ...(o.body.kind === 'setCostZero' ? { variant: o.body.on ? 'costZeroOn' as const : 'costZeroOff' as const } : {}), text, focus });
     s = applyOps(s, [o]).state;
   }
   return rows;

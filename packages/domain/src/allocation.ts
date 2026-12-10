@@ -13,9 +13,9 @@ export interface Allocation {
 
 export interface AllocationFilter { departmentId?: Id; unitId?: Id }
 
-/** Dağıtımın kapsamı: kaynak hastane kadrosunda, maliyeti olan (etkin) ve filtreye uyan kişi. */
+/** Dağıtımın kapsamı: kaynak hastane kadrosunda, maliyeti olan (etkin) ve filtreye uyan kişi. Senaryoda maliyeti sıfırlanan (çıkış) kişi kapsam dışı: ₺0 'dağıtılamayan' sayılmaz. */
 export function inAllocationScope(p: Person, costs: CostMap, sourceHospitalId: Id, filter?: AllocationFilter): boolean {
-  if (!costs.has(p.id) || p.payrollHospitalId !== sourceHospitalId) return false;
+  if (p.costZeroed || !costs.has(p.id) || p.payrollHospitalId !== sourceHospitalId) return false;
   if (filter?.departmentId !== undefined && p.departmentId !== filter.departmentId) return false;
   return filter?.unitId === undefined || p.unitId === filter.unitId;
 }

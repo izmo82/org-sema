@@ -14,6 +14,8 @@ export interface RdHeadline {
 /** Kişi yoksa ya da hiç ARGE payı girilmemişse null (cümle gösterilmez). */
 export function rdHeadline(summary: Summary): RdHeadline | null {
   const t = summary.total;
-  if (t.headcount === 0 || t.rdBp === 0) return null;
-  return { shareBp: roundKurus(t.rdBp / t.headcount), fteBp: t.rdBp, annual: t.rdAnnual };
+  // Maliyeti sıfırlanan (senaryoda çıkış) kişi ARGE payına da çalışan sayısına da girmez
+  const staff = t.headcount - summary.zeroedCount;
+  if (staff <= 0 || t.rdBp === 0) return null;
+  return { shareBp: roundKurus(t.rdBp / staff), fteBp: t.rdBp, annual: t.rdAnnual };
 }

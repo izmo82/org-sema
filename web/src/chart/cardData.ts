@@ -79,7 +79,7 @@ export function nodeCardData(
     annual: x.annual,
   }));
   type Members = (p: Person) => boolean;
-  const rdOf = (match: Members) => active.reduce((n, p) => n + (match(p) ? p.rdBp : 0), 0);
+  const rdOf = (match: Members) => active.reduce((n, p) => n + (match(p) && !p.costZeroed ? p.rdBp : 0), 0);
   const group = (kind: GroupCard['kind'], r: Rollup | undefined, match: Members, rest: Omit<GroupCard, 'kind' | 'headcount' | 'monthlyAvg' | 'annual' | 'served' | 'rdBp' | 'rdAnnual'>): GroupCard => ({
     kind,
     headcount: r ? r.headcount : active.filter(match).length,

@@ -4,11 +4,17 @@ import type { Id, OrgState } from './types.ts';
 
 export type CostMap = Map<Id, AnnualCost>;
 
-/** Yalnız aktif kişilerin yıllık maliyeti (12 ay, kuruş). Anahtar: kişi kimliği. */
+const ZERO_COST = (): AnnualCost => ({ months: null, annual: 0, monthlyAvg: 0 });
+
+/**
+ * Yalnız aktif kişilerin yıllık maliyeti (12 ay, kuruş). Anahtar: kişi kimliği.
+ * Senaryoda maliyeti sıfırlanan (`costZeroed`) kişi için bütün alanlar 0'dır; özgün tutar `zeroedCosts`'ta.
+ */
 export function costPeople(s: OrgState, p: PayrollParams, raisePct?: number): CostMap {
   const out: CostMap = new Map();
   for (const person of s.people) {
     if (!person.active) continue;
+    if (person.costZeroed) { out.set(person.id, ZERO_COST()); continue; }
     out.set(
       person.id,
       annualCost(
@@ -16,6 +22,19 @@ export function costPeople(s: OrgState, p: PayrollParams, raisePct?: number): Co
         p,
         raisePct,
       ),
+    );
+  }
+  return out;
+}
+
+/** Maliyeti sıfırlanan aktif kişilerin ÖZGÜN yıllık maliyeti. Aktif olmayan kişi sayılmaz (çift sayım yok). */
+export function zeroedCosts(s: OrgState, p: PayrollParams, raisePct?: number): CostMap {
+  const out: CostMap = new Map();
+  for (const person of s.people) {
+    if (!person.active || !person.costZeroed) continue;
+    out.set(
+      person.id,
+      annualCost({ payType: person.payType, amount: person.payAmount, incentive: person.sgkIncentive }, p, raisePct),
     );
   }
   return out;
