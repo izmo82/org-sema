@@ -1169,6 +1169,8 @@ export const tr = {
   'err.fileRequired': 'Bir dosya seçin.',
   'err.multipartRequired': 'Dosya yükleme biçimi geçersiz. Dosyayı yeniden seçin.',
   'err.invalidFile': 'Dosya okunamadı. Şablondan oluşturulmuş bir .xlsx dosyası yükleyin.',
+  'err.budgetUnknownKind': 'Bütçe dosyası tanınmadı: sayfa adları "… Donanım/Yazılım" (CAPEX) ya da "… BT Bakım/BT Eğitim" (OPEX) biçiminde olmalı ve iki tür karışmamalı.',
+  'err.budgetNoFx': 'Parametreler sayfasında kur tablosu yok; TL dışı para birimli satırlar yüklenemez.',
   'err.invalidImage': 'Fotoğraf okunamadı. JPEG, PNG ya da WebP biçiminde bir görsel seçin.',
   'err.hasErrors': 'Dosyada hatalı satırlar var. Hata raporundaki satırları düzeltip yeniden yükleyin.',
   'err.batchClosed': 'Bu içe aktarma zaten tamamlanmış ya da iptal edilmiş.',
