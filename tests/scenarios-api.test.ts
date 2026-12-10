@@ -428,6 +428,24 @@ describe('maliyeti sıfırla (setCostZero)', () => {
     expect(JSON.stringify(au[0]!.detail)).not.toMatch(/payAmount|annual|amount/i);
   });
 
+  it('senaryo Excel çıktısında sıfırlanan kişi "Çıkış (senaryo)" olarak işaretli; Bilgi sayfasında sayısı; canlı çıktıda sütun yok', async () => {
+    const m = await create();
+    const omer = byName(live, 'Ömer');
+    await addOp(m.id, zero(omer.id), 0);
+    const rows = sheetRows(await readBook((await t.app.inject({ method: 'GET', url: `/api/excel/staff?scenarioId=${m.id}`, headers: { cookie: user.cookie } })).rawPayload), 'Personel');
+    const col = rows[0]!.indexOf('Senaryo durumu');
+    const no = rows[0]!.indexOf('Sicil No');
+    expect(col).toBeGreaterThan(rows[0]!.indexOf('ARGE %'));
+    expect(rows.find((x) => x[no] === omer.employeeNo)![col]).toBe('Çıkış (senaryo)');
+    const other = byName(live, 'Burcu');
+    expect(rows.find((x) => x[no] === other.employeeNo)![col] ?? '').toBe('');
+    const bookS = await readBook((await t.app.inject({ method: 'GET', url: `/api/excel/staff?scenarioId=${m.id}`, headers: { cookie: user.cookie } })).rawPayload);
+    const info = sheetRows(bookS, 'Bilgi');
+    expect(info.find((r) => r[0] === 'Çıkış (senaryo), kişi')?.[1]).toBe(1);
+    const liveRows = sheetRows(await readBook((await t.app.inject({ method: 'GET', url: '/api/excel/staff', headers: { cookie: user.cookie } })).rawPayload), 'Personel');
+    expect(liveRows[0]).not.toContain('Senaryo durumu');
+  });
+
   it('user rolü 403, işlem yazılmaz; geçersiz gövde 400', async () => {
     const m = await create();
     const omer = byName(live, 'Ömer');

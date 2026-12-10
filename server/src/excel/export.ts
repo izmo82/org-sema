@@ -47,6 +47,9 @@ function infoSheet(wb: ExcelJS.Workbook, ctx: ExportContext, extra: [string, str
   ws.getColumn(1).font = { bold: true };
 }
 
+/** Senaryoda "Maliyeti sıfırla" ile işaretlenen kişinin etiketi (arayüzdeki rozetle aynı). */
+const EXIT_LABEL = 'Çıkış (senaryo)';
+
 /** Aktif personel listesi: kişi, birim, hastane, ücret tipi, aylık ortalama ve yıllık maliyet. */
 export async function staffWorkbook(s: OrgState, costs: CostMap, ctx: ExportContext): Promise<{ buf: Buffer; rows: number }> {
   const wb = new ExcelJS.Workbook();
@@ -54,8 +57,11 @@ export async function staffWorkbook(s: OrgState, costs: CostMap, ctx: ExportCont
   const ws = wb.addWorksheet('Personel', { views: [{ state: 'frozen', ySplit: 1 }] });
   const cols = ['Sicil No', 'Ad', 'Soyad', 'Görev', 'Departman', 'Birim', 'Kadro Hastanesi', 'Efor Dağılımı', 'Ücret Tipi', 'Özel Durum',
     'Aylık ortalama (₺)', 'Yıllık maliyet (12 ay)', 'ARGE %'];
+  // Senaryo çıktısı: maliyeti sıfırlanan (senaryoda çıkış) kişi 0 TL ile listelenir; açıklaması bu sütundadır. Canlıda sütun yok.
+  const scenario = ctx.scenarioName !== null;
+  if (scenario) cols.push('Senaryo durumu');
   headerRow(ws, cols);
-  ws.columns = [12, 16, 16, 22, 24, 24, 22, 28, 16, 18, 18, 20, 10].map((width) => ({ width }));
+  ws.columns = [12, 16, 16, 22, 24, 24, 22, 28, 16, 18, 18, 20, 10, ...(scenario ? [18] : [])].map((width) => ({ width }));
 
   const dept = new Map(s.departments.map((d, i) => [d.id, { name: d.name, i }]));
   const unit = new Map(s.units.map((u) => [u.id, u.name]));
@@ -77,6 +83,7 @@ export async function staffWorkbook(s: OrgState, costs: CostMap, ctx: ExportCont
       safeCell(dept.get(p.departmentId)?.name ?? ''), safeCell(p.unitId ? unit.get(p.unitId) ?? '' : ''),
       safeCell(hosp.get(p.payrollHospitalId)?.name ?? ''), safeCell(effort), safeCell(PAY_TYPE_LABELS[p.payType]),
       safeCell(p.specialCase ?? ''), tl(c.monthlyAvg), tl(c.annual), p.rdBp / 10000,
+      ...(scenario ? [p.costZeroed ? EXIT_LABEL : ''] : []),
     ]);
     row.getCell(11).numFmt = MONEY_FMT;
     row.getCell(12).numFmt = MONEY_FMT;
@@ -87,7 +94,7 @@ export async function staffWorkbook(s: OrgState, costs: CostMap, ctx: ExportCont
   total.getCell(11).numFmt = MONEY_FMT;
   total.getCell(12).numFmt = MONEY_FMT;
 
-  infoSheet(wb, ctx, [['Kişi sayısı', people.length]]);
+  infoSheet(wb, ctx, [['Kişi sayısı', people.length], ...(scenario ? [['Çıkış (senaryo), kişi', people.filter((p) => p.costZeroed).length] as [string, number]] : [])]);
   return { buf: Buffer.from(await wb.xlsx.writeBuffer()), rows: people.length };
 }
 

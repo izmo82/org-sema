@@ -223,6 +223,27 @@ test.describe('maliyeti sıfırla, yönetici', () => {
     await expect(changesCount(page)).toHaveText(/\(1\)/);
   });
 
+  test('kadro satırında kutu etiketinin sağındaki boş alana dokunmak kutuyu değiştirmez (etiket sütun boyu uzanmaz)', async ({ page }, info) => {
+    await page.goto('/hastane-ozeti');
+    const o = await org(page);
+    const p = pick(o);
+    const sc = await newScenario(page, 'E2E maliyeti sıfırla boş alan');
+    await openHospitals(page, sc.id);
+    const row = await showRow(page, info, o, p);
+    const box = boxOf(row, p);
+    const label = (await labelOf(box).boundingBox())!;
+    const main = (await row.locator('.roster-row__main').boundingBox())!;
+    // Etiket yalnız içeriği kadar geniş: satır ana alanının sağ kenarına kadar uzanmaz
+    expect(label.x + label.width).toBeLessThan(main.x + main.width - 8);
+    const y = label.y + label.height / 2;
+    const x = main.x + main.width - 4;
+    if (isTouch(info)) await page.touchscreen.tap(x, y);
+    else await page.mouse.click(x, y);
+    await page.waitForTimeout(400);
+    await expect(box).not.toBeChecked();
+    await expect(changesCount(page)).toHaveText(/\(0\)/);
+  });
+
   test('dokunma alanı ≥40 px, dokunuşla değişir; işaretlemek yapışkan kişi sütununu genişletmez (özet)', async ({ page }, info) => {
     await page.goto('/hastane-ozeti');
     const o = await org(page);

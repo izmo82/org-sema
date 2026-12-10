@@ -1271,9 +1271,15 @@ Yok. `playwright.config.ts` `CORE` listesine `cost-zero.spec.ts` eklendi (yeni s
 
 ### Bilinen sınırlar / ertelenenler
 
-- Excel dışa aktarımda "çıkış" işareti yok (dışa aktarım canlı kadroyu yazar; bayrak yalnız senaryoda).
+- Senaryodan Excel dışa aktarımda (Liste → "Excel'e aktar", senaryo açıkken) sıfırlanan kişi 0 TL ile yazılır ve son
+  sütun "Senaryo durumu" = "Çıkış (senaryo)"; Bilgi sayfasında "Çıkış (senaryo), kişi" sayısı (son inceleme düzeltmesi).
+  Canlı çıktıda bu sütun yok. Şema ve Liste ekranlarında sıfırlanan kişide rozet yok (rozet yalnız Hastane özeti ve
+  Hastane kadroları; kullanıcının seçimi).
 - Liste'deki kişi başına ARGE % kişinin kendi payını gösterir (bayraklıda da); toplamlar ve kişi-yıl bayraklıyı saymaz.
 - Sürükleme koruması (`afterDragGuard`): e2e tarayıcıda sonucu doğrular ama korumayı çıkarınca kırmızı olmuyor (sürükleme sırasındaki gölge öğe yüzünden bırakma etiket üzerinde tıklama üretmiyor); kırmızı→yeşil kanıtı birim düzeyinde (`costZero.test`). Koruma ek güvence olarak kaldı.
 - Yapışkan kişi sütunu, süzgeç tek satıra indirilince (ör. adla arama) rozet adın/görevin en genişinden geniş olursa ~2,5 px genişleyebilir (1280'de; sütun genişliği içeriğe göre). Tüm satırlar görünürken (ya da 375'te, ad 7,5 rem sınırlı) genişlemez; e2e tam tabloda ölçer.
 - 40 px dokunma alanı komşu denetimi çalmıyor (alt alta kutular, kadro menü düğmesi); CSS düzeltmesi gerekmedi. "Efor korundu" rozet düğmesine komşuluk özel olarak sınanmadı (aynı satırda üstte; kutu düzen yüksekliği 1,75 rem).
-- Kadro satırında kutu etiketi CSS'ten okunduğuna göre sütun genişliğinde uzanıyor olabilir (boş sağ kısmına tıklamak kutuyu değiştirebilir; menü düğmesine taşmadığı e2e'de doğrulandı, boş kısım tıklaması sınanmadı).
+- Kadro satırında kutu etiketi sütun genişliğinde uzanıyordu (boş sağ kısma dokunmak kutuyu değiştiriyordu): son
+  incelemede düzeltildi (`justify-self: start`), e2e "boş alana dokunmak kutuyu değiştirmez" önce kırmızı, sonra yeşil.
+- e2e `cost-zero.spec.ts`: işaretleme/kaldırma sonrası sayfa değişimi, işlem isteği sunucuya ulaşmadan olabilir (iyimser
+  güncelleme); şimdiye dek düşmedi, gerekirse `toBeEnabled()` / `waitForResponse` beklemesi eklenir.

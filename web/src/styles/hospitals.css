@@ -162,6 +162,8 @@
 .roster-row:hover { background: var(--surface-sunken); }
 .roster-row .avatar { margin-top: 2px; }
 .roster-row__main { display: grid; gap: 2px; min-width: 0; }
+/* Maliyeti sıfırla etiketi yalnız içeriği kadar: ızgara hücresine yayılırsa satırın boş sağ kısmına dokunmak kutuyu değiştirir. */
+.roster-row__main > .costzero-box { justify-self: start; }
 .roster-row__line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--s-2); }
 .roster-row__line .roster-row__name { flex: 1 1 auto; min-width: 0; }
 .roster-row__name { font-size: var(--fs-sm); font-weight: var(--fw-label); line-height: var(--lh-snug); overflow-wrap: anywhere; }
