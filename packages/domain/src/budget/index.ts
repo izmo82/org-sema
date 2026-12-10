@@ -4,3 +4,7 @@ export type {
 export {
   toCents, computeMonthly, manualMonthly, effectiveMonthly, discrepancy, sourceSignature, normalizeCurrency, annual,
 } from './amounts.ts';
+export type { BudgetItem, BudgetAllocation, BudgetSaving, ViewRow, HospitalFlow } from './view.ts';
+export { savingMonthly, viewRows, hospitalFlows } from './view.ts';
+export type { Dashboard, DashRow } from './aggregate.ts';
+export { dashboard } from './aggregate.ts';
