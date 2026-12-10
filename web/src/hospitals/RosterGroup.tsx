@@ -15,6 +15,7 @@ import { Icon } from '../components/Icon.tsx';
 import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { DragBind } from '../chart/ChartNode.tsx';
 import { fmt } from '../format.ts';
+import { afterDragGuard } from '../scenario/costZero.ts';
 import { CostZeroBadge, CostZeroBox, CostZeroWas } from '../scenario/CostZero.tsx';
 import { t } from '../i18n/tr.ts';
 import type { ListGroup, ListRow } from '../listModel.ts';
@@ -47,6 +48,8 @@ export interface RosterCtx {
   zeroed: CostMap | null;
   /** "Maliyeti sıfırla" kutusu; yalnız canEdit iken verilir. */
   onCostZero?: (person: Person, on: boolean) => void;
+  /** Sunucuya gitmekte işlemi olan kişiler: kutu kilitli. */
+  costZeroPending?: ReadonlySet<Id>;
 }
 
 const money = (v: number | null) => (v === null ? t('fmt.empty') : fmt.money(v));
@@ -254,7 +257,7 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging, enter }: { row: 
             )}
           </span>
         )}
-        {ctx.canEdit && ctx.onCostZero && <CostZeroBox name={full} checked={Boolean(p.costZeroed)} onChange={(on) => ctx.onCostZero!(p, on)} />}
+        {ctx.canEdit && ctx.onCostZero && <CostZeroBox name={full} checked={Boolean(p.costZeroed)} disabled={ctx.costZeroPending?.has(p.id)} onChange={afterDragGuard((on: boolean) => ctx.onCostZero!(p, on))} />}
         {kept && <p id={explainId} className="roster-row__explain" hidden={!explain}>{t('opWarn.effortKept')}</p>}
       </div>
       {ctx.canEdit && (

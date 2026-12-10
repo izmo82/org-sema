@@ -49,7 +49,7 @@ export function pickLabel(pick: OverviewPick, byId: ReadonlyMap<Id, Hospital>): 
   return t('summary.pickChip', { row: name(pick.payrollId), col: name(pick.servedId) });
 }
 
-export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, hospitals, query, onQuery, editable = false, onPayroll, onEffort, onCostZero }: {
+export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, costZeroPending, hospitals, query, onQuery, editable = false, onPayroll, onEffort, onCostZero }: {
   state: OrgState;
   /** Senaryo açıkken canlı yapı (alt satır farkı için); canlıda undefined. */
   live: OrgState | undefined;
@@ -57,6 +57,8 @@ export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, hospi
   liveCosts: CostMap | null;
   /** Bayraklı kişilerin özgün maliyeti ("sıfırlandı" notu). */
   zeroed?: CostMap | null;
+  /** Sunucuya gitmekte işlemi olan kişiler: kutu kilitli. */
+  costZeroPending?: ReadonlySet<Id>;
   hospitals: Hospital[];
   query: GridQuery;
   onQuery: (q: GridQuery) => void;
@@ -316,7 +318,7 @@ export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, hospi
                   <td className="num sum-grid__cost" title={r.annual === null ? undefined : fmt.money(r.annual)}>
                     {r.annual === null ? t('fmt.empty') : fmt.moneyWhole(r.annual)}
                     {p.costZeroed && zeroed?.get(p.id) && <CostZeroWas annual={zeroed.get(p.id)!.annual} />}
-                    {editable && onCostZero && <CostZeroBox name={name} checked={Boolean(p.costZeroed)} onChange={(on) => onCostZero(p, on)} />}
+                    {editable && onCostZero && <CostZeroBox name={name} checked={Boolean(p.costZeroed)} disabled={costZeroPending?.has(p.id)} onChange={(on) => onCostZero(p, on)} />}
                   </td>
                 </tr>
               );

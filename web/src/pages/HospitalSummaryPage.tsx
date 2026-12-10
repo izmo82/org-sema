@@ -22,6 +22,7 @@ import { useSession } from '../session.tsx';
 import { ChangeList } from '../scenario/ChangeList.tsx';
 import { closedNotice } from '../scenario/closedNotice.ts';
 import { useCostZeroToggle } from '../scenario/CostZero.tsx';
+import { costZeroPending } from '../scenario/costZero.ts';
 import { paramsForYear } from '../scenario/data.ts';
 import { DiffStrip } from '../scenario/DiffStrip.tsx';
 import { ScenarioSwitcher, useScenarioPhoneCommands } from '../scenario/ScenarioBar.tsx';
@@ -107,6 +108,7 @@ function SummaryScreen() {
   }, [view, sc, announce]);
   const onEffort = useCallback((personId: Id, effort: EffortShare[]) => sc.addOp({ kind: 'setEffort', personId, effort }), [sc]);
   const toggleCostZero = useCostZeroToggle();
+  const costZeroBusy = useMemo(() => costZeroPending(sc.ops, sc.pending), [sc.ops, sc.pending]);
   const onCostZero = useCallback((p: Person, on: boolean) => {
     const name = `${p.firstName} ${p.lastName}`;
     void toggleCostZero(p, on).then((ok) => { if (ok) announce(t(on ? 'costZero.on' : 'costZero.off', { name })); });
@@ -242,6 +244,7 @@ function SummaryScreen() {
                 costs={shown?.costs ?? null}
                 liveCosts={scenario ? liveBase?.costs ?? null : null}
                 zeroed={shown?.zeroed ?? null}
+                costZeroPending={costZeroBusy}
                 hospitals={matrix.hospitals}
                 query={query}
                 onQuery={setQuery}

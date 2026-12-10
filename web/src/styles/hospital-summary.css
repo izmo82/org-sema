@@ -152,7 +152,8 @@
   background: var(--bordo-tint); color: var(--bordo); font-size: 11px; font-weight: var(--fw-label); line-height: 1.25rem;
 }
 .costzero-was { display: block; color: var(--ink-2); font-size: var(--fs-xs); font-weight: var(--fw-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.check.costzero-box { min-height: 1.75rem; gap: var(--s-1); font-size: var(--fs-xs); font-weight: var(--fw-text); white-space: nowrap; }
+/* Dokunma alanı 40 px (Checkbox sözleşmesi); düzen yüksekliği 1,75 rem kalır (negatif dikey kenar boşluğu), yatay genişleme yok */
+.check.costzero-box { min-height: 2.5rem; margin-block: -0.4375rem; gap: var(--s-1); font-size: var(--fs-xs); font-weight: var(--fw-text); white-space: nowrap; }
 .sum-grid__cost .costzero-box { justify-content: flex-end; }
 .sum-matrix__sub { display: block; color: var(--ink-2); font-size: var(--fs-xs); font-weight: var(--fw-text); }
 .sum-matrix tfoot > tr.sum-matrix__zeroed > * { border-top: 1px solid var(--line); color: var(--ink-2); font-weight: var(--fw-text); }

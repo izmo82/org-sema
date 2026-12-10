@@ -67,7 +67,8 @@ const sumOf = (rows: readonly ListRow[], pick: (r: ListRow) => number | null): n
   return n;
 };
 
-const rdBpOf = (rows: readonly ListRow[]): number => rows.reduce((n, r) => n + r.person.rdBp, 0);
+// Senaryoda maliyeti sıfırlanan (çıkış) kişi kişi-yıla girmez (rollup/rdHeadline ve ARGE maliyetiyle aynı); satırdaki pay aynı kalır
+const rdBpOf = (rows: readonly ListRow[]): number => rows.reduce((n, r) => n + (r.person.costZeroed ? 0 : r.person.rdBp), 0);
 
 function compareRows(key: string, payTypeLabel: (p: Person) => string): (a: ListRow, b: ListRow) => number {
   const byName = (a: ListRow, b: ListRow) => collator.compare(a.person.lastName, b.person.lastName)

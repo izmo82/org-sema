@@ -1,6 +1,7 @@
 import type { OpBody, ScenarioOp } from '@os/domain';
 import { describe, expect, it } from 'vitest';
-import { costZeroEdit } from './costZero.ts';
+import { markDragEnd } from '../hospitals/dragDom.ts';
+import { afterDragGuard, costZeroEdit, costZeroPending } from './costZero.ts';
 
 let n = 0;
 const op = (body: OpBody, id = `o${++n}`): ScenarioOp => ({ id, createdAt: '2026-12-10T10:00:00Z', createdBy: 'a1', body });
@@ -33,5 +34,28 @@ describe('costZeroEdit: onay kutusu -> senaryo işlemi', () => {
   it('başka işlemler (kadro, efor) silme kararını etkilemez', () => {
     const ops = [op({ kind: 'setPayrollHospital', personIds: ['p1'], hospitalId: 'h2' }), on('p1', 'a'), op({ kind: 'setEffort', personId: 'p1', effort: [{ hospitalId: 'h2', bp: 10000 }] })];
     expect(costZeroEdit(ops, 'p1', true, false)).toEqual({ kind: 'remove', opId: 'a' });
+  });
+});
+
+describe('costZeroPending: bekleyen setCostZero işlemi olan kişiler (kutu kilitlenir)', () => {
+  it('yalnız bekleyen (geçici ekleme ya da silinen) setCostZero işlemlerinin kişileri', () => {
+    const ops = [on('p1', 't1'), on('p2', 's2'), op({ kind: 'setEffort', personId: 'p3', effort: [{ hospitalId: 'h1', bp: 10000 }] }, 'e3')];
+    expect([...costZeroPending(ops, new Set(['t1', 'e3']))]).toEqual(['p1']);
+    expect(costZeroPending(ops, new Set()).size).toBe(0);
+  });
+});
+
+describe('afterDragGuard: sürüklemenin ardından gelen tıklama kutuyu değiştirmez', () => {
+  it('sürükleme az önce bittiyse çağrı yutulur, değilse geçer', async () => {
+    await new Promise((r) => setTimeout(r, 320)); // modül yüklenmesinden beri 300 ms geçsin
+    const calls: boolean[] = [];
+    const guarded = afterDragGuard((v: boolean) => { calls.push(v); });
+    guarded(true);
+    markDragEnd();
+    guarded(false);
+    expect(calls).toEqual([true]);
+    await new Promise((r) => setTimeout(r, 320));
+    guarded(false);
+    expect(calls).toEqual([true, false]);
   });
 });

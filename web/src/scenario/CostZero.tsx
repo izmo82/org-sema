@@ -9,12 +9,13 @@ import { t } from '../i18n/tr.ts';
 import { costZeroEdit } from './costZero.ts';
 import { useScenario } from './ScenarioContext.tsx';
 
-export function CostZeroBox({ name, checked, onChange }: { name: string; checked: boolean; onChange: (on: boolean) => void }) {
+export function CostZeroBox({ name, checked, onChange, disabled }: { name: string; checked: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
   return (
     <Checkbox
       className="costzero-box"
       label={t('costZero.label')}
       checked={checked}
+      disabled={disabled}
       aria-label={t('costZero.labelFor', { name })}
       onChange={(e) => onChange(e.target.checked)}
     />

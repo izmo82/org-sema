@@ -30,6 +30,7 @@ import { reducedTransition, springs } from '../motion.ts';
 import { useSession } from '../session.tsx';
 import { ChangeList } from '../scenario/ChangeList.tsx';
 import { useCostZeroToggle } from '../scenario/CostZero.tsx';
+import { costZeroPending } from '../scenario/costZero.ts';
 import { paramsForYear } from '../scenario/data.ts';
 import { DiffStrip } from '../scenario/DiffStrip.tsx';
 import { describeOps } from '../scenario/model.ts';
@@ -231,6 +232,7 @@ function HospitalsScreen() {
   }, [view, sc.addOp, toast]);
 
   const toggleCostZero = useCostZeroToggle();
+  const costZeroBusy = useMemo(() => costZeroPending(sc.ops, sc.pending), [sc.ops, sc.pending]);
   const onCostZero = useCallback((p: Person, on: boolean) => {
     const name = `${p.firstName} ${p.lastName}`.trim();
     void toggleCostZero(p, on).then((ok) => { if (ok) toast.show(t(on ? 'costZero.on' : 'costZero.off', { name }), 'success'); });
@@ -247,8 +249,8 @@ function HospitalsScreen() {
   const ctxFor = useMemo(() => (hospitalId: Id): RosterCtx => ({
     hospitalId, canEdit, canMove, tones, hospitals: hospitalsById, livePayroll, kept, helpId, layoutTransition,
     enterTransition: enter, entering, onMove, onEffort: setEffortOf,
-    zeroed: zeroedMap, ...(canEdit ? { onCostZero } : {}),
-  }), [canEdit, canMove, tones, hospitalsById, livePayroll, kept, helpId, layoutTransition, enter, entering, onMove, zeroedMap, onCostZero]);
+    zeroed: zeroedMap, costZeroPending: costZeroBusy, ...(canEdit ? { onCostZero } : {}),
+  }), [canEdit, canMove, tones, hospitalsById, livePayroll, kept, helpId, layoutTransition, enter, entering, onMove, zeroedMap, costZeroBusy, onCostZero]);
   const ctxs = useMemo(() => new Map(order.map((id) => [id, ctxFor(id)])), [order, ctxFor]);
 
   // Telefonda gösterilen sütun: kaydırma konumundan; seçici kaydırır
