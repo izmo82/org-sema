@@ -263,6 +263,8 @@ test.describe('ARGE hastanesi ve hastane sırası, yönetici', () => {
     await expect(page.locator('.toast').filter({ hasText: `${fullName(p)}: efor ve ARGE kaydedildi.` })).toBeVisible();
     await expect.poll(async () => { const x = (await full(page)).people.find((y) => y.id === p.id)!; return { rdBp: x.rdBp, effort: x.effort }; })
       .toEqual({ rdBp: 4000, effort: [{ hospitalId: payroll.id, bp: 6000 }] });
+    // efor rozeti ARGE payını da yazar (son inceleme M1)
+    await expect(row.locator('.roster-share--rd')).toHaveText(/ARGE\s*%40/);
 
     await showColumn(page, info, o, tp.id);
     await expect.poll(() => rdOf(page, tp.id), { message: 'ARGE payı ARGE hastanesinde kişinin ARGE tutarı kadar artar' }).toBe(rdBefore + Math.round(annual * 0.4));

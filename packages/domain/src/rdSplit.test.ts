@@ -93,6 +93,15 @@ describe('effortSplit: ARGE payı ARGE hastanesine', () => {
     expect(effortSplit(org(['AH', 'KUH', 'TP'], 'TP', [f]), f, 123_457)).toEqual([{ hospitalId: 'TP', annual: 123_457 }]);
   });
 
+  it('ARGE hastanesi yokken ARGE %100, efor boş → tümü kadro hastanesinde (kişi hastane rakamlarından kaybolmaz)', () => {
+    const f = person('f', [], { rdBp: 10000, payrollHospitalId: 'KUH' });
+    const s = org(['AH', 'KUH', 'TP'], null, [f]);
+    expect(effortSplit(s, f, 123_457)).toEqual([{ hospitalId: 'KUH', annual: 123_457 }]);
+    const sum = summarize(s, costsOf({ f: 123_457 }));
+    expect(sum.byEffortHospital.get('KUH')).toEqual({ annual: 123_457, rdAnnual: 123_457 });
+    expect([...sum.byEffortHospital.values()].reduce((a, e) => a + e.annual, 0)).toBe(sum.total.annual);
+  });
+
   it('sıfır parçalar atılır', () => {
     const t = person('t', [['AH', 9999], ['KUH', 1]], { rdBp: 5000 });
     const out = effortSplit(org(['AH', 'KUH', 'TP'], 'TP', [t]), t, 100);

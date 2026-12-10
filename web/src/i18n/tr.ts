@@ -1291,6 +1291,7 @@ export const tr = {
   'rd.hospitalColHintOther': 'ARGE maliyeti ARGE hastanesine ({name}) yazılır; bu hastaneye ARGE payı düşmez.',
   'rd.headline': 'BT kadrosunda ARGE payı {pct}: {fte} kişi-yıl, {cost}.',
   'rd.chip': 'ARGE {pct}',
+  'rd.short': 'ARGE',
 
   // Excel satır hataları
   'importErr.required': 'Zorunlu alan boş.',

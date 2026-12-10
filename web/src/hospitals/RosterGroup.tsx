@@ -198,7 +198,8 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging, enter }: { row: 
   const moved = livePay !== undefined && livePay !== p.payrollHospitalId;
   const kept = ctx.kept.has(p.id);
   const zeroedAnnual = p.costZeroed ? ctx.zeroed?.get(p.id)?.annual : undefined;
-  const shares = row.served.map((s) => `${s.name} ${fmt.pct(s.bp)}`).join(', ');
+  // Efor rozeti ARGE payını da yazar (hastaneler + ARGE = %100; son inceleme M1)
+  const shares = [...row.served.map((s) => `${s.name} ${fmt.pct(s.bp)}`), ...(p.rdBp > 0 ? [t('rd.chip', { pct: fmt.pct(p.rdBp) })] : [])].join(', ');
   const effortItem: MenuItem = { key: 'effort', label: t('hospitals.effortAction'), icon: 'sliders', onSelect: () => ctx.onEffort(p.id) };
   const items: MenuItem[] = ctx.canEdit ? [moveItem(ctx, { kind: 'person', id: p.id }), effortItem] : ctx.liveEffort ? [effortItem] : [];
   const label = [t('hospitals.rowLabel', { name: full, title: p.title }), money(row.annual), custom ? t('hospitals.effortShares', { list: shares }) : '', moved ? t('diff.tag.moved') : '', kept ? t('hospitals.effortKept') : '', p.costZeroed ? t('costZero.badge') : '']
@@ -238,6 +239,12 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging, enter }: { row: 
                     <span className="roster-share__pct num">{fmt.pct(s.bp)}</span>
                   </span>
                 ))}
+                {p.rdBp > 0 && (
+                  <span className="roster-share roster-share--rd">
+                    <span className="roster-share__code">{t('rd.short')}</span>
+                    <span className="roster-share__pct num">{fmt.pct(p.rdBp)}</span>
+                  </span>
+                )}
               </span>
             )}
             {p.costZeroed && <CostZeroBadge />}

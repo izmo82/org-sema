@@ -76,6 +76,8 @@ export function buildOverview(s: OrgState, costs: CostMap | null, zeroedCostMap:
     // (`effortSplit`: ARGE parçası dahil, toplamı tam yıllık tutar).
     const served = new Set(p.effort.filter((e) => e.bp > 0).map((e) => e.hospitalId));
     if (rdH !== null && p.rdBp > 0) served.add(rdH);
+    // ARGE hastanesi yokken ARGE %100 ve eforu boş kişi: kadro hastanesinde (effortSplit ile aynı; son inceleme C1)
+    if (rdH === null && p.rdBp > 0 && served.size === 0) served.add(p.payrollHospitalId);
     const split = annual === null ? null : new Map(effortSplit(s, p, annual).map((x) => [x.hospitalId, x.annual]));
     for (const h of served) {
       const part = split === null ? null : split.get(h) ?? 0;

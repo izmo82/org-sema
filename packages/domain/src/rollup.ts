@@ -51,7 +51,10 @@ export function rdHospitalId(s: OrgState): Id | null {
  */
 export function effortSplit(s: OrgState, person: Person, annual: number): { hospitalId: Id; annual: number }[] {
   const ord = hospitalOrder(s);
-  const shares = [...person.effort].sort((a, b) => ord(a.hospitalId) - ord(b.hospitalId));
+  // ARGE'si olup hastane eforu boş kişi (ARGE %100): ARGE dışı kalan (ya da ARGE hastanesi yoksa tümü) kadro hastanesine;
+  // kişi hastane rakamlarından kaybolmaz, parçalar toplamı yine tam `annual` (son inceleme C1).
+  const own = [...person.effort].sort((a, b) => ord(a.hospitalId) - ord(b.hospitalId));
+  const shares = own.length === 0 && person.rdBp > 0 ? [{ hospitalId: person.payrollHospitalId, bp: 10000 }] : own;
   const rdH = person.rdBp > 0 ? rdHospitalId(s) : null;
   if (rdH === null) {
     const parts = splitByBp(annual, shares.map((e) => e.bp));

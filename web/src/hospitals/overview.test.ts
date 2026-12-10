@@ -279,3 +279,19 @@ describe('buildOverview: sıfırlanan maliyet (senaryoda çıkış)', () => {
     expect(buildOverview(s, costPeople(s, TEST_PARAMS), zeroedCosts(s, TEST_PARAMS)).zeroed).toBeNull();
   });
 });
+
+describe('ARGE %100, efor boş, ARGE hastanesi yok (son inceleme C1)', () => {
+  it('kişi kadro hastanesi sütununda; sütun toplamları satır toplamlarına eşit', () => {
+    const s = smallOrg();
+    const p = s.people.find((x) => x.active)!;
+    p.effort = [];
+    p.rdBp = 10000;
+    for (const h of s.hospitals) delete (h as { isRd?: boolean }).isRd;
+    const costs = costPeople(s, TEST_PARAMS);
+    const o = buildOverview(s, costs);
+    const sum = summarize(s, costs);
+    const colTotal = [...o.col.values()].reduce((a, c) => a + (c.annual ?? 0), 0);
+    expect(colTotal).toBe(sum.total.annual);
+    expect(o.col.get(p.payrollHospitalId)!.annual).toBe(sum.byEffortHospital.get(p.payrollHospitalId)!.annual);
+  });
+});
