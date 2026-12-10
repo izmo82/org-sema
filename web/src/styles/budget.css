@@ -247,3 +247,11 @@
   .pano-seg--hatched { background-image: repeating-linear-gradient(135deg, Canvas 0 2px, transparent 2px 6px); }
   .pano-bar:focus-visible, .pano-link:focus-visible { outline: 2px solid Highlight; box-shadow: none; }
 }
+
+/* parçalı çubuk (firma: OPEX ve CAPEX ayrı düğme) */
+.pano-bar--split { cursor: default; }
+.pano-bar--split:hover { background: none; }
+.pano-seg--button { min-width: 0.75rem; padding: 0; border: 0; cursor: pointer; }
+.pano-seg--button:hover { filter: brightness(1.15); }
+.pano-seg--button:focus-visible { outline: none; box-shadow: var(--focus-ring); position: relative; z-index: 1; }
+@media (forced-colors: active) { .pano-seg--button:focus-visible { outline: 2px solid Highlight; box-shadow: none; } }

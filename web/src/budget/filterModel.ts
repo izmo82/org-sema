@@ -5,7 +5,7 @@ import type { SortState } from '../components/sort.ts';
 import { foldTr } from '../chart/search.ts';
 
 /** Kalem bayrakları süzgeci. `excluded` bir kip anahtarıdır: yalnız çıkarılan kalemler; diğerleri birbirini daraltır. */
-export type BudgetFlag = 'allocated' | 'saving' | 'noVendor' | 'excluded';
+export type BudgetFlag = 'allocated' | 'saving' | 'noVendor' | 'excluded' | 'noTip1' | 'noTip2';
 
 export interface BudgetFilter {
   tip1: string[];
@@ -109,7 +109,10 @@ function matchRest(f: BudgetFilter, row: ViewRow): boolean {
   if (f.flags.includes('excluded') !== excluded) return false;
   if (f.flags.includes('allocated') && !it.allocation) return false;
   if (f.flags.includes('saving') && !it.saving) return false;
-  if (f.flags.includes('noVendor') && it.vendor !== null) return false;
+  // firması belirsiz: null ya da boş ad (pano aynı tanımı kullanır); boş kategori bayrakları panodaki "Kategorisiz" çubukları için
+  if (f.flags.includes('noVendor') && it.vendor !== null && it.vendor !== '') return false;
+  if (f.flags.includes('noTip1') && it.tip1 !== '') return false;
+  if (f.flags.includes('noTip2') && it.tip2 !== '') return false;
   const q = f.q === '' ? '' : foldQuery(f.q);
   if (q !== '') {
     const h = haystack(it);

@@ -1,6 +1,7 @@
 import { annual, dashboard, viewRows, type BudgetItem } from '@os/domain';
 import { describe, expect, it } from 'vitest';
-import { drillTo, hospitalBars, personnelPart, tiles, unknownVendorSplit, vendorTab } from './dashboardModel.ts';
+import { drillTo, hospitalBars, knownVendors, personnelPart, tiles, unknownVendorSplit } from './dashboardModel.ts';
+import { filteredTotal, listRows, matchItem } from './filterModel.ts';
 import type { PersonnelRow } from './personnel.ts';
 import { parseBudgetUrl } from './urlState.ts';
 
@@ -114,18 +115,71 @@ describe('drillTo', () => {
   });
 });
 
-describe('firma sekmesi', () => {
-  it('firmanın en çok harcanan türü; eşitlikte OPEX', () => {
-    const rows = viewRows(ITEMS, [], false);
-    expect(vendorTab(rows, 'Turkcell')).toBe('capex');
-    expect(vendorTab(rows, 'Cisco')).toBe('capex');
-    expect(vendorTab(rows, 'Yok')).toBe('opex');
-    expect(vendorTab(rows, null)).toBe('opex');
+describe('firma ve belirsiz firma', () => {
+  it('firması belirsiz = null ya da boş dize; türlere ayrılır', () => {
+    const rows = viewRows([...ITEMS, item({ id: 'c3', kind: 'capex', vendor: null, monthly: flat(9_000) }),
+      item({ id: 'o9', kind: 'opex', vendor: '', monthly: flat(1_000) })], [], false);
+    expect(unknownVendorSplit(rows)).toEqual({ opex: 72_000, capex: 108_000 });
   });
-  it('firması belirsiz tutar türlere ayrılır', () => {
-    const rows = viewRows([...ITEMS, item({ id: 'c3', kind: 'capex', vendor: null, monthly: flat(9_000) })], [], false);
-    expect(unknownVendorSplit(rows)).toEqual({ opex: 60_000, capex: 108_000 });
-    expect(vendorTab(rows, null)).toBe('capex');
+  it('knownVendors boş adlı firmayı almaz ve en çok N tutar', () => {
+    const rows = viewRows([...ITEMS, item({ id: 'o9', vendor: '', monthly: flat(99_000) })], [], false);
+    const d = dashboard(rows, { topN: 10, vendorTopN: 11 });
+    expect(knownVendors(d, 2)).toHaveLength(2);
+    expect(knownVendors(d, 10).some((r) => r.key === '')).toBe(false);
+  });
+});
+
+describe('kategorisiz çubuk', () => {
+  it('boş Tip 1 / Tip 2 yalnız boş kategorili kalemlere iner (bayrak, dönüşümlü)', () => {
+    const a = parseBudgetUrl(drillTo('tip1', '', { hospitalIds: ['A'] }));
+    expect(a.tab).toBe('opex');
+    expect(a.filter.tip1).toEqual([]);
+    expect(a.filter.flags).toEqual(['noTip1']);
+    expect(a.hospitalIds).toEqual(['A']);
+    const b = parseBudgetUrl(drillTo('tip2', '', { hospitalIds: [] }));
+    expect(b.tab).toBe('capex');
+    expect(b.filter.flags).toEqual(['noTip2']);
+  });
+});
+
+/** Çubuğun tıklanınca indiği listenin süzülmüş toplamı: adresi çözüp liste modeliyle hesaplar. */
+function landing(items: BudgetItem[], url: string): number {
+  const s = parseBudgetUrl(url);
+  if (s.tab !== 'opex' && s.tab !== 'capex') throw new Error('liste sekmesi değil');
+  const shown = listRows(items, s.tab, s.hospitalIds).filter((r) => matchItem(s.filter, r));
+  return filteredTotal(shown).annual;
+}
+
+describe('çubuk değeri = indiği listenin toplamı (tasarruf kapalı)', () => {
+  const all = [
+    ...ITEMS,
+    item({ id: 'o5', kind: 'opex', name: 'Kategorisiz', tip1: '', vendor: 'Turkcell', monthly: flat(2_000), hospitalId: 'B' }),
+    item({ id: 'c4', kind: 'capex', name: 'Kategorisiz C', tip2: '', vendor: null, monthly: flat(3_000), hospitalId: 'A' }),
+    item({ id: 'o6', kind: 'opex', name: 'Boş firma', vendor: '', monthly: flat(700), hospitalId: 'A' }),
+    item({ id: 'c5', kind: 'capex', name: 'Turkcell donanım', vendor: 'Turkcell', monthly: flat(4_000), hospitalId: 'T',
+      allocation: [{ hospitalId: 'B', bp: 2500 }, { hospitalId: 'T', bp: 7500 }] }),
+    item({ id: 'x', amountSource: 'excluded', vendor: 'Turkcell', monthly: flat(50_000) }),
+  ];
+  for (const sel of [[], ['A'], ['T'], ['B', 'T']] as string[][]) {
+    it(`hastane seçimi [${sel.join(',')}]`, () => {
+      const rows = viewRows(all, sel, false);
+      const d = dashboard(rows, { topN: 10, vendorTopN: 11 });
+      for (const r of d.byTip1) expect(landing(all, drillTo('tip1', r.key, { hospitalIds: sel })), `tip1 ${r.key}`).toBe(r.total);
+      for (const r of d.byTip2) expect(landing(all, drillTo('tip2', r.key, { hospitalIds: sel })), `tip2 ${r.key}`).toBe(r.total);
+      for (const r of knownVendors(d, 10)) {
+        expect(landing(all, drillTo('vendor', r.key, { hospitalIds: sel, tab: 'opex' })), `${r.key} opex`).toBe(r.opex);
+        expect(landing(all, drillTo('vendor', r.key, { hospitalIds: sel, tab: 'capex' })), `${r.key} capex`).toBe(r.capex);
+        expect(r.opex + r.capex).toBe(r.total);
+      }
+      const u = unknownVendorSplit(rows);
+      expect(landing(all, drillTo('vendor', null, { hospitalIds: sel, tab: 'opex' }))).toBe(u.opex);
+      expect(landing(all, drillTo('vendor', null, { hospitalIds: sel, tab: 'capex' }))).toBe(u.capex);
+    });
+  }
+  it('kategorisiz çubuklar (boş anahtar) listeyle uyuşur ve boş etiketli çubuk gerçekten var', () => {
+    const d = dashboard(viewRows(all, ['A'], false), { topN: 10, vendorTopN: 11 });
+    expect(d.byTip2.some((r) => r.key === '')).toBe(true);
+    expect(d.byTip2.find((r) => r.key === '')!.total).toBe(36_000);
   });
 });
 

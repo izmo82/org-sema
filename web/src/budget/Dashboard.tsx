@@ -3,15 +3,15 @@
 // çıkar ve bütün kutu ve grafikleri değiştirir (boolean; tutar taşımaz). Hastane başına çubuk yalnız "Tümü" seçiliyken.
 // Personel kutusu: yükleme hatasında hata ve "Yeniden dene" (noPersonnel yalnız veri yüklendi ve parametre yokken).
 import { dashboard, viewRows, type BudgetItem, type BudgetKind, type Hospital, type Id } from '@os/domain';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Empty, Switch, TableWrap } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { fmt, formatPercentTR, parsePercentTR, rdPct, fte } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { useSession } from '../session.tsx';
-import { BarRows, Legend, MonthlyColumns, type BarRowData } from './Bars.tsx';
+import { BarRows, Legend, MonthlyColumns, type BarRowData, type BarSegment } from './Bars.tsx';
 import {
-  drillTo, hospitalBars, personnelPart, tiles, unknownVendorSplit, vendorTab, type PersonnelPart, type Tile,
+  drillTo, hospitalBars, knownVendors, personnelPart, tiles, unknownVendorSplit, type PersonnelPart, type Tile,
 } from './dashboardModel.ts';
 import type { PersonnelRow } from './personnel.ts';
 import { budgetUrl } from './urlState.ts';
@@ -40,7 +40,7 @@ export function Dashboard({ year, items, hospitals, hospitalIds, personnel, hasV
   const row = personnel.kind === 'ok' ? personnel.row : null;
   const part = useMemo(() => personnelPart(row, hospitalIds), [row, hospitalIds]);
   const viewRowsList = useMemo(() => viewRows(items, hospitalIds, savingsOn), [items, hospitalIds, savingsOn]);
-  const d = useMemo(() => dashboard(viewRowsList, { topN: 10, vendorTopN: 10 }), [viewRowsList]);
+  const d = useMemo(() => dashboard(viewRowsList, { topN: 10, vendorTopN: 11 }), [viewRowsList]);
   const names = useMemo(() => new Map(hospitals.map((h) => [h.id, h.name])), [hospitals]);
   const hasTarget = d.savingTarget > 0;
   // hedef yokken (ör. seçim değişti) anahtar kapalı sayılır; zaten hiçbir tutar kesilmemiştir
@@ -64,34 +64,39 @@ export function Dashboard({ year, items, hospitals, hospitalIds, personnel, hasV
   const tipRows = (kind: 'tip1' | 'tip2'): BarRowData[] =>
     (kind === 'tip1' ? d.byTip1 : d.byTip2).map((r) => ({
       key: r.key,
-      label: r.key || t('budget.unknownVendor'),
+      label: r.key || t('budget.uncategorized'),
       segments: [{ color: kind === 'tip1' ? 'opex' : 'capex', value: r.total }],
       total: r.total,
-      name: barName(r.key, r.total),
+      name: barName(r.key || t('budget.uncategorized'), r.total),
       onActivate: go(drillTo(kind, r.key, { hospitalIds })),
     }));
 
-  const vendorRows: BarRowData[] = d.byVendor.map((r) => ({
+  // Firma çubuğu iki parçadır (OPEX, CAPEX); her parça kendi türünün listesine gider ve tutarı o listenin toplamıdır
+  const vendorParts = (vendor: string | null, name: string, opex: number, capex: number): BarSegment[] => ([
+    ['opex', opex], ['capex', capex],
+  ] as const).map(([kind, value]) => ({
+    color: kind,
+    value,
+    name: t('budget.pano.barVendorPart', { name, kind: t(`budget.tab.${kind}`), amount: fmt.money(value) }),
+    onActivate: go(drillTo('vendor', vendor, { hospitalIds, tab: kind })),
+  }));
+  const vendorRows: BarRowData[] = knownVendors(d, 10).map((r) => ({
     key: `v:${r.key}`,
     label: r.key,
-    segments: [{ color: 'opex', value: r.opex }, { color: 'capex', value: r.capex }],
+    segments: vendorParts(r.key, r.key, r.opex, r.capex),
     total: r.total,
-    name: t('budget.pano.barVendor', { name: r.key, amount: fmt.money(r.total), opex: fmt.money(r.opex), capex: fmt.money(r.capex) }),
-    onActivate: go(drillTo('vendor', r.key, { hospitalIds, tab: vendorTab(viewRowsList, r.key) })),
+    name: barName(r.key, r.total),
   }));
-  if (d.unknownVendor > 0) {
-    const split = unknownVendorSplit(viewRowsList);
+  const unknown = unknownVendorSplit(viewRowsList);
+  if (unknown.opex + unknown.capex > 0) {
+    const unknownName = `${t('budget.unknownVendor')} (${t('budget.pano.unknownVendorNote')})`;
     vendorRows.push({
       key: 'v:unknown',
       label: t('budget.unknownVendor'),
       note: t('budget.pano.unknownVendorNote'),
-      segments: [{ color: 'opex', value: split.opex }, { color: 'capex', value: split.capex }],
-      total: d.unknownVendor,
-      name: t('budget.pano.barVendor', {
-        name: `${t('budget.unknownVendor')} (${t('budget.pano.unknownVendorNote')})`,
-        amount: fmt.money(d.unknownVendor), opex: fmt.money(split.opex), capex: fmt.money(split.capex),
-      }),
-      onActivate: go(drillTo('vendor', null, { hospitalIds, tab: vendorTab(viewRowsList, null) })),
+      segments: vendorParts(null, unknownName, unknown.opex, unknown.capex),
+      total: unknown.opex + unknown.capex,
+      name: barName(unknownName, unknown.opex + unknown.capex),
     });
   }
 
@@ -306,7 +311,13 @@ function RaiseField({ year, value }: { year: number; value: number }) {
   const writes = useBudgetWrites(year);
   const [text, setText] = useState(() => formatPercentTR(value));
   const [invalid, setInvalid] = useState(false);
-  useEffect(() => { setText(formatPercentTR(value)); setInvalid(false); }, [value]);
+  const input = useRef<HTMLInputElement>(null);
+  // arka plan yenilemesi odaktaki taslağı ezmez
+  useEffect(() => {
+    if (document.activeElement === input.current) return;
+    setText(formatPercentTR(value));
+    setInvalid(false);
+  }, [value]);
   const commit = async () => {
     if (writes.busy) return;
     const v = parsePercentTR(text);
@@ -324,6 +335,7 @@ function RaiseField({ year, value }: { year: number; value: number }) {
         <span className="pct-field__unit" aria-hidden="true">{t('scenario.raiseUnit')}</span>
         <input
           id={id}
+          ref={input}
           className="pct-field__input num"
           inputMode="decimal"
           autoComplete="off"

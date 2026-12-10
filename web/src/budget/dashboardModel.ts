@@ -1,6 +1,6 @@
 // Pano hesapları (tasarım 12.1): sayı kutuları, çubuktan listeye gitme adresleri ve hastane başına yığılmış çubuk.
 // Saf mantık; tutarlar kuruş tamsayı ve yalnız bellekte (URL'ye hiçbir tutar yazılmaz).
-import { annual, hospitalFlows, type BudgetItem, type BudgetKind, type Dashboard, type Hospital, type Id, type ViewRow } from '@os/domain';
+import { annual, hospitalFlows, type BudgetItem, type BudgetKind, type Dashboard, type DashRow, type Hospital, type Id, type ViewRow } from '@os/domain';
 import { emptyFilter } from './filterModel.ts';
 import type { PersonnelRow } from './personnel.ts';
 import { budgetUrl } from './urlState.ts';
@@ -59,10 +59,13 @@ export function drillTo(kind: 'tip1' | 'tip2' | 'vendor' | 'item', value: string
   const filter = emptyFilter();
   switch (kind) {
     case 'tip1':
-      if (value !== null) filter.tip1 = [value];
+      // boş kategori: değer süzgeci '' yazamaz, bayrak yalnız boş kategorili kalemleri getirir
+      if (value) filter.tip1 = [value];
+      else filter.flags = ['noTip1'];
       return budgetUrl({ tab: 'opex', hospitalIds, filter });
     case 'tip2':
-      if (value !== null) filter.tip2 = [value];
+      if (value) filter.tip2 = [value];
+      else filter.flags = ['noTip2'];
       return budgetUrl({ tab: 'capex', hospitalIds, filter });
     case 'vendor':
       if (value === null) filter.flags = ['noVendor'];
@@ -73,18 +76,19 @@ export function drillTo(kind: 'tip1' | 'tip2' | 'vendor' | 'item', value: string
   }
 }
 
-/** Firmanın (null = firması belirsiz) en çok harcanan türü; eşitlikte OPEX. */
-export function vendorTab(rows: readonly ViewRow[], vendor: string | null): BudgetKind {
-  const split = { opex: 0, capex: 0 };
-  for (const r of rows) if (r.item.vendor === vendor) split[r.item.kind] += annual(r.monthly);
-  return split.capex > split.opex ? 'capex' : 'opex';
-}
+/** Firması belirsiz: `null` ya da boş dize (etki alanı yalnız null'u böyle sayar; boş ad ayrı grup olurdu, burada birleşir). */
+export const isUnknownVendor = (v: string | null): boolean => v === null || v === '';
 
-/** "Firması belirsiz" tutarın türe göre ayrımı. */
+/** "Firması belirsiz" tutarın türe göre ayrımı (liste `noVendor` bayrağıyla aynı tanım). */
 export function unknownVendorSplit(rows: readonly ViewRow[]): { opex: number; capex: number } {
   const split = { opex: 0, capex: 0 };
-  for (const r of rows) if (r.item.vendor === null) split[r.item.kind] += annual(r.monthly);
+  for (const r of rows) if (isUnknownVendor(r.item.vendor)) split[r.item.kind] += annual(r.monthly);
   return split;
+}
+
+/** İlk N firma; boş adlı grup (belirsiz firma) çubuğa girmez. `d` en az N + 1 firmayla üretilmiş olmalı. */
+export function knownVendors(d: Dashboard, topN: number): DashRow[] {
+  return d.byVendor.filter((r) => r.key !== '').slice(0, topN);
 }
 
 export interface KindPart { own: number; incoming: number }

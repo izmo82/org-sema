@@ -10,6 +10,9 @@ export interface BarSegment {
   value: number;
   /** Dağıtımdan gelen pay: desenle (tarama) ayrılır, yalnız renkle değil. */
   hatched?: boolean;
+  /** Parçalı çubuk: parça kendi düğmesidir (adı "<ad> · <tür>: <tam tutar>"), kendi listesine gider. */
+  name?: string;
+  onActivate?: () => void;
 }
 
 export interface BarRowData {
@@ -19,11 +22,12 @@ export interface BarRowData {
   note?: string;
   segments: BarSegment[];
   total: number;
-  /** Erişilebilir ad: "<ad>: <tam tutar>" (+ ayrıntı). */
+  /** Erişilebilir ad: "<ad>: <tam tutar>" (+ ayrıntı). Parçalı çubukta yalnız etiket. */
   name: string;
   /** Hover ipucu: tam tutar. */
   title?: string;
-  onActivate: () => void;
+  /** Yoksa çubuk parçalıdır: her parçanın kendi düğmesi vardır. */
+  onActivate?: () => void;
 }
 
 /** Yatay çubuk listesi; genişlik, listedeki en büyük toplama göre. */
@@ -31,26 +35,40 @@ export function BarRows({ rows, label }: { rows: readonly BarRowData[]; label: s
   const max = rows.reduce((m, r) => Math.max(m, r.total), 0);
   return (
     <ul className="pano-bars" aria-label={label}>
-      {rows.map((r) => (
-        <li key={r.key}>
-          <button type="button" className="pano-bar" aria-label={r.name} title={r.title ?? fmt.money(r.total)} onClick={r.onActivate}>
-            <span className="pano-bar__label" aria-hidden="true">
-              {r.label}
-              {r.note && <span className="pano-bar__note">{r.note}</span>}
-            </span>
-            <span className="pano-bar__track" aria-hidden="true">
-              {r.segments.filter((s) => s.value > 0).map((s, i) => (
-                <span
-                  key={i}
-                  className={`pano-seg pano-seg--${s.color}${s.hatched ? ' pano-seg--hatched' : ''}`}
-                  style={{ width: `${max > 0 ? Math.max(0, (s.value / max) * 100) : 0}%` }}
-                />
-              ))}
-            </span>
-            <span className="pano-bar__value" aria-hidden="true">{fmt.moneyCompact(r.total)}</span>
-          </button>
-        </li>
-      ))}
+      {rows.map((r) => {
+        const segs = r.segments.filter((s) => s.value > 0);
+        const track = (
+          <span className="pano-bar__track" aria-hidden={r.onActivate ? true : undefined}>
+            {segs.map((s, i) => {
+              const cls = `pano-seg pano-seg--${s.color}${s.hatched ? ' pano-seg--hatched' : ''}`;
+              const style = { width: `${max > 0 ? Math.max(0, (s.value / max) * 100) : 0}%` };
+              return s.onActivate
+                ? <button key={i} type="button" className={`${cls} pano-seg--button`} style={style} aria-label={s.name} title={s.name} onClick={s.onActivate} />
+                : <span key={i} className={cls} style={style} />;
+            })}
+          </span>
+        );
+        const labelEl = (
+          <span className="pano-bar__label" aria-hidden={r.onActivate ? true : undefined}>
+            {r.label}
+            {r.note && <span className="pano-bar__note">{r.note}</span>}
+          </span>
+        );
+        const value = <span className="pano-bar__value" aria-hidden={r.onActivate ? true : undefined}>{fmt.moneyCompact(r.total)}</span>;
+        return (
+          <li key={r.key}>
+            {r.onActivate ? (
+              <button type="button" className="pano-bar" aria-label={r.name} title={r.title ?? fmt.money(r.total)} onClick={r.onActivate}>
+                {labelEl}{track}{value}
+              </button>
+            ) : (
+              <div className="pano-bar pano-bar--split" role="group" aria-label={r.name} title={r.title ?? fmt.money(r.total)}>
+                {labelEl}{track}{value}
+              </div>
+            )}
+          </li>
+        );
+      })}
     </ul>
   );
 }

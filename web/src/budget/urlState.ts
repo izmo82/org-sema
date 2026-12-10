@@ -14,7 +14,7 @@ export interface BudgetUrlState {
 }
 
 const CURRENCIES: readonly Currency[] = ['TRY', 'USD', 'EUR', 'GBP'];
-const FLAGS: readonly BudgetFlag[] = ['allocated', 'saving', 'noVendor', 'excluded'];
+const FLAGS: readonly BudgetFlag[] = ['allocated', 'saving', 'noVendor', 'excluded', 'noTip1', 'noTip2'];
 
 /** Çok değerli dize anahtarları (süzgeç alanı → URL anahtarı). */
 const LIST_KEYS = [

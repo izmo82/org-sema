@@ -21,6 +21,7 @@ const FACET_LABEL: Record<FacetKey, TrKey> = {
 const FLAGS: readonly BudgetFlag[] = ['allocated', 'saving', 'noVendor', 'excluded'];
 const FLAG_LABEL: Record<BudgetFlag, TrKey> = {
   allocated: 'budget.flag.allocated', saving: 'budget.flag.saving', noVendor: 'budget.flag.noVendor', excluded: 'budget.flag.excluded',
+  noTip1: 'budget.flag.noTip1', noTip2: 'budget.flag.noTip2',
 };
 
 function FilterMenu({ label, count, onClear, children }: { label: string; count: number; onClear: () => void; children: ReactNode }) {
