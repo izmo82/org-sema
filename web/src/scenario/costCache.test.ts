@@ -44,3 +44,13 @@ describe('maliyet önbelleği (ücret girdisi başına bir kez hesap)', () => {
     expect(a).not.toEqual(b);
   });
 });
+
+describe('maliyet önbelleği: maliyeti sıfırlanan kişi', () => {
+  it('costPeople ile birebir aynı (bayraklı kişi 0)', () => {
+    const { state } = applyOps(largeOrg(), [{ id: 'z', createdAt: '', createdBy: 'u', body: { kind: 'setCostZero', personId: largeOrg().people.find((p) => p.active)!.id, on: true } }]);
+    const cache = createCostCache();
+    const c = cache(state, P);
+    expect(c).toEqual(costPeople(state, P));
+    expect(c.get(state.people.find((p) => p.costZeroed)!.id)!.annual).toBe(0);
+  });
+});

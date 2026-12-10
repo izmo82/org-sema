@@ -27,6 +27,7 @@ export function createCostCache(): CostCache {
     const out: CostMap = new Map();
     for (const p of s.people) {
       if (!p.active) continue;
+      if (p.costZeroed) { out.set(p.id, { months: null, annual: 0, monthlyAvg: 0 }); continue; }
       const key = `${pid}|${raisePct ?? 0}|${p.payType}|${p.payAmount}|${p.sgkIncentive ? 1 : 0}`;
       let c = store.get(key);
       if (!c) {

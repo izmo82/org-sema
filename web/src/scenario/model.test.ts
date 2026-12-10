@@ -328,3 +328,17 @@ describe('commitOnce: onay eski sürümde yeniden denenmez', () => {
     expect(refetched).toBe(0);
   });
 });
+
+describe('describeOps: maliyeti sıfırla', () => {
+  const live = smallOrg();
+  live.people.find((p) => p.id === 'p3')!.firstName = 'Ayşe';
+  live.people.find((p) => p.id === 'p3')!.lastName = 'kaya';
+  it('açma ve kapama ayrı girdi (costZeroOn / costZeroOff)', () => {
+    const rows = describeOps(live, [
+      op('a', { kind: 'setCostZero', personId: 'p3', on: true }),
+      op('b', { kind: 'setCostZero', personId: 'p3', on: false }),
+    ]);
+    expect(rows[0]).toEqual({ opId: 'a', kind: 'setCostZero', variant: 'costZeroOn', text: 'Ayşe K.: maliyet sıfırlandı (çıkış)', focus: 'per:p3' });
+    expect(rows[1]).toMatchObject({ variant: 'costZeroOff', text: 'Ayşe K.: maliyet sıfırlama geri alındı' });
+  });
+});

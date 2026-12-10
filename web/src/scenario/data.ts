@@ -2,7 +2,7 @@
 // (canlı ya da senaryo) maliyet özeti. Maliyetler istemcide, ortak önbellekle hesaplanır; hiçbir değer tarayıcı
 // deposuna, URL'ye ya da günlüğe yazılmaz (react-query önbelleği yalnız bellekte).
 import type { PayrollParams } from '@os/cost';
-import { applyOps, diffSummaries, summarize, type CostMap, type OpResult, type OrgState, type ScenarioOp, type Summary, type SummaryDiff } from '@os/domain';
+import { applyOps, diffSummaries, finalizeForApproval, summarize, zeroedCosts, type CostMap, type OpResult, type OrgState, type ScenarioOp, type Summary, type SummaryDiff } from '@os/domain';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api.ts';
 import { pickPayrollParams, type ParamsRow } from '../chart/payrollYear.ts';
@@ -116,7 +116,8 @@ export function approveSummary(
   ops: ScenarioOp[],
 ): ApproveSummary | null {
   const before = liveSide(live, rows).summary;
-  const after = liveSide(applyOps(live, ops).state, rows).summary;
+  // Onay bayraklı kişileri removePerson gibi çıkarır (sunucu finalizeForApproval ile aynı).
+  const after = liveSide(finalizeForApproval(applyOps(live, ops).state), rows).summary;
   if (!before || !after) return null;
   const applied = diffSummaries(before, after);
   if (!approvedCostDiffers(rows, meta)) return { applied, projection: null };
@@ -130,7 +131,7 @@ export function withCosts(state: OrgState, results: OpResult[], params: PayrollP
   if (!params) return { state, results, costs: null, summary: null, paramsYear, raisePct };
   try {
     const costs = costCache(state, params, raisePct || undefined);
-    return { state, results, costs, summary: summarize(state, costs), paramsYear, raisePct };
+    return { state, results, costs, summary: summarize(state, costs, zeroedCosts(state, params, raisePct || undefined)), paramsYear, raisePct };
   } catch {
     // tutar ya da kişi bilgisi hata metnine/günlüğe yazılmaz
     return { state, results, costs: null, summary: null, paramsYear, raisePct };

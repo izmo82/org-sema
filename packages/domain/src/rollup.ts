@@ -19,6 +19,9 @@ export interface Summary {
   byUnit: Map<Id, Rollup>;
   byPayrollHospital: Map<Id, Rollup>;
   byEffortHospital: Map<Id, { annual: number; rdAnnual: number }>;
+  /** Maliyeti sıfırlanan kişilerin özgün tutarı, efor payıyla hastaneye bölünmüş (toplamlara dahil değil). */
+  zeroedByHospital: Map<Id, number>;
+  zeroedTotal: number;
 }
 
 /** Hastane sırası (state.hospitals); bilinmeyen hastane sona. */
@@ -69,7 +72,7 @@ function rollupOf(s: OrgState, costs: CostMap, people: Person[], splits: Map<Id,
 }
 
 /** Maliyeti olan (aktif) kişiler üzerinden toplamlar. Para: kuruş, her bölme tam toplanır. */
-export function summarize(s: OrgState, costs: CostMap): Summary {
+export function summarize(s: OrgState, costs: CostMap, zeroed?: CostMap): Summary {
   const people = s.people.filter((p) => costs.has(p.id));
   const splits = new Map(people.map((p) => [p.id, effortSplit(s, p, costs.get(p.id)!.annual)]));
   const group = (match: (p: Person) => boolean) => rollupOf(s, costs, people.filter(match), splits);
@@ -91,11 +94,24 @@ export function summarize(s: OrgState, costs: CostMap): Summary {
     }
   }
 
+  const zeroedByHospital = new Map<Id, number>();
+  let zeroedTotal = 0;
+  if (zeroed) {
+    for (const p of s.people) {
+      const z = zeroed.get(p.id);
+      if (!p.active || !p.costZeroed || !z) continue;
+      zeroedTotal += z.annual;
+      for (const part of effortSplit(s, p, z.annual)) zeroedByHospital.set(part.hospitalId, (zeroedByHospital.get(part.hospitalId) ?? 0) + part.annual);
+    }
+  }
+
   return {
     total: group(() => true),
     byDepartment: new Map(s.departments.map((d) => [d.id, group((p) => p.departmentId === d.id)])),
     byUnit: new Map(s.units.map((u) => [u.id, group((p) => p.unitId === u.id)])),
     byPayrollHospital: new Map(s.hospitals.map((h) => [h.id, group((p) => p.payrollHospitalId === h.id)])),
     byEffortHospital,
+    zeroedByHospital,
+    zeroedTotal,
   };
 }

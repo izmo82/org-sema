@@ -611,6 +611,8 @@ export const tr = {
   'change.noManager': 'yöneticisiz',
   'change.addPerson': 'Yeni kişi: {person} · {to}',
   'change.removePerson': 'Ayrılış: {person} · {from}',
+  'change.costZeroOn': '{person}: maliyet sıfırlandı (çıkış)',
+  'change.costZeroOff': '{person}: maliyet sıfırlama geri alındı',
   'change.moveUnit': '{unit} · {from} → {to}',
   'change.addUnit': 'Yeni birim: {unit} · {to}',
   'change.removeUnit': 'Birim kaldırıldı: {unit}',
