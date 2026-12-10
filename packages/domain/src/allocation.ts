@@ -1,5 +1,5 @@
 import type { CostMap } from './costs.ts';
-import { effortSplit, hospitalOrder } from './rollup.ts';
+import { effortSplit, hospitalOrder, rdAnnualOf, rdHospitalId } from './rollup.ts';
 import type { Id, OrgState, Person } from './types.ts';
 
 export interface AllocationRow { departmentId: Id; unitId: Id | null; targetHospitalId: Id; annual: number }
@@ -27,8 +27,10 @@ export function isUndistributable(p: Person, sourceHospitalId: Id): boolean {
 
 /**
  * Tek seviyeli maliyet dağıtımı: kaynak hastane kadrosundaki (aktif) kişilerin maliyeti
- * eforlarına göre bölünür. Kaynağın kendi payı `retained`; eforu yalnız kaynakta olan (ya da
+ * eforlarına göre bölünür (`effortSplit`). Kaynağın kendi payı `retained`; eforu yalnız kaynakta olan (ya da
  * boş) kişinin tümü `undistributable`. total = retained + undistributable + Σrows.
+ * ARGE hastanesi varsa (2026-12-10): kişinin ARGE parçası ARGE hastanesi satırına gider (kaynak ARGE hastanesiyse
+ * `retained`); dağıtılamayan kişide yalnız ARGE dışı tutar `undistributable` olur.
  */
 export function allocate(
   s: OrgState,
@@ -37,6 +39,7 @@ export function allocate(
   filter?: AllocationFilter,
 ): Allocation {
   const hOrd = hospitalOrder(s);
+  const rdH = rdHospitalId(s);
   const dOrd = new Map(s.departments.map((d, i) => [d.id, i]));
   const uOrd = new Map(s.units.map((u, i) => [u.id, i]));
   let total = 0;
@@ -48,21 +51,24 @@ export function allocate(
     const c = costs.get(p.id);
     if (!c || !inAllocationScope(p, costs, sourceHospitalId, filter)) continue;
     total += c.annual;
+    const add = (hospitalId: Id, annual: number) => {
+      if (hospitalId === sourceHospitalId) {
+        retained += annual;
+        return;
+      }
+      if (annual === 0) return;
+      const key = `${p.departmentId}\u0000${p.unitId ?? ''}\u0000${hospitalId}`;
+      const row = agg.get(key);
+      if (row) row.annual += annual;
+      else agg.set(key, { departmentId: p.departmentId, unitId: p.unitId, targetHospitalId: hospitalId, annual });
+    };
     if (isUndistributable(p, sourceHospitalId)) {
-      undistributable += c.annual;
+      const rd = rdH !== null ? rdAnnualOf(c.annual, p.rdBp) : 0;
+      undistributable += c.annual - rd;
+      if (rd > 0) add(rdH!, rd);
       continue;
     }
-    for (const part of effortSplit(s, p, c.annual)) {
-      if (part.hospitalId === sourceHospitalId) {
-        retained += part.annual;
-        continue;
-      }
-      if (part.annual === 0) continue;
-      const key = `${p.departmentId}\u0000${p.unitId ?? ''}\u0000${part.hospitalId}`;
-      const row = agg.get(key);
-      if (row) row.annual += part.annual;
-      else agg.set(key, { departmentId: p.departmentId, unitId: p.unitId, targetHospitalId: part.hospitalId, annual: part.annual });
-    }
+    for (const part of effortSplit(s, p, c.annual)) add(part.hospitalId, part.annual);
   }
 
   const rows = [...agg.values()].sort(

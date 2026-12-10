@@ -540,3 +540,172 @@ describe('ayrılış tarihi sınırları ve saklama saati (F-A3)', () => {
     expect((await db.query('select first_name from people where id = $1', [dilara.id])).rows[0].first_name).toBe('Silinmiş');
   });
 });
+
+// ---- ARGE payı Teknopark'ta (2026-12-10): hastane sırası, ARGE hastanesi işareti, canlı efor ----
+
+/** Küçük tohumda tek hastane var: iki hastane daha eklenir (H2, H3). Sürüm 3 olur. */
+async function threeHospitals(): Promise<string[]> {
+  for (const [code, sortOrder] of [['H2', 2], ['H3', 3]] as const) {
+    const r = await send('POST', '/api/hospitals', { code, name: `Hastane ${code}`, isDistributor: false, sortOrder });
+    expect(r.statusCode).toBe(201);
+  }
+  return (await getOrg(t.app, admin)).hospitals.map((h) => h.id);
+}
+
+describe('PUT /api/hospitals/order', () => {
+  it('tam permütasyon 200 { version }; GET /api/org yeni sırada (sortOrder 0..n-1); denetim hospital.reorder', async () => {
+    const ids = await threeHospitals();
+    const want = [ids[2]!, ids[0]!, ids[1]!];
+    const r = await send('PUT', '/api/hospitals/order', { ids: want });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ version: 4 });
+    expect(r.headers['cache-control']).toBe('no-store');
+    const s = await getOrg(t.app, user);
+    expect(s.hospitals.map((h) => h.id)).toEqual(want);
+    expect(s.hospitals.map((h) => h.sortOrder)).toEqual([0, 1, 2]);
+    const rows = await auditRows(db, 'hospital.reorder');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.actor_id).toBe(admin.userId);
+    expect(rows[0]!.detail).toEqual({ before: ids, after: want });
+  });
+
+  it('eksik, fazla, tekrarlı ya da biçimsiz kimlik 400; hiçbir şey yazılmaz', async () => {
+    const ids = await threeHospitals();
+    const v = await version();
+    for (const bad of [
+      [ids[0]!, ids[1]!],
+      [...ids, randomUUID()],
+      [ids[0]!, ids[1]!, ids[1]!],
+      [ids[0]!, ids[1]!, randomUUID()],
+      [ids[0]!, ids[1]!, 'x'],
+      [],
+    ]) {
+      const r = await send('PUT', '/api/hospitals/order', { ids: bad });
+      expect(r.statusCode).toBe(400);
+    }
+    expect((await send('PUT', '/api/hospitals/order', { ids, extra: 1 })).statusCode).toBe(400);
+    const r = await send('PUT', '/api/hospitals/order', { ids: [ids[0]!, ids[1]!, ids[1]!] });
+    expect(r.json()).toEqual({ error: 'invalidOrder' });
+    expect(await version()).toBe(v);
+    expect(await auditRows(db, 'hospital.reorder')).toHaveLength(0);
+  });
+
+  it('user 403; CSRF yok 403', async () => {
+    const ids = await threeHospitals();
+    const v = await version();
+    expect((await send('PUT', '/api/hospitals/order', { ids: [...ids].reverse() }, user)).statusCode).toBe(403);
+    const r = await t.app.inject({ method: 'PUT', url: '/api/hospitals/order', headers: { cookie: admin.cookie, origin: TEST_ORIGIN }, payload: { ids: [...ids].reverse() } });
+    expect(r.statusCode).toBe(403);
+    expect(await version()).toBe(v);
+  });
+});
+
+describe('ARGE hastanesi işareti (isRd)', () => {
+  const rdIds = async () => (await db.query('select id from hospitals where is_rd order by id')).rows.map((r) => r.id as string);
+
+  it('PATCH isRd:true açar; başka hastanede açınca önceki kapanır (en çok bir); denetimde önce/sonra', async () => {
+    const ids = await threeHospitals();
+    const r1 = await send('PATCH', `/api/hospitals/${ids[1]}`, { isRd: true });
+    expect(r1.statusCode).toBe(200);
+    let s = await getOrg(t.app, user);
+    expect(s.hospitals.filter((h) => h.isRd === true).map((h) => h.id)).toEqual([ids[1]]);
+    const r2 = await send('PATCH', `/api/hospitals/${ids[2]}`, { isRd: true });
+    expect(r2.statusCode).toBe(200);
+    s = await getOrg(t.app, user);
+    expect(s.hospitals.filter((h) => h.isRd === true).map((h) => h.id)).toEqual([ids[2]]);
+    expect(await rdIds()).toEqual([ids[2]]);
+    const rows = await auditRows(db, 'hospital.update');
+    expect(rows.map((x) => x.detail)).toEqual([
+      { before: { isRd: false }, after: { isRd: true } },
+      { before: { isRd: false }, after: { isRd: true }, rdClearedFrom: [ids[1]] },
+    ]);
+    // Kapatma: hiçbir hastanede açık değil
+    expect((await send('PATCH', `/api/hospitals/${ids[2]}`, { isRd: false })).statusCode).toBe(200);
+    expect(await rdIds()).toEqual([]);
+  });
+
+  it('POST isRd:true yeni hastaneyi ARGE hastanesi yapar, öncekini kapatır; verilmezse kapalı', async () => {
+    const ids = await threeHospitals();
+    await send('PATCH', `/api/hospitals/${ids[0]}`, { isRd: true });
+    const r = await send('POST', '/api/hospitals', { code: 'TP', name: 'Teknopark', isDistributor: false, sortOrder: 9, isRd: true });
+    expect(r.statusCode).toBe(201);
+    expect(await rdIds()).toEqual([(r.json() as { id: string }).id]);
+    const s = await getOrg(t.app, user);
+    expect(s.hospitals.find((h) => h.code === 'H2')!.isRd ?? false).toBe(false);
+  });
+
+  it('geçersiz değer 400; user 403; değişmeyen değer sürümü artırmaz', async () => {
+    const ids = await threeHospitals();
+    const v = await version();
+    expect((await send('PATCH', `/api/hospitals/${ids[1]}`, { isRd: 'evet' })).statusCode).toBe(400);
+    expect((await send('PATCH', `/api/hospitals/${ids[1]}`, { isRd: true }, user)).statusCode).toBe(403);
+    expect((await send('PATCH', `/api/hospitals/${ids[1]}`, { isRd: false })).statusCode).toBe(200);
+    expect(await version()).toBe(v);
+  });
+});
+
+describe('PATCH /api/people/:id { effort } (canlı efor)', () => {
+  it('geçerli dağılım yazılır; GET aynı eforu döner; sürüm artar; denetimde efor önce/sonra, maaş yok', async () => {
+    const ids = await threeHospitals();
+    const p = byName(await getOrg(t.app, admin), 'Dilara');
+    const v = await version();
+    const effort = [{ hospitalId: ids[0]!, bp: 6000 }, { hospitalId: ids[2]!, bp: 4000 }];
+    const r = await send('PATCH', `/api/people/${p.id}`, { effort });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ id: p.id, version: v + 1 });
+    const q = (await getOrg(t.app, user)).people.find((x) => x.id === p.id)!;
+    expect(q.effort).toEqual(effort);
+    expect(q.payAmount).toBe(p.payAmount);
+    const rows = await auditRows(db, 'person.update');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]!.detail).toEqual({ before: { effort: p.effort }, after: { effort } });
+    expect(JSON.stringify(rows[0]!.detail)).not.toMatch(/pay/i);
+  });
+
+  it('toplam 10000 değil 400 effortSum; bilinmeyen ya da tekrarlı hastane 400 effortHospital; boş/0 bp 400; hata metninde tutar yok', async () => {
+    const ids = await threeHospitals();
+    const p = byName(await getOrg(t.app, admin), 'Dilara');
+    const v = await version();
+    const sum = await send('PATCH', `/api/people/${p.id}`, { effort: [{ hospitalId: ids[0]!, bp: 6000 }, { hospitalId: ids[1]!, bp: 3999 }] });
+    expect(sum.statusCode).toBe(400);
+    expect(sum.json()).toEqual({ error: 'effortSum' });
+    const unknown = await send('PATCH', `/api/people/${p.id}`, { effort: [{ hospitalId: randomUUID(), bp: 10000 }] });
+    expect(unknown.statusCode).toBe(400);
+    expect(unknown.json()).toEqual({ error: 'effortHospital' });
+    const dup = await send('PATCH', `/api/people/${p.id}`, { effort: [{ hospitalId: ids[0]!, bp: 5000 }, { hospitalId: ids[0]!, bp: 5000 }] });
+    expect(dup.statusCode).toBe(400);
+    expect(dup.json()).toEqual({ error: 'effortHospital' });
+    for (const bad of [[], [{ hospitalId: ids[0]!, bp: 0 }, { hospitalId: ids[1]!, bp: 10000 }], [{ hospitalId: ids[0]!, bp: 10000, x: 1 }], [{ hospitalId: 'x', bp: 10000 }]]) {
+      expect((await send('PATCH', `/api/people/${p.id}`, { effort: bad })).statusCode).toBe(400);
+    }
+    expect(await version()).toBe(v);
+    expect(await auditRows(db, 'person.update')).toHaveLength(0);
+  });
+
+  it('user 403; CSRF yok 403; ayrılmış kişi 409 inactive', async () => {
+    const ids = await threeHospitals();
+    const s = await getOrg(t.app, admin);
+    const p = byName(s, 'Dilara');
+    const effort = [{ hospitalId: ids[1]!, bp: 10000 }];
+    const v = await version();
+    expect((await send('PATCH', `/api/people/${p.id}`, { effort }, user)).statusCode).toBe(403);
+    const r = await t.app.inject({ method: 'PATCH', url: `/api/people/${p.id}`, headers: { cookie: admin.cookie, origin: TEST_ORIGIN }, payload: { effort } });
+    expect(r.statusCode).toBe(403);
+    expect(await version()).toBe(v);
+    const kemal = byName(s, 'Kemal');
+    expect((await send('POST', `/api/people/${kemal.id}/leave`, { leftAt: '2026-12-01' })).statusCode).toBe(200);
+    const gone = await send('PATCH', `/api/people/${kemal.id}`, { effort });
+    expect(gone.statusCode).toBe(409);
+    expect(gone.json()).toEqual({ error: 'inactive' });
+  });
+
+  it('efor ve ARGE birlikte tek istekte; denetimde ikisi de', async () => {
+    const ids = await threeHospitals();
+    const p = byName(await getOrg(t.app, admin), 'Dilara');
+    const effort = [{ hospitalId: ids[1]!, bp: 10000 }];
+    expect((await send('PATCH', `/api/people/${p.id}`, { effort, rdBp: 4000 })).statusCode).toBe(200);
+    const q = (await getOrg(t.app, user)).people.find((x) => x.id === p.id)!;
+    expect(q).toMatchObject({ effort, rdBp: 4000 });
+    expect((await auditRows(db, 'person.update'))[0]!.detail).toEqual({ before: { rdBp: 0, effort: p.effort }, after: { rdBp: 4000, effort } });
+  });
+});

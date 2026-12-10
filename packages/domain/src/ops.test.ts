@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { makeOrg, makePerson } from './fixtures.ts';
 import { applyOps, splitEvenly, validateEffort, wouldCycle } from './ops.ts';
+import { opBodySchema, storedOpBodySchema } from './types.ts';
 import type { OpBody, OrgState, Person, ScenarioOp } from './types.ts';
 
 let seq = 0;
@@ -341,5 +342,32 @@ describe('yardımcılar', () => {
     expect(wouldCycle(s, 'p1', 'p1')).toBe(true);
     expect(wouldCycle(s, 'p3', 'p4')).toBe(false);
     expect(wouldCycle(s, 'p3', 'p1')).toBe(false);
+  });
+});
+
+describe('setRd (ARGE süresi, senaryo)', () => {
+  it('değeri yazar; canlıya dokunmaz', () => {
+    const { live, state, result } = run({ kind: 'setRd', personId: 'p3', rdBp: 4000 });
+    expect(result).toEqual({ opId: expect.any(String), ok: true });
+    expect(person(state, 'p3').rdBp).toBe(4000);
+    expect(person(live, 'p3').rdBp).toBe(0);
+  });
+
+  it('olmayan kişi notFound; ayrılmış kişi inactive', () => {
+    expect(run({ kind: 'setRd', personId: 'nope', rdBp: 4000 }).result).toMatchObject({ ok: false, error: 'notFound' });
+    const { state, results } = applyOps(makeOrg(), [
+      op({ kind: 'removePerson', personId: 'p5' }),
+      op({ kind: 'setRd', personId: 'p5', rdBp: 4000 }),
+    ]);
+    expect(results[1]).toMatchObject({ ok: false, error: 'inactive' });
+    expect(person(state, 'p5').rdBp).toBe(0);
+  });
+
+  it('Zod: 0..10000 tamsayı; 10001, -1, 12.5 ve fazla anahtar reddedilir', () => {
+    expect(opBodySchema.safeParse({ kind: 'setRd', personId: 'p1', rdBp: 10000 }).success).toBe(true);
+    expect(opBodySchema.safeParse({ kind: 'setRd', personId: 'p1', rdBp: 0 }).success).toBe(true);
+    for (const rdBp of [10001, -1, 12.5]) expect(opBodySchema.safeParse({ kind: 'setRd', personId: 'p1', rdBp }).success).toBe(false);
+    expect(opBodySchema.safeParse({ kind: 'setRd', personId: 'p1', rdBp: 1, x: 1 }).success).toBe(false);
+    expect(storedOpBodySchema.safeParse({ kind: 'setRd', personId: 'p1', rdBp: 4000 }).success).toBe(true);
   });
 });

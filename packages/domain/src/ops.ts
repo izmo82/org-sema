@@ -125,6 +125,15 @@ function apply(state: OrgState, body: OpBody): Outcome {
       return {};
     }
 
+    case 'setRd': {
+      const p = person(body.personId);
+      if (!p) return fail('notFound');
+      if (!p.active) return fail('inactive');
+      if (!Number.isInteger(body.rdBp) || body.rdBp < 0 || body.rdBp > 10000) return fail('invalidTarget');
+      p.rdBp = body.rdBp;
+      return {};
+    }
+
     case 'moveUnit': {
       const u = unit(body.unitId);
       if (!u) return fail('notFound');

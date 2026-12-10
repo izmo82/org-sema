@@ -576,3 +576,16 @@ describe('isteğe bağlı ARGE % sütunu (14. sütun)', () => {
     expect(toRdBp(true)).toBeNull();
   });
 });
+
+describe('ARGE hastanesi işareti (isRd) içe aktarmada korunur (2026-12-10)', () => {
+  it('Hastaneler sayfasında olan hastanenin işareti kalır; yeni hastane işaretsiz', async () => {
+    const live: OrgState = {
+      ...EMPTY,
+      hospitals: [{ id: 'h-mrk', code: 'MRK', name: 'Merkez', isDistributor: false, sortOrder: 1, isRd: true }],
+    };
+    const r = await parseAndMerge({ ...BASE, Personel: [personRow({ no: 'S1', dept: 'Bilgi Teknolojileri', hospital: 'MRK' })] }, live);
+    expect(r.errors).toEqual([]);
+    expect(r.state.hospitals.find((h) => h.code === 'MRK')!.isRd).toBe(true);
+    expect(r.state.hospitals.find((h) => h.code === 'GM')!.isRd ?? false).toBe(false);
+  });
+});

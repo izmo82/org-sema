@@ -633,6 +633,7 @@ export const tr = {
   'change.payrollMany': '{n} kişi · Kadro → {to}',
   'change.effort': '{person} · Efor dağılımı değişti',
   'change.pay': '{person} · Ücret değişti',
+  'change.rd': '{person} · ARGE süresi {pct}',
   'change.unknown': 'Kayıt bulunamadı',
 
   // Filtre (şema ve liste)
@@ -915,6 +916,7 @@ export const tr = {
   'audit.action.excel.export': 'Excel\'e aktarıldı',
   'audit.action.hospital.create': 'Hastane eklendi',
   'audit.action.hospital.update': 'Hastane değiştirildi',
+  'audit.action.hospital.reorder': 'Hastane sırası değiştirildi',
   'audit.action.department.update': 'Departman değiştirildi',
   'audit.action.unit.update': 'Birim değiştirildi',
   'audit.resource.user': 'Kullanıcı',
@@ -1184,6 +1186,8 @@ export const tr = {
   'err.invalidState': 'Yapı tutarsız olduğu için işlem yapılamadı. Senaryodaki hatalı adımları düzeltin.',
   'err.invalidTarget': 'Seçilen hedefe taşınamaz. Başka bir birim, departman ya da yönetici seçin.',
   'err.effortSum': 'Efor dağılımının toplamı tam %100 olmalı.',
+  'err.effortHospital': 'Efor dağılımında bilinmeyen ya da iki kez seçilmiş hastane var.',
+  'err.invalidOrder': 'Hastane sırası güncel değil. Sayfayı yenileyip yeniden deneyin.',
   'err.inactive': 'Bu kişi ayrılmış (pasif). Pasif kişi üzerinde işlem yapılamaz.',
   'err.duplicate': 'Bu kayıt zaten var. Aynı ad ya da kod ikinci kez kullanılamaz.',
   'err.duplicateEmail': 'Bu e-posta adresiyle kayıtlı bir kullanıcı zaten var.',

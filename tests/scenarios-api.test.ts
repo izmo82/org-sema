@@ -500,3 +500,66 @@ describe('maliyeti sıfırla (setCostZero)', () => {
     expect((await send('POST', `/api/scenarios/${m.id}/approve`, { revision: rev })).statusCode).toBe(200);
   });
 });
+
+describe('ARGE süresi senaryoda (setRd, 2026-12-10)', () => {
+  const rd = (personId: string, rdBp: number): OpBody => ({ kind: 'setRd', personId, rdBp });
+  const rdOf = async (id: string) => Number((await db.query('select rd_bp from people where id = $1', [id])).rows[0].rd_bp);
+  const argeCell = async (scenarioId: string, employeeNo: string) => {
+    const r = await t.app.inject({ method: 'GET', url: `/api/excel/staff?scenarioId=${scenarioId}`, headers: { cookie: user.cookie } });
+    expect(r.statusCode).toBe(200);
+    const rows = sheetRows(await readBook(r.rawPayload), 'Personel');
+    return rows.find((x) => x[rows[0]!.indexOf('Sicil No')] === employeeNo)![rows[0]!.indexOf('ARGE %')];
+  };
+
+  it('işlem eklenir (201, günlükte); önizleme yeni ARGE süresini gösterir; canlı değişmez; denetimde tür', async () => {
+    const m = await create();
+    const omer = byName(live, 'Ömer');
+    const a = await addOp(m.id, rd(omer.id, 4000), 0);
+    expect(a.op.body).toEqual({ kind: 'setRd', personId: omer.id, rdBp: 4000 });
+    const d = (await get(`/api/scenarios/${m.id}`)).json() as { ops: Op[] };
+    expect(d.ops.map((o) => o.body)).toEqual([{ kind: 'setRd', personId: omer.id, rdBp: 4000 }]);
+    expect(await argeCell(m.id, omer.employeeNo)).toBe(0.4);
+    expect(await rdOf(omer.id)).toBe(0);
+    expect(await version()).toBe(1);
+    expect((await auditRows(db, 'scenario.op.add'))[0]!.detail).toMatchObject({ kind: 'setRd' });
+  });
+
+  it('onayda canlı rd_bp yazılır; sürüm artar', async () => {
+    const m = await create();
+    const omer = byName(live, 'Ömer');
+    const rev = (await addOp(m.id, rd(omer.id, 4000), 0)).revision;
+    const r = await send('POST', `/api/scenarios/${m.id}/approve`, { revision: rev });
+    expect(r.statusCode).toBe(200);
+    expect(r.json()).toEqual({ applied: 1, version: 2 });
+    expect(await rdOf(omer.id)).toBe(4000);
+    expect((await getOrg(t.app, user)).people.find((p) => p.id === omer.id)!.rdBp).toBe(4000);
+  });
+
+  it('arşivlenen senaryonun işlemi canlıya yazılmaz', async () => {
+    const m = await create();
+    const omer = byName(live, 'Ömer');
+    await addOp(m.id, rd(omer.id, 4000), 0);
+    expect((await send('POST', `/api/scenarios/${m.id}/archive`)).statusCode).toBe(200);
+    expect(await rdOf(omer.id)).toBe(0);
+    expect(await version()).toBe(1);
+  });
+
+  it('geçersiz değer 400 (10001, 12.5); user 403; işlem yazılmaz', async () => {
+    const m = await create();
+    const omer = byName(live, 'Ömer');
+    for (const v of [10001, 12.5, -1]) expect((await send('POST', `/api/scenarios/${m.id}/ops`, { body: rd(omer.id, v), revision: 0 })).statusCode).toBe(400);
+    expect((await send('POST', `/api/scenarios/${m.id}/ops`, { body: rd(omer.id, 4000), revision: 0 }, user)).statusCode).toBe(403);
+    expect((await db.query('select count(*)::int n from scenario_ops where scenario_id = $1', [m.id])).rows[0].n).toBe(0);
+  });
+
+  it('onayda ayrılmış kişiye setRd çakışma (inactive); canlı değişmez', async () => {
+    const m = await create();
+    const omer = byName(live, 'Ömer');
+    const rev = (await addOp(m.id, rd(omer.id, 4000), 0)).revision;
+    expect((await send('POST', `/api/people/${omer.id}/leave`, { leftAt: '2026-12-01' })).statusCode).toBe(200);
+    const r = await send('POST', `/api/scenarios/${m.id}/approve`, { revision: rev });
+    expect(r.statusCode).toBe(409);
+    expect(r.json()).toMatchObject({ error: 'conflicts', conflicts: [{ ok: false, error: 'inactive' }] });
+    expect(await rdOf(omer.id)).toBe(0);
+  });
+});

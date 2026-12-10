@@ -45,6 +45,7 @@ export const ACTION_KEYS: Readonly<Record<string, TrKey>> = {
   'budget.settings.update': 'audit.action.budget.settings.update',
   'hospital.create': 'audit.action.hospital.create',
   'hospital.update': 'audit.action.hospital.update',
+  'hospital.reorder': 'audit.action.hospital.reorder',
   'department.update': 'audit.action.department.update',
   'unit.update': 'audit.action.unit.update',
 };

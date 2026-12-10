@@ -21,6 +21,7 @@ const TABLE: [Method, string, Role][] = [
   ['GET', '/api/people/:id/export', 'admin'],
   ['POST', '/api/hospitals', 'admin'],
   ['PATCH', '/api/hospitals/:id', 'admin'],
+  ['PUT', '/api/hospitals/order', 'admin'],
   ['PATCH', '/api/departments/:id', 'admin'],
   ['PATCH', '/api/units/:id', 'admin'],
   ['GET', '/api/settings/retention', 'admin'],

@@ -12,7 +12,7 @@ export { validateState } from './validate.ts';
 export type { StateProblem } from './validate.ts';
 export { costPeople, zeroedCosts, splitByBp } from './costs.ts';
 export type { CostMap } from './costs.ts';
-export { summarize, hospitalOrder, effortSplit, rdAnnualOf } from './rollup.ts';
+export { summarize, hospitalOrder, effortSplit, rdAnnualOf, rdHospitalId } from './rollup.ts';
 export { rdHeadline } from './rd.ts';
 export type { RdHeadline } from './rd.ts';
 export type { Rollup, Summary } from './rollup.ts';

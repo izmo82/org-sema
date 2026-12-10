@@ -13,9 +13,12 @@ interface PersonRow {
 export async function loadLive(q: Queryable, key: Buffer): Promise<OrgState> {
   const meta = (await q.query<{ version: number; root_name: string }>('select version, root_name from org_meta where id = 1')).rows[0];
   if (!meta) throw new Error('org_meta satırı yok');
-  const hospitals = (await q.query<{ id: string; code: string; name: string; is_distributor: boolean; sort_order: number }>(
-    'select id, code, name, is_distributor, sort_order from hospitals order by sort_order, code, id')).rows
-    .map((h): Hospital => ({ id: h.id, code: h.code, name: h.name, isDistributor: h.is_distributor, sortOrder: h.sort_order }));
+  // isRd yalnız açıkken taşınır (alan isteğe bağlı; yok = ARGE hastanesi değil).
+  const hospitals = (await q.query<{ id: string; code: string; name: string; is_distributor: boolean; sort_order: number; is_rd: boolean }>(
+    'select id, code, name, is_distributor, sort_order, is_rd from hospitals order by sort_order, code, id')).rows
+    .map((h): Hospital => ({
+      id: h.id, code: h.code, name: h.name, isDistributor: h.is_distributor, sortOrder: h.sort_order, ...(h.is_rd ? { isRd: true } : {}),
+    }));
   const departments = (await q.query<{ id: string; name: string; description: string; accent: string; head_person_id: string | null }>(
     'select id, name, description, accent, head_person_id from departments order by name, id')).rows
     .map((d): Department => ({ id: d.id, name: d.name, description: d.description, accent: d.accent, headPersonId: d.head_person_id }));
@@ -77,15 +80,17 @@ export async function persistStateDiff(
   await c.query('set constraints all deferred');
 
   const oldH = new Map(before.hospitals.map((x) => [x.id, x]));
-  for (const h of after.hospitals) {
+  const isRd = (h: Hospital) => h.isRd === true;
+  // ARGE hastanesi tekil (kısmi benzersiz dizin, ertelenemez): önce işareti kapalı satırlar yazılır, açık olan en sonda.
+  for (const h of [...after.hospitals].sort((a, b) => Number(isRd(a)) - Number(isRd(b)))) {
     const o = oldH.get(h.id);
     if (!o) {
-      await c.query('insert into hospitals(id, code, name, is_distributor, sort_order) values ($1,$2,$3,$4,$5)',
-        [h.id, h.code, h.name, h.isDistributor, h.sortOrder]);
+      await c.query('insert into hospitals(id, code, name, is_distributor, sort_order, is_rd) values ($1,$2,$3,$4,$5,$6)',
+        [h.id, h.code, h.name, h.isDistributor, h.sortOrder, isRd(h)]);
       n.inserted++;
-    } else if (!same(o, h, ['code', 'name', 'isDistributor', 'sortOrder'])) {
-      await c.query('update hospitals set code = $2, name = $3, is_distributor = $4, sort_order = $5 where id = $1',
-        [h.id, h.code, h.name, h.isDistributor, h.sortOrder]);
+    } else if (!same(o, h, ['code', 'name', 'isDistributor', 'sortOrder']) || isRd(o) !== isRd(h)) {
+      await c.query('update hospitals set code = $2, name = $3, is_distributor = $4, sort_order = $5, is_rd = $6 where id = $1',
+        [h.id, h.code, h.name, h.isDistributor, h.sortOrder, isRd(h)]);
       n.updated++;
     }
   }

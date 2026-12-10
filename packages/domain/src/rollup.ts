@@ -37,12 +37,35 @@ export function rdAnnualOf(annual: number, rdBp: number): number {
   return roundKurus((annual * rdBp) / 10000);
 }
 
-/** Kişinin maliyetinin efora göre bölünmüş hali (en büyük kalan; sıfır paylar atılır). */
+/** ARGE hastanesi: `isRd` işaretli ilk hastane (hastane sırasında); yoksa null. */
+export function rdHospitalId(s: OrgState): Id | null {
+  return s.hospitals.find((h) => h.isRd === true)?.id ?? null;
+}
+
+/**
+ * Kişinin maliyetinin hastanelere bölünmüş hali (tek kural; bütün ekranlar buradan okur).
+ * ARGE hastanesi yoksa ya da kişinin ARGE'si 0 ise: efor paylarıyla (en büyük kalan, hastane sırası).
+ * ARGE hastanesi varsa ve rdBp > 0 ise (2026-12-10): ARGE tutarı (`rdAnnualOf`) ARGE hastanesine, kalan efor paylarıyla;
+ * efor ARGE hastanesini de içeriyorsa iki parça tek satırda toplanır; sıfır parçalar atılır; sonuç hastane sırasında.
+ * Her iki durumda da parçaların toplamı tam `annual` (efor boş ve ARGE < %100 ise yalnız ARGE parçası; eski davranışla aynı boşluk).
+ */
 export function effortSplit(s: OrgState, person: Person, annual: number): { hospitalId: Id; annual: number }[] {
   const ord = hospitalOrder(s);
   const shares = [...person.effort].sort((a, b) => ord(a.hospitalId) - ord(b.hospitalId));
-  const parts = splitByBp(annual, shares.map((e) => e.bp));
-  return shares.map((e, i) => ({ hospitalId: e.hospitalId, annual: parts[i]! }));
+  const rdH = person.rdBp > 0 ? rdHospitalId(s) : null;
+  if (rdH === null) {
+    const parts = splitByBp(annual, shares.map((e) => e.bp));
+    return shares.map((e, i) => ({ hospitalId: e.hospitalId, annual: parts[i]! }));
+  }
+  const rd = rdAnnualOf(annual, person.rdBp);
+  const parts = splitByBp(annual - rd, shares.map((e) => e.bp));
+  const byHospital = new Map<Id, number>();
+  shares.forEach((e, i) => byHospital.set(e.hospitalId, (byHospital.get(e.hospitalId) ?? 0) + parts[i]!));
+  byHospital.set(rdH, (byHospital.get(rdH) ?? 0) + rd);
+  return [...byHospital.entries()]
+    .filter(([, a]) => a !== 0)
+    .sort(([a], [b]) => ord(a) - ord(b))
+    .map(([hospitalId, a]) => ({ hospitalId, annual: a }));
 }
 
 function rollupOf(s: OrgState, costs: CostMap, people: Person[], splits: Map<Id, { hospitalId: Id; annual: number }[]>): Rollup {
@@ -84,14 +107,25 @@ export function summarize(s: OrgState, costs: CostMap, zeroed?: CostMap): Summar
   const byEffortHospital = new Map<Id, { annual: number; rdAnnual: number }>(
     s.hospitals.map((h) => [h.id, { annual: 0, rdAnnual: 0 }]),
   );
+  const rdH = rdHospitalId(s);
   for (const p of people) {
     for (const part of splits.get(p.id)!) {
       const e = byEffortHospital.get(part.hospitalId) ?? { annual: 0, rdAnnual: 0 };
       e.annual += part.annual;
       byEffortHospital.set(part.hospitalId, e);
     }
-    // ARGE kırılımı: kişinin ARGE tutarı aynı efor paylarıyla (aynı sıra, en büyük kalan) bölünür; toplam tam tutar.
-    for (const part of effortSplit(s, p, rdAnnualOf(costs.get(p.id)!.annual, p.rdBp))) {
+    const rdAmount = rdAnnualOf(costs.get(p.id)!.annual, p.rdBp);
+    // ARGE hastanesi varsa kişinin ARGE tutarının tamamı orada (effortSplit kuralıyla aynı).
+    if (rdH !== null) {
+      if (rdAmount > 0) {
+        const e = byEffortHospital.get(rdH) ?? { annual: 0, rdAnnual: 0 };
+        e.rdAnnual += rdAmount;
+        byEffortHospital.set(rdH, e);
+      }
+      continue;
+    }
+    // ARGE hastanesi yoksa: kişinin ARGE tutarı aynı efor paylarıyla (aynı sıra, en büyük kalan) bölünür; toplam tam tutar.
+    for (const part of effortSplit(s, p, rdAmount)) {
       const e = byEffortHospital.get(part.hospitalId) ?? { annual: 0, rdAnnual: 0 };
       e.rdAnnual += part.annual;
       byEffortHospital.set(part.hospitalId, e);

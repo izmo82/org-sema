@@ -1,7 +1,8 @@
-// Kişi doğrudan düzeltmeleri (ad, unvan, işe başlama, özel durum), yeni işe giriş, ayrılış, fotoğraf, KVKK m.11 dışa aktarma.
-// Yapı (birim/yönetici), ücret ve efor değişiklikleri burada yok: yalnız senaryo + onay ile.
+// Kişi doğrudan düzeltmeleri (ad, unvan, işe başlama, özel durum, ARGE süresi, efor), yeni işe giriş, ayrılış, fotoğraf,
+// KVKK m.11 dışa aktarma. Yapı (birim/yönetici) ve ücret değişiklikleri burada yok: yalnız senaryo + onay ile.
+// Efor canlıda da yazılabilir (kullanıcı kararı 2026-12-10, Liste'de efor düzenleme); senaryoda `setEffort` işlemi sürer.
 import { randomUUID } from 'node:crypto';
-import { applyOps, employeeNoSchema, payAmountSchema, rdBpSchema, type Person } from '@os/domain';
+import { applyOps, employeeNoSchema, payAmountSchema, rdBpSchema, validateEffort, type EffortShare, type Person } from '@os/domain';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { audit } from '../audit.ts';
@@ -13,6 +14,8 @@ import { normalizePhoto, PHOTO_CONTENT_TYPE, PHOTO_MAX_BYTES } from '../storage/
 import { addDays, dateSchema, fieldDiff, idParams, istanbulToday, LEAVE_MAX_AHEAD_DAYS, liveWrite, nameText, opError, shortText } from './common.ts';
 import { requireAdmin, requireUser, type AppCtx } from './context.ts';
 
+const effortSchema = z.array(z.strictObject({ hospitalId: z.guid(), bp: z.number().int().min(1).max(10000) })).min(1);
+
 const personPatch = z
   .strictObject({
     firstName: nameText,
@@ -21,11 +24,11 @@ const personPatch = z
     startDate: dateSchema.nullable(),
     specialCase: shortText.nullable(),
     rdBp: rdBpSchema,
+    /** Efor dağılımı (toplam tam 10000 bp, hastaneler var ve tekil); işe girişle aynı şema. */
+    effort: effortSchema,
   })
   .partial()
   .refine((b) => Object.keys(b).length > 0, 'empty');
-
-const effortSchema = z.array(z.strictObject({ hospitalId: z.guid(), bp: z.number().int().min(1).max(10000) })).min(1);
 const newPerson = z.strictObject({
   id: z.guid().optional(),
   employeeNo: employeeNoSchema,
@@ -51,19 +54,33 @@ const leaveBody = z.strictObject({ leftAt: dateSchema });
 
 /** Denetimde önce/sonra gösterilen kişi alanları (ücret yok). */
 const P_FIELDS = ['firstName', 'lastName', 'title', 'startDate', 'specialCase', 'rdBp'] as const satisfies readonly (keyof Person)[];
+const effortKey = (e: EffortShare[]) => e.map((x) => `${x.hospitalId}:${x.bp}`).sort().join(',');
 
 export async function peopleRoutes(app: FastifyInstance, ctx: AppCtx): Promise<void> {
   app.patch('/api/people/:id', async (req) => {
     const actor = requireAdmin(req);
     const { id } = idParams.parse(req.params);
-    const b = personPatch.parse(req.body);
+    const { effort, ...b } = personPatch.parse(req.body);
     const { version } = await liveWrite(ctx, actor.id, (live) => {
       const after = structuredClone(live);
       const p = after.people.find((x) => x.id === id);
       if (!p) throw notFound();
       const before = { ...p };
       Object.assign(p, b);
-      return { after, result: null, audit: { action: 'person.update', resourceType: 'person', resourceId: id, detail: fieldDiff(before, p, P_FIELDS) } };
+      const detail: { before: Record<string, unknown>; after: Record<string, unknown> } = fieldDiff(before, p, P_FIELDS);
+      if (effort !== undefined) {
+        // Senaryodaki setEffort ile aynı kural: ayrılmış kişi 409; hata kodunda tutar yok.
+        if (!p.active) throw new AppError(409, 'inactive');
+        const err = validateEffort(effort, new Set(live.hospitals.map((h) => h.id)));
+        if (err === 'effortSum') throw new AppError(400, 'effortSum');
+        if (err) throw new AppError(400, 'effortHospital');
+        p.effort = effort;
+        if (effortKey(before.effort) !== effortKey(effort)) {
+          detail.before.effort = before.effort;
+          detail.after.effort = effort;
+        }
+      }
+      return { after, result: null, audit: { action: 'person.update', resourceType: 'person', resourceId: id, detail } };
     });
     return { id, version };
   });

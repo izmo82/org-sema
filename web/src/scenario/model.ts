@@ -4,6 +4,7 @@
 import { applyOps, type Id, type OpBody, type OpError, type OpResult, type OrgState, type Person, type ScenarioOp, type Summary } from '@os/domain';
 import { ApiError } from '../api.ts';
 import { nodeIds } from '../chart/layout.ts';
+import { rdPct } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 
 // ---- İyimser işlem durumu ----
@@ -336,6 +337,8 @@ function describeOne(s: OrgState, b: OpBody): { text: string; focus: string | nu
       return { text: t('change.effort', { person: name(b.personId) }), focus: nodeIds.person(b.personId) };
     case 'setPay':
       return { text: t('change.pay', { person: name(b.personId) }), focus: nodeIds.person(b.personId) };
+    case 'setRd':
+      return { text: t('change.rd', { person: name(b.personId), pct: rdPct(b.rdBp) }), focus: nodeIds.person(b.personId) };
   }
 }
 

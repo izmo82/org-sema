@@ -3,7 +3,18 @@ import type { PayType } from '@os/cost';
 
 export type Id = string;
 
-export interface Hospital { id: Id; code: string; name: string; isDistributor: boolean; sortOrder: number }
+export interface Hospital {
+  id: Id;
+  code: string;
+  name: string;
+  isDistributor: boolean;
+  sortOrder: number;
+  /**
+   * ARGE hastanesi (2026-12-10): kişilerin ARGE payı bu hastaneye yazılır. En çok bir hastanede açık.
+   * Yok ya da false: ARGE hastanesi değil (eski kayıtlar ve sunucu yanıtı yalnız açıkken `true` taşır).
+   */
+  isRd?: boolean;
+}
 export interface Department { id: Id; name: string; description: string; accent: string; headPersonId: Id | null }
 export interface Unit { id: Id; departmentId: Id; name: string; description: string; headPersonId: Id | null }
 export interface EffortShare { hospitalId: Id; bp: number }
@@ -45,6 +56,7 @@ export type OpBody =
   | { kind: 'addPerson'; person: Person }
   | { kind: 'removePerson'; personId: Id }
   | { kind: 'setCostZero'; personId: Id; on: boolean }
+  | { kind: 'setRd'; personId: Id; rdBp: number }
   | { kind: 'moveUnit'; unitId: Id; toDepartmentId: Id }
   | { kind: 'addUnit'; unit: Unit }
   | { kind: 'removeUnit'; unitId: Id; moveMembersToUnitId: Id | null }
@@ -156,6 +168,7 @@ function opBodyOf(p: { person: z.ZodType<Person, unknown>; unit: z.ZodType<Unit>
     z.strictObject({ kind: z.literal('addPerson'), person: p.person }),
     z.strictObject({ kind: z.literal('removePerson'), personId: idSchema }),
     z.strictObject({ kind: z.literal('setCostZero'), personId: idSchema, on: z.boolean() }),
+    z.strictObject({ kind: z.literal('setRd'), personId: idSchema, rdBp: rdBpSchema }),
     z.strictObject({ kind: z.literal('moveUnit'), unitId: idSchema, toDepartmentId: idSchema }),
     z.strictObject({ kind: z.literal('addUnit'), unit: p.unit }),
     z.strictObject({ kind: z.literal('removeUnit'), unitId: idSchema, moveMembersToUnitId: nullableId }),

@@ -1283,3 +1283,25 @@ Yok. `playwright.config.ts` `CORE` listesine `cost-zero.spec.ts` eklendi (yeni s
   incelemede düzeltildi (`justify-self: start`), e2e "boş alana dokunmak kutuyu değiştirmez" önce kırmızı, sonra yeşil.
 - e2e `cost-zero.spec.ts`: işaretleme/kaldırma sonrası sayfa değişimi, işlem isteği sunucuya ulaşmadan olabilir (iyimser
   güncelleme); şimdiye dek düşmedi, gerekirse `toBeEnabled()` / `waitForResponse` beklemesi eklenir.
+
+## ARGE payı Teknopark'ta (2026-12-10) — Task 1 (alan ve sunucu)
+
+Tasarım: `docs/superpowers/specs/2026-12-10-arge-teknopark-design.md`. Dal: `feat/arge-teknopark`. Arayüz (Task 2–3) bu
+bölüme sonra eklenir.
+
+- Hastaneye `is_rd` işareti (migration `015_hospital_rd.sql`, en çok bir hastanede açık: kısmi benzersiz dizin). API'de
+  `Hospital.isRd` isteğe bağlıdır: yalnız açıkken `true` taşınır, yok = kapalı (eski sınama ve fikstürler değişmeden geçer).
+- Kural tek yerde (`effortSplit`): ARGE hastanesi varsa ve kişinin ARGE'si > 0 ise ARGE tutarı ARGE hastanesine, kalan
+  efor paylarıyla; ARGE hastanesi yoksa bütün sayılar eskisiyle birebir aynı. `summarize` ARGE kırılımı, `allocate`
+  (ARGE parçası ARGE hastanesi satırına; kaynak ARGE hastanesiyse `retained`; dağıtılamayan yalnız ARGE dışı tutar).
+- Yeni uçlar: `PUT /api/hospitals/order` (`hospital.reorder`), `PATCH /api/hospitals/:id` ve `POST /api/hospitals`
+  `isRd` alır (açılınca önceki kapanır), `PATCH /api/people/:id` `effort` alır; senaryo işlemi `setRd`.
+- Excel içe aktarma `is_rd`'yi değiştirmez (var olan hastanede korunur, yeni hastanede kapalı).
+
+### Değişen eski testler
+
+- `tests/authz.test.ts` rota envanteri tablosuna `['PUT', '/api/hospitals/order', 'admin']` satırı eklendi: envanter
+  testi uygulamadaki her `/api` ucunun tabloda olmasını şart koşar (yeni uç eklenince satır eklenmesi beklenir; bütçe
+  uçlarında da aynı yapıldı). Satır yeni ucu oturumsuz 401 / kullanıcı 403 / CSRF denetimlerine de sokar. Başka eski
+  test değişmedi (yeni testler mevcut dosyaların sonuna ayrı `describe` blokları olarak eklendi; `ops.test.ts`'e yalnız bir
+  `import` satırı eklendi).
