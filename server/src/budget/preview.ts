@@ -58,6 +58,8 @@ export interface BudgetPreview {
     discrepancy: { ref: string; name: string; hospitalPrefix: string; computed: number; excel: number | null; answer: DiscrepancyAnswer | null }[];
     ambiguous: { ref: string; name: string; candidates: { id: Id; name: string; annual: number }[]; answer: Id | 'new' | null }[];
   };
+  /** Önerisi olduğu için sorulmadan eşlenen önekler (onayda eşleme tablosuna yazılır); sayfa sırasıyla. */
+  autoHospitals?: { prefix: string; hospitalId: Id; subLabel: string | null }[];
   /** Dosyada 12 aylık kuru olan döviz birimleri (TRY hariç; elle tutar formu için). Tutar içermez. */
   fxCurrencies: Currency[];
   answered: boolean;
@@ -257,11 +259,13 @@ export function computePreview(content: BatchContent, ctx: PreviewContext, year:
   const fx = parsed.fx;
   const hospitalIds = new Set(ctx.hospitals.map((h) => h.id));
 
-  // 1) Önekler → hastane. Eşlemede kayıtlıysa soru yok; değilse öneriyle sorulur.
+  // 1) Önekler → hastane. Eşlemede kayıtlıysa ya da önerisi varsa soru yok (öneri onayda eşlemeye yazılır);
+  //    yalnız önerisi olmayan önek sorulur. Açıkça verilmiş geçerli cevap önerinin önüne geçer.
   const mapByNorm = new Map(ctx.map.map((e) => [normName(e.sheetPrefix), e]));
   const resolved = new Map<string, { hospitalId: Id; subLabel: string | null }>();
   const hospitalQs: BudgetPreview['questions']['hospital'] = [];
   const hospitalAnswers: HospitalMapEntry[] = [];
+  const autoHospitals: NonNullable<BudgetPreview['autoHospitals']> = [];
   for (const prefix of parsed.prefixes) {
     const m = mapByNorm.get(normName(prefix));
     if (m && hospitalIds.has(m.hospitalId)) {
@@ -271,6 +275,12 @@ export function computePreview(content: BatchContent, ctx: PreviewContext, year:
     const sug = suggestHospital(prefix, ctx.hospitals);
     const given = own(answers.hospital, prefix);
     const answer = given !== undefined && hospitalIds.has(given) ? given : null;
+    if (sug && answer === null) {
+      resolved.set(prefix, { hospitalId: sug.id, subLabel: sug.subLabel });
+      hospitalAnswers.push({ sheetPrefix: prefix, hospitalId: sug.id, subLabel: sug.subLabel });
+      autoHospitals.push({ prefix, hospitalId: sug.id, subLabel: sug.subLabel });
+      continue;
+    }
     hospitalQs.push({ prefix, suggestion: sug?.id ?? null, answer });
     if (answer !== null) {
       const subLabel = sug && sug.id === answer ? sug.subLabel : null;
@@ -454,6 +464,7 @@ export function computePreview(content: BatchContent, ctx: PreviewContext, year:
       discrepancy: discrepancyQs.map(({ diff: _d, order: _o, ...q }) => q),
       ambiguous: ambiguousQs,
     },
+    autoHospitals,
     fxCurrencies: FOREIGN.filter((c) => hasRate(fx, c)),
     answered,
   };

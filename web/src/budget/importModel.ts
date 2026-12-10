@@ -42,6 +42,8 @@ export interface BudgetPreview {
   questions: { hospital: HospitalQuestion[]; discrepancy: DiscrepancyQuestion[]; ambiguous: AmbiguousQuestion[] };
   /** Dosyada kuru olan döviz birimleri (TRY hariç). */
   fxCurrencies: Currency[];
+  /** Önerisi olduğu için sorulmadan eşlenen önekler (eski sunucu yanıtında yok). */
+  autoHospitals?: { prefix: string; hospitalId: Id; subLabel: string | null }[];
   answered: boolean;
 }
 
@@ -51,6 +53,13 @@ export interface PreviewResponse { batchId: string; preview: BudgetPreview }
 export interface CommitResponse {
   versionId: string;
   counts: { items: number; added: number; changed: number; unchanged: number; removed: number; excluded: number };
+}
+
+/** "AH → Ana Hastane, KUH Hastane → Kuzey (KUH Hastane)"; otomatik eşleme yoksa null. */
+export function autoHospitalText(p: Pick<BudgetPreview, 'autoHospitals'>, nameOf: (id: Id) => string): string | null {
+  const a = p.autoHospitals ?? [];
+  if (a.length === 0) return null;
+  return a.map((x) => `${x.prefix} → ${nameOf(x.hospitalId)}${x.subLabel ? ` (${x.subLabel})` : ''}`).join(', ');
 }
 
 // --- sorular ---

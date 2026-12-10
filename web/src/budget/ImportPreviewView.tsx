@@ -6,7 +6,7 @@ import { Select, TableWrap } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
-import { answerBodies, droppedDecision, groupIssues, type BudgetPreview, type IssueGroup } from './importModel.ts';
+import { answerBodies, autoHospitalText, droppedDecision, groupIssues, type BudgetPreview, type IssueGroup } from './importModel.ts';
 
 /** Ayrıntı listelerinde en çok bu kadar satır yeri (sayı başlıkta tam). */
 const ROWS_MAX = 20;
@@ -15,7 +15,8 @@ const LIST_MAX = 100;
 
 type AnswerBody = ReturnType<(typeof answerBodies)[keyof typeof answerBodies]>;
 
-export function PreviewSummary({ preview }: { preview: BudgetPreview }) {
+export function PreviewSummary({ preview, hospitals }: { preview: BudgetPreview; hospitals: readonly { id: Id; name: string }[] }) {
+  const auto = autoHospitalText(preview, (id) => hospitals.find((h) => h.id === id)?.name ?? t('budget.panel.unknownHospital'));
   const skipped = groupIssues(preview.skipped, 'skipped');
   const warnings = groupIssues(preview.warnings, 'warning');
   return (
@@ -28,6 +29,7 @@ export function PreviewSummary({ preview }: { preview: BudgetPreview }) {
         <div className="budget-fact"><dt>{t('budget.import.itemsRead')}</dt><dd className="num">{fmt.count(preview.counts.items)}</dd></div>
         <div className="budget-fact"><dt>{t('budget.import.total')}</dt><dd className="num">{fmt.money(preview.total)}</dd></div>
       </dl>
+      {auto !== null && <p className="field-hint">{t('budget.import.autoHospitals', { list: auto })}</p>}
       {preview.counts.skippedTemplate > 0 && <p className="field-hint">{t('budget.import.template', { n: fmt.count(preview.counts.skippedTemplate) })}</p>}
 
       {preview.excelEmpty.length > 0 && (

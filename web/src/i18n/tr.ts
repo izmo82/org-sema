@@ -1544,6 +1544,7 @@ export const tr = {
   'budget.import.sheets': 'Okunan sayfa',
   'budget.import.itemsRead': 'Okunan kalem',
   'budget.import.total': 'Toplam (kararlar uygulanmış)',
+  'budget.import.autoHospitals': 'Otomatik eşlenen sayfalar: {list}.',
   'budget.import.template': '{n} şablon ya da başlık satırı sessizce atlandı.',
   'budget.import.skippedTitle': 'Yüklenmeyecek satırlar',
   'budget.import.warningsTitle': 'Uyarılar',

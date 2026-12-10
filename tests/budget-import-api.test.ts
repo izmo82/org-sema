@@ -31,6 +31,7 @@ interface Preview {
     ambiguous: { ref: string; candidates: { id: string; name: string; annual: number }[]; answer: unknown }[];
   };
   answered: boolean;
+  autoHospitals?: { prefix: string; hospitalId: string; subLabel: string | null }[];
   fxCurrencies?: string[];
 }
 
@@ -202,7 +203,7 @@ describe('POST /api/budget/import/preview', () => {
     expect(none.preview.fxCurrencies).toEqual([]);
   });
 
-  it('bilinmeyen önek sorulur; cevap sonraki önizlemede sorulmaz', async () => {
+  it('önerisi olan önek sorulmaz (otomatik eşlenir, autoHospitals); yalnız önerisi olmayan sorulur; onayda eşlemeye yazılır, ikinci yüklemede soru yok', async () => {
     const book = () => buildBudgetBook({
       kind: 'opex',
       sheets: [
@@ -216,18 +217,19 @@ describe('POST /api/budget/import/preview', () => {
       ],
     });
     const { batchId, preview: p } = await preview(await book());
-    expect(p.questions.hospital).toEqual([
-      { prefix: 'AH', suggestion: H.AH, answer: null },
-      { prefix: 'KUH Hastane', suggestion: H.KUH, answer: null },
-      { prefix: 'KUH Eğitim', suggestion: H.KUH, answer: null },
-      { prefix: 'IAH', suggestion: H['İZAH'], answer: null },
-      { prefix: 'VET', suggestion: H.VETA, answer: null },
-      { prefix: 'Zeta', suggestion: H.ZT, answer: null }, // ada göre
-      { prefix: 'Bilinmez', suggestion: null, answer: null },
+    expect(p.questions.hospital).toEqual([{ prefix: 'Bilinmez', suggestion: null, answer: null }]);
+    expect(p.autoHospitals).toEqual([
+      { prefix: 'AH', hospitalId: H.AH, subLabel: null },
+      { prefix: 'KUH Hastane', hospitalId: H.KUH, subLabel: 'KUH Hastane' },
+      { prefix: 'KUH Eğitim', hospitalId: H.KUH, subLabel: 'KUH Eğitim' },
+      { prefix: 'IAH', hospitalId: H['İZAH'], subLabel: null },
+      { prefix: 'VET', hospitalId: H.VETA, subLabel: null },
+      { prefix: 'Zeta', hospitalId: H.ZT, subLabel: null }, // ada göre
     ]);
+    expect(await db.query('select 1 from budget_hospital_map')).toHaveProperty('rowCount', 0); // onaydan önce yazılmaz
     // R3: hastanesi belli olmayan kalemin fark sorusu henüz yok
     expect(p.questions.discrepancy).toEqual([]);
-    expect(p.groups.added).toEqual([]);
+    expect(p.groups.added).toHaveLength(6); // Bilinmez'in satırı cevaba kadar bekler
     expect(p.counts.items).toBe(7);
 
     const bad = await answers(batchId, { hospital: { Yok: H.AH } });
@@ -235,9 +237,6 @@ describe('POST /api/budget/import/preview', () => {
     const bad2 = await answers(batchId, { hospital: { AH: '00000000-0000-4000-8000-000000000000' } });
     expect(bad2.statusCode).toBe(400);
 
-    const p2 = await answerOk(batchId, { hospital: { AH: H.AH, 'KUH Hastane': H.KUH, 'KUH Eğitim': H.KUH, IAH: H['İZAH'], VET: H.VETA, Zeta: H.ZT } });
-    expect(p2.questions.hospital.filter((q) => q.answer === null).map((q) => q.prefix)).toEqual(['Bilinmez']);
-    expect(p2.questions.discrepancy).toEqual([]);
     const p3 = await answerOk(batchId, { hospital: { Bilinmez: H.ZT } });
     // cevaplar birikir; hastane cevabından sonra fark sorusu belirir
     expect(p3.questions.hospital.every((q) => q.answer !== null)).toBe(true);
@@ -256,6 +255,10 @@ describe('POST /api/budget/import/preview', () => {
 
     const again = await preview(await book());
     expect(again.preview.questions.hospital).toEqual([]);
+    expect(again.preview.autoHospitals).toEqual([]); // artık eşlemede kayıtlı
+    const imp = await auditRows(db, 'budget.import');
+    expect(imp).toHaveLength(1);
+    expect(JSON.stringify(imp[0])).toContain('"hospitalMap":7'); // otomatik + cevaplanan, aynı onay kaydında
   });
 });
 

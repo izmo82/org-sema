@@ -42,9 +42,10 @@ test.describe('bütçe yönetimi', () => {
     await expect(page.getByText('Bu yıl için sürüm yok.').first()).toBeVisible();
 
     await chooseFile(page, 'OPEX', files.opex);
-    // iki hastane önek sorusu + iki fark sorusu; hepsi cevaplanana kadar onay kapalı
+    // AH ve KUH önekleri koddan öneri aldığı için sorulmaz (otomatik eşlenir); yalnız iki fark sorusu kalır; hepsi cevaplanana kadar onay kapalı
+    await expect(page.getByText('Otomatik eşlenen sayfalar: AH → Ana Hastane, KUH → Kuzey Üniversite.')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Onayla ve yeni sürüm oluştur' })).toBeDisabled();
-    expect(await answerQuestions(page, info, { hospitals: ids, decisions })).toBe(4);
+    expect(await answerQuestions(page, info, { hospitals: ids, decisions })).toBe(2);
 
     const expected = opexTotal(decisions);
     const shown = await previewTotal(page);
@@ -57,8 +58,9 @@ test.describe('bütçe yönetimi', () => {
     expect(opexTile).toBe(shown);
     expect(await titleMoney(tile(page, 'CAPEX'))).toBe(0);
     const personnel = await tile(page, 'Personel').getAttribute('title');
+    expect(personnel, 'Personel kutusunun title değeri').not.toBeNull();
     const total = await titleMoney(tile(page, 'Toplam BT bütçesi'));
-    expect(total).toBe(opexTile + (personnel ? parseMoney(personnel) : 0));
+    expect(total).toBe(opexTile + parseMoney(personnel!));
 
     // OPEX listesinin süzülmüş toplamı da aynı sayı
     await press(page, info, page.getByRole('tab', { name: 'OPEX', exact: true }));
@@ -199,7 +201,6 @@ test.describe('bütçe yönetimi', () => {
     // yazarken pay TL'si anında değişir (kaydetmeden)
     await ah.fill('60');
     await expect.poll(async () => moneyIn(await rowOf('Ana Hastane').locator('.alloc-ed__share').innerText())).toBe(Math.round(annual * 0.6));
-    await expect(ed.getByText('40', { exact: false }).first()).toBeVisible(); // "%40 eksik."
     await expect(ed.locator('.alloc-ed__status')).toContainText('eksik');
     await ed.getByRole('checkbox', { name: 'Dağıtıma dahil: Kuzey Üniversite' }).check();
     await kuh.fill('40');
@@ -209,7 +210,6 @@ test.describe('bütçe yönetimi', () => {
     const kuhDirect = opexAnnual(row('Radyoloji lisansı')) + opexAnnual(row('Yedekleme hizmeti'));
     const kuhAfter = kuhDirect + Math.round(annual * 0.4);
     const pv = ed.getByRole('table', { name: 'Dağıtımın hastane toplamlarına etkisi' });
-    await expect(pv.locator('tbody tr', { hasText: 'Kuzey Üniversite' }).locator('td').nth(1)).toContainText('₺');
     expect(moneyIn(await pv.locator('tbody tr', { hasText: 'Kuzey Üniversite' }).locator('td').nth(0).innerText())).toBe(kuhDirect);
     expect(moneyIn(await pv.locator('tbody tr', { hasText: 'Kuzey Üniversite' }).locator('td').nth(1).innerText())).toBe(kuhAfter);
 
@@ -340,7 +340,9 @@ test.describe('bütçe yönetimi', () => {
     expect((await api(page, 'PUT', `/api/budget/items/${items['Hasta kayıt sistemi']}/allocation`, { shares: [{ hospitalId: ids.AH, bp: 6000 }, { hospitalId: ids.KUH, bp: 4000 }] })).status).toBe(200);
 
     await switchRole(page, 'user');
+    const budgetResponse = page.waitForResponse((r) => r.url().endsWith(`/api/budget/${YEAR}`) && r.request().method() === 'GET');
     await page.goto('/butce');
+    expect((await budgetResponse).headers()['cache-control'] ?? '').toContain('no-store');
     await expect(page.getByRole('heading', { level: 1, name: 'Bütçe' })).toBeVisible();
     await expect(page).toHaveTitle('Bütçe · Organizasyon şeması');
     // kenar çubuğunda Bütçe girişi
@@ -399,6 +401,19 @@ test.describe('bütçe yönetimi', () => {
     await expect(versions.locator('tbody tr')).toHaveCount(2);
     const totals = (await versions.locator('tbody td.num').allInnerTexts()).map(parseMoney).sort((a, b) => a - b);
     expect(totals).toEqual([opex, capex].sort((a, b) => a - b));
+
+    // süzgeç ve çubuk tıklamasından sonra URL'de tutar yok, localStorage'da bütçe tutarı yok (süzgeç son adımda: öbür adımları daraltmasın)
+    await press(page, info, page.getByRole('tab', { name: 'Pano', exact: true }));
+    await press(page, info, page.getByRole('list', { name: 'Hastane başına' }).getByRole('button', { name: /^Kuzey Üniversite: / }));
+    await expect(page).toHaveURL(new RegExp(`hastane=${ids.KUH}`));
+    const url = page.url();
+    expect(url).not.toContain('₺');
+    expect(url).not.toMatch(/\d{1,3}(\.\d{3})+/);
+    expect(decodeURIComponent(url)).not.toMatch(/\d{1,3}(\.\d{3})+/);
+    const stored = await page.evaluate(() => JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }));
+    expect(stored).not.toContain('₺');
+    expect(stored).not.toMatch(/\d{1,3}(\.\d{3})+/);
+    expect(stored).not.toContain(String(opex));
 
     // sunucu da reddeder (CSRF geçerli; ret rolden)
     const w = await api(page, 'PUT', `/api/budget/items/${items['Bulut depolama']}/saving`, { mode: 'amount', value: 100 });

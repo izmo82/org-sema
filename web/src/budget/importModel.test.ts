@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hasKey } from '../i18n/tr.ts';
 import {
-  answerBodies, canCommit, droppedDecision, groupIssues, hospitalChoice, manualCurrencies, manualFromForm, nextQuestion, openQuestions, orderDiffPair,
+  answerBodies, autoHospitalText, canCommit, droppedDecision, groupIssues, hospitalChoice, manualCurrencies, manualFromForm, nextQuestion, openQuestions, orderDiffPair,
   questionList, type BudgetPreview,
 } from './importModel.ts';
 
@@ -214,5 +214,21 @@ describe('metin kapsamı: sunucunun üretebildiği her kod Türkçe metne sahip'
   it('bütçe önizlemesi bayatlığı için özel metin var (genel err.stale değil)', () => {
     expect(hasKey('budget.import.stale')).toBe(true);
     expect(hasKey('budget.import.reload')).toBe(true);
+  });
+});
+
+describe('autoHospitalText', () => {
+  const name = (id: string) => ({ h1: 'Ana Hastane', h2: 'Kuzey' })[id] ?? '?';
+  it('önek → hastane (alt etiket), sırayla; alt etiket yoksa parantez yok', () => {
+    const p = { ...preview(), autoHospitals: [
+      { prefix: 'AH', hospitalId: 'h1', subLabel: null },
+      { prefix: 'KUH Hastane', hospitalId: 'h2', subLabel: 'KUH Hastane' },
+    ] };
+    expect(autoHospitalText(p, name)).toBe('AH → Ana Hastane, KUH Hastane → Kuzey (KUH Hastane)');
+  });
+  it('alan yoksa ya da boşsa null; metin anahtarı sözlükte', () => {
+    expect(autoHospitalText(preview(), name)).toBeNull();
+    expect(autoHospitalText({ ...preview(), autoHospitals: [] }, name)).toBeNull();
+    expect(hasKey('budget.import.autoHospitals')).toBe(true);
   });
 });

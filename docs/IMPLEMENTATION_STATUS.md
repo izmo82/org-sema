@@ -1138,7 +1138,7 @@ Uçlar: `POST /api/budget/import/preview`, `/import/:batchId/{answers,commit,dis
 **Çalıştırma.** Göçü uygulamak için: `NODE_ENV=development pnpm -s db:migrate`
 
 **Sayılar (2026-12-10).**
-- `pnpm test`: 98 dosya, 1467/1467 geçti. `pnpm typecheck`: temiz (sunucu, web, e2e).
+- `pnpm test`: 98 dosya, 1467/1467 geçti (Task 13b sonrası: 99 dosya, 1474/1474). `pnpm typecheck`: temiz (sunucu, web, e2e).
 - `pnpm e2e` (tam, ilk koşu): 443 geçti, 149 atlandı, 4 başarısız (33 dk). Proje başına geçti/atlandı/başarısız:
   chromium-1280 94/12/2, chromium-768-touch 86/4/0, chromium-375-touch 82/18/0, webkit-1280 80/14/1,
   webkit-768-touch 83/6/1, firefox-1280 0/95/0 (atlandı, aşağıya bakın), reduced-motion 15/0/0, prod-dist 3/0/0.
@@ -1156,6 +1156,12 @@ Uçlar: `POST /api/budget/import/preview`, `/import/:batchId/{answers,commit,dis
 - `e2e/playwright.config.ts`: `CORE` listesine `budget.spec.ts` eklendi.
 - `tests/authz.test.ts`: rota envanteri `TABLE`'a bütçe uçlarının satırları eklendi (17 uç); hiçbir doğrulama gevşetilmedi.
 Hiçbir eski testin doğrulaması değiştirilmedi ya da zayıflatılmadı.
+
+**Task 13b (gerçek dosya yürüyüşü düzeltmeleri, 2026-12-10).**
+- Başlık satırı artık sabit (2. satır) değil: `parse.ts` `layoutOf`, ilk 20 satırda bir blok grup etiketinin (br. fiyat / adet / tutar (tl)) altında "ocak" olan ilk satırı başlık sayar; veri ondan sonraki satırdan başlar. 1/2/3 düzeninde sonuç aynı. Başlık bulunamazsa `invalidFile`.
+- Önerisi olan hastane öneki (`suggestHospital`) artık sorulmaz: otomatik çözülür, onayda eşleme tablosuna cevaplanmış önekle aynı yoldan yazılır; önizleme yanıtında isteğe bağlı `autoHospitals` ve önizleme özetinde "Otomatik eşlenen sayfalar: …" satırı. Yalnız önerisi olmayan önek sorulur. Açıkça verilmiş geçerli cevap önerinin önüne geçer.
+- Değişen eski testler: `tests/budget-import-api.test.ts` "bilinmeyen önek sorulur…" testi: eskiden 7 önekin 7'si soru olarak bekleniyordu (6'sında öneri vardı); şimdi yalnız önerisiz `Bilinmez` sorulur, 6'sı `autoHospitals`'ta; eski testteki "önerili önekleri elle cevapla" adımı kalktı (soru yok), onay sonrası eşleme 7 satır ve ikinci yüklemede sorusuzluk doğrulaması aynı. `e2e/budget.spec.ts` ilk test: `answerQuestions(...)` dönüşü 4 → 2 (AH ve KUH önekleri koddan öneri aldığı için hastane soruları kalktı; iki fark sorusu kaldı). `e2e/support/budget.ts` değişmedi (hastane kartı dalı önerisiz önek için duruyor).
+- `e2e/budget.spec.ts` ek (Task 13 incelemesi): kullanıcı testine `cache-control: no-store`, çubuk tıklaması sonrası URL ve localStorage/sessionStorage'da tutar olmadığı denetimi; Personel kutusunda `title` yoksa 0'a düşmek yerine varlığı iddia edilir; gereksiz `getByText('40')` ve `toContainText('₺')` iddiaları kaldırıldı (sonraki kesin tutar iddiaları zaten aynı şeyi sınıyor).
 
 **Doğrulanmamış (Bütçe).**
 - Firefox: bu makinede firefox-1280 projesi yoklamada çalışmıyor, tüm testler atlandı; Bütçe Firefox'ta koşulmadı.
