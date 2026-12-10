@@ -47,6 +47,8 @@ export function useBudgetWrites(year: number) {
     clearSaving: (id: Id) => run(() => api.send('DELETE', `/api/budget/items/${id}/saving`), 'budget.saved'),
     setAmount: (id: Id, choice: AmountChoice, manual?: ManualAmount) =>
       run(() => api.send('PUT', `/api/budget/items/${id}/amount`, amountBody(choice, manual)), 'budget.saved'),
+    /** PUT /api/budget/:yıl/settings (yalnız yönetici): personel tahmininde kullanılan maaş artışı (yüzde, iki ondalık). */
+    setRaisePct: (raisePct: number) => run(() => api.send('PUT', `/api/budget/${year}/settings`, { raisePct }), 'budget.saved'),
     alias: (from: readonly string[], to: string) =>
       run(() => api.send('PUT', `/api/budget/${year}/vendors/alias`, { from, to }), 'budget.saved'),
   };

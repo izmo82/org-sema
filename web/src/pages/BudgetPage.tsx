@@ -1,32 +1,33 @@
 // /butce: bütçe yönetimi iskeleti (Task 8). Başlık satırında yıl ve hastane seçici, altında altı sekme. Sekme, hastane
 // seçimi, süzgeç ve açık kalem URL'dedir (budget/urlState.ts; tutar yok); yıl ekran durumudur (varsayılan 2027).
-// Personel satırı canlı kadrodan istemcide hesaplanır; senaryolar bütçeye yansımaz. Sekme içerikleri sonraki görevlerde
-// dolar; şimdilik sürüm yoksa "Bu yıl için bütçe yüklenmedi." boş durumu, varsa "hazırlanıyor" yer tutucusu görünür.
+// Personel satırı canlı kadrodan istemcide hesaplanır; senaryolar bütçeye yansımaz. Pano budget/Dashboard.tsx; sürüm yoksa
+// Pano yalnız Personel kutusu ve "Bu yıl için bütçe yüklenmedi." boş durumunu gösterir. Diğer sekmeler sonraki görevlerde dolar.
 import type { BudgetItem, Hospital, Id } from '@os/domain';
 import { useCallback, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { describeError } from '../api.ts';
 import { Empty, Select, Skeleton } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useBudget, useBudgetYears } from '../budget/data.ts';
+import { Dashboard, type PersonnelState } from '../budget/Dashboard.tsx';
 import { emptyFilter, type BudgetFilter } from '../budget/filterModel.ts';
 import { HospitalPicker } from '../budget/HospitalPicker.tsx';
 import { ItemsTab } from '../budget/ItemsTab.tsx';
-import { personnelRow, type PersonnelRow } from '../budget/personnel.ts';
+import { personnelRow } from '../budget/personnel.ts';
 import { budgetPanelId, budgetTabId, TabBar } from '../budget/TabBar.tsx';
 import { budgetUrl, parseBudgetUrl, stableIds, type BudgetTab, type BudgetUrlState } from '../budget/urlState.ts';
 import { DEFAULT_BUDGET_YEAR } from '../budget/years.ts';
-import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { useLiveOrg, usePayrollParams } from '../scenario/data.ts';
-
-const pctFmt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
 
 export function BudgetPage() {
   const [params, setParams] = useSearchParams();
   const urlKey = params.toString();
   const state = useMemo(() => parseBudgetUrl(urlKey), [urlKey]);
+  const navigate = useNavigate();
   const [year, setYear] = useState(DEFAULT_BUDGET_YEAR);
+  // "Mevcut / Tasarruflu" anahtarı: ekran durumu (tutar taşımaz); sekmeler arası dönüşte korunur
+  const [savingsOn, setSavingsOn] = useState(false);
   const years = useBudgetYears(year);
   const org = useLiveOrg();
   const paramsRows = usePayrollParams();
@@ -38,10 +39,21 @@ export function BudgetPage() {
   }, [state, setParams]);
 
   const raisePct = budget.data?.settings.raisePct ?? 0;
-  const personnel = useMemo(
-    () => (org.data && paramsRows.data ? personnelRow(org.data, paramsRows.data, year, raisePct) : null),
-    [org.data, paramsRows.data, year, raisePct],
-  );
+  // Yükleme hatası "parametre yok"tan ayrıdır: hata ve yeniden dene gösterilir, noPersonnel yalnız veri yüklenip parametre yokken
+  const personnel = useMemo<PersonnelState>(() => {
+    if (org.error || paramsRows.error) {
+      return {
+        kind: 'error',
+        message: describeError(org.error ?? paramsRows.error),
+        retry: () => {
+          if (org.error) void org.refetch();
+          if (paramsRows.error) void paramsRows.refetch();
+        },
+      };
+    }
+    const row = org.data && paramsRows.data ? personnelRow(org.data, paramsRows.data, year, raisePct) : null;
+    return row ? { kind: 'ok', row } : { kind: 'none' };
+  }, [org, paramsRows, year, raisePct]);
   const hospitals = useMemo(() => org.data?.hospitals ?? [], [org.data]);
   // Kararlı dizi: her çizimde yeni dizi olursa liste satırları (ItemsTab) her tuş vuruşunda yeniden hesaplanır
   // Arama her tuşta URL'yi yazar ve parseBudgetUrl yeni dizi üretir: içerik aynıysa başvuru sabit tutulur (stableIds)
@@ -79,7 +91,7 @@ export function BudgetPage() {
             <div className="notice notice--danger" role="alert"><Icon name="alert" className="notice__icon" /><p>{describeError(budget.error)}</p></div>
             <button type="button" className="button button--secondary" onClick={() => { void budget.refetch(); }}>{t('action.retry')}</button>
           </div>
-        ) : budget.isPending || org.isPending || paramsRows.isPending ? (
+        ) : budget.isPending || (org.isPending && !paramsRows.error) || (paramsRows.isPending && !org.error) ? (
           <Skeleton rows={4} />
         ) : (
           <TabContent
@@ -88,6 +100,10 @@ export function BudgetPage() {
             kindVersions={budget.data.versions}
             personnel={personnel}
             hospitalIds={chosen}
+            year={year}
+            savingsOn={savingsOn}
+            onSavingsOn={setSavingsOn}
+            onNavigate={(search) => navigate({ search })}
             list={{
               year,
               items: budget.data.items,
@@ -118,23 +134,33 @@ interface ListProps {
   onAllocate: (id: Id) => void;
 }
 
-function TabContent({ tab, hasVersion, kindVersions, personnel, hospitalIds, list }: {
+function TabContent({ tab, hasVersion, kindVersions, personnel, hospitalIds, year, savingsOn, onSavingsOn, onNavigate, list }: {
   tab: BudgetTab;
   hasVersion: boolean;
   kindVersions: { opex: unknown; capex: unknown };
-  personnel: PersonnelRow | null;
+  personnel: PersonnelState;
   hospitalIds: readonly string[];
+  year: number;
+  savingsOn: boolean;
+  onSavingsOn: (on: boolean) => void;
+  onNavigate: (search: string) => void;
   list: ListProps;
 }) {
   // OPEX ve CAPEX kendi sürümüne bakar; diğer sekmeler iki türden biri varsa dolu sayılır
   const loaded = tab === 'opex' ? kindVersions.opex !== null : tab === 'capex' ? kindVersions.capex !== null : hasVersion;
   if (tab === 'pano') {
     return (
-      <div className="budget-pano">
-        <PersonnelCard personnel={personnel} hospitalIds={hospitalIds} />
-        {!hasVersion && <Empty title={t('budget.empty')} />}
-        {hasVersion && <Empty title={t('budget.soon')} compact />}
-      </div>
+      <Dashboard
+        year={year}
+        items={list.items}
+        hospitals={list.hospitals}
+        hospitalIds={hospitalIds}
+        personnel={personnel}
+        hasVersion={hasVersion}
+        savingsOn={savingsOn}
+        onSavingsOn={onSavingsOn}
+        onNavigate={onNavigate}
+      />
     );
   }
   if (tab === 'opex' || tab === 'capex') {
@@ -142,30 +168,4 @@ function TabContent({ tab, hasVersion, kindVersions, personnel, hospitalIds, lis
     return loaded ? <ItemsTab key={tab} kind={tab} hospitalIds={hospitalIds} {...list} /> : <Empty title={t('budget.empty')} />;
   }
   return <Empty title={loaded ? t('budget.soon') : t('budget.empty')} />;
-}
-
-/** Personel kartı: seçili hastanelerin (yoksa tümünün) yıllık maliyeti; tam değer title'da. Renk yanında ad yazılı. */
-function PersonnelCard({ personnel, hospitalIds }: { personnel: PersonnelRow | null; hospitalIds: readonly string[] }) {
-  if (!personnel) {
-    return <div className="notice notice--warning" role="status"><Icon name="alert" className="notice__icon" /><p>{t('budget.noPersonnel')}</p></div>;
-  }
-  const value = hospitalIds.length === 0
-    ? personnel.annual
-    : hospitalIds.reduce((s, id) => s + (personnel.byHospital.get(id) ?? 0), 0);
-  return (
-    <section className="budget-card" aria-labelledby="budget-personnel-title">
-      <h2 id="budget-personnel-title" className="budget-card__title">
-        <span className="budget-swatch budget-swatch--personnel" aria-hidden="true" />
-        {t('budget.personnel')}
-      </h2>
-      <p className="budget-card__value" title={fmt.money(value)}>{fmt.moneyCompact(value)}</p>
-      <p className="budget-card__caption">{t('fmt.annualCost')}</p>
-      <p className="budget-card__note">{t('budget.personnelNote')}</p>
-      {personnel.estimated && (
-        <p className="budget-card__note">
-          {t('budget.estimated', { year: personnel.estimated.fromYear, pct: pctFmt.format(personnel.estimated.raisePct) })}
-        </p>
-      )}
-    </section>
-  );
 }
