@@ -1,9 +1,10 @@
 // /hastaneler: hastane kadroları. Hastane başına bir sütun (kadro hastanesine göre etkin kişiler; departman → birim
 // grupları), başlıkta kişi sayısı, "Kadro maliyeti (12 ay)" ve "Efor payı maliyeti (12 ay)". Canlı yapı ya da açık senaryo
 // (`?senaryo=<id>`). Yazma yalnız senaryo taslağında ve yöneticide (canEdit): kişi satırı ya da birim başlığı başka
-// sütuna sürüklenir (setPayrollHospital), "Başka hastaneye taşı…" seçicisi aynı işi sürüklemesiz yapar, "Eforu düzenle…"
-// tek setEffort işlemi gönderir, "ARGE süresi…" setRd işlemi ekler. Canlıda iki rol de tam kadroyu görür (kısa ipucu +
-// senaryo seçici); yöneticinin canlı satır menüsünde yalnız "ARGE süresi…" vardır (PATCH /api/people/:id { rdBp }, hemen).
+// sütuna sürüklenir (setPayrollHospital), "Başka hastaneye taşı…" seçicisi aynı işi sürüklemesiz yapar, "Efor ve ARGE…"
+// (Task 2b, Kural A: hastaneler + ARGE = %100) tek setEffort { effort, rdBp? } işlemi gönderir. Canlıda iki rol de tam
+// kadroyu görür (kısa ipucu + senaryo seçici); yöneticinin canlı satır menüsünde yalnız "Efor ve ARGE…" vardır
+// (useLiveEdits: PATCH /api/people/:id { effort, rdBp }, hemen).
 // Hastane sırası (yönetici, canlıda da senaryoda da: hastane ana verisi): başlıktaki tutamaçtan sürükle-bırak
 // (useColumnDrag; kişi sürüklemesinden ayrı) ya da sütun menüsünde "Sola taşı" / "Sağa taşı"; iyimser sıra + PUT
 // /api/hospitals/order (useColumnOrder), hata olursa geri döner. Kullanıcı rolünde tutamaç, taşıma ve satır menüsü yok.
@@ -48,7 +49,6 @@ import { HospitalColumn } from '../hospitals/HospitalColumn.tsx';
 import { moveHospital, sortByOrder } from '../hospitals/hospitalOrder.ts';
 import { dragPersonIds, type HospitalDrag } from '../hospitals/hospitalDnd.ts';
 import { MoveDialog } from '../hospitals/MoveDialog.tsx';
-import { RdDialog } from '../hospitals/RdDialog.tsx';
 import type { RosterCtx } from '../hospitals/RosterGroup.tsx';
 import { esc } from '../hospitals/dragDom.ts';
 import { enterTransition } from '../hospitals/entry.ts';
@@ -103,7 +103,6 @@ function HospitalsScreen() {
   const [current, setCurrent] = useState(0);
   const [moving, setMoving] = useState<HospitalDrag | null>(null);
   const [effortOf, setEffortOf] = useState<Id | null>(null);
-  const [rdOf, setRdOf] = useState<Id | null>(null);
   const qc = useQueryClient();
   const [dialog, setDialog] = useState<DialogName>(null);
   const [busy, setBusy] = useState(false);
@@ -249,37 +248,24 @@ function HospitalsScreen() {
     });
   }, [drag.flyMove, describe, toast]);
 
-  const saveEffort = useCallback((personId: Id, effort: EffortShare[]) => {
+  const saveEffort = useCallback((personId: Id, effort: EffortShare[], rdBp: number) => {
     setEffortOf(null);
     const p = view?.people.find((x) => x.id === personId);
-    void sc.addOp({ kind: 'setEffort', personId, effort }).then((ok) => {
+    // ARGE değişmediyse işlem gövdesi eskisi gibi (rdBp yok); değiştiyse aynı işlemde
+    const body = p && rdBp !== p.rdBp ? { kind: 'setEffort' as const, personId, effort, rdBp } : { kind: 'setEffort' as const, personId, effort };
+    void sc.addOp(body).then((ok) => {
       if (ok && p) toast.show(t('effort.saved', { name: `${p.firstName} ${p.lastName}`.trim() }), 'success');
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, sc.addOp, toast]);
 
-  // ARGE süresi (satır menüsü): senaryo taslağında setRd işlemi, canlıda (yönetici, senaryo kapalı) hemen yazılır
-  const rdMode: 'live' | 'scenario' | null = canEdit ? 'scenario' : liveEdits.enabled ? 'live' : null;
+  // Efor ve ARGE (satır menüsü): senaryo taslağında setEffort, canlıda (yönetici, senaryo kapalı) hemen yazılır
+  const liveEffort = !canEdit && liveEdits.enabled;
   const rdHospitalName = useMemo(() => state?.hospitals.find((h) => h.isRd === true)?.name ?? null, [state]);
-  const rdPerson = rdOf && rdMode ? ((rdMode === 'scenario' ? view : live)?.people.find((p) => p.id === rdOf && p.active) ?? null) : null;
-  const onRd = useCallback((p: Person) => setRdOf(p.id), []);
-  const saveRd = useCallback(async (p: Person, rdBp: number): Promise<string | null> => {
-    const name = `${p.firstName} ${p.lastName}`.trim();
-    if (rdMode === 'scenario') {
-      void sc.addOp({ kind: 'setRd', personId: p.id, rdBp }).then((ok) => { if (ok) toast.show(t('rdDialog.added', { name }), 'success'); });
-      return null;
-    }
-    try {
-      await api.send('PATCH', `/api/people/${encodeURIComponent(p.id)}`, { rdBp });
-      await qc.invalidateQueries({ queryKey: keys.org });
-      toast.show(t('rdDialog.saved', { name }), 'success');
-      return null;
-    } catch (e) {
-      void qc.invalidateQueries({ queryKey: keys.org });
-      return describeError(e);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rdMode, sc.addOp, qc, toast]);
+  const onEffort = useCallback((personId: Id) => {
+    if (canEdit) setEffortOf(personId);
+    else liveEdits.open({ kind: 'effort', id: personId });
+  }, [canEdit, liveEdits.open]);
 
   // Hastane sırası (yönetici; canlı ana veri, senaryoda da): menüden bir adım ya da tutamaçtan sürükle-bırak
   const canReorder = liveEdits.hospitals && order.length > 1;
@@ -318,9 +304,9 @@ function HospitalsScreen() {
   }, [canMove, toast]);
   const ctxFor = useMemo(() => (hospitalId: Id): RosterCtx => ({
     hospitalId, canEdit, canMove, tones, hospitals: hospitalsById, livePayroll, kept, helpId, layoutTransition,
-    enterTransition: enter, entering, onMove, onEffort: setEffortOf,
-    zeroed: zeroedMap, costZeroPending: costZeroBusy, ...(canEdit ? { onCostZero } : {}), ...(rdMode ? { onRd } : {}),
-  }), [canEdit, canMove, tones, hospitalsById, livePayroll, kept, helpId, layoutTransition, enter, entering, onMove, zeroedMap, costZeroBusy, onCostZero, rdMode, onRd]);
+    enterTransition: enter, entering, onMove, onEffort,
+    zeroed: zeroedMap, costZeroPending: costZeroBusy, ...(canEdit ? { onCostZero } : {}), ...(liveEffort ? { liveEffort } : {}),
+  }), [canEdit, canMove, tones, hospitalsById, livePayroll, kept, helpId, layoutTransition, enter, entering, onMove, zeroedMap, costZeroBusy, onCostZero, liveEffort, onEffort]);
   const ctxs = useMemo(() => new Map(order.map((id) => [id, ctxFor(id)])), [order, ctxFor]);
 
   // Telefonda gösterilen sütun: kaydırma konumundan; seçici kaydırır
@@ -589,9 +575,6 @@ function HospitalsScreen() {
           <MoveDialog src={moving} view={view} headcount={headcount} onClose={() => setMoving(null)} onMove={pickMove} />
           <EffortEditor person={editPerson} hospitals={view.hospitals} onClose={() => setEffortOf(null)} onSave={saveEffort} />
         </>
-      )}
-      {rdMode && (
-        <RdDialog person={rdPerson} mode={rdMode} rdHospitalName={rdHospitalName} onClose={() => setRdOf(null)} onSave={saveRd} />
       )}
       {phoneCmds.dialogs}
       {distributor.dialog}

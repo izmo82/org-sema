@@ -1,7 +1,7 @@
 import { validateEffort } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import { smallOrg } from '../chart/testFixtures.ts';
-import { checkEffort, draftRows, editDraft, effortRows, evenSplit, formatEffortInput, parseEffortPercent, setRow, type EffortRow } from './effortInput.ts';
+import { checkEffort, draftRows, editDraft, effortRows, evenSplit, formatEffortInput, parseEffortPercent, rdRow, setRdRow, setRow, type EffortRow } from './effortInput.ts';
 
 describe('parseEffortPercent: Türkçe yüzde → baz puan', () => {
   it('tam sayı, virgüllü, yüzde işaretli', () => {
@@ -139,5 +139,49 @@ describe('taslak kişiye bağlı (Task 13 fix round 1, M1)', () => {
   });
   it('kişi yoksa satır yok', () => {
     expect(draftRows(edited, null, s.hospitals)).toEqual([]);
+  });
+});
+
+// ---- Kural A (kullanıcı 2026-12-10): hastane eforu + ARGE = %100; tek düzenleyicide ARGE satırı ----
+describe('ARGE satırı (birleşik efor ve ARGE düzenleyici)', () => {
+  const ids = new Set(s.hospitals.map((h) => h.id));
+  it('rdRow / setRdRow: en çok bir ondalık; boş alan %0; geçersizde son geçerli bp kalır', () => {
+    expect(rdRow(4000)).toEqual({ bp: 4000, text: '40', valid: true });
+    expect(setRdRow(rdRow(0), { text: '12,5' })).toEqual({ bp: 1250, text: '12,5', valid: true });
+    expect(setRdRow(rdRow(4000), { text: '' })).toEqual({ bp: 0, text: '', valid: true });
+    expect(setRdRow(rdRow(4000), { text: '12,55' })).toEqual({ bp: 4000, text: '12,55', valid: false });
+    expect(setRdRow(rdRow(4000), { text: '101' })).toMatchObject({ bp: 4000, valid: false });
+    expect(setRdRow(rdRow(0), { bp: 3500 })).toEqual({ bp: 3500, text: '35', valid: true });
+  });
+  it('ARGE %40 + AH %60 → toplam %100, kaydedilebilir; ARGE %40 + AH %100 → toplam %140, sum engeli', () => {
+    const rows = setRow(effortRows(p3, s.hospitals), 'h1', { bp: 6000 });
+    const ok = checkEffort(rows, p3.effort, ids, { row: rdRow(4000), current: 0 });
+    expect(ok).toEqual({ total: 10000, status: 'ok', block: null, effort: [{ hospitalId: 'h1', bp: 6000 }] });
+    expect(validateEffort(ok.effort, ids, 4000)).toBeNull();
+    const over = checkEffort(effortRows(p3, s.hospitals), p3.effort, ids, { row: rdRow(4000), current: 0 });
+    expect(over).toMatchObject({ total: 14000, status: 'over', block: 'sum' });
+  });
+  it('yalnız ARGE değişse de değişiklik sayılır; ikisi de aynıysa same; geçersiz ARGE alanı invalid', () => {
+    const p = { ...p8, effort: [{ hospitalId: 'h1', bp: 3000 }, { hospitalId: 'h2', bp: 3000 }], rdBp: 4000 };
+    const rows = effortRows(p, s.hospitals);
+    expect(checkEffort(rows, p.effort, ids, { row: rdRow(4000), current: 4000 }).block).toBe('same');
+    const moved = setRow(rows, 'h1', { bp: 4000 });
+    expect(checkEffort(moved, p.effort, ids, { row: rdRow(3000), current: 4000 })).toMatchObject({ total: 10000, block: null });
+    expect(checkEffort(rows, p.effort, ids, { row: setRdRow(rdRow(4000), { text: 'x' }), current: 4000 }).block).toBe('invalid');
+  });
+  it('ARGE %100: hastane payı yok (efor boş) kaydedilebilir', () => {
+    const rows = setRow(effortRows(p3, s.hospitals), 'h1', { bp: 0 });
+    expect(checkEffort(rows, p3.effort, ids, { row: rdRow(10000), current: 0 })).toEqual({ total: 10000, status: 'ok', block: null, effort: [] });
+  });
+  it('Eşit böl yalnız hastane satırlarını (100 − ARGE) üzerinden böler; ARGE varken tek hastane de kalan payın tamamını alır', () => {
+    const rows = setRow(effortRows(p3, s.hospitals), 'h2', { bp: 100 });
+    expect(evenSplit(rows, 4000)!.map((r) => r.bp)).toEqual([3000, 3000]);
+    const hs = [...s.hospitals, { id: 'h3', code: 'GNY', name: 'Güney', isDistributor: false, sortOrder: 3 }];
+    const three = effortRows({ ...p3, effort: [{ hospitalId: 'h1', bp: 1 }, { hospitalId: 'h2', bp: 1 }, { hospitalId: 'h3', bp: 1 }] }, hs);
+    expect(evenSplit(three, 5000)!.map((r) => r.bp)).toEqual([1668, 1666, 1666]);
+    expect(evenSplit(effortRows(p3, s.hospitals), 4000)!.map((r) => r.bp)).toEqual([6000, 0]);
+    expect(evenSplit(setRow(effortRows(p3, s.hospitals), 'h1', { bp: 0 }), 4000)).toBeNull();
+    // ARGE yokken davranış aynı: tek hastanede null
+    expect(evenSplit(effortRows(p3, s.hospitals), 0)).toBeNull();
   });
 });

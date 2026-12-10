@@ -106,7 +106,7 @@ test.describe('hastaneler, büyük tohum', () => {
     // Efor: birden çok hastanede eşit olmayan paylı bir kişi → Eşit böl → Tam %100 → Kaydet
     const q = o.people.find((x) => x.active && x.id !== p.id && x.effort.length === 3 && new Set(x.effort.map((e) => e.bp)).size > 1)!;
     const qrow = await showRow(page, info, o, q);
-    await rowMenu(page, info, qrow, q, 'Eforu düzenle…');
+    await rowMenu(page, info, qrow, q, 'Efor ve ARGE…'); // Task 2b: menü adı birleşik düzenleyici için değişti
     const dlg = page.locator('dialog[open]');
     await expect(dlg).toContainText(`Efor dağılımı: ${fullName(q)}`);
     await press(page, info, dlg.getByRole('button', { name: 'Eşit böl' }));

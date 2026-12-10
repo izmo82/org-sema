@@ -278,6 +278,9 @@
 .effort__field .input { padding-left: 1.75rem; text-align: right; width: 100%; }
 .effort__unit { position: absolute; left: var(--s-3); color: var(--ink-3); font-size: var(--fs-sm); pointer-events: none; }
 .effort__error { grid-area: error; }
+/* ARGE satırı (Kural A, 2026-12-10): hastane satırlarından ince çizgiyle ayrılır; altında maliyetin nereye yazıldığı */
+.effort__row--rd { grid-template-areas: 'label label' 'slider field' 'error error' 'hint hint'; padding-top: var(--s-3); border-top: 1px solid var(--line); }
+.effort__rd-hint { grid-area: hint; }
 .effort__total { display: grid; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--line); border-radius: var(--r-surface); background: var(--ground); }
 .effort__total-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2); }
 .effort__total-label { font-weight: var(--fw-label); }

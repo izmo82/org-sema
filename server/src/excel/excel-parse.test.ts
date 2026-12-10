@@ -2,7 +2,7 @@
 import { deflateRawSync } from 'node:zlib';
 import type { OrgState } from '@os/domain';
 import { describe, expect, it } from 'vitest';
-import { buildBook, personRow, readBook, sheetRows } from '../../../tests/helpers/xlsx.ts';
+import { buildBook, personRow, readBook, sheetRows, type Cell } from '../../../tests/helpers/xlsx.ts';
 import { safeCell } from './export.ts';
 import { parseWorkbook, toBool, toIsoDate, toKurus, toPayType, toRdBp } from './parse.ts';
 import { buildTemplate } from './template.ts';
@@ -587,5 +587,105 @@ describe('ARGE hastanesi işareti (isRd) içe aktarmada korunur (2026-12-10)', (
     expect(r.errors).toEqual([]);
     expect(r.state.hospitals.find((h) => h.code === 'MRK')!.isRd).toBe(true);
     expect(r.state.hospitals.find((h) => h.code === 'GM')!.isRd ?? false).toBe(false);
+  });
+});
+
+// ---- Kural A (kullanıcı 2026-12-10): hastane eforu + ARGE = %100; Excel'de ARGE sütunu yoksa kayıtlı ARGE sayılır ----
+describe('Kural A: Excel içe aktarmada efor + ARGE = %100', () => {
+  const DEPT = 'Bilgi Teknolojileri';
+  const hospitals: OrgState['hospitals'] = [
+    { id: 'h-gm', code: 'GM', name: 'Genel Müdürlük', isDistributor: false, sortOrder: 0 },
+    { id: 'h-mrk', code: 'MRK', name: 'Merkez Hastanesi', isDistributor: false, sortOrder: 1 },
+  ];
+  const liveWith = (effort: { hospitalId: string; bp: number }[], rdBp: number): OrgState => ({
+    version: 1, rootName: 'Genel Müdürlük', hospitals, departments: [{ id: 'd-bt', name: DEPT, description: '', accent: '', headPersonId: null }], units: [],
+    people: [{ id: 'p-1', employeeNo: 'S1', firstName: 'Ali', lastName: 'Kaya', title: 'Müdür', payType: 'net', payAmount: 3_000_000,
+      sgkIncentive: false, specialCase: null, departmentId: 'd-bt', unitId: null, managerId: null, payrollHospitalId: 'h-gm',
+      startDate: '2015-01-01', hasPhoto: false, active: true, effort, rdBp }],
+  });
+  const base = { Hastaneler: [['GM', 'Genel Müdürlük', 'Hayır', 0], ['MRK', 'Merkez Hastanesi', 'Hayır', 1]], Departmanlar: [[DEPT, '', null]], Birimler: [] };
+  const ali = (arge?: Cell) => personRow({ no: 'S1', first: 'Ali', last: 'Kaya', title: 'Müdür', dept: DEPT, hospital: 'GM', start: '01.01.2015', ...(arge === undefined ? {} : { arge }) });
+
+  it('14 sütunlu dosya: efor %60 + ARGE %40 geçerli; efor %100 + ARGE %40 Efor satırında effortSum (iletide yüzdeler, tutar yok)', async () => {
+    const ok = await parseAndMerge({ ...base, personelExtraHeader: 'ARGE %', Personel: [personRow({ no: 'S9', dept: DEPT, hospital: 'GM', arge: '40' })], Efor: [['S9', 'GM', 60]] });
+    expect(ok.errors).toEqual([]);
+    expect(ok.state.people[0]).toMatchObject({ rdBp: 4000, effort: [{ hospitalId: expect.any(String), bp: 6000 }] });
+    const bad = await parseAndMerge({ ...base, personelExtraHeader: 'ARGE %', Personel: [personRow({ no: 'S9', dept: DEPT, hospital: 'GM', arge: '40', amount: '45.678,00' })], Efor: [['S9', 'GM', 100]] });
+    expect(bad.errors).toEqual([expect.objectContaining({ sheet: 'Efor', row: 2, column: 'Yüzde', code: 'effortSum' })]);
+    expect(bad.errors[0]!.message).toBe('S9 için efor toplamı %100 ve ARGE %40; birlikte tam %100 olmalı');
+    expect(bad.errors[0]!.message).not.toContain('45');
+  });
+
+  it('13 sütunlu eski dosya, kayıtlı ARGE 0: bugünkü gibi (efor %100 geçerli, %99,5 eski iletiyle hata)', async () => {
+    const live = liveWith([{ hospitalId: 'h-gm', bp: 10000 }], 0);
+    const ok = await parseAndMerge({ ...base, Personel: [ali()], Efor: [['S1', 'GM', 60], ['S1', 'MRK', 40]] }, live);
+    expect(ok.errors).toEqual([]);
+    expect(ok.state.people[0]).toMatchObject({ rdBp: 0, effort: [{ hospitalId: 'h-gm', bp: 6000 }, { hospitalId: 'h-mrk', bp: 4000 }] });
+    const bad = await parseAndMerge({ ...base, Personel: [ali()], Efor: [['S1', 'GM', '99,5']] }, live);
+    expect(bad.errors).toEqual([expect.objectContaining({ sheet: 'Efor', row: 2, column: 'Yüzde', code: 'effortSum', message: 'S1 için efor toplamı %99,5; tam %100 olmalı' })]);
+  });
+
+  it('ARGE sütunu yoksa kayıtlı ARGE sayılır: kayıtlı %40 iken Efor %100 hata, %60 geçerli', async () => {
+    const live = liveWith([{ hospitalId: 'h-gm', bp: 6000 }], 4000);
+    const bad = await parseAndMerge({ ...base, Personel: [ali()], Efor: [['S1', 'GM', 100]] }, live);
+    expect(bad.errors).toEqual([expect.objectContaining({ sheet: 'Efor', column: 'Yüzde', code: 'effortSum' })]);
+    const ok = await parseAndMerge({ ...base, Personel: [ali()], Efor: [['S1', 'GM', 30], ['S1', 'MRK', 30]] }, live);
+    expect(ok.errors).toEqual([]);
+    expect(ok.state.people[0]).toMatchObject({ rdBp: 4000, effort: [{ hospitalId: 'h-gm', bp: 3000 }, { hospitalId: 'h-mrk', bp: 3000 }] });
+  });
+
+  it('Efor satırı olmayan yeni kişi: kadroya ARGE\'den kalan pay (ARGE %40 → %60; ARGE %100 → efor boş)', async () => {
+    const r = await parseAndMerge({ ...base, personelExtraHeader: 'ARGE %', Personel: [
+      personRow({ no: 'S8', dept: DEPT, hospital: 'MRK', arge: '40' }), personRow({ no: 'S9', dept: DEPT, hospital: 'GM', arge: '100' }),
+    ] });
+    expect(r.errors).toEqual([]);
+    const by = (no: string) => r.state.people.find((p) => p.employeeNo === no)!;
+    const h = (code: string) => r.state.hospitals.find((x) => x.code === code)!.id;
+    expect(by('S8')).toMatchObject({ rdBp: 4000, effort: [{ hospitalId: h('MRK'), bp: 6000 }] });
+    expect(by('S9')).toMatchObject({ rdBp: 10000, effort: [] });
+  });
+
+  it('Efor satırı olmayan var olan kişi: varsayılan efor (kadroda kalan pay) yeni ARGE\'ye uyar; özel efor korunur ve ARGE değişince Personel satırında hata', async () => {
+    const dflt = await parseAndMerge({ ...base, personelExtraHeader: 'ARGE %', Personel: [ali('25')] }, liveWith([{ hospitalId: 'h-gm', bp: 6000 }], 4000));
+    expect(dflt.errors).toEqual([]);
+    expect(dflt.state.people[0]).toMatchObject({ rdBp: 2500, effort: [{ hospitalId: 'h-gm', bp: 7500 }] });
+    expect(dflt.summary.changes).toEqual([{ employeeNo: 'S1', fields: ['ARGE %', 'Efor'] }]);
+    const custom = liveWith([{ hospitalId: 'h-gm', bp: 3000 }, { hospitalId: 'h-mrk', bp: 3000 }], 4000);
+    const kept = await parseAndMerge({ ...base, Personel: [ali()] }, custom);
+    expect(kept.errors).toEqual([]);
+    expect(kept.state.people[0]!.effort).toEqual(custom.people[0]!.effort);
+    const bad = await parseAndMerge({ ...base, personelExtraHeader: 'ARGE %', Personel: [ali('25')] }, custom);
+    expect(bad.errors).toEqual([expect.objectContaining({ sheet: 'Personel', row: 2, column: 'ARGE %', code: 'effortSum' })]);
+    expect(bad.errors[0]!.message).toBe('S1 için efor toplamı %60 ve ARGE %25; birlikte tam %100 olmalı (Efor sayfasına kişinin hastane paylarını yazın)');
+  });
+});
+
+describe('dışa aktarma: Efor Dağılımı metninde ARGE payı (2026-12-10)', () => {
+  it('"GM %30, MRK %30, ARGE %40"; ARGE 0 iken metin eskisi gibi', async () => {
+    const { staffWorkbook } = await import('./export.ts');
+    const s: OrgState = {
+      version: 1, rootName: 'X',
+      hospitals: [{ id: 'h-gm', code: 'GM', name: 'Genel Müdürlük', isDistributor: false, sortOrder: 0 }, { id: 'h-mrk', code: 'MRK', name: 'Merkez', isDistributor: false, sortOrder: 1 }],
+      departments: [{ id: 'd', name: 'BT', description: '', accent: '', headPersonId: null }], units: [],
+      people: [
+        { id: 'a', employeeNo: 'S1', firstName: 'A', lastName: 'A', title: '', payType: 'net', payAmount: 1, sgkIncentive: false, specialCase: null, departmentId: 'd',
+          unitId: null, managerId: null, payrollHospitalId: 'h-gm', startDate: null, hasPhoto: false, active: true,
+          effort: [{ hospitalId: 'h-gm', bp: 3000 }, { hospitalId: 'h-mrk', bp: 3000 }], rdBp: 4000 },
+        { id: 'b', employeeNo: 'S2', firstName: 'B', lastName: 'B', title: '', payType: 'net', payAmount: 1, sgkIncentive: false, specialCase: null, departmentId: 'd',
+          unitId: null, managerId: null, payrollHospitalId: 'h-gm', startDate: null, hasPhoto: false, active: true,
+          effort: [{ hospitalId: 'h-gm', bp: 5000 }, { hospitalId: 'h-mrk', bp: 5000 }], rdBp: 0 },
+        { id: 'c', employeeNo: 'S3', firstName: 'C', lastName: 'C', title: '', payType: 'net', payAmount: 1, sgkIncentive: false, specialCase: null, departmentId: 'd',
+          unitId: null, managerId: null, payrollHospitalId: 'h-gm', startDate: null, hasPhoto: false, active: true, effort: [], rdBp: 10000 },
+      ],
+    };
+    const ac = { months: null, annual: 100, monthlyAvg: 8 };
+    const { buf } = await staffWorkbook(s, new Map([['a', ac], ['b', ac], ['c', ac]]), { scenarioName: null, paramsYear: 2026, raisePct: 0, date: '2026-12-10' });
+    const rows = sheetRows(await readBook(buf), 'Personel');
+    const col = rows[0]!.indexOf('Efor Dağılımı');
+    const no = rows[0]!.indexOf('Sicil No');
+    const text = (sicil: string) => rows.find((r) => r[no] === sicil)![col];
+    expect(text('S1')).toBe('GM %30, MRK %30, ARGE %40');
+    expect(text('S2')).toBe('GM %50, MRK %50');
+    expect(text('S3')).toBe('ARGE %100');
   });
 });

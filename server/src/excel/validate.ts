@@ -10,6 +10,10 @@
 // - Efor (karar, sıfır gerileme): Efor satırı olmayan (ya da Efor sayfası olmayan) var olan kişinin eforu korunur;
 //   yalnız kadro hastanesi değişmiş ve eforu varsayılan [{eskiKadro, %100}] ise yeni kadroya %100 olur (setPayrollHospital
 //   kuralı). Yeni kişi kadro hastanesine %100.
+// - Kural A (kullanıcı 2026-12-10): kişinin Efor satırları + ARGE = %100. ARGE sütunu yoksa (ya da hücre boşsa) kişinin
+//   kayıtlı ARGE'si sayılır. "Kadroya %100" varsayılanı ARGE'den kalan paydır (ARGE 0 iken %100; ARGE %100 iken efor boş);
+//   varsayılan efor ARGE değişince de yeni kalan paya uyar. Özel efor korunur; ARGE değişip toplam bozulursa Personel
+//   satırında `effortSum` (Efor sayfasına payları yazmak gerekir). İletilerde yalnız yüzde var, tutar yok.
 // - Önizleme, güncellenen her kişi için değişen alanları Türkçe sütun etiketiyle listeler (`changes`); değer içermez.
 // - Fotoğraf, departman rengi gibi dosyada olmayan alanlara dokunulmaz.
 import { randomUUID } from 'node:crypto';
@@ -186,13 +190,24 @@ export function mergeImport(
     effortRows.set(e.employeeNo, list);
   }
   const liveById = new Map(live.people.map((p) => [p.id, p]));
+  /** Varsayılan efor: ARGE'den kalan payın tamamı kadro hastanesinde (ARGE %100 iken boş). */
+  const defaultEffort = (p: Person): EffortShare[] => (p.payrollHospitalId && p.rdBp < 10000 ? [{ hospitalId: p.payrollHospitalId, bp: 10000 - p.rdBp }] : []);
+  const rdNote = (no: string, sum: number, rd: number) => `${no} için efor toplamı %${pct(sum)} ve ARGE %${pct(rd)}; birlikte tam %100 olmalı`;
   for (const [no, p] of fileByNo) {
     const rows = effortRows.get(no);
     if (!rows) {
       const old = liveById.get(p.id);
-      const isDefault = old !== undefined && old.effort.length === 1 && old.effort[0]!.hospitalId === old.payrollHospitalId && old.effort[0]!.bp === 10000;
-      if (old && !(isDefault && p.payrollHospitalId && p.payrollHospitalId !== old.payrollHospitalId)) p.effort = structuredClone(old.effort);
-      else p.effort = p.payrollHospitalId ? [{ hospitalId: p.payrollHospitalId, bp: 10000 }] : [];
+      const isDefault = old !== undefined && (
+        (old.effort.length === 1 && old.effort[0]!.hospitalId === old.payrollHospitalId && old.effort[0]!.bp + old.rdBp === 10000)
+        || (old.effort.length === 0 && old.rdBp === 10000));
+      const follows = old !== undefined && isDefault && !!p.payrollHospitalId && (p.payrollHospitalId !== old.payrollHospitalId || p.rdBp !== old.rdBp);
+      if (old && !follows) {
+        p.effort = structuredClone(old.effort);
+        const sum = p.effort.reduce((a, e) => a + e.bp, 0);
+        if (p.rdBp !== old.rdBp && sum + p.rdBp !== 10000) {
+          err(SHEET.people, rowOf.get(p.id)!.row, OPTIONAL_COLS.people[0], 'effortSum', `${rdNote(no, sum, p.rdBp)} (Efor sayfasına kişinin hastane paylarını yazın)`);
+        }
+      } else p.effort = defaultEffort(p);
       continue;
     }
     const effort: EffortShare[] = [];
@@ -202,7 +217,9 @@ export function mergeImport(
       else effort.push({ hospitalId: h.id, bp: e.bp });
     }
     const sum = rows.reduce((a, e) => a + e.bp, 0);
-    if (sum !== 10000) err(SHEET.effort, rows[0]!.row, COLS.effort[2], 'effortSum', `${no} için efor toplamı %${pct(sum)}; tam %100 olmalı`);
+    if (sum + p.rdBp !== 10000) {
+      err(SHEET.effort, rows[0]!.row, COLS.effort[2], 'effortSum', p.rdBp === 0 ? `${no} için efor toplamı %${pct(sum)}; tam %100 olmalı` : rdNote(no, sum, p.rdBp));
+    }
     p.effort = effort;
   }
 

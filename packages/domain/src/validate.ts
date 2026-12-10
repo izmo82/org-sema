@@ -70,7 +70,8 @@ export function validateState(s: OrgState): StateProblem[] {
       if (!Number.isInteger(e.bp) || e.bp < 1 || e.bp > 10000) add(`${at}.effort[${j}].bp`, 'effortBp');
       sum += e.bp;
     });
-    if (sum !== 10000) add(`${at}.effort`, 'effortSum');
+    // Kural A (2026-12-10): hastane eforu + ARGE = %100 (ARGE 0 iken eskisi gibi efor %100)
+    if (sum + p.rdBp !== 10000) add(`${at}.effort`, 'effortSum');
   });
 
   // Döngü: yönetici zincirini izle; zincirde kendine dönen her kişi işaretlenir.

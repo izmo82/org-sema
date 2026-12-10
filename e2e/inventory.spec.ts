@@ -388,7 +388,7 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
 
     const q = o.people.find((x) => x.active && x.id !== p.id && x.effort.length === 3)!;
     await page.waitForLoadState('networkidle');
-    await rowMenu(page, info, () => rosterRow(page, info, o, q), fullName(q), 'Eforu düzenle…');
+    await rowMenu(page, info, () => rosterRow(page, info, o, q), fullName(q), 'Efor ve ARGE…'); // Task 2b: menü adı birleşik düzenleyici için değişti
     const ef = page.locator('dialog[open]');
     await expect(ef).toContainText(`Efor dağılımı: ${fullName(q)}`);
     await press(page, info, ef.getByRole('button', { name: 'Eşit böl' }));

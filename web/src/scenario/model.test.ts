@@ -232,6 +232,16 @@ describe('shortName ve describeOps: değişiklik listesi metni', () => {
       ['setRd', 'Ayşe K. · ARGE süresi %0', 'per:p3'],
     ]);
   });
+  it('efor ve ARGE birlikte (setEffort rdBp, Task 2b): ARGE yüzdesi de yazılır; rdBp yoksa metin eskisi gibi', () => {
+    const rows = describeOps(live, [
+      op('1', { kind: 'setEffort', personId: 'p3', effort: [{ hospitalId: 'h1', bp: 6000 }], rdBp: 4000 }),
+      op('2', { kind: 'setEffort', personId: 'p3', effort: [{ hospitalId: 'h1', bp: 10000 }] }),
+    ]);
+    expect(rows.map((r) => [r.kind, r.text, r.focus])).toEqual([
+      ['setEffort', 'Ayşe K. · Efor dağılımı değişti, ARGE süresi %40', 'per:p3'],
+      ['setEffort', 'Ayşe K. · Efor dağılımı değişti', 'per:p3'],
+    ]);
+  });
 });
 
 describe('compareRows: iki taraf, fark ve yön', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatRdInput, parseRdInput, rdChange } from './rdInput.ts';
+import { formatRdInput, hireRdSplit, parseRdInput, rdChange } from './rdInput.ts';
 
 describe('parseRdInput: ARGE süresi (%) alanı → baz puan', () => {
   it('boş giriş null (girilmemiş)', () => {
@@ -52,5 +52,16 @@ describe('rdChange: düzenleme penceresinde ARGE alanı', () => {
   });
   it('geçersizde hata anahtarı, değer yok', () => {
     expect(rdChange('120', 0)).toEqual({ rdBp: undefined, error: 'rd.invalid' });
+  });
+});
+
+describe('hireRdSplit: işe giriş toplamı (Kural A, 2026-12-10)', () => {
+  it('ARGE %40 → kadro %60 + ARGE %40; ARGE %100 → kadro %0; 0, boş ya da geçersizde null (eski ipucu)', () => {
+    expect(hireRdSplit('40')).toEqual({ payrollBp: 6000, rdBp: 4000 });
+    expect(hireRdSplit('100')).toEqual({ payrollBp: 0, rdBp: 10000 });
+    expect(hireRdSplit('12,5')).toEqual({ payrollBp: 8750, rdBp: 1250 });
+    expect(hireRdSplit('0')).toBeNull();
+    expect(hireRdSplit('')).toBeNull();
+    expect(hireRdSplit('101')).toBeNull();
   });
 });

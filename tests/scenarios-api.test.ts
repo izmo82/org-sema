@@ -511,28 +511,52 @@ describe('ARGE süresi senaryoda (setRd, 2026-12-10)', () => {
     return rows.find((x) => x[rows[0]!.indexOf('Sicil No')] === employeeNo)![rows[0]!.indexOf('ARGE %')];
   };
 
+  // Kural A (kullanıcı 2026-12-10, Task 2b): ARGE tek başına değişemez (efor %100 iken setRd toplamı bozar); efor ve ARGE
+  // birlikte setEffort { effort, rdBp } ile değişir. Bu iki test Task 1'de setRd ile yazılmıştı; kural gereği setEffort'a döndü.
+  const effortRd = (personId: string, hospitalId: string, bp: number, rdBp: number): OpBody => ({ kind: 'setEffort', personId, effort: [{ hospitalId, bp }], rdBp });
+
   it('işlem eklenir (201, günlükte); önizleme yeni ARGE süresini gösterir; canlı değişmez; denetimde tür', async () => {
     const m = await create();
     const omer = byName(live, 'Ömer');
-    const a = await addOp(m.id, rd(omer.id, 4000), 0);
-    expect(a.op.body).toEqual({ kind: 'setRd', personId: omer.id, rdBp: 4000 });
+    const h = omer.effort[0]!.hospitalId;
+    const a = await addOp(m.id, effortRd(omer.id, h, 6000, 4000), 0);
+    expect(a.op.body).toEqual({ kind: 'setEffort', personId: omer.id, effort: [{ hospitalId: h, bp: 6000 }], rdBp: 4000 });
     const d = (await get(`/api/scenarios/${m.id}`)).json() as { ops: Op[] };
-    expect(d.ops.map((o) => o.body)).toEqual([{ kind: 'setRd', personId: omer.id, rdBp: 4000 }]);
+    expect(d.ops.map((o) => o.body)).toEqual([a.op.body]);
     expect(await argeCell(m.id, omer.employeeNo)).toBe(0.4);
     expect(await rdOf(omer.id)).toBe(0);
     expect(await version()).toBe(1);
-    expect((await auditRows(db, 'scenario.op.add'))[0]!.detail).toMatchObject({ kind: 'setRd' });
+    expect((await auditRows(db, 'scenario.op.add'))[0]!.detail).toMatchObject({ kind: 'setEffort' });
+    // setRd de eklenebilir (201); toplamı bozduğu için önizlemede uygulanmaz
+    const b = await addOp(m.id, rd(omer.id, 5000), a.revision);
+    expect(b.op.body).toEqual({ kind: 'setRd', personId: omer.id, rdBp: 5000 });
+    expect(await argeCell(m.id, omer.employeeNo)).toBe(0.4);
   });
 
-  it('onayda canlı rd_bp yazılır; sürüm artar', async () => {
+  it('onayda canlı efor ve rd_bp birlikte yazılır; sürüm artar', async () => {
     const m = await create();
     const omer = byName(live, 'Ömer');
-    const rev = (await addOp(m.id, rd(omer.id, 4000), 0)).revision;
+    const h = omer.effort[0]!.hospitalId;
+    const rev = (await addOp(m.id, effortRd(omer.id, h, 6000, 4000), 0)).revision;
     const r = await send('POST', `/api/scenarios/${m.id}/approve`, { revision: rev });
     expect(r.statusCode).toBe(200);
     expect(r.json()).toEqual({ applied: 1, version: 2 });
     expect(await rdOf(omer.id)).toBe(4000);
-    expect((await getOrg(t.app, user)).people.find((p) => p.id === omer.id)!.rdBp).toBe(4000);
+    expect((await getOrg(t.app, user)).people.find((p) => p.id === omer.id)).toMatchObject({ rdBp: 4000, effort: [{ hospitalId: h, bp: 6000 }] });
+  });
+
+  it('Kural A onayda: setRd tek başına (efor %100) ve setEffort efor %100 + ARGE %40 → 409 effortSum çakışması; canlı değişmez', async () => {
+    const omer = byName(live, 'Ömer');
+    const h = omer.effort[0]!.hospitalId;
+    for (const body of [rd(omer.id, 4000), effortRd(omer.id, h, 10000, 4000)]) {
+      const m = await create();
+      const rev = (await addOp(m.id, body, 0)).revision;
+      const r = await send('POST', `/api/scenarios/${m.id}/approve`, { revision: rev });
+      expect(r.statusCode).toBe(409);
+      expect(r.json()).toMatchObject({ error: 'conflicts', conflicts: [{ ok: false, error: 'effortSum' }] });
+      expect(await rdOf(omer.id)).toBe(0);
+      expect(await version()).toBe(1);
+    }
   });
 
   it('arşivlenen senaryonun işlemi canlıya yazılmaz', async () => {
@@ -548,6 +572,7 @@ describe('ARGE süresi senaryoda (setRd, 2026-12-10)', () => {
     const m = await create();
     const omer = byName(live, 'Ömer');
     for (const v of [10001, 12.5, -1]) expect((await send('POST', `/api/scenarios/${m.id}/ops`, { body: rd(omer.id, v), revision: 0 })).statusCode).toBe(400);
+    for (const v of [10001, 12.5, -1]) expect((await send('POST', `/api/scenarios/${m.id}/ops`, { body: effortRd(omer.id, omer.effort[0]!.hospitalId, 6000, v), revision: 0 })).statusCode).toBe(400);
     expect((await send('POST', `/api/scenarios/${m.id}/ops`, { body: rd(omer.id, 4000), revision: 0 }, user)).statusCode).toBe(403);
     expect((await db.query('select count(*)::int n from scenario_ops where scenario_id = $1', [m.id])).rows[0].n).toBe(0);
   });

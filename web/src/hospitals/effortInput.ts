@@ -5,8 +5,13 @@
  * Yuvarlama: baz puan yüzdenin yüzde biridir, bu yüzden en çok iki ondalıklı giriş ("33,33") tam karşılık bulur.
  * Daha çok ondalık yazılırsa baz puana yarım çifte (banker) yuvarlanır ("33,335" → 3334) ve alan yuvarlanan değeri
  * gösterir (odak çıkınca), toplam göstergesi de aynı tamsayıdan hesaplanır: kullanıcı yuvarlamayı görür.
+ *
+ * Kural A (kullanıcı 2026-12-10): hastane satırları + ARGE satırı birlikte tam %100. ARGE satırı kişi düzenleme
+ * penceresi ve Excel ile aynı kuralla girilir (rdInput.ts: en çok bir ondalık). ARGE verilmezse (ya da %0) her şey
+ * eskisi gibidir.
  */
 import { splitEvenly, validateEffort, type EffortShare, type Hospital, type Id, type Person } from '@os/domain';
+import { formatRdInput, parseRdInput } from '../rdInput.ts';
 
 export interface EffortRow {
   hospitalId: Id;
@@ -78,6 +83,20 @@ export function setRow(rows: readonly EffortRow[], hospitalId: Id, change: { tex
   });
 }
 
+/** ARGE satırı: alan metni ve baz puan (geçersiz metinde son geçerli bp kalır). */
+export interface RdRow { bp: number; text: string; valid: boolean }
+
+export function rdRow(bp: number): RdRow {
+  return { bp, text: formatRdInput(bp), valid: true };
+}
+
+/** ARGE satırını metinle (alan; boş = %0) ya da baz puanla (kaydırıcı) günceller. */
+export function setRdRow(r: RdRow, change: { text: string } | { bp: number }): RdRow {
+  if ('bp' in change) return rdRow(change.bp);
+  const v = parseRdInput(change.text);
+  return v === 'invalid' ? { ...r, text: change.text, valid: false } : { bp: v ?? 0, text: change.text, valid: true };
+}
+
 export type EffortStatus = 'ok' | 'under' | 'over';
 /** Kaydetmeyi engelleyen neden: geçersiz alan, toplam ≠ %100, dağılım kurala uymuyor (validateEffort), değişiklik yok. */
 export type EffortBlock = 'invalid' | 'sum' | 'rule' | 'same' | null;
@@ -93,23 +112,37 @@ export interface EffortCheck {
 const sameEffort = (a: readonly EffortShare[], b: readonly EffortShare[]) =>
   a.length === b.length && a.every((x) => b.some((y) => y.hospitalId === x.hospitalId && y.bp === x.bp));
 
-export function checkEffort(rows: readonly EffortRow[], current: readonly EffortShare[], hospitalIds: Set<Id>): EffortCheck {
-  const total = rows.reduce((a, r) => a + r.bp, 0);
+/**
+ * Toplam denetimi. `rd` verilirse ARGE satırı toplama girer (Kural A), kural denetimi ARGE ile yapılır ve yalnız ARGE
+ * değişmesi de değişiklik sayılır (`current`: kayıtlı ARGE). Verilmezse ARGE %0 sayılır (eski davranış).
+ */
+export function checkEffort(
+  rows: readonly EffortRow[], current: readonly EffortShare[], hospitalIds: Set<Id>, rd?: { row: RdRow; current: number },
+): EffortCheck {
+  const rdBp = rd?.row.bp ?? 0;
+  const total = rows.reduce((a, r) => a + r.bp, 0) + rdBp;
   const status: EffortStatus = total === 10000 ? 'ok' : total < 10000 ? 'under' : 'over';
   const effort = rows.filter((r) => r.bp > 0).map((r) => ({ hospitalId: r.hospitalId, bp: r.bp }));
   let block: EffortBlock = null;
-  if (rows.some((r) => !r.valid)) block = 'invalid';
+  if (rows.some((r) => !r.valid) || (rd && !rd.row.valid)) block = 'invalid';
   else if (status !== 'ok') block = 'sum';
-  else if (validateEffort(effort, hospitalIds) !== null) block = 'rule';
-  else if (sameEffort(effort, current)) block = 'same';
+  else if (validateEffort(effort, hospitalIds, rdBp) !== null) block = 'rule';
+  else if (sameEffort(effort, current) && rdBp === (rd?.current ?? 0)) block = 'same';
   return { total, status, block, effort };
 }
 
-/** "Eşit böl": payı olan hastaneler arasında `splitEvenly` (kalan ilk hastaneye); ikiden az paylı hastanede null. */
-export function evenSplit(rows: readonly EffortRow[]): EffortRow[] | null {
+/**
+ * "Eşit böl": payı olan hastaneler arasında ARGE'den kalan payı (10000 − rdBp) eşit böler; kalan baz puan ilk
+ * hastaneye. ARGE yokken `splitEvenly` (ikiden az paylı hastanede null); ARGE varken tek hastane de kalan payın
+ * tamamını alır (hiç paylı hastane yoksa null).
+ */
+export function evenSplit(rows: readonly EffortRow[], rdBp = 0): EffortRow[] | null {
   const chosen = rows.filter((r) => r.bp > 0).map((r) => r.hospitalId);
-  if (chosen.length < 2) return null;
-  const shares = new Map(splitEvenly(chosen).map((e) => [e.hospitalId, e.bp]));
+  if (chosen.length < (rdBp > 0 ? 1 : 2)) return null;
+  const left = Math.max(0, 10000 - rdBp);
+  const base = Math.floor(left / chosen.length);
+  const split = rdBp > 0 ? chosen.map((hospitalId, i) => ({ hospitalId, bp: i === 0 ? left - base * (chosen.length - 1) : base })) : splitEvenly(chosen);
+  const shares = new Map(split.map((e) => [e.hospitalId, e.bp]));
   return rows.map((r) => {
     const bp = shares.get(r.hospitalId) ?? 0;
     return { hospitalId: r.hospitalId, bp, text: formatEffortInput(bp), valid: true };

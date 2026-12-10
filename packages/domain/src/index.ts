@@ -7,7 +7,7 @@ export {
   MAX_PAY_KURUS, NAME_MAX, LONG_TEXT_MAX, EMPLOYEE_NO_MAX,
   nameTextSchema, shortTextSchema, longTextSchema, accentSchema, employeeNoSchema, payAmountSchema,
 } from './types.ts';
-export { applyOps, finalizeForApproval, validateEffort, splitEvenly, wouldCycle } from './ops.ts';
+export { applyOps, finalizeForApproval, validateEffort, scaleEffortForRd, splitEvenly, wouldCycle } from './ops.ts';
 export { validateState } from './validate.ts';
 export type { StateProblem } from './validate.ts';
 export { costPeople, zeroedCosts, splitByBp } from './costs.ts';

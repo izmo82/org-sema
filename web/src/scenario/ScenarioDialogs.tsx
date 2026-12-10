@@ -17,7 +17,7 @@ import { blankPerson, blankUnit, defaultsFor, validatePerson, validateUnit, type
 import { shortName } from './model.ts';
 import { Link } from 'react-router';
 import { hireBody, hireGap, istanbulDay, type HireBody } from '../admin/personForm.ts';
-import { parseRdInput } from '../rdInput.ts';
+import { hireRdSplit, parseRdInput } from '../rdInput.ts';
 import type { DragSource } from '../chart/dnd.ts';
 import type { ApproveSummary } from './data.ts';
 import { moveDefaults, moveFormChange, moveOptions, movePlace, moveVerdict, type MoveForm } from './moveModel.ts';
@@ -79,6 +79,8 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
   /** İşe giriş: ARGE süresi (%) alanı (senaryo formu ve doğrulaması değişmez). */
   const [rd, setRd] = useState('0');
   const [rdError, setRdError] = useState<TrKey | undefined>(undefined);
+  // Kural A: işe girişte kadro hastanesi ARGE'den kalan payı alır; ipucu toplamı gösterir (ör. %60 + ARGE %40 = %100)
+  const rdSplit = hire ? hireRdSplit(rd) : null;
   const [personId, setPersonId] = useState(() => crypto.randomUUID());
   useEffect(() => {
     if (!open) return;
@@ -296,7 +298,7 @@ export function AddPersonDialog({ open, onClose, view, live, params, raisePct, s
         </output>
         {/* işe giriş: ARGE süresi en sonda (mevcut alanların ve önizlemenin yeri değişmez) */}
         {hire && (
-          <Field id={`${uid}-rdPct`} label={t('rd.field')} error={rdError} hint={t('rd.hint')}>
+          <Field id={`${uid}-rdPct`} label={t('rd.field')} error={rdError} hint={rdSplit ? `${t('rd.hint')} ${t('hire.rdTotal', { pct: fmt.pct(rdSplit.payrollBp), rd: fmt.pct(rdSplit.rdBp) })}` : t('rd.hint')}>
             <input
               className="input num"
               inputMode="decimal"

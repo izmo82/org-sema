@@ -77,7 +77,11 @@ export async function staffWorkbook(s: OrgState, costs: CostMap, ctx: ExportCont
   for (const p of people) {
     const c = costs.get(p.id)!;
     annual += c.annual;
-    const effort = p.effort.map((e) => `${hosp.get(e.hospitalId)?.code ?? '?'} %${(e.bp / 100).toLocaleString('tr-TR')}`).join(', ');
+    // ARGE payı da yazılır (2026-12-10): "AH %30, KUH %30, ARGE %40"; ARGE 0 iken metin eskisi gibi
+    const effort = [
+      ...p.effort.map((e) => `${hosp.get(e.hospitalId)?.code ?? '?'} %${(e.bp / 100).toLocaleString('tr-TR')}`),
+      ...(p.rdBp > 0 ? [`ARGE %${(p.rdBp / 100).toLocaleString('tr-TR')}`] : []),
+    ].join(', ');
     const row = ws.addRow([
       safeCell(p.employeeNo), safeCell(p.firstName), safeCell(p.lastName), safeCell(p.title),
       safeCell(dept.get(p.departmentId)?.name ?? ''), safeCell(p.unitId ? unit.get(p.unitId) ?? '' : ''),

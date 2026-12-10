@@ -10,7 +10,7 @@
 import type { Page } from '@playwright/test';
 import { tr, type TrKey } from '../../web/src/i18n/tr.ts';
 
-export const WRITE = /^(Yeni senaryo|Kişi ekle|Birim ekle|Taşı…|Onayla|Arşivle|Düzenle|Hastane ekle|İşe giriş|Kaydet|Kullanıcı ekle|Dosya seç|Geri al.*|Başka hastaneye taşı…|Eforu düzenle…|Fotoğraf.*|Ayrılış.*|Yeni kişi \(işe giriş\))$/;
+export const WRITE = /^(Yeni senaryo|Kişi ekle|Birim ekle|Taşı…|Onayla|Arşivle|Düzenle|Hastane ekle|İşe giriş|Kaydet|Kullanıcı ekle|Dosya seç|Geri al.*|Başka hastaneye taşı…|Eforu düzenle…|Efor ve ARGE…|Fotoğraf.*|Ayrılış.*|Yeni kişi \(işe giriş\))$/;
 
 const esc = (s: string) => s.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
 /** tr.ts değeri → tam eşleşen düzenli ifade; `{ad}` yer tutucusu herhangi bir metne uyar. */
@@ -22,8 +22,9 @@ export const ADMIN_BUTTON_KEYS = [
   'personEdit.rowEdit', 'entity.editDept', 'entity.editUnit', 'entity.editHospital',
   'distributor.columnActions', 'distributor.mark', 'distributor.unmark',
   'hospitals.rowActions', 'hospitals.groupActions', 'users.actionsFor',
-  // ARGE payı Teknopark'ta (Task 2): sütun tutamacı, sütun menüsünde taşıma, satır menüsünde ARGE süresi
-  'hospitals.colDrag', 'hospitals.colLeft', 'hospitals.colRight', 'hospitals.rdAction',
+  // ARGE payı Teknopark'ta (Task 2): sütun tutamacı, sütun menüsünde taşıma; satır menüsünde "Efor ve ARGE…" (Task 2b:
+  // eski "Eforu düzenle…" + "ARGE süresi…" birleşti)
+  'hospitals.colDrag', 'hospitals.colLeft', 'hospitals.colRight', 'hospitals.effortAction',
   'params.newYear', 'params.firstYear', 'scenario.new', 'users.add',
 ] as const satisfies readonly TrKey[];
 /** Yalnız yöneticide çizilen anahtarlar (role=switch). */

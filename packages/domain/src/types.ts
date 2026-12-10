@@ -37,7 +37,10 @@ export interface Person {
   hasPhoto: boolean;
   active: boolean;
   effort: EffortShare[];
-  /** ARGE süresi payı, baz puan (%100 = 10000); eski kayıtlarda yok = 0. Eforun parçası değildir. */
+  /**
+   * ARGE süresi payı, baz puan (%100 = 10000); eski kayıtlarda yok = 0. Eforun parçası değildir, ama Kural A
+   * (2026-12-10): Σ efor bp + rdBp = 10000.
+   */
   rdBp: number;
   /** Yalnız senaryo durumunda: kişi bu senaryoda çıkıyor, maliyeti 0 sayılır (yok = false). Veritabanına yazılmaz. */
   costZeroed?: boolean;
@@ -62,7 +65,8 @@ export type OpBody =
   | { kind: 'removeUnit'; unitId: Id; moveMembersToUnitId: Id | null }
   | { kind: 'addDepartment'; department: Department }
   | { kind: 'setPayrollHospital'; personIds: Id[]; hospitalId: Id }
-  | { kind: 'setEffort'; personId: Id; effort: EffortShare[] }
+  /** `rdBp` (isteğe bağlı): efor ve ARGE birlikte (birleşik düzenleyici); yoksa kişinin kayıtlı ARGE'si sayılır. */
+  | { kind: 'setEffort'; personId: Id; effort: EffortShare[]; rdBp?: number }
   | { kind: 'setPay'; personId: Id; payType: PayType; payAmount: number };
 
 export interface ScenarioOp { id: Id; createdAt: string; createdBy: Id; body: OpBody }
@@ -178,7 +182,7 @@ function opBodyOf(p: { person: z.ZodType<Person, unknown>; unit: z.ZodType<Unit>
       personIds: z.array(idSchema).min(1),
       hospitalId: idSchema,
     }),
-    z.strictObject({ kind: z.literal('setEffort'), personId: idSchema, effort: z.array(effortShareSchema) }),
+    z.strictObject({ kind: z.literal('setEffort'), personId: idSchema, effort: z.array(effortShareSchema), rdBp: rdBpSchema.optional() }),
     z.strictObject({
       kind: z.literal('setPay'),
       personId: idSchema,

@@ -375,7 +375,9 @@ describe('GET /api/excel/staff', () => {
     const a = org.people.find((x) => x.employeeNo === 'S000103')!;
     const b = org.people.find((x) => x.employeeNo === 'S000104')!;
     for (const [p, rdBp] of [[a, 4000], [b, 1250]] as const) {
-      const pr = await t.app.inject({ method: 'PATCH', url: `/api/people/${p.id}`, headers: admin.headers, payload: { rdBp } });
+      // Kural A (kullanıcı 2026-12-10, Task 2b): ARGE eforla birlikte yazılır (kadro %60 + ARGE %40; %87,5 + %12,5)
+      const effort = [{ hospitalId: p.effort[0]!.hospitalId, bp: 10000 - rdBp }];
+      const pr = await t.app.inject({ method: 'PATCH', url: `/api/people/${p.id}`, headers: admin.headers, payload: { rdBp, effort } });
       expect(pr.statusCode, pr.body).toBe(200);
     }
     const r = await get('/api/excel/staff');
@@ -403,6 +405,22 @@ describe('GET /api/excel/staff', () => {
     expect(got.get('S000103')).toBe(4000);
     expect(got.get('S000104')).toBe(1250);
     for (const [no, bp] of got) expect(bp, no).toBe(want.get(no));
+    // Efor Dağılımı metni ARGE payını da yazar (yalnız gösterim; içe aktarmada efor Efor sayfasından, ARGE bu sütundan gelir)
+    const effCol = header.indexOf('Efor Dağılımı');
+    const rowOf = (no: string) => people.find(({ x }) => x[noCol] === no)!.x;
+    expect(rowOf('S000103')[effCol]).toBe('GM %60, ARGE %40');
+    expect(rowOf('S000104')[effCol]).toBe('GM %87,5, ARGE %12,5');
+    // Dışa aktarılan ARGE + canlı efor yeniden içe aktarılınca Kural A'yı geçer (gidiş-dönüş; canlıya karşı birleştirme)
+    const liveNow = await getOrg(t.app, admin);
+    const code = new Map(liveNow.hospitals.map((h) => [h.id, h.code]));
+    const { mergeImport } = await import('../server/src/excel/validate.ts');
+    const full = await parseWorkbook(await buildBook({
+      ...spec,
+      Departmanlar: [['Bilgi Teknolojileri', null, null]],
+      Efor: liveNow.people.filter((p) => p.active).flatMap((p) => p.effort.map((e) => [p.employeeNo, code.get(e.hospitalId)!, e.bp / 100])),
+    }));
+    expect(full.errors).toEqual([]);
+    expect(mergeImport(liveNow, full.org).errors.filter((e) => e.code === 'effortSum')).toEqual([]);
   });
 
   it('senaryo: artış oranıyla yıllık maliyet büyür; bilinmeyen senaryo 404', async () => {

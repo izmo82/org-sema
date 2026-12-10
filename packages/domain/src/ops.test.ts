@@ -347,7 +347,10 @@ describe('yardımcılar', () => {
 
 describe('setRd (ARGE süresi, senaryo)', () => {
   it('değeri yazar; canlıya dokunmaz', () => {
-    const { live, state, result } = run({ kind: 'setRd', personId: 'p3', rdBp: 4000 });
+    // Kural A (2026-12-10): ARGE yalnız toplam yine %100 kalıyorsa yazılır; kişinin eforu %60 (Task 2b'de güncellendi)
+    const base = structuredClone(makeOrg());
+    base.people.find((p) => p.id === 'p3')!.effort = [{ hospitalId: 'h1', bp: 6000 }];
+    const { live, state, result } = run({ kind: 'setRd', personId: 'p3', rdBp: 4000 }, base);
     expect(result).toEqual({ opId: expect.any(String), ok: true });
     expect(person(state, 'p3').rdBp).toBe(4000);
     expect(person(live, 'p3').rdBp).toBe(0);

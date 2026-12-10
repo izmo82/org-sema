@@ -1,10 +1,13 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { payrollParamsSchema } from '@os/cost';
-import { validateState } from '@os/domain';
+import { scaleEffortForRd, validateState } from '@os/domain';
 import { loadConfig } from '../server/src/config.ts';
 import { decryptPay } from '../server/src/crypto.ts';
 import { assertOrgDb, withTx, type Db } from '../server/src/db.ts';
 import { migrate } from '../server/src/migrate.ts';
+import { loadLive } from '../server/src/repo/org.ts';
 import { SEED_PARAMS_2026, assertSeedAllowedEnv, buildSeedState, seed } from '../server/src/seed.ts';
 import { TEST_URL, testDb } from './helpers/env.ts';
 
@@ -89,6 +92,66 @@ describe('012: rd_bp', () => {
   });
 });
 
+describe('016: efor + ARGE = %100 (Kural A, kullanıcı 2026-12-10)', () => {
+  const sql = () => readFile(join(import.meta.dirname, '../server/migrations/016_effort_plus_rd.sql'), 'utf8');
+  /** Göçü (yeniden) uygular: tek transaction; Kural A'ya uyan kişilere dokunmaz (tekrar güvenli). */
+  const runMigration = async () => { const text = await sql(); await withTx(db, async (c) => { await c.query(text); }); };
+  const effortsOf = async (id: string) => (await db.query<{ code: string; bp: number }>(
+    'select h.code, e.bp from efforts e join hospitals h on h.id = e.hospital_id where e.person_id = $1 order by h.sort_order, h.code', [id])).rows;
+
+  it('efor AH 5000 / KUH 5000, ARGE 4000 → AH 3000 / KUH 3000; tek hastane 10000 + ARGE 10000 → efor boş; uyanlar ve ARGE 0 değişmez; sürüm bir kez artar; tekrar çalıştırma bir şey değiştirmez', async () => {
+    await seed(db, { size: 'large', payKey: key });
+    const hs = (await db.query<{ id: string; code: string }>('select id, code from hospitals order by sort_order, code')).rows;
+    const [h1, h2, h3] = [hs[0]!, hs[1]!, hs[2]!];
+    const ids = (await db.query<{ id: string }>("select id from people where active and rd_bp = 0 order by employee_no limit 4")).rows.map((r) => r.id);
+    const [a, b, c, d] = ids as [string, string, string, string];
+    const setEffort = async (id: string, rd: number, rows: [string, number][]) => {
+      await db.query('delete from efforts where person_id = $1', [id]);
+      await db.query('update people set rd_bp = $2 where id = $1', [id, rd]);
+      for (const [h, bp] of rows) await db.query('insert into efforts(person_id, hospital_id, bp) values ($1, $2, $3)', [id, h, bp]);
+    };
+    await setEffort(a, 4000, [[h1.id, 5000], [h2.id, 5000]]); // eski veri: Kural A'yı bozar
+    await setEffort(b, 10000, [[h3.id, 10000]]); // tam ARGE, eski efor
+    await setEffort(c, 4000, [[h1.id, 3000], [h2.id, 3000]]); // zaten uyuyor
+    await setEffort(d, 0, [[h1.id, 6000], [h2.id, 4000]]); // ARGE yok
+    // Tohumun ARGE'li kişileri zaten Kural A'ya uyar (yalnız bu testin bozduğu iki kişi değişir)
+    const before = await count('select version n from org_meta');
+    const others = (await db.query<{ person_id: string; hospital_id: string; bp: number }>(
+      'select person_id, hospital_id, bp from efforts where person_id <> all($1) order by 1, 2', [[a, b]])).rows;
+
+    await runMigration();
+    expect(await effortsOf(a)).toEqual([{ code: h1.code, bp: 3000 }, { code: h2.code, bp: 3000 }]);
+    expect(await effortsOf(b)).toEqual([]);
+    expect(await effortsOf(c)).toEqual([{ code: h1.code, bp: 3000 }, { code: h2.code, bp: 3000 }]);
+    expect(await effortsOf(d)).toEqual([{ code: h1.code, bp: 6000 }, { code: h2.code, bp: 4000 }]);
+    expect(await count('select version n from org_meta')).toBe(before + 1);
+    expect((await db.query('select person_id, hospital_id, bp from efforts where person_id <> all($1) order by 1, 2', [[a, b]])).rows).toEqual(others);
+
+    await runMigration();
+    expect(await count('select version n from org_meta')).toBe(before + 1);
+    expect(await effortsOf(a)).toEqual([{ code: h1.code, bp: 3000 }, { code: h2.code, bp: 3000 }]);
+    const live = await loadLive(db, key);
+    expect(validateState(live)).toEqual([]);
+  });
+
+  it('en büyük kalan; eşitlikte hastane sırası önce gelen; scaleEffortForRd ile aynı sonuç', async () => {
+    await seed(db, { size: 'large', payKey: key });
+    const hs = (await db.query<{ id: string; code: string; sort_order: number }>('select id, code, sort_order from hospitals order by sort_order, code')).rows;
+    const id = (await db.query<{ id: string }>("select id from people where active and rd_bp = 0 order by employee_no limit 1")).rows[0]!.id;
+    await db.query('delete from efforts where person_id = $1', [id]);
+    await db.query('update people set rd_bp = 6667 where id = $1', [id]);
+    const rows: [string, number][] = [[hs[1]!.id, 3334], [hs[2]!.id, 3333], [hs[3]!.id, 3333]];
+    for (const [h, bp] of rows) await db.query('insert into efforts(person_id, hospital_id, bp) values ($1, $2, $3)', [id, h, bp]);
+    await runMigration();
+    const ord = (h: string) => hs.findIndex((x) => x.id === h);
+    const want = scaleEffortForRd(rows.map(([hospitalId, bp]) => ({ hospitalId, bp })), 6667, ord);
+    const got = (await db.query<{ hospital_id: string; bp: number }>('select hospital_id, bp from efforts where person_id = $1', [id])).rows
+      .map((r) => ({ hospitalId: r.hospital_id, bp: r.bp })).sort((x, y) => ord(x.hospitalId) - ord(y.hospitalId));
+    expect(got).toEqual(want);
+    expect(got.reduce((x, e) => x + e.bp, 0)).toBe(3333);
+  });
+});
+
 describe('seed', () => {
   it('large: 4 hastane, 8 departman, 180–220 aktif kişi, validateState boş', async () => {
     await seed(db, { size: 'large', payKey: key });
@@ -109,7 +172,8 @@ describe('seed', () => {
   });
 
   it('large: efor toplamı 10000, ~%40 çok hastaneli, ücret tipi dağılımı', async () => {
-    const sums = await db.query<{ s: string }>('select sum(bp) s from efforts group by person_id');
+    // Kural A (kullanıcı 2026-12-10, Task 2b): efor + ARGE = %100 (ARGE'siz kişide eskisi gibi efor %100)
+    const sums = await db.query<{ s: string }>('select sum(e.bp) + p.rd_bp s from efforts e join people p on p.id = e.person_id group by e.person_id, p.rd_bp');
     expect(sums.rows.every((r) => Number(r.s) === 10000)).toBe(true);
     const total = await count('select count(*) n from people');
     const multi = await count('select count(*) n from (select person_id from efforts group by person_id having count(*) > 1) x');

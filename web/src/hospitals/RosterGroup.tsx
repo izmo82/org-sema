@@ -1,8 +1,8 @@
 // Hastane sütununda bir birim grubu: başlık (aç/kapa, kişi sayısı, grup maliyeti, işlemler) ve kişi satırları.
 // Senaryo + yönetici (canEdit) iken satır ve birim başlığı sürüklenebilir (dnd-kit; DragBind şemayla ortak), odaklanır
-// (Boşluk kaldırır) ve "Başka hastaneye taşı…" / "Eforu düzenle…" / "ARGE süresi…" işlemleri olan küçük menü taşır.
-// Canlı yapıda yöneticinin kişi satırında yalnız "ARGE süresi…" olan menü vardır (hemen yazılır; `onRd`); tutamak ve
-// odak durağı yoktur. Kullanıcı rolünde (ve kapalı senaryoda) tutamak, odak durağı ve menü yoktur.
+// (Boşluk kaldırır) ve "Başka hastaneye taşı…" / "Efor ve ARGE…" işlemleri olan küçük menü taşır (Task 2b: eski
+// "Eforu düzenle…" ve "ARGE süresi…" tek birleşik düzenleyicide). Canlı yapıda yöneticinin kişi satırında yalnız
+// "Efor ve ARGE…" olan menü vardır (hemen yazılır; `liveEffort`); tutamak ve odak durağı yoktur. Kullanıcı rolünde (ve kapalı senaryoda) tutamak, odak durağı ve menü yoktur.
 // Maliyeti sıfırla (senaryoda çıkış): bayraklı kişide "Çıkış (senaryo)" rozeti ve özgün tutar notu (maliyet 0); yönetici + açık
 // senaryoda (canEdit) satırda onay kutusu. Kullanıcı rolü rozeti görür, kutu yok.
 // Satırlar Motion `layout="position"`: taşıma sonrası sütundaki kardeşler yeni yerlerine yayla kayar.
@@ -44,9 +44,10 @@ export interface RosterCtx {
   /** Pano ilk kez çizildi mi: ondan sonra doğan içerik açılarak girer (ilk yüklemede girmez). */
   entering: () => boolean;
   onMove: (src: HospitalDrag) => void;
+  /** "Efor ve ARGE…": birleşik düzenleyiciyi açar (senaryoda setEffort, canlıda PATCH). */
   onEffort: (personId: Id) => void;
-  /** "ARGE süresi…" (yönetici: canlıda hemen yazılır, senaryo taslağında setRd). Yoksa giriş çizilmez. */
-  onRd?: (person: Person) => void;
+  /** Canlıda yönetici: satır menüsünde yalnız "Efor ve ARGE…" çizilir (canEdit iken anlamsız). */
+  liveEffort?: boolean;
   /** Bayraklı kişilerin özgün maliyeti ("sıfırlandı" notu); canlıda ve parametre yokken null. */
   zeroed: CostMap | null;
   /** "Maliyeti sıfırla" kutusu; yalnız canEdit iken verilir. */
@@ -198,12 +199,8 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging, enter }: { row: 
   const kept = ctx.kept.has(p.id);
   const zeroedAnnual = p.costZeroed ? ctx.zeroed?.get(p.id)?.annual : undefined;
   const shares = row.served.map((s) => `${s.name} ${fmt.pct(s.bp)}`).join(', ');
-  const rdItem: MenuItem[] = ctx.onRd ? [{ key: 'rd', label: t('hospitals.rdAction'), icon: 'edit', onSelect: () => ctx.onRd!(p) }] : [];
-  const items: MenuItem[] = ctx.canEdit ? [
-    moveItem(ctx, { kind: 'person', id: p.id }),
-    { key: 'effort', label: t('hospitals.effortAction'), icon: 'sliders', onSelect: () => ctx.onEffort(p.id) },
-    ...rdItem,
-  ] : rdItem;
+  const effortItem: MenuItem = { key: 'effort', label: t('hospitals.effortAction'), icon: 'sliders', onSelect: () => ctx.onEffort(p.id) };
+  const items: MenuItem[] = ctx.canEdit ? [moveItem(ctx, { kind: 'person', id: p.id }), effortItem] : ctx.liveEffort ? [effortItem] : [];
   const label = [t('hospitals.rowLabel', { name: full, title: p.title }), money(row.annual), custom ? t('hospitals.effortShares', { list: shares }) : '', moved ? t('diff.tag.moved') : '', kept ? t('hospitals.effortKept') : '', p.costZeroed ? t('costZero.badge') : '']
     .filter(Boolean).join('. ');
 

@@ -333,6 +333,8 @@
 .hire-gap__body { display: grid; gap: var(--s-2); }
 .hire-gap__routes { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .live-edit__nothing { margin-top: calc(-1 * var(--s-2)); }
+/* Kural A (2026-12-10): sunucu efor + ARGE ≠ %100 dedi; açıklama ve birleşik düzenleyiciye tek dokunuş */
+.live-edit__effort-sum > div { display: grid; gap: var(--s-2); justify-items: start; }
 .live-scenario {
   display: flex;
   flex-wrap: wrap;

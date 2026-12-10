@@ -1328,3 +1328,42 @@ bölüme sonra eklenir.
 Yok. `orgEntityForm.test.ts` ve `model.test.ts` sonuna yeni `describe`/`it` blokları eklendi; `orgEntityForm.test.ts`
 import satırına `rdHolder` eklendi. Eski beklentiler (ör. `hospitalFormOf(null)` → `{ name, code, isDistributor }`)
 değişmeden geçer: form ve gövde `isRd`'yi yalnız açıkken ya da değiştiyse taşır.
+
+## ARGE payı Teknopark'ta — Task 2b (Kural A: hastane eforu + ARGE = %100, 2026-12-10)
+
+Kullanıcı kararı: "hastaneler toplamı ve arge efor toplamının 100 olması lazım". Her kişide Σ hastane eforu + `rdBp` =
+10000 (`validateEffort`, `validateState`, sunucu `PATCH`/`POST /api/people`, senaryo işlemleri, Excel içe aktarma). Hata
+kodu `effortSum` (iletide tutar yok). ARGE'si 0 olan herkes için davranış ve işlem gövdeleri eskisiyle aynı.
+
+- **Birleşik düzenleyici "Efor ve ARGE…"** (Hastaneler satır menüsü): hastane satırları + ARGE satırı, toplam ARGE'yi
+  sayar, "Eşit böl" yalnız hastane satırlarını (100 − ARGE) böler. Senaryoda tek `setEffort { effort, rdBp? }` (ARGE
+  değişmediyse `rdBp` yok); canlıda (yönetici) tek `PATCH /api/people/:id { effort, rdBp }`. Eski "Eforu düzenle…" ve
+  "ARGE süresi…" girişleri bu tek girişe taşındı (dokunuş sayısı aynı ya da az); `RdDialog` kaldırıldı.
+- **Kişi düzenleme penceresi** "ARGE süresi (%)" alanını korur; sunucu `effortSum` derse açıklama + "Efor ve ARGE'yi
+  birlikte düzenle" düğmesi (birleşik düzenleyici, girilen ARGE ile açılır).
+- **İşe giriş:** varsayılan efor kadro hastanesine ARGE'den kalan pay (ARGE %100 iken efor boş); ipucu toplamı gösterir.
+- **Excel:** Efor satırları + ARGE (sütun yoksa kayıtlı ARGE) = %100; varsayılan efor ARGE'ye uyar; özel efor korunur ve
+  ARGE değişip toplam bozulursa Personel satırında `effortSum`. Dışa aktarma "Efor Dağılımı" metnine ", ARGE %x" eklendi
+  (yalnız gösterim; içe aktarma ARGE'yi "ARGE %" sütunundan, eforu Efor sayfasından okur).
+- **Migration 016** (`016_effort_plus_rd.sql`): ARGE'si > 0 ve eforu tam 10000 olan kişilerin eforu 10000 − rd_bp'ye en
+  büyük kalanla ölçeklenir (eşitlikte hastane sırası), sıfır paylar silinir, rd_bp 10000 iken efor silinir; uyanlara
+  dokunmaz (tekrar güvenli), bir şey değiştiyse sürüm bir kez artar. Büyük tohum aynı kuralla ölçeklenir.
+
+### Değişen eski testler / fixture'lar (neden: Kural A)
+
+- `tests/org-api.test.ts` "PATCH rdBp: admin 200…": gövde `{ rdBp: 3000, effort: [kadro %70] }` (yalnız `{ rdBp }` artık 400).
+  Task 1 dal testi "efor ve ARGE birlikte tek istekte": efor %60.
+- `tests/scenarios-api.test.ts` (Task 1 dal testleri): ARGE işlemleri `setEffort { effort, rdBp }` ile; `setRd` tek başına
+  önizlemede uygulanmaz.
+- `packages/domain/src/ops.test.ts` (Task 1 dal testi) `setRd` "değeri yazar": p3 eforu %60'a çekildi.
+- `tests/excel-api.test.ts` ARGE gidiş-dönüşü: ARGE eforla birlikte yazılır; metin ve Kural A denetimi eklendi.
+- `tests/db.test.ts` "large: efor toplamı 10000": toplam efor + rd_bp = 10000 (tohumun ARGE'li kişileri ölçeklendi).
+- e2e: `arge-teknopark.spec.ts` test 5–6 birleşik düzenleyiciyle yeniden yazıldı; `arge.spec.ts` test 1 kişi
+  penceresinden "Efor ve ARGE'yi birlikte düzenle" yolunu yürür, test 3'ün API isteği eforu da yazar; `hospitals.spec.ts`,
+  `inventory.spec.ts`, `cost-zero.spec.ts` menü adı "Eforu düzenle…" → "Efor ve ARGE…"; `support/write-controls.ts`
+  `hospitals.rdAction` → `hospitals.effortAction`.
+
+### Bilinen sınırlar / ertelenenler
+
+- Hastane özeti efor ızgarası (`EffortGrid`, Task 3) satır toplamını hâlâ %100 sayar; ARGE'li kişide ızgaradan kayıt
+  sunucuda `effortSum` ile reddedilir. Task 3 düzeltecek.

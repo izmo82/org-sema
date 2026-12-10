@@ -38,3 +38,13 @@ export function rdChange(text: string, currentBp: number): { rdBp: number | unde
   const bp = v ?? 0;
   return { rdBp: bp === currentBp ? undefined : bp, error: undefined };
 }
+
+/**
+ * İşe giriş toplamı (Kural A, 2026-12-10): kişi kadro hastanesine ARGE'den kalan payla yazılır (sunucu varsayılanı).
+ * ARGE > 0 ve geçerliyse { kadro payı, ARGE } (ipucu "kadro %60 + ARGE %40 = %100"); değilse null (eski ipucu).
+ */
+export function hireRdSplit(text: string): { payrollBp: number; rdBp: number } | null {
+  const v = parseRdInput(text);
+  if (v === null || v === 'invalid' || v === 0) return null;
+  return { payrollBp: 10000 - v, rdBp: v };
+}

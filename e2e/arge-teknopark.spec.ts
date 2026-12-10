@@ -5,8 +5,11 @@
 //   tutamaçtan sürüklemek senaryoya işlem eklemez).
 // - Hastane düzeltme penceresinde "ARGE hastanesi" anahtarı (en çok bir hastanede; başkasını açınca önceki kapanır);
 //   sütun başlığında "ARGE" rozeti.
-// - Canlıda yöneticinin satır menüsünde yalnız "ARGE süresi…": %40 kaydedilir, ARGE payı ARGE hastanesinin başlığında
-//   artar. Senaryo taslağında aynı giriş değişiklik listesine "ARGE süresi" işlemi ekler, canlı değişmez.
+// - Task 2b (Kural A, kullanıcı 2026-12-10: hastane eforu + ARGE = %100): canlıda yöneticinin satır menüsünde yalnız
+//   "Efor ve ARGE…" (birleşik düzenleyici): ARGE %40 + kadro %100 = %140 iken Kaydet kapalı; kadro %60 yapılınca
+//   kaydedilir, ARGE payı ARGE hastanesinin başlığında artar. Senaryo taslağında aynı giriş değişiklik listesine tek
+//   setEffort { effort, rdBp } işlemi ekler, canlı değişmez. (Task 2'nin ayrı "ARGE süresi…" penceresi kaldırıldı;
+//   testler 5–6 bu yüzden yeni akışla yazıldı.)
 // - Kullanıcı rolünde tutamaç, taşıma girişleri ve satır menüsü yok.
 // Her test büyük tohumla başlar (sıra ve işaret testten teste taşınmaz). Tutarlar sayfadan okunur; koda gömülü para yok.
 import type { Locator, Page, TestInfo } from '@playwright/test';
@@ -207,7 +210,7 @@ test.describe('ARGE hastanesi ve hastane sırası, yönetici', () => {
     await expect.poll(async () => (await full(page)).hospitals.filter((h) => h.isRd).map((h) => h.id)).toEqual([b!.id]);
   });
 
-  test('canlıda satır menüsünde yalnız "ARGE süresi…": %40 → kaydedilir, ARGE payı ARGE hastanesinin başlığında o kişinin ARGE tutarı kadar artar; 101 reddedilir', async ({ page }, info) => {
+  test('canlıda satır menüsünde yalnız "Efor ve ARGE…": ARGE %40 + kadro %100 = %140 kapalı; kadro %60 → kaydedilir, ARGE payı ARGE hastanesinin başlığında o kişinin ARGE tutarı kadar artar; 101 reddedilir', async ({ page }, info) => {
     await openHospitals(page);
     const o = await full(page);
     const tp = o.hospitals.filter((h) => !h.isDistributor)[2]!;
@@ -219,55 +222,72 @@ test.describe('ARGE hastanesi ve hastane sırası, yönetici', () => {
     const rdBefore = await rdOf(page, tp.id);
 
     const p = pick(o, [tp.id]);
+    const payroll = o.hospitals.find((h) => h.id === p.payrollHospitalId)!;
     const row = await showRow(page, info, o, p);
     const annual = kurus(await row.locator('.roster-row__cost').textContent());
     expect(annual).toBeGreaterThan(0);
     await press(page, info, row.getByRole('button', { name: `${fullName(p)}: işlemler` }));
     const items = page.getByRole('menu').getByRole('menuitem');
-    await expect(items).toHaveText(['ARGE süresi…']);
+    await expect(items).toHaveText(['Efor ve ARGE…']);
     await press(page, info, items.first());
     const dlg = page.locator('dialog[open]');
-    await expect(dlg.getByRole('heading', { name: `ARGE süresi: ${fullName(p)}` })).toBeVisible();
+    await expect(dlg.getByRole('heading', { name: `Efor dağılımı: ${fullName(p)}` })).toBeVisible();
+    await expect(dlg).toContainText('Değişiklik canlı yapıya hemen yazılır');
     await expect(dlg).toContainText(`ARGE maliyeti ${tp.name} hastanesine yazılır`);
-    const field = dlg.getByLabel('ARGE süresi (%)', { exact: true });
-    await expect(field).toHaveValue('0');
-    await field.fill('101');
-    await press(page, info, dlg.getByRole('button', { name: 'Kaydet', exact: true }));
+    const rd = dlg.getByLabel('ARGE yüzdesi', { exact: true });
+    const save = dlg.getByRole('button', { name: 'Kaydet', exact: true });
+    await expect(rd).toHaveValue('0');
+    await rd.fill('101');
     await expect(dlg.getByText('0 ile 100 arasında, en çok bir ondalıklı bir yüzde girin.')).toBeVisible();
+    // Kaydet kapalı (aria-disabled; Playwright kapalı düğmeye basmaz): hiçbir şey yazılmaz
+    await expect(save).toHaveAttribute('aria-disabled', 'true');
     expect((await full(page)).people.find((x) => x.id === p.id)!.rdBp).toBe(0);
-    await field.fill('40');
-    await press(page, info, dlg.getByRole('button', { name: 'Kaydet', exact: true }));
+    // ARGE %40 + kadro %100: toplam %140, Kaydet kapalı ve nedeni yazılı
+    await rd.fill('40');
+    await expect(dlg.locator('.effort__total-value')).toHaveText('%140');
+    await expect(dlg.locator('.effort__total')).toContainText('Toplam');
+    await expect(dlg).toContainText('şu an %140');
+    await expect(save).toHaveAttribute('aria-disabled', 'true');
+    // kadro %60: toplam tam %100, kaydedilir (tek PATCH { effort, rdBp })
+    await dlg.getByLabel(`${payroll.name} efor yüzdesi`, { exact: true }).fill('60');
+    await expect(dlg.locator('.effort__total-value')).toHaveText('%100');
+    await expect(save).not.toHaveAttribute('aria-disabled', 'true');
+    await press(page, info, save);
     await expect(page.locator('dialog[open]')).toHaveCount(0);
-    await expect(page.locator('.toast').filter({ hasText: `${fullName(p)}: ARGE süresi kaydedildi.` })).toBeVisible();
-    await expect.poll(async () => (await full(page)).people.find((x) => x.id === p.id)!.rdBp).toBe(4000);
+    await expect(page.locator('.toast').filter({ hasText: `${fullName(p)}: efor ve ARGE kaydedildi.` })).toBeVisible();
+    await expect.poll(async () => { const x = (await full(page)).people.find((y) => y.id === p.id)!; return { rdBp: x.rdBp, effort: x.effort }; })
+      .toEqual({ rdBp: 4000, effort: [{ hospitalId: payroll.id, bp: 6000 }] });
 
     await showColumn(page, info, o, tp.id);
     await expect.poll(() => rdOf(page, tp.id), { message: 'ARGE payı ARGE hastanesinde kişinin ARGE tutarı kadar artar' }).toBe(rdBefore + Math.round(annual * 0.4));
     await expect.poll(() => rdOf(page, p.payrollHospitalId)).toBe(0);
   });
 
-  test('senaryo taslağında satır menüsüne "ARGE süresi…" eklenir: değişiklik listesine "ARGE süresi" işlemi, canlı değişmez; sütun sırası senaryoda da değişir', async ({ page }, info) => {
+  test('senaryo taslağında satır menüsünde "Efor ve ARGE…": değişiklik listesine tek setEffort { effort, rdBp } işlemi, canlı değişmez; sütun sırası senaryoda da değişir', async ({ page }, info) => {
     await openHospitals(page);
     const o = await full(page);
     const p = pick(o);
+    const payroll = o.hospitals.find((h) => h.id === p.payrollHospitalId)!;
     const sc = await newScenario(page, 'E2E ARGE senaryo');
     await openHospitals(page, sc);
     const row = await showRow(page, info, o, p);
     await press(page, info, row.getByRole('button', { name: `${fullName(p)}: işlemler` }));
-    await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Başka hastaneye taşı…', 'Eforu düzenle…', 'ARGE süresi…']);
-    await press(page, info, page.getByRole('menuitem', { name: 'ARGE süresi…' }));
+    await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['Başka hastaneye taşı…', 'Efor ve ARGE…']);
+    await press(page, info, page.getByRole('menuitem', { name: 'Efor ve ARGE…' }));
     const dlg = page.locator('dialog[open]');
-    await expect(dlg).toContainText('Senaryoya "ARGE süresi" değişikliği olarak eklenir');
-    await dlg.getByLabel('ARGE süresi (%)', { exact: true }).fill('25');
+    await dlg.getByLabel('ARGE yüzdesi', { exact: true }).fill('25');
+    await expect(dlg).toContainText('Senaryoya tek "Efor dağılımı" değişikliği olarak eklenir');
+    await expect(dlg.locator('.effort__total-value')).toHaveText('%125');
+    await dlg.getByLabel(`${payroll.name} efor yüzdesi`, { exact: true }).fill('75');
     await press(page, info, dlg.getByRole('button', { name: 'Kaydet', exact: true }));
     await expect(page.locator('dialog[open]')).toHaveCount(0);
-    await expect(page.locator('.toast').filter({ hasText: `${fullName(p)}: ARGE süresi senaryoya eklendi.` })).toBeVisible();
+    await expect(page.locator('.toast').filter({ hasText: `${fullName(p)}: efor dağılımı senaryoya eklendi.` })).toBeVisible();
     await expect(changesCount(page)).toHaveText(/\(1\)/);
-    await expect.poll(async () => (await api<{ ops: { body: { kind: string; personId?: string; rdBp?: number } }[] }>(page, 'GET', `/api/scenarios/${sc}`)).body.ops.map((x) => x.body))
-      .toEqual([{ kind: 'setRd', personId: p.id, rdBp: 2500 }]);
+    await expect.poll(async () => (await api<{ ops: { body: Record<string, unknown> }[] }>(page, 'GET', `/api/scenarios/${sc}`)).body.ops.map((x) => x.body))
+      .toEqual([{ kind: 'setEffort', personId: p.id, effort: [{ hospitalId: payroll.id, bp: 7500 }], rdBp: 2500 }]);
     expect((await full(page)).people.find((x) => x.id === p.id)!.rdBp, 'canlı değişmez').toBe(0);
     await openChanges(page, info);
-    await expect(page.locator('.panel--changes')).toContainText('ARGE süresi %25');
+    await expect(page.locator('.panel--changes')).toContainText('Efor dağılımı değişti, ARGE süresi %25');
 
     // Sütun sırası hastane ana verisidir: senaryoda da değişir, senaryoya işlem eklenmez
     const before = o.hospitals.map((h) => h.id);

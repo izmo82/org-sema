@@ -2,7 +2,8 @@
 // (%; değişmediyse PATCH gövdesine girmez); fotoğraf
 // yükle/kaldır (aydınlatma notuyla); "İşten ayrıldı" (sonuçları söyleyen onayla); "Kişinin verisini indir" (KVKK m.11).
 // Ücret, efor, birim ve yönetici burada yok: "Bu değişiklik için senaryo açın" bağlantısı ScenarioBar "Yeni senaryo"
-// akışını açar. Yeni işe giriş (oluşturma kipi) senaryodaki kişi ekleme formunu `hire` ile kullanır (HireDialog).
+// akışını açar. Kural A (2026-12-10): ARGE hastane eforlarıyla birlikte %100 olmalı; sunucu `effortSum` derse açıklama
+// ve "Efor ve ARGE'yi birlikte düzenle" düğmesi çıkar (birleşik düzenleyici, girilen ARGE değeriyle açılır). Yeni işe giriş (oluşturma kipi) senaryodaki kişi ekleme formunu `hire` ile kullanır (HireDialog).
 // Yazmalar sunucuda oturum + admin + CSRF + Zod + denetim; başarıda canlı yapı yeniden çekilir (tüm ekranlar güncellenir).
 // Tutar bu ekranda gösterilmez; KVKK dosyası yalnız bellekte Blob olarak indirilir (adında kişi adı yok).
 import type { OrgState, Person } from '@os/domain';
@@ -31,13 +32,15 @@ const fullName = (p: { firstName: string; lastName: string }) => `${p.firstName}
 /** Ayarlar ekranıyla aynı sorgu anahtarı (SettingsPage): kayıt sonrası iki ekran aynı değeri görür. */
 const RETENTION_KEY = ['settings', 'retention'] as const;
 
-export function PersonEditDialog({ person, live, onClose, onOpenScenario }: {
+export function PersonEditDialog({ person, live, onClose, onOpenScenario, onEditEffort }: {
   /** Düzenlenen kişi (canlı); null iken kapalı. */
   person: Person | null;
   live: OrgState;
   onClose: () => void;
   /** "Bu değişiklik için senaryo açın": düzenleme kapanır, yeni senaryo kutusu açılır. */
   onOpenScenario: () => void;
+  /** "Efor ve ARGE'yi birlikte düzenle": birleşik düzenleyici (girilen ARGE değeriyle; geçersiz/boşsa kayıtlı değer). */
+  onEditEffort?: (rdBp: number | undefined) => void;
 }) {
   const uid = useId();
   const qc = useQueryClient();
@@ -49,6 +52,8 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario }: {
   const [rdError, setRdError] = useState<TrKey | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
+  /** Sunucu Kural A'yı reddetti (`effortSum`): açıklama ve birleşik düzenleyici düğmesi. */
+  const [effortSum, setEffortSum] = useState(false);
   const [nothing, setNothing] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -66,6 +71,7 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario }: {
       setRdError(undefined);
       setErrors({});
       setProblem(null);
+      setEffortSum(false);
       setNothing(false);
       setLeaving(false);
     }
@@ -88,6 +94,7 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario }: {
     setErrors(r.errors);
     setRdError(rdc.error);
     setProblem(null);
+    setEffortSum(false);
     if (Object.keys(r.errors).length > 0 || rdc.error) {
       const first = Object.keys(r.errors)[0] ?? 'rdPct';
       document.getElementById(`${uid}-${first}`)?.focus();
@@ -106,7 +113,8 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario }: {
       onClose();
     } catch (e) {
       void qc.invalidateQueries({ queryKey: keys.org });
-      setProblem(describeError(e));
+      if (e instanceof ApiError && e.code === 'effortSum') setEffortSum(true);
+      else setProblem(describeError(e));
     } finally {
       setBusy(false);
     }
@@ -177,6 +185,23 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario }: {
             {nothing && <p className="field-hint live-edit__nothing" role="status">{t('live.nothing')}</p>}
             {problem && (
               <div className="notice notice--danger" role="alert"><Icon name="alert" className="notice__icon" /><p>{problem}</p></div>
+            )}
+            {effortSum && (
+              <div className="notice notice--danger live-edit__effort-sum" role="alert">
+                <Icon name="alert" className="notice__icon" />
+                <div>
+                  <p>{t('personEdit.effortSum')}</p>
+                  {onEditEffort && (
+                    <button
+                      type="button"
+                      className="button button--secondary"
+                      onClick={() => { const v = rdChange(rd, current.rdBp); onEditEffort(v.error ? undefined : v.rdBp); }}
+                    >
+                      <Icon name="sliders" size={16} />{t('personEdit.effortSumAction')}
+                    </button>
+                  )}
+                </div>
+              </div>
             )}
 
             <div className="live-scenario">

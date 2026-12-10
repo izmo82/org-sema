@@ -1,11 +1,16 @@
+import { splitByBp } from './costs.ts';
 import type { EffortShare, Id, OpBody, OpError, OpResult, OrgState, Person, ScenarioOp } from './types.ts';
 
 type Outcome = { error: OpError } | { warning?: 'effortKept' };
 
 const fail = (error: OpError): Outcome => ({ error });
 
-/** Efor satırlarını denetler: bilinmeyen/yinelenen hastane -> invalidTarget, toplam != 10000 -> effortSum. */
-export function validateEffort(e: EffortShare[], hospitalIds: Set<Id>): OpError | null {
+/**
+ * Efor satırlarını denetler: bilinmeyen/yinelenen hastane -> invalidTarget, Σ efor + `rdBp` != 10000 -> effortSum
+ * (Kural A, kullanıcı 2026-12-10: "hastaneler toplamı ve arge efor toplamının 100 olması lazım"). `rdBp` verilmezse 0:
+ * eski çağrılar aynı davranır. ARGE %100 iken efor boş olabilir; aksi halde en az bir hastane satırı gerekir.
+ */
+export function validateEffort(e: EffortShare[], hospitalIds: Set<Id>, rdBp = 0): OpError | null {
   const seen = new Set<Id>();
   for (const s of e) {
     if (!hospitalIds.has(s.hospitalId) || seen.has(s.hospitalId)) return 'invalidTarget';
@@ -16,7 +21,19 @@ export function validateEffort(e: EffortShare[], hospitalIds: Set<Id>): OpError 
     if (!Number.isInteger(s.bp) || s.bp < 1) return 'effortSum';
     sum += s.bp;
   }
-  return sum === 10000 ? null : 'effortSum';
+  return sum + rdBp === 10000 ? null : 'effortSum';
+}
+
+/**
+ * Eforu ARGE'den kalan paya (10000 − rdBp) orantılı ölçekler: en büyük kalan; eşitlikte hastane sırasında önce gelen
+ * (`ord`) kazanır; sıfır paylar atılır; sonuç hastane sırasında. ARGE 0 ise kopya aynen döner. Migration 016 ve tohum
+ * verisi aynı kuralı kullanır (eforu tam 10000 olan ARGE'li kişiler Kural A'ya uydurulur).
+ */
+export function scaleEffortForRd(effort: readonly EffortShare[], rdBp: number, ord: (hospitalId: Id) => number = () => 0): EffortShare[] {
+  if (rdBp <= 0) return effort.map((e) => ({ ...e }));
+  const sorted = [...effort].sort((a, b) => ord(a.hospitalId) - ord(b.hospitalId));
+  const parts = splitByBp(Math.max(0, 10000 - rdBp), sorted.map((e) => e.bp));
+  return sorted.map((e, i) => ({ hospitalId: e.hospitalId, bp: parts[i] ?? 0 })).filter((e) => e.bp > 0);
 }
 
 /** 10000 bp'yi eşit böler; kalan bp ilk satıra eklenir. */
@@ -42,8 +59,9 @@ export function wouldCycle(state: OrgState, personId: Id, newManagerId: Id): boo
   return false;
 }
 
+/** Varsayılan efor: ARGE'den kalan payın tamamı kadro hastanesinde (ARGE 0 iken eskisi gibi kadroya %100). */
 const isDefaultEffort = (p: Person): boolean =>
-  p.effort.length === 1 && p.effort[0]!.hospitalId === p.payrollHospitalId && p.effort[0]!.bp === 10000;
+  p.effort.length === 1 && p.effort[0]!.hospitalId === p.payrollHospitalId && p.effort[0]!.bp + p.rdBp === 10000;
 
 /** Her işlem önce doğrular, sonra değiştirir; hata dönerse state'e dokunmamıştır. */
 function apply(state: OrgState, body: OpBody): Outcome {
@@ -99,7 +117,7 @@ function apply(state: OrgState, body: OpBody): Outcome {
       }
       const hs = hospitalIds();
       if (!hs.has(np.payrollHospitalId)) return fail('invalidTarget');
-      const ee = validateEffort(np.effort, hs);
+      const ee = validateEffort(np.effort, hs, np.rdBp);
       if (ee) return fail(ee);
       state.people.push(structuredClone(np));
       return {};
@@ -130,6 +148,8 @@ function apply(state: OrgState, body: OpBody): Outcome {
       if (!p) return fail('notFound');
       if (!p.active) return fail('inactive');
       if (!Number.isInteger(body.rdBp) || body.rdBp < 0 || body.rdBp > 10000) return fail('invalidTarget');
+      // Kural A: yalnız ARGE değişip toplam yine 10000 kalıyorsa (efor da değişecekse setEffort { effort, rdBp })
+      if (p.effort.reduce((a, e) => a + e.bp, 0) + body.rdBp !== 10000) return fail('effortSum');
       p.rdBp = body.rdBp;
       return {};
     }
@@ -193,8 +213,8 @@ function apply(state: OrgState, body: OpBody): Outcome {
       let kept = false;
       for (const p of new Set(targets)) {
         const changed = p.payrollHospitalId !== body.hospitalId;
-        if (isDefaultEffort(p)) p.effort = [{ hospitalId: body.hospitalId, bp: 10000 }];
-        else if (changed) kept = true;
+        if (isDefaultEffort(p)) p.effort = [{ hospitalId: body.hospitalId, bp: 10000 - p.rdBp }];
+        else if (changed && p.effort.length > 0) kept = true; // ARGE %100 (efor boş): taşınacak efor yok
         p.payrollHospitalId = body.hospitalId;
       }
       return kept ? { warning: 'effortKept' } : {};
@@ -204,9 +224,13 @@ function apply(state: OrgState, body: OpBody): Outcome {
       const p = person(body.personId);
       if (!p) return fail('notFound');
       if (!p.active) return fail('inactive');
-      const ee = validateEffort(body.effort, hospitalIds());
+      // rdBp verilirse efor ile birlikte yazılır (birleşik düzenleyici); verilmezse kayıtlı ARGE sayılır (Kural A)
+      const rd = body.rdBp ?? p.rdBp;
+      if (!Number.isInteger(rd) || rd < 0 || rd > 10000) return fail('invalidTarget');
+      const ee = validateEffort(body.effort, hospitalIds(), rd);
       if (ee) return fail(ee);
       p.effort = structuredClone(body.effort);
+      p.rdBp = rd;
       return {};
     }
 

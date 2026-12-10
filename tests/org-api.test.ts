@@ -110,7 +110,8 @@ describe('PATCH /api/people/:id', () => {
 describe('ARGE oranı (rdBp) kişi uçları', () => {
   it('PATCH rdBp: admin 200, kişi güncel, denetimde rdBp önce/sonra', async () => {
     const p = byName(await getOrg(t.app, admin), 'Dilara');
-    const r = await send('PATCH', `/api/people/${p.id}`, { rdBp: 3000 });
+    // Kural A (kullanıcı 2026-12-10, Task 2b): ARGE yalnız eforla birlikte değişir (efor %70 + ARGE %30 = %100)
+    const r = await send('PATCH', `/api/people/${p.id}`, { rdBp: 3000, effort: [{ hospitalId: p.effort[0]!.hospitalId, bp: 7000 }] });
     expect(r.statusCode).toBe(200);
     const q = (await getOrg(t.app, admin)).people.find((x) => x.id === p.id)!;
     expect(q.rdBp).toBe(3000);
@@ -702,10 +703,80 @@ describe('PATCH /api/people/:id { effort } (canlı efor)', () => {
   it('efor ve ARGE birlikte tek istekte; denetimde ikisi de', async () => {
     const ids = await threeHospitals();
     const p = byName(await getOrg(t.app, admin), 'Dilara');
-    const effort = [{ hospitalId: ids[1]!, bp: 10000 }];
+    const effort = [{ hospitalId: ids[1]!, bp: 6000 }]; // Kural A (Task 2b): efor %60 + ARGE %40
     expect((await send('PATCH', `/api/people/${p.id}`, { effort, rdBp: 4000 })).statusCode).toBe(200);
     const q = (await getOrg(t.app, user)).people.find((x) => x.id === p.id)!;
     expect(q).toMatchObject({ effort, rdBp: 4000 });
     expect((await auditRows(db, 'person.update'))[0]!.detail).toEqual({ before: { rdBp: 0, effort: p.effort }, after: { rdBp: 4000, effort } });
+  });
+});
+
+// ---- Kural A (kullanıcı, 2026-12-10): "hastaneler toplamı ve arge efor toplamının 100 olması lazım" ----
+describe('Kural A: hastane eforu + ARGE = %100 (canlı kişi uçları)', () => {
+  it('PATCH {rdBp: 4000} tek başına (efor %100) → 400 effortSum; tutar yok; sürüm ve denetim değişmez', async () => {
+    const p = byName(await getOrg(t.app, admin), 'Dilara');
+    const v = await version();
+    const r = await send('PATCH', `/api/people/${p.id}`, { rdBp: 4000 });
+    expect(r.statusCode).toBe(400);
+    expect(r.json()).toEqual({ error: 'effortSum' });
+    expect(await version()).toBe(v);
+    expect(await auditRows(db, 'person.update')).toHaveLength(0);
+  });
+
+  it('PATCH {effort: [AH 6000], rdBp: 4000} → 200; sonra yalnız efor (AH 3000 + H2 3000) kayıtlı ARGE ile → 200; efor %100 → 400', async () => {
+    const ids = await threeHospitals();
+    const p = byName(await getOrg(t.app, admin), 'Dilara');
+    const r = await send('PATCH', `/api/people/${p.id}`, { effort: [{ hospitalId: ids[0]!, bp: 6000 }], rdBp: 4000 });
+    expect(r.statusCode).toBe(200);
+    expect((await getOrg(t.app, user)).people.find((x) => x.id === p.id)).toMatchObject({ effort: [{ hospitalId: ids[0]!, bp: 6000 }], rdBp: 4000 });
+    const split = [{ hospitalId: ids[0]!, bp: 3000 }, { hospitalId: ids[1]!, bp: 3000 }];
+    expect((await send('PATCH', `/api/people/${p.id}`, { effort: split })).statusCode).toBe(200);
+    const full = await send('PATCH', `/api/people/${p.id}`, { effort: [{ hospitalId: ids[0]!, bp: 10000 }] });
+    expect(full.statusCode).toBe(400);
+    expect(full.json()).toEqual({ error: 'effortSum' });
+    // ARGE değişip toplam yine %100: rdBp tek başına geçerli değil (efor 6000 + 5000)
+    expect((await send('PATCH', `/api/people/${p.id}`, { rdBp: 5000 })).json()).toEqual({ error: 'effortSum' });
+    expect((await getOrg(t.app, user)).people.find((x) => x.id === p.id)).toMatchObject({ effort: split, rdBp: 4000 });
+  });
+
+  it('ARGE %100 ve efor boş → 200 (efor silinir); ARGE < %100 iken boş efor 400 effortSum', async () => {
+    const p = byName(await getOrg(t.app, admin), 'Dilara');
+    const bad = await send('PATCH', `/api/people/${p.id}`, { effort: [], rdBp: 9000 });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()).toEqual({ error: 'effortSum' });
+    expect((await send('PATCH', `/api/people/${p.id}`, { effort: [], rdBp: 10000 })).statusCode).toBe(200);
+    expect((await getOrg(t.app, user)).people.find((x) => x.id === p.id)).toMatchObject({ effort: [], rdBp: 10000 });
+    expect((await db.query('select count(*)::int n from efforts where person_id = $1', [p.id])).rows[0].n).toBe(0);
+  });
+
+  it('ad düzeltmesi (efor/ARGE yok) Kural A denetimine girmez', async () => {
+    const p = byName(await getOrg(t.app, admin), 'Dilara');
+    expect((await send('PATCH', `/api/people/${p.id}`, { title: 'Uzman' })).statusCode).toBe(200);
+  });
+
+  it('işe giriş: efor %100 + ARGE %40 → 400 effortSum; efor %60 + ARGE %40 → 201; efor verilmez + ARGE %40 → kadroya %60', async () => {
+    const s = await getOrg(t.app, admin);
+    const burcu = byName(s, 'Burcu');
+    const h = s.hospitals[0]!.id;
+    const hire = (employeeNo: string, over: object) => ({
+      employeeNo, firstName: 'Yeni', lastName: 'Kişi', title: 'Teknisyen', payType: 'net', payAmount: 4_500_000, sgkIncentive: false,
+      specialCase: null, departmentId: burcu.departmentId, unitId: burcu.unitId, managerId: burcu.id, payrollHospitalId: h, startDate: '2026-12-01', ...over,
+    });
+    const v = await version();
+    const bad = await send('POST', '/api/people', hire('S910001', { effort: [{ hospitalId: h, bp: 10000 }], rdBp: 4000 }));
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()).toEqual({ error: 'effortSum' });
+    expect(await version()).toBe(v);
+    const ok = await send('POST', '/api/people', hire('S910002', { effort: [{ hospitalId: h, bp: 6000 }], rdBp: 4000 }));
+    expect(ok.statusCode).toBe(201);
+    const dflt = await send('POST', '/api/people', hire('S910003', { rdBp: 4000 }));
+    expect(dflt.statusCode).toBe(201);
+    const full = await send('POST', '/api/people', hire('S910004', { rdBp: 10000 }));
+    expect(full.statusCode).toBe(201);
+    const after = await getOrg(t.app, admin);
+    const get = (r: typeof ok) => after.people.find((x) => x.id === (r.json() as { id: string }).id)!;
+    expect(get(ok)).toMatchObject({ effort: [{ hospitalId: h, bp: 6000 }], rdBp: 4000 });
+    expect(get(dflt)).toMatchObject({ effort: [{ hospitalId: h, bp: 6000 }], rdBp: 4000 });
+    expect(get(full)).toMatchObject({ effort: [], rdBp: 10000 });
   });
 });

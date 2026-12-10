@@ -30,10 +30,10 @@ const HELP: [string, string, string, string][] = [
   [SHEET.people, 'Tutar (₺, aylık)', 'Ücret tipine göre aylık tutar (zorunlu).', 'Türkçe biçim: 12.500,00 ya da 12500 ya da 12500,5. "12,500.00" biçimi kabul edilmez'],
   [SHEET.people, 'SGK Teşviki (Evet/Hayır)', 'İşveren SGK payında 5 puan teşvik uygulanıyor mu (isteğe bağlı).', 'Evet / Hayır (E/H, 1/0); boşsa mevcut değer korunur, yeni kişide Hayır'],
   [SHEET.people, 'Özel Durum', 'Yarı zamanlı, stajyer gibi not (isteğe bağlı). Sağlık bilgisi yazmayın. Kartta "maliyet yaklaşık" uyarısı çıkar.', 'Metin'],
-  [SHEET.people, 'ARGE %', 'Kişinin çalışma süresinin ARGE\'ye ayrılan payı (isteğe bağlı sütun; sütun hiç yoksa ya da hücre boşsa var olan kişinin değeri korunur, yeni kişide %0 olur).', '0 ile 100 arası yüzde; en çok 1 ondalık (ör. 40, %12,5)'],
+  [SHEET.people, 'ARGE %', 'Kişinin çalışma süresinin ARGE\'ye ayrılan payı (isteğe bağlı sütun; sütun hiç yoksa ya da hücre boşsa var olan kişinin değeri korunur, yeni kişide %0 olur). Kişinin Efor satırları ile ARGE birlikte tam %100 olmalı (ör. AH %30, KUH %30, ARGE %40).', '0 ile 100 arası yüzde; en çok 1 ondalık (ör. 40, %12,5)'],
   [SHEET.effort, 'Sicil No', 'Personel sayfasındaki kişi.', 'Sicil'],
   [SHEET.effort, 'Hastane Kodu', 'Kişinin hizmet verdiği hastane.', 'Hastane kodu'],
-  [SHEET.effort, 'Yüzde', 'O hastaneye ayrılan çalışma payı. Kişinin satırlarının toplamı tam %100 olmalı. Satırı olmayan yeni kişi kadro hastanesine %100 sayılır; var olan kişinin eforu korunur (kadro hastanesi değişmiş ve eforu tek hastanede %100 ise yeni kadro hastanesine %100 olur). Efor sayfası hiç yoksa da var olan eforlar korunur.', 'Ör. 60, %60, 59,5'],
+  [SHEET.effort, 'Yüzde', 'O hastaneye ayrılan çalışma payı. Kişinin satırlarının toplamı ARGE payıyla birlikte tam %100 olmalı (ARGE yoksa satırlar %100). Satırı olmayan yeni kişi kadro hastanesine %100 (ARGE varsa ARGE\'den kalan pay) sayılır; var olan kişinin eforu korunur (kadro hastanesi değişmiş ve eforu tek hastanede %100 ise yeni kadro hastanesine %100 olur). Efor sayfası hiç yoksa da var olan eforlar korunur.', 'Ör. 60, %60, 59,5'],
 ];
 
 const NOTES = [

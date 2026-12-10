@@ -2,7 +2,7 @@
 import type { PayType, PayrollParams } from '@os/cost';
 import { payrollParamsSchema } from '@os/cost';
 import type { Department, EffortShare, Hospital, OrgState, Person, Unit } from '@os/domain';
-import { validateState } from '@os/domain';
+import { scaleEffortForRd, validateState } from '@os/domain';
 import { loadConfig, type Config } from './config.ts';
 import { encryptPay } from './crypto.ts';
 import { assertOrgDb, createDb, withTx, type Db } from './db.ts';
@@ -333,6 +333,9 @@ function generate(size: 'large' | 'small'): { state: OrgState; leftAt: Map<strin
   if (size === 'large') {
     const rdCycle = [2000, 4000, 5000];
     people.filter((p) => p.active).forEach((p, i) => { if (i % 5 === 4) p.rdBp = rdCycle[Math.floor(i / 5) % rdCycle.length]!; });
+    // Kural A (2026-12-10): efor + ARGE = %100; ARGE'li kişinin eforu ARGE'den kalan paya ölçeklenir (migration 016 kuralı)
+    const ord = new Map(hospitals.map((h, i) => [h.id, i]));
+    for (const p of people) if (p.rdBp > 0) p.effort = scaleEffortForRd(p.effort, p.rdBp, (id) => ord.get(id) ?? hospitals.length);
   }
 
   const state: OrgState = { version: 1, rootName: 'Genel Müdürlük', hospitals, departments, units, people };

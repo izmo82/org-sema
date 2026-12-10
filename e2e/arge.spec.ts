@@ -1,6 +1,10 @@
 // ARGE süresi (%): kişi başına ayrı oran. Yönetici kişi düzenleme penceresinden girer; liste (≥1536 px'te sütun, daha dar
 // ekranda görev hücresinde rozet), şema kartları (kişi, departman) ve Hastane özeti (ARGE payı satırı, CEO cümlesi) gösterir.
 // Hastane eforu ve maliyet hücreleri ARGE'den etkilenmez. `user` değerleri görür, düzenleyemez.
+// Task 2b (Kural A, kullanıcı 2026-12-10: hastane eforu + ARGE = %100): kişi penceresinde yalnız ARGE değişince sunucu
+// `effortSum` der; pencere açıklamayı ve "Efor ve ARGE'yi birlikte düzenle" düğmesini gösterir, birleşik düzenleyici
+// girilen ARGE ile açılır ("Eşit böl" kalan %60'ı hastanelere böler). Test 1 bu yüzden bu yolu yürür; test 3'ün API
+// isteği ARGE'yi eforla birlikte yazar (yalnız { rdBp } artık 400).
 import type { Page, TestInfo } from '@playwright/test';
 import { frame, nodes, openChart, searchPerson, showCard } from './support/chart.ts';
 import { query } from './support/db.ts';
@@ -47,7 +51,19 @@ test.describe('ARGE süresi, yönetici', () => {
     const dlg = await openEdit(page, info, p);
     await dlg.getByLabel('ARGE süresi (%)', { exact: true }).fill('40');
     await press(page, info, dlg.getByRole('button', { name: 'Kaydet', exact: true }));
+    // Kural A: ARGE tek başına değişemez; açıklama + birleşik düzenleyiciye geçiş
+    await expect(dlg.getByRole('alert')).toContainText('ARGE süresi hastane eforlarıyla birlikte tam %100 olmalı');
+    expect((await query<{ rd_bp: number }>('select rd_bp from people where id = $1', [p.id]))[0]!.rd_bp, 'kaydedilmedi').toBe(0);
+    await press(page, info, dlg.getByRole('button', { name: "Efor ve ARGE'yi birlikte düzenle", exact: true }));
+    const ed = page.locator('dialog[open]');
+    await expect(ed.getByRole('heading', { name: `Efor dağılımı: ${fullName(p)}` })).toBeVisible();
+    await expect(ed.getByLabel('ARGE yüzdesi', { exact: true })).toHaveValue('40');
+    await expect(ed.locator('.effort__total-value')).toHaveText('%140');
+    await press(page, info, ed.getByRole('button', { name: 'Eşit böl', exact: true }));
+    await expect(ed.locator('.effort__total-value')).toHaveText('%100');
+    await press(page, info, ed.getByRole('button', { name: 'Kaydet', exact: true }));
     await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await expect.poll(async () => (await query<{ rd_bp: number }>('select rd_bp from people where id = $1', [p.id]))[0]!.rd_bp).toBe(4000);
 
     // Liste: dar ekranda görev hücresinde rozet
     const row = page.locator('.list-table tbody tr').filter({ hasText: fullName(p) });
@@ -107,9 +123,10 @@ test.describe('ARGE süresi, yönetici', () => {
     const before = await matrixCostText(page);
     expect(before.length).toBeGreaterThan(0);
 
-    // ARGE girilince (yönetici, API) maliyet hücreleri aynı kalır; yalnız ARGE satırı ve cümle eklenir
-    const p = await pickPerson(page);
-    const r = await api(page, 'PATCH', `/api/people/${encodeURIComponent(p.id)}`, { rdBp: 4000 });
+    // ARGE girilince (yönetici, API) maliyet hücreleri aynı kalır; yalnız ARGE satırı ve cümle eklenir.
+    // Kural A (Task 2b): ARGE eforla birlikte yazılır; tek hastaneli kişide kadro %60 + ARGE %40 (oranlar değişmez)
+    const p = (await org(page)).people.find((x) => x.active && x.effort.length === 1)!;
+    const r = await api(page, 'PATCH', `/api/people/${encodeURIComponent(p.id)}`, { rdBp: 4000, effort: [{ hospitalId: p.effort[0]!.hospitalId, bp: 6000 }] });
     expect(r.status).toBe(200);
     await openSummary(page);
     await expect(page.locator('.sum-rd-headline')).toBeVisible();

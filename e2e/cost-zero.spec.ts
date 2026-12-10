@@ -315,7 +315,7 @@ test.describe('maliyeti sıfırla, yönetici', () => {
     expect(lb.x + lb.width, 'kutu etiketi menü düğmesinin üstüne taşmaz').toBeLessThanOrEqual(mb.x + 0.5);
     const y = Math.min(Math.max(lb.y + lb.height / 2, mb.y + 2), mb.y + mb.height - 2);
     await menu.click({ position: { x: 2, y: y - mb.y } });
-    await expect(page.getByRole('menuitem', { name: 'Eforu düzenle…' })).toBeVisible();
+    await expect(page.getByRole('menuitem', { name: 'Efor ve ARGE…' })).toBeVisible(); // Task 2b: menü adı değişti
     await expect(box).not.toBeChecked();
     await expect(changesCount(page)).toHaveText(/\(0\)/);
     await page.keyboard.press('Escape');

@@ -7,7 +7,7 @@
 //     Excel'in sütunlarıyla aynı), son sütun toplam, altta toplamlar satırı. Dağıtımı olmayan gruplar gösterilmez,
 //     sayısı `hiddenGroups`'ta.
 // Para kuruş tamsayı; hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
-import { allocate, inAllocationScope, isUndistributable, splitByBp, type CostMap, type Hospital, type Id, type OrgState, type Unit } from '@os/domain';
+import { allocate, inAllocationScope, isUndistributable, rdHospitalId, splitByBp, type CostMap, type Hospital, type Id, type OrgState, type Unit } from '@os/domain';
 
 export interface AllocationScope { departmentId: Id | null; unitId: Id | null }
 
@@ -103,10 +103,11 @@ export function buildAllocationView(s: OrgState, costs: CostMap, sourceId: Id, s
   let inScopeCount = 0;
   let undistCount = 0;
   const groups = new Set<string>();
+  const rdH = rdHospitalId(s);
   for (const p of s.people) {
     if (!inAllocationScope(p, costs, sourceId, filter)) continue;
     inScopeCount += 1;
-    if (isUndistributable(p, sourceId)) undistCount += 1;
+    if (isUndistributable(p, sourceId, rdH)) undistCount += 1;
     groups.add(groupKey(p.departmentId, p.unitId));
   }
   let hiddenGroups = 0;

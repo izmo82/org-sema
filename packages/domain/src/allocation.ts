@@ -20,9 +20,14 @@ export function inAllocationScope(p: Person, costs: CostMap, sourceHospitalId: I
   return filter?.unitId === undefined || p.unitId === filter.unitId;
 }
 
-/** Dağıtılamayan: eforu girilmemiş ya da tamamı (%100) kaynakta; maliyetinin hepsi `undistributable`'a gider. */
-export function isUndistributable(p: Person, sourceHospitalId: Id): boolean {
-  return p.effort.length === 0 || (p.effort.length === 1 && p.effort[0]!.hospitalId === sourceHospitalId && p.effort[0]!.bp === 10000);
+/**
+ * Dağıtılamayan: eforu girilmemiş ya da ARGE dışı eforunun tamamı kaynakta (tek satır, kaynak hastane); ARGE dışı
+ * maliyetinin hepsi `undistributable`'a gider. Kural A ile tek satırın payı 10000 − rdBp'dir (ARGE 0 iken eskisi gibi %100).
+ * `rdHospitalId` (ARGE hastanesi) verilmişse ARGE %100 ve eforu boş kişi dağıtılamayan değildir: tümü ARGE hastanesine gider.
+ */
+export function isUndistributable(p: Person, sourceHospitalId: Id, rdHospitalId: Id | null = null): boolean {
+  if (p.effort.length === 0) return !(rdHospitalId !== null && p.rdBp >= 10000);
+  return p.effort.length === 1 && p.effort[0]!.hospitalId === sourceHospitalId;
 }
 
 /**
@@ -62,7 +67,7 @@ export function allocate(
       if (row) row.annual += annual;
       else agg.set(key, { departmentId: p.departmentId, unitId: p.unitId, targetHospitalId: hospitalId, annual });
     };
-    if (isUndistributable(p, sourceHospitalId)) {
+    if (isUndistributable(p, sourceHospitalId, rdH)) {
       const rd = rdH !== null ? rdAnnualOf(c.annual, p.rdBp) : 0;
       undistributable += c.annual - rd;
       if (rd > 0) add(rdH!, rd);

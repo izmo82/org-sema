@@ -334,7 +334,10 @@ function describeOne(s: OrgState, b: OpBody): { text: string; focus: string | nu
       return { text: t('change.payrollMany', { n: b.personIds.length, to: hospName(b.hospitalId) }), focus: null };
     }
     case 'setEffort':
-      return { text: t('change.effort', { person: name(b.personId) }), focus: nodeIds.person(b.personId) };
+      return {
+        text: b.rdBp === undefined ? t('change.effort', { person: name(b.personId) }) : t('change.effortRd', { person: name(b.personId), pct: rdPct(b.rdBp) }),
+        focus: nodeIds.person(b.personId),
+      };
     case 'setPay':
       return { text: t('change.pay', { person: name(b.personId) }), focus: nodeIds.person(b.personId) };
     case 'setRd':
