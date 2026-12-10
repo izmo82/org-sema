@@ -384,7 +384,8 @@ export async function seed(db: Db, o: { size: 'large' | 'small'; payKey?: Buffer
 
   await withTx(db, async (c) => {
     // Örgüt verisi (ve ona bağlı senaryo/önizlemeler) silinir; users/sessions/audit_log'a dokunulmaz.
-    await c.query('truncate table scenario_ops, scenarios, import_batches, efforts, people, units, departments, hospitals');
+    // Hastaneye bağlı bütçe tabloları (kalem, dağıtım, tasarruf, eşleme) da gider; bütçe sürümleri kalır (013).
+    await c.query('truncate table scenario_ops, scenarios, import_batches, efforts, people, units, departments, hospitals, budget_savings, budget_allocations, budget_items, budget_hospital_map');
     await c.query('set constraints all deferred');
     for (const h of state.hospitals) {
       await c.query('insert into hospitals(id, code, name, is_distributor, sort_order) values ($1,$2,$3,$4,$5)',
