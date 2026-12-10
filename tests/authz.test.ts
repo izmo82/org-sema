@@ -51,6 +51,19 @@ const TABLE: [Method, string, Role][] = [
   ['POST', '/api/budget/import/:batchId/answers', 'admin'],
   ['POST', '/api/budget/import/:batchId/commit', 'admin'],
   ['POST', '/api/budget/import/:batchId/discard', 'admin'],
+  ['GET', '/api/budget/:year', 'user'],
+  ['PATCH', '/api/budget/items/:id', 'admin'],
+  ['POST', '/api/budget/items/bulk', 'admin'],
+  ['PUT', '/api/budget/items/:id/allocation', 'admin'],
+  ['DELETE', '/api/budget/items/:id/allocation', 'admin'],
+  ['PUT', '/api/budget/items/:id/saving', 'admin'],
+  ['DELETE', '/api/budget/items/:id/saving', 'admin'],
+  ['POST', '/api/budget/:year/savings/clear', 'admin'],
+  ['PUT', '/api/budget/:year/vendors/alias', 'admin'],
+  ['PUT', '/api/budget/items/:id/amount', 'admin'],
+  ['PUT', '/api/budget/:year/settings', 'admin'],
+  ['GET', '/api/budget/:year/versions', 'user'],
+  ['GET', '/api/budget/versions/:a/diff/:b', 'user'],
 ];
 
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);

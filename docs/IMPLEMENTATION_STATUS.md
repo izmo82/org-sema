@@ -1112,3 +1112,8 @@ Yalnız yeni alanı (`rdBp`, `rdAnnual`) yansıtmak için; hiçbir eski beklenti
   `/:batchId/answers`, `/:batchId/commit`, `/:batchId/discard`; rol `admin`). Neden: test uygulamadaki her `/api` ucunun
   envanteridir; yeni bütçe yükleme uçları listelenmek zorunda. Başka satır ya da doğrulama değişmedi; hiçbir doğrulama
   gevşetilmedi (yeni uçlar da 401/403/CSRF denetimlerine girer).
+- `tests/authz.test.ts` (Task 7): rota envanteri `TABLE`'a 13 satır daha eklendi: `GET /api/budget/:year`,
+  `GET /api/budget/:year/versions`, `GET /api/budget/versions/:a/diff/:b` (rol `user`) ve 10 yazma ucu (`PATCH /items/:id`,
+  `POST /items/bulk`, `PUT|DELETE /items/:id/allocation`, `PUT|DELETE /items/:id/saving`, `POST /:year/savings/clear`,
+  `PUT /:year/vendors/alias`, `PUT /items/:id/amount`, `PUT /:year/settings`; rol `admin`). Neden: test uygulamadaki her
+  `/api` ucunun envanteridir. Başka satır ya da doğrulama değişmedi; hiçbir doğrulama gevşetilmedi.

@@ -119,6 +119,12 @@ export async function loadBudget(q: Queryable, year: number): Promise<BudgetStat
   return { year, versions, fx, items, aliases, settings: { raisePct: raise ? Number(raise.raise_pct) : 0 } };
 }
 
+/** (yıl, tür) güncel sürümünün kur tablosu; güncel sürüm yoksa null. */
+export async function currentFx(q: Queryable, year: number, kind: BudgetKind): Promise<FxTable | null> {
+  const v = (await q.query<{ id: string }>('select id from budget_versions where year = $1 and kind = $2 and is_current', [year, kind])).rows[0];
+  return v ? loadFx(q, v.id) : null;
+}
+
 export interface HospitalMapEntry { sheetPrefix: string; hospitalId: string; subLabel: string | null }
 
 export async function hospitalMap(q: Queryable): Promise<HospitalMapEntry[]> {
