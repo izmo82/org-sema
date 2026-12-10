@@ -20,6 +20,8 @@ export interface ParsedBudget {
   skippedTemplate: number;
   /** Sayfa öneklerinin tekrarsız listesi, sayfa sırasıyla. */
   prefixes: string[];
+  /** Okunan veri sayfası sayısı (Özet ve Parametreler hariç). */
+  sheets: number;
 }
 
 const MONTHS = 12;
@@ -350,5 +352,5 @@ export async function parseBudgetWorkbook(buf: Buffer): Promise<ParsedBudget> {
   }
 
   if (needsFx) throw new AppError(400, 'budgetNoFx');
-  return { kind, fx, rows, skipped, warnings, skippedTemplate, prefixes };
+  return { kind, fx, rows, skipped, warnings, skippedTemplate, prefixes, sheets: sheets.length };
 }

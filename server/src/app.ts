@@ -10,6 +10,7 @@ import { AppError } from './errors.ts';
 import type { AppCtx } from './routes/context.ts';
 import { auditRoutes } from './routes/audit.ts';
 import { authRoutes } from './routes/auth.ts';
+import { budgetRoutes } from './routes/budget.ts';
 import { excelRoutes } from './routes/excel.ts';
 import { orgRoutes } from './routes/org.ts';
 import { paramsRoutes } from './routes/params.ts';
@@ -77,6 +78,7 @@ export async function buildApp(
   await userRoutes(app, ctx);
   await auditRoutes(app, ctx);
   await excelRoutes(app, ctx);
+  await budgetRoutes(app, ctx);
   // Üretim kapsayıcısı: derlenmiş web aynı köken ve aynı başlıklarla (CSP, no-store). Yalnız GET/HEAD.
   if (config.webDistDir) registerWebDist(app, config.webDistDir);
   return app;

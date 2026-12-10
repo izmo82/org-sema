@@ -1105,3 +1105,10 @@ Yalnız yeni alanı (`rdBp`, `rdAnnual`) yansıtmak için; hiçbir eski beklenti
 - Yeni `e2e/arge.spec.ts` (4 test; `playwright.config.ts` `CORE` listesine eklendi): chromium 1280, 768, 375, webkit 1280 ve 768'de 4/4 geçti (20/20); Firefox atlandı.
 - Düşen test: `move-dialog.spec.ts:101` webkit-768-touch ("bilgi kartından: kişi … ve birim … taşınır"), `searchPerson` seçeneği 10 sn içinde görünmedi. Tek başına yeniden koşunca (`--project=webkit-768-touch`) 3/3 geçti; ARGE verisi içermeyen akış, ARGE ile ilgisi görülmedi (kesintili; ARGE'den önceki koşularda aynı testin düşüp düşmediği bu dalda ölçülmedi).
 - Gerçek tarayıcı yürüyüşü (dev 4380/5380, admin ve user; içe aktarma dosyası tarayıcıdan yüklenmedi) denetleyici tarafından 2026-12-09 yapıldı (dev veritabanında tek kişiye %40 girildi, denetim kaydına düştü ve 0'a geri alındı); tarayıcıda yapılmayan satırlar son sütunda "hayır" ve kanıtı olan testle yazılı.
+
+## Bütçe yönetimi (2026-12-10) — değişen eski testler
+
+- `tests/authz.test.ts` (Task 6): rota envanteri `TABLE`'a 4 satır eklendi (`POST /api/budget/import/preview`,
+  `/:batchId/answers`, `/:batchId/commit`, `/:batchId/discard`; rol `admin`). Neden: test uygulamadaki her `/api` ucunun
+  envanteridir; yeni bütçe yükleme uçları listelenmek zorunda. Başka satır ya da doğrulama değişmedi; hiçbir doğrulama
+  gevşetilmedi (yeni uçlar da 401/403/CSRF denetimlerine girer).
