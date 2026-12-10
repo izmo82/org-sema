@@ -1,4 +1,4 @@
-export { roundKurus } from './money.ts';
+export { roundKurus, mulRate } from './money.ts';
 export { payrollParamsSchema } from './params.ts';
 export type { PayrollParams, TaxBracket } from './params.ts';
 export { grossForNet, monthFromGross } from './payroll.ts';

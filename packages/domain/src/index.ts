@@ -20,3 +20,4 @@ export { allocate, inAllocationScope, isUndistributable } from './allocation.ts'
 export type { Allocation, AllocationRow } from './allocation.ts';
 export { diffSummaries } from './diff.ts';
 export type { Delta, SummaryDiff } from './diff.ts';
+export * from './budget/index.ts';
