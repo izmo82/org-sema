@@ -1134,7 +1134,7 @@ Yönetici OPEX/CAPEX Excel dosyasını yükler, önizleme sorularını (hastane 
 Uçlar: `POST /api/budget/import/preview`, `/import/:batchId/{answers,commit,discard}`; `GET /api/budget/:year`,
 `/:year/versions`, `/versions/:a/diff/:b`; `PATCH /items/:id`, `POST /items/bulk`, `PUT|DELETE /items/:id/allocation`,
 `PUT|DELETE /items/:id/saving`, `PUT /items/:id/amount`, `POST /:year/savings/clear`, `PUT /:year/vendors/alias`,
-`PUT /:year/settings`. Göç: `013_budget.sql` (yeni göçle birlikte geliştirme veritabanında çalıştırılmalıdır).
+`PUT /:year/settings`. Göçler: `013_budget.sql` ve `014_budget_item_seq.sql` (yeni göçlerle birlikte geliştirme veritabanında çalıştırılmalıdır).
 
 **Çalıştırma.** Göçü uygulamak için: `NODE_ENV=development pnpm -s db:migrate`
 
@@ -1200,3 +1200,24 @@ Hiçbir eski testin doğrulaması değiştirilmedi ya da zayıflatılmadı.
   açık" gösterdi; konsol hatası yok.
 - Kadro ekranlarının kodu (`web/src/pages/{Chart,List,Hospitals,HospitalSummary,Allocation,Scenarios}Page.tsx`,
   `web/src/allocation`, `packages/domain/src/{allocation,costs,rollup}.ts`) bu dalda değişmedi (`git diff main`).
+
+**Son bütünsel inceleme düzeltmeleri (2026-12-10).**
+- Tasarruf sekmesi hastane seçiliyken Pano ile aynı görünümden (`viewRows`) hesaplanır: dağıtımlı kalemde yalnız seçili hastanelerin payı; "Toplam hedef", "Mevcut → tasarruflu", tür/kategori/hastane kırılımı ve liste alt toplamı Pano'nun tasarruf kutusu ve OPEX+CAPEX'i ile aynıdır; hastane kırılımı yalnız seçili hastaneleri sayar. Test: `savingsModel.test.ts`.
+- Hastane eşlemesi düzeltilebilir: açık hastane cevabı hem kayıtlı eşlemenin hem otomatik önerinin önüne geçer; onayda eşleme güncellenir (denetimde yalnız sayı), eski eşlemedeki kalemler (aynı kalem, düzenleme/dağıtım/tasarruf korunur) yeni hastaneye taşınır. Eski çift başka bir önek tarafından da kullanılıyorsa kalemler taşınmaz. Önizleme yanıtına `mappedHospitals` (kayıtlı eşlemeli önekler) eklendi; özette her iki satırda "Değiştir" (yalnız yönetici; soru kartıyla aynı hastane seçici).
+- Birebir ikiz kuralı kur değişiminde de çalışır: imza ve açıklayıcı alan eşit, hem mevcutta hem gelende tutarı birbirine eşit ikiz kardeşler varsa eski kurdaki yıllık gelenden farklı olsa da ikizler sırayla eşleşir. (Yıllık eşitliği tümden bırakmak eski testleri bozduğu için tutar eşitliği, ikiz kardeş koşuluyla gevşetildi; eski testler değişmedi.)
+- Personel baz yılı: tam yıl yoksa bütçe yılından önceki en yakın yıl; yalnız önceki yoksa sonraki en erken yıl.
+- Yeniden yüklemede yıllığı düşen kalemin tutar tasarrufu yeni yıllığa kısılır (yıllık 0 ise silinir; yüzde dokunulmaz, çıkarılan kalem dokunulmaz); içe aktarma denetim kaydında yalnız `savingsClamped` sayısı.
+- Çıkarılmış kararın aynı dosya yeniden yüklenince korunduğu entegrasyon testiyle sabitlendi (kod değişmedi).
+- Değişen eski test: yok.
+
+**Bilinen sınırlar / ertelenenler (Bütçe).**
+- Yıl seçici, sürümü ya da bordro parametresi olan yıllardan eskisine gidemez (T8).
+- Firma eşanlamı X→Y varken Y→Z de varsa zincir izlenmez (T8/T10).
+- URL'deki eski bir `alt=` süzgeci çipini gizler ama süzmeye devam eder (T9).
+- Listede ve kalem panelinde ham ISO para kodu (TRY/USD/EUR) görünür, "TL" yazılmaz (T9).
+- Fiyat ve adede üst sınır yok: aşırı büyük bir yazım hatası onayda satırı adlandırmadan 500 verebilir (T4).
+- Firma eşanlamı denetim kaydı yalnız sayı tutar, "kimden / kime" adı yok (son inceleme).
+- `seq` alanı mevcut veritabanlarında fiziksel sırayla doldurulur: birebir ikizlerin düzenlemeleri ilk yeniden yüklemede bir kez yer değiştirebilir (T13c).
+- Önizleme ile onay arasında kalem başına yapılan düzenlemeler algılanmaz (T6); önizleme GET okuması anlık görüntü değildir (T7).
+- Esc kalem panelini kaydedilmemiş düzenlemeyi sormadan kapatır (T11); kalan erişilebilirlik cilası (T9/T11).
+- Gerçek cihaz, Firefox ve zorlanmış renk görünümleri gözle denetlenmedi (yukarıdaki "Doğrulanmamış" ile aynı).

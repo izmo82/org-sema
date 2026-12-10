@@ -119,6 +119,18 @@ describe('planReimport', () => {
       expect(p.removed).toEqual([{ id: 'e0', hasEdits: false }]);
     });
 
+    it('kur değişince: eski kurdaki yıllık ile gelen yıllık farklı olsa da ikizler sırayla eşleşir (F4)', () => {
+      const p = planReimport(
+        [ex('e1', { annual: 1_000 }), ex('e2', { annual: 1_000 })],
+        [inc('t1', { annual: 1_300 }), inc('t2', { annual: 1_300 })],
+        {}, {},
+      );
+      expect(p.ambiguous).toEqual([]);
+      expect(p.changed.map((c) => [c.tempId, c.id])).toEqual([['t1', 'e1'], ['t2', 'e2']]);
+      expect(p.added).toEqual([]);
+      expect(p.removed).toEqual([]);
+    });
+
     it('ikiz olmayan eşit uzaklıklı adaylar (farklı imza ya da açıklayıcı alan) hâlâ belirsiz', () => {
       const sig = planReimport([ex('e1', { signature: 'a' }), ex('e2', { signature: 'b' })], [inc('t1', { signature: 'c' })], {}, {});
       expect(sig.ambiguous).toEqual([{ tempId: 't1', candidates: ['e1', 'e2'] }]);

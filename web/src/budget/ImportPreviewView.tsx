@@ -1,12 +1,12 @@
 // Önizleme özeti ve yeniden yükleme grupları (Yeni / Değişen / Kaldırılan / Belirsiz). Tutarlar tam `fmt.money` ile.
 // Atlanan satırlar ve uyarılar ham kod olarak değil, Türkçe metinle, sayı ve satır yerleriyle gösterilir.
 import type { BudgetItem, Id } from '@os/domain';
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { Select, TableWrap } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
-import { answerBodies, autoHospitalText, droppedDecision, groupIssues, type BudgetPreview, type IssueGroup } from './importModel.ts';
+import { answerBodies, autoHospitalText, droppedDecision, groupIssues, mappedHospitalText, type BudgetPreview, type IssueGroup } from './importModel.ts';
 
 /** Ayrıntı listelerinde en çok bu kadar satır yeri (sayı başlıkta tam). */
 const ROWS_MAX = 20;
@@ -15,8 +15,45 @@ const LIST_MAX = 100;
 
 type AnswerBody = ReturnType<(typeof answerBodies)[keyof typeof answerBodies]>;
 
-export function PreviewSummary({ preview, hospitals }: { preview: BudgetPreview; hospitals: readonly { id: Id; name: string }[] }) {
-  const auto = autoHospitalText(preview, (id) => hospitals.find((h) => h.id === id)?.name ?? t('budget.panel.unknownHospital'));
+/** "Değiştir": eşlenmiş sayfa öneklerinin hastanesini, soru kartındaki seçiciyle aynı biçimde, cevapla geçersiz kılar. */
+function MapChange({ entries, hospitals, busy, onAnswer }: {
+  entries: NonNullable<BudgetPreview['autoHospitals']>;
+  hospitals: readonly { id: Id; name: string }[];
+  busy: boolean;
+  onAnswer: (b: AnswerBody) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const uid = useId();
+  return (
+    <div className="budget-map-change">
+      <button type="button" className="button button--ghost button--sm" aria-expanded={open} aria-controls={`${uid}-map`} onClick={() => setOpen((v) => !v)}>
+        {t('budget.import.mapChange')}
+      </button>
+      {open && (
+        <div id={`${uid}-map`} className="budget-map-change__list">
+          {entries.map((e, i) => (
+            <div key={e.prefix} className="field">
+              <label htmlFor={`${uid}-${i}`}>{t('budget.import.mapChangeFor', { prefix: e.prefix })}</label>
+              <Select id={`${uid}-${i}`} value={e.hospitalId} disabled={busy} onChange={(ev) => { if (ev.target.value && ev.target.value !== e.hospitalId) onAnswer(answerBodies.hospital(e.prefix, ev.target.value)); }}>
+                {hospitals.map((h) => <option key={h.id} value={h.id}>{h.name}</option>)}
+              </Select>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PreviewSummary({ preview, hospitals, busy = false, onAnswer }: {
+  preview: BudgetPreview;
+  hospitals: readonly { id: Id; name: string }[];
+  busy?: boolean;
+  onAnswer: (b: AnswerBody) => void;
+}) {
+  const nameOf = (id: Id) => hospitals.find((h) => h.id === id)?.name ?? t('budget.panel.unknownHospital');
+  const auto = autoHospitalText(preview, nameOf);
+  const mapped = mappedHospitalText(preview, nameOf);
   const skipped = groupIssues(preview.skipped, 'skipped');
   const warnings = groupIssues(preview.warnings, 'warning');
   return (
@@ -30,6 +67,9 @@ export function PreviewSummary({ preview, hospitals }: { preview: BudgetPreview;
         <div className="budget-fact"><dt>{t('budget.import.total')}</dt><dd className="num">{fmt.money(preview.total)}</dd></div>
       </dl>
       {auto !== null && <p className="field-hint">{t('budget.import.autoHospitals', { list: auto })}</p>}
+      {auto !== null && <MapChange entries={preview.autoHospitals ?? []} hospitals={hospitals} busy={busy} onAnswer={onAnswer} />}
+      {mapped !== null && <p className="field-hint">{t('budget.import.mappedHospitals', { list: mapped })}</p>}
+      {mapped !== null && <MapChange entries={preview.mappedHospitals ?? []} hospitals={hospitals} busy={busy} onAnswer={onAnswer} />}
       {preview.counts.skippedTemplate > 0 && <p className="field-hint">{t('budget.import.template', { n: fmt.count(preview.counts.skippedTemplate) })}</p>}
 
       {preview.excelEmpty.length > 0 && (

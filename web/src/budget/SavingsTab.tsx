@@ -11,7 +11,6 @@ import { Icon } from '../components/Icon.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { useSession } from '../session.tsx';
-import { touchesHospitals } from './allocationModel.ts';
 import { savingsRows, savingsSummary } from './savingsModel.ts';
 import { useBudgetWrites } from './useBudgetWrites.ts';
 
@@ -68,9 +67,9 @@ export function SavingsTab({ year, items, hospitals, hospitalIds, onOpenItem }: 
   const names = useMemo(() => new Map(hospitals.map((h) => [h.id, h.name])), [hospitals]);
   const hospitalName = (id: Id) => names.get(id) ?? t('budget.panel.unknownHospital');
 
-  const scoped = useMemo(() => items.filter((i) => touchesHospitals(i, hospitalIds)), [items, hospitalIds]);
-  const rows = useMemo(() => savingsRows(scoped), [scoped]);
-  const summary = useMemo(() => savingsSummary(scoped, hospitals), [scoped, hospitals]);
+  // Hastane seçiliyken rakamlar Pano ile aynı görünümden gelir (seçili hastanelerin payı); tam kalem tutarı kullanılmaz.
+  const rows = useMemo(() => savingsRows(items, hospitalIds), [items, hospitalIds]);
+  const summary = useMemo(() => savingsSummary(items, hospitals, hospitalIds), [items, hospitals, hospitalIds]);
   const anyTarget = useMemo(() => items.some((i) => i.saving !== null), [items]);
 
   const closeConfirm = () => { if (!w.busy) { setConfirm(false); w.clearError(); } };

@@ -1,4 +1,4 @@
-import { annual, type BudgetItem } from '@os/domain';
+import { annual, dashboard, viewRows, type BudgetItem } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import { savingsSummary, savingsRows } from './savingsModel.ts';
 
@@ -57,5 +57,41 @@ describe('savingsSummary', () => {
     expect(s.target).toBe(0);
     expect(s.byHospital).toEqual([]);
     expect(s.byCategory).toEqual([]);
+  });
+});
+
+describe('hastane seçimi: Tasarruf = Pano (F1)', () => {
+  const SEL: Record<string, string[]> = {
+    tümü: [],
+    'tek hastane (kaynak)': ['A'],
+    'tek hastane (yalnız dağıtım hedefi)': ['T'],
+    'iki hastane (arada dağıtım)': ['A', 'B'],
+  };
+  const A_ITEMS = [
+    item({ id: 'p1', hospitalId: 'A', monthly: flat(100_000), saving: { mode: 'percent', value: 1000 }, allocation: [{ hospitalId: 'A', bp: 6000 }, { hospitalId: 'B', bp: 4000 }] }),
+    ...ITEMS,
+  ];
+  for (const [name, ids] of Object.entries(SEL)) {
+    it(`${name}: hedef ve mevcut Pano ile aynı; kırılımlar ve liste alt toplamı hedefe eşit`, () => {
+      const d = dashboard(viewRows(A_ITEMS, ids, false), { topN: 10, vendorTopN: 11 });
+      const s = savingsSummary(A_ITEMS, HOSPITALS, ids);
+      const rows = savingsRows(A_ITEMS, ids);
+      expect(s.target).toBe(d.savingTarget);
+      expect(s.current).toBe(d.opex + d.capex);
+      expect(s.after).toBe(s.current - s.target);
+      expect(s.byKind.opex + s.byKind.capex).toBe(s.target);
+      expect(sum(s.byCategory.map((r) => r.value))).toBe(s.target);
+      expect(sum(s.byHospital.map((r) => r.value))).toBe(s.target);
+      expect(sum(rows.map((r) => r.saved))).toBe(s.target);
+      if (ids.length > 0) expect(s.byHospital.every((h) => ids.includes(h.id))).toBe(true);
+    });
+  }
+
+  it('A 1.000.000 TL, %10 tasarruf, 60/40 A/B; B seçili → hedef yalnız B payı', () => {
+    const one = [item({ id: 'k', hospitalId: 'A', monthly: flat(100_000_00 / 12 | 0), saving: { mode: 'percent', value: 1000 }, allocation: [{ hospitalId: 'A', bp: 6000 }, { hospitalId: 'B', bp: 4000 }] })];
+    const all = savingsSummary(one, HOSPITALS, []);
+    const b = savingsSummary(one, HOSPITALS, ['B']);
+    expect(b.target).toBeLessThan(all.target);
+    expect(Math.abs(b.target - Math.round(all.target * 0.4))).toBeLessThanOrEqual(12);
   });
 });

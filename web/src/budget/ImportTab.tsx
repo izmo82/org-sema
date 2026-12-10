@@ -244,7 +244,7 @@ function Uploader({ year, items, hospitals, versions }: {
 
       {p && (w.step === 'preview' || w.step === 'committing') && (
         <div className="budget-preview">
-          <PreviewSummary preview={p} hospitals={hospitals} />
+          <PreviewSummary preview={p} hospitals={hospitals} busy={busy || w.step === 'committing' || stale} onAnswer={(b) => { void answer(b); }} />
           <PreviewGroups preview={p} items={items} hospitals={hospitals} pairs={w.pairs} busy={busy || w.step === 'committing' || stale} onAnswer={(b) => { void answer(b); }} />
           <QuestionFlow
             preview={p}

@@ -14,7 +14,7 @@ interface Preview {
   year: number;
   kind: 'opex' | 'capex';
   filename: string;
-  counts: { sheets: number; items: number; skippedTemplate: number };
+  counts: { sheets: number; items: number; skippedTemplate: number; unchanged: number };
   total: number;
   excelEmpty: { itemRef: string; name: string }[];
   skipped: unknown[];
@@ -32,6 +32,7 @@ interface Preview {
   };
   answered: boolean;
   autoHospitals?: { prefix: string; hospitalId: string; subLabel: string | null }[];
+  mappedHospitals?: { prefix: string; hospitalId: string; subLabel: string | null }[];
   fxCurrencies?: string[];
 }
 
@@ -469,6 +470,93 @@ describe('POST /api/budget/import/:batchId/answers ve commit', () => {
     await commitOk(b2.batchId);
     const after = (await db.query<{ id: string }>('select id from budget_items where removed_in_version_id is null order by seq')).rows.map((r) => r.id);
     expect(after).toEqual(before);
+  });
+
+  it('F7: çıkarılmış karar aynı dosya yeniden yüklenince korunur: toplamda yok, soru yok', async () => {
+    await mapAH();
+    const file = await opex([row('Kalan', 1000), row('Çıkarılan', 2000, { tl: 9000 })]);
+    const b1 = await preview(file);
+    await answerOk(b1.batchId, { discrepancy: { [ref(2)]: { choice: 'exclude' } } });
+    await commitOk(b1.batchId);
+    expect(await byName('Çıkarılan')).toMatchObject({ amount_source: 'excluded' });
+    const b2 = await preview(file);
+    expect(b2.preview.questions.discrepancy).toEqual([]);
+    expect(b2.preview.questions.ambiguous).toEqual([]);
+    expect(b2.preview.groups.added).toEqual([]);
+    expect(b2.preview.groups.changed).toEqual([]);
+    expect(b2.preview.total).toBe(1_200_000); // yalnız Kalan: çıkarılan toplamda yok
+    expect(b2.preview.answered).toBe(true);
+    await commitOk(b2.batchId);
+    const x = await byName('Çıkarılan');
+    expect(x.amount_source).toBe('excluded');
+    expect(sum(x.monthly_try)).toBe(0);
+  });
+
+  it('F6: yeniden yüklemede yıllık düşerse tutar tasarrufu yeni yıllığa kısılır; yıllık sıfırsa silinir; yüzde dokunulmaz', async () => {
+    await mapAH();
+    const b1 = await preview(await opex([row('Sunucu', 1000), row('Sıfırlanan', 1000), row('Yüzde', 1000), row('Sabit', 1000)]));
+    await commitOk(b1.batchId);
+    const ids = Object.fromEntries((await items()).map((i) => [i.name, i.id]));
+    await db.query(`insert into budget_savings(item_id, mode, value) values ($1, 'amount', 500000), ($2, 'amount', 500000), ($3, 'percent', 1000), ($4, 'amount', 500000)`,
+      [ids.Sunucu, ids['Sıfırlanan'], ids['Yüzde'], ids.Sabit]);
+    // v2: Sunucu 3.000 TL/yıl'a (300.000 kuruş) iner; Sıfırlanan 0; Yüzde düşer; Sabit aynı
+    const b2 = await preview(await opex([row('Sunucu', 250), row('Sıfırlanan', 0), row('Yüzde', 250), row('Sabit', 1000)]));
+    expect(b2.preview.questions.ambiguous).toEqual([]);
+    await commitOk(b2.batchId);
+    const sv = Object.fromEntries((await db.query<{ item_id: string; mode: string; value: string }>('select item_id, mode, value::text as value from budget_savings')).rows.map((r) => [r.item_id, r]));
+    expect(sv[ids.Sunucu!]).toMatchObject({ mode: 'amount', value: '300000' });
+    expect(sv[ids['Sıfırlanan']!]).toBeUndefined();
+    expect(sv[ids['Yüzde']!]).toMatchObject({ mode: 'percent', value: '1000' });
+    expect(sv[ids.Sabit!]).toMatchObject({ mode: 'amount', value: '500000' });
+    const imp = await auditRows(db, 'budget.import');
+    expect(JSON.stringify(imp.at(-1))).toContain('"savingsClamped":2');
+    expect(JSON.stringify(imp.at(-1))).not.toContain('300000');
+  });
+
+  it('F2: kayıtlı eşleme, cevapla değiştirilir: önizleme yeni hastaneyi gösterir, onay eşlemeyi ve kalemlerin hastanesini günceller, sonraki yükleme cevapsız yeni hastaneyi kullanır', async () => {
+    await putHospitalMap(db, [{ sheetPrefix: 'AH', hospitalId: H.KUH!, subLabel: null }]); // X = KUH
+    const file = () => opex([row('Lisans', 1000), row('Bakım', 2000)]);
+    const b1 = await preview(await file());
+    expect(b1.preview.mappedHospitals).toEqual([{ prefix: 'AH', hospitalId: H.KUH, subLabel: null }]);
+    await commitOk(b1.batchId);
+    expect(await byName('Lisans')).toMatchObject({ hospital_id: H.KUH });
+    const [lisansBefore] = (await items()).filter((i) => i.name === 'Lisans');
+
+    const b2 = await preview(await file());
+    const p2 = await answerOk(b2.batchId, { hospital: { AH: H.ZT } }); // Y = ZT
+    expect(p2.mappedHospitals).toEqual([{ prefix: 'AH', hospitalId: H.ZT, subLabel: null }]);
+    expect(p2.questions.hospital).toEqual([]);
+    expect(p2.answered).toBe(true);
+    // kalemler yeni hastaneye taşınır: eklenen/kaldırılan yok, değişmeyen 2
+    expect(p2.groups.added).toEqual([]);
+    expect(p2.groups.removed).toEqual([]);
+    expect(p2.counts.unchanged).toBe(2);
+    expect((await byName('Lisans')).hospital_id).toBe(H.KUH); // onaydan önce yazılmaz
+    await commitOk(b2.batchId);
+    expect((await db.query('select hospital_id from budget_hospital_map where sheet_prefix = $1', ['AH'])).rows).toEqual([{ hospital_id: H.ZT }]);
+    const lisans = await byName('Lisans');
+    expect(lisans).toMatchObject({ hospital_id: H.ZT, removed_in_version_id: null });
+    expect(lisans.id).toBe(lisansBefore!.id); // aynı kalem taşındı
+    expect(await byName('Bakım')).toMatchObject({ hospital_id: H.ZT });
+
+    const b3 = await preview(await file()); // cevap yok: yeni eşleme kullanılır
+    expect(b3.preview.questions.hospital).toEqual([]);
+    expect(b3.preview.mappedHospitals).toEqual([{ prefix: 'AH', hospitalId: H.ZT, subLabel: null }]);
+    expect(b3.preview.groups.added).toEqual([]);
+    expect(b3.preview.groups.removed).toEqual([]);
+    expect(b3.preview.counts.unchanged).toBe(2);
+  });
+
+  it('F2: otomatik eşlenen önek cevapla geçersiz kılınır; onayda eşleme cevaptaki hastaneyi yazar', async () => {
+    const { batchId, preview: p } = await preview(await opex([row('Lisans', 1000)]));
+    expect(p.autoHospitals).toEqual([{ prefix: 'AH', hospitalId: H.AH, subLabel: null }]);
+    const p2 = await answerOk(batchId, { hospital: { AH: H.KUH } });
+    expect(p2.autoHospitals).toEqual([{ prefix: 'AH', hospitalId: H.KUH, subLabel: null }]);
+    expect(p2.questions.hospital).toEqual([]);
+    expect(p2.answered).toBe(true);
+    await commitOk(batchId);
+    expect((await db.query('select hospital_id from budget_hospital_map where sheet_prefix = $1', ['AH'])).rows).toEqual([{ hospital_id: H.KUH }]);
+    expect(await byName('Lisans')).toMatchObject({ hospital_id: H.KUH });
   });
 
   it('ikinci önizleme sonrası birincinin commit\'i 409 stale', async () => {

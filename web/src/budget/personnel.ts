@@ -18,7 +18,7 @@ export interface PersonnelRow {
 }
 
 /**
- * Bütçe yılının bordro parametresi varsa artışsız hesaplanır. Yoksa en büyük yılın parametresi `raisePct` (yüzde)
+ * Bütçe yılının bordro parametresi varsa artışsız hesaplanır. Yoksa bütçe yılından önceki en yakın yılın (yoksa sonraki en erken yılın) parametresi `raisePct` (yüzde)
  * artışıyla kullanılır ve `estimated` dolar. Hiç parametre yoksa null.
  */
 export function personnelRow(
@@ -28,7 +28,10 @@ export function personnelRow(
   raisePct: number,
 ): PersonnelRow | null {
   const exact = paramsRows.find((r) => r.year === budgetYear);
-  const base = exact ?? paramsRows.reduce<ParamsRow | null>((best, r) => (best === null || r.year > best.year ? r : best), null);
+  // Tam yıl yoksa bütçe yılından önceki en yakın yıl; yalnız önceki yoksa sonraki en erken yıl.
+  const earlier = paramsRows.filter((r) => r.year < budgetYear).reduce<ParamsRow | null>((b, r) => (b === null || r.year > b.year ? r : b), null);
+  const later = paramsRows.filter((r) => r.year > budgetYear).reduce<ParamsRow | null>((b, r) => (b === null || r.year < b.year ? r : b), null);
+  const base = exact ?? earlier ?? later;
   if (!base) return null;
   const costs = costPeople(org, base.params, exact ? undefined : raisePct || undefined);
   const summary = summarize(org, costs);

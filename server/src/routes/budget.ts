@@ -236,14 +236,14 @@ export async function budgetRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
       const pctx = await loadPreviewContext(c, b.year, b.kind);
       const { preview, plan } = computePreview(content, pctx, b.year);
       if (!preview.answered) throw new AppError(409, 'budgetUnanswered');
-      const { versionId, counts } = await writeCommit(c, {
+      const { versionId, counts, savingsClamped } = await writeCommit(c, {
         year: b.year, kind: b.kind, filename: content.filename, actorId: actor.id, fx: content.parsed.fx, plan, ctx: pctx,
       });
       await c.query(`update budget_import_batches set status = 'committed', payload = null, summary = $2 where id = $1`,
         [batchId, JSON.stringify({ ...counts, versionId })]);
       await audit(c, {
         actorId: actor.id, action: 'budget.import', resourceType: 'budget_version', resourceId: versionId,
-        detail: { batchId, year: b.year, kind: b.kind, ...counts, hospitalMap: plan.hospitalAnswers.length },
+        detail: { batchId, year: b.year, kind: b.kind, ...counts, hospitalMap: plan.hospitalAnswers.length, savingsClamped },
       });
       return { versionId, counts };
     });

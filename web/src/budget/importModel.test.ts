@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hasKey } from '../i18n/tr.ts';
 import {
-  answerBodies, autoHospitalText, canCommit, droppedDecision, groupIssues, hospitalChoice, manualCurrencies, manualFromForm, nextQuestion, openQuestions, orderDiffPair,
+  answerBodies, autoHospitalText, mappedHospitalText, canCommit, droppedDecision, groupIssues, hospitalChoice, manualCurrencies, manualFromForm, nextQuestion, openQuestions, orderDiffPair,
   questionList, type BudgetPreview,
 } from './importModel.ts';
 
@@ -230,5 +230,14 @@ describe('autoHospitalText', () => {
     expect(autoHospitalText(preview(), name)).toBeNull();
     expect(autoHospitalText({ ...preview(), autoHospitals: [] }, name)).toBeNull();
     expect(hasKey('budget.import.autoHospitals')).toBe(true);
+  });
+});
+
+describe('mappedHospitalText (F2)', () => {
+  const name = (id: string) => ({ h1: 'Ana Hastane', h2: 'Kuzey' })[id] ?? '?';
+  it('kayıtlı eşlemeler önek → hastane; alan yoksa ya da boşsa null; metin ve düğme anahtarları sözlükte', () => {
+    expect(mappedHospitalText({ ...preview(), mappedHospitals: [{ prefix: 'AH', hospitalId: 'h2', subLabel: null }] }, name)).toBe('AH → Kuzey');
+    expect(mappedHospitalText(preview(), name)).toBeNull();
+    for (const k of ['budget.import.mappedHospitals', 'budget.import.mapChange', 'budget.import.mapChangeFor'] as const) expect(hasKey(k)).toBe(true);
   });
 });

@@ -60,6 +60,8 @@ export interface BudgetPreview {
   };
   /** Önerisi olduğu için sorulmadan eşlenen önekler (onayda eşleme tablosuna yazılır); sayfa sırasıyla. */
   autoHospitals?: { prefix: string; hospitalId: Id; subLabel: string | null }[];
+  /** Eşlemede kayıtlı önekler (bu dosyadakiler); açık cevap varsa cevaptaki hastane. */
+  mappedHospitals?: { prefix: string; hospitalId: Id; subLabel: string | null }[];
   /** Dosyada 12 aylık kuru olan döviz birimleri (TRY hariç; elle tutar formu için). Tutar içermez. */
   fxCurrencies: Currency[];
   answered: boolean;
@@ -261,34 +263,52 @@ export function computePreview(content: BatchContent, ctx: PreviewContext, year:
   const fx = parsed.fx;
   const hospitalIds = new Set(ctx.hospitals.map((h) => h.id));
 
-  // 1) Önekler → hastane. Eşlemede kayıtlıysa ya da önerisi varsa soru yok (öneri onayda eşlemeye yazılır);
-  //    yalnız önerisi olmayan önek sorulur. Açıkça verilmiş geçerli cevap önerinin önüne geçer.
+  // 1) Önekler → hastane. Eşlemede kayıtlıysa ya da önerisi varsa soru yok (öneri onayda eşlemeye yazılır); yalnız ikisi de
+  //    olmayan önek sorulur. Açıkça verilmiş geçerli cevap kayıtlı eşlemenin ve önerinin önüne geçer (F2): onayda eşleme
+  //    güncellenir, eski eşlemedeki kalemler yeni hastaneye taşınır (aşağıda `moves`).
   const mapByNorm = new Map(ctx.map.map((e) => [normName(e.sheetPrefix), e]));
   const resolved = new Map<string, { hospitalId: Id; subLabel: string | null }>();
   const hospitalQs: BudgetPreview['questions']['hospital'] = [];
   const hospitalAnswers: HospitalMapEntry[] = [];
   const autoHospitals: NonNullable<BudgetPreview['autoHospitals']> = [];
+  const mappedHospitals: NonNullable<BudgetPreview['mappedHospitals']> = [];
+  const moves: { from: { hospitalId: Id; subLabel: string | null }; to: { hospitalId: Id; subLabel: string | null } }[] = [];
   for (const prefix of parsed.prefixes) {
-    const m = mapByNorm.get(normName(prefix));
-    if (m && hospitalIds.has(m.hospitalId)) {
-      resolved.set(prefix, { hospitalId: m.hospitalId, subLabel: m.subLabel });
-      continue;
-    }
+    const stored = mapByNorm.get(normName(prefix));
+    const m = stored && hospitalIds.has(stored.hospitalId) ? stored : null;
     const sug = suggestHospital(prefix, ctx.hospitals);
     const given = own(answers.hospital, prefix);
     const answer = given !== undefined && hospitalIds.has(given) ? given : null;
-    if (sug && answer === null) {
-      resolved.set(prefix, { hospitalId: sug.id, subLabel: sug.subLabel });
-      hospitalAnswers.push({ sheetPrefix: prefix, hospitalId: sug.id, subLabel: sug.subLabel });
-      autoHospitals.push({ prefix, hospitalId: sug.id, subLabel: sug.subLabel });
+    const base = m ? { hospitalId: m.hospitalId, subLabel: m.subLabel } : sug ? { hospitalId: sug.id, subLabel: sug.subLabel } : null;
+    if (base === null) {
+      hospitalQs.push({ prefix, suggestion: null, answer });
+      if (answer !== null) {
+        resolved.set(prefix, { hospitalId: answer, subLabel: null });
+        hospitalAnswers.push({ sheetPrefix: prefix, hospitalId: answer, subLabel: null });
+      }
       continue;
     }
-    hospitalQs.push({ prefix, suggestion: sug?.id ?? null, answer });
+    let to = base;
     if (answer !== null) {
-      const subLabel = sug && sug.id === answer ? sug.subLabel : null;
-      resolved.set(prefix, { hospitalId: answer, subLabel });
-      hospitalAnswers.push({ sheetPrefix: prefix, hospitalId: answer, subLabel });
+      const subLabel = m && m.hospitalId === answer ? m.subLabel : sug && sug.id === answer ? sug.subLabel : null;
+      to = { hospitalId: answer, subLabel };
+      if (to.hospitalId !== base.hospitalId || to.subLabel !== base.subLabel) moves.push({ from: base, to });
     }
+    resolved.set(prefix, to);
+    if (m) {
+      mappedHospitals.push({ prefix, hospitalId: to.hospitalId, subLabel: to.subLabel });
+      if (answer !== null) hospitalAnswers.push({ sheetPrefix: prefix, hospitalId: to.hospitalId, subLabel: to.subLabel });
+    } else {
+      autoHospitals.push({ prefix, hospitalId: to.hospitalId, subLabel: to.subLabel });
+      hospitalAnswers.push({ sheetPrefix: prefix, hospitalId: to.hospitalId, subLabel: to.subLabel });
+    }
+  }
+  // Taşınan eşlemenin eski hastane/etiket çifti bu dosyada başka bir önek tarafından kullanılıyorsa kalemler taşınmaz.
+  const stillUsed = new Set([...resolved.values()].map((v) => `${v.hospitalId}\u0000${v.subLabel ?? ''}`));
+  const moveOf = new Map<string, { hospitalId: Id; subLabel: string | null }>();
+  for (const mv of moves) {
+    const fk = `${mv.from.hospitalId}\u0000${mv.from.subLabel ?? ''}`;
+    if (!stillUsed.has(fk)) moveOf.set(fk, mv.to);
   }
 
   // 2) Gelen satırlar. Hastanesi belli olmayanın anahtarı yok (R3): eşleşme ve fark sorusu cevaptan sonra.
@@ -311,9 +331,12 @@ export function computePreview(content: BatchContent, ctx: PreviewContext, year:
 
   // 3) Mevcut kalemlerle eşleştirme.
   const exById = new Map(ctx.existing.map((e) => [e.id, e]));
-  const existing: Existing[] = ctx.existing.map((e) => ({
+  const existing: Existing[] = ctx.existing.map((e) => {
+    const mv = moveOf.get(`${e.hospital_id}\u0000${e.sub_label ?? ''}`);
+    return { e, mv };
+  }).map(({ e, mv }) => ({
     id: e.id,
-    key: matchKey({ kind: e.kind, hospitalId: e.hospital_id, subLabel: e.sub_label, sheetGroup: e.sheet_group, costCenter: e.cost_center, name: e.name }),
+    key: matchKey({ kind: e.kind, hospitalId: mv ? mv.hospitalId : e.hospital_id, subLabel: mv ? mv.subLabel : e.sub_label, sheetGroup: e.sheet_group, costCenter: e.cost_center, name: e.name }),
     annual: annual(e.monthly_computed),
     signature: e.signature,
     descriptor: descriptorOf({
@@ -467,6 +490,7 @@ export function computePreview(content: BatchContent, ctx: PreviewContext, year:
       ambiguous: ambiguousQs,
     },
     autoHospitals,
+    mappedHospitals,
     fxCurrencies: FOREIGN.filter((c) => hasRate(fx, c)),
     answered,
   };
@@ -511,7 +535,7 @@ export interface CommitCounts { items: number; added: number; changed: number; u
 export async function writeCommit(
   c: Queryable,
   o: { year: number; kind: BudgetKind; filename: string; actorId: Id; fx: FxTable; plan: CommitPlan; ctx: PreviewContext },
-): Promise<{ versionId: Id; counts: CommitCounts }> {
+): Promise<{ versionId: Id; counts: CommitCounts; savingsClamped: number }> {
   const base = o.filename.replace(/\.xlsx$/i, '').trim();
   const label = `${base} (${trToday()})`;
   await c.query('update budget_versions set is_current = false where year = $1 and kind = $2 and is_current', [o.year, o.kind]);
@@ -553,6 +577,18 @@ export async function writeCommit(
     }
   }
 
+  // Yıllığı düşen kalemin tutar tasarrufu yeni yıllığı aşamaz (PUT /amount ile aynı kural): kısılır, yıllık 0 ise silinir.
+  // Çıkarılan kalem dokunulmaz (geri alınınca yeniden denetlenir); yüzde tasarruf etkilenmez.
+  let savingsClamped = 0;
+  for (const it of o.plan.items) {
+    if (!it.matchId || it.source === 'excluded') continue;
+    const newAnnual = annual(it.monthly);
+    const res = newAnnual > 0
+      ? await c.query(`update budget_savings set value = $2 where item_id = $1 and mode = 'amount' and value > $2`, [it.matchId, newAnnual])
+      : await c.query(`delete from budget_savings where item_id = $1 and mode = 'amount'`, [it.matchId]);
+    savingsClamped += res.rowCount ?? 0;
+  }
+
   if (o.plan.removed.length > 0) {
     await c.query('update budget_items set removed_in_version_id = $1 where id = any($2::uuid[])', [versionId, o.plan.removed]);
     await c.query('delete from budget_allocations where item_id = any($1::uuid[])', [o.plan.removed]);
@@ -577,5 +613,5 @@ export async function writeCommit(
   const total = snapshot.reduce((s, i) => s + i.annual, 0);
   await c.query('update budget_versions set snapshot = $2, summary = $3 where id = $1',
     [versionId, JSON.stringify(snapshot), JSON.stringify({ ...counts, total })]);
-  return { versionId, counts };
+  return { versionId, counts, savingsClamped };
 }

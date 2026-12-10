@@ -27,6 +27,15 @@ describe('personnelRow', () => {
     expect(r.annual).toBeGreaterThan(personnelRow(org, rows(2027), 2027, 30)!.annual);
   });
 
+  it('tam yıl yoksa bütçe yılından önceki en yakın yıl esas alınır; sonraki yıl yalnız önceki yoksa (F5)', () => {
+    const org = smallOrg();
+    const r = personnelRow(org, rows(2026, 2028), 2027, 30)!;
+    expect(r.estimated).toEqual({ fromYear: 2026, raisePct: 30 });
+    expect(r.annual).toBe(summarize(org, costPeople(org, TEST_PARAMS, 30)).total.annual);
+    const later = personnelRow(org, rows(2028, 2029), 2027, 30)!;
+    expect(later.estimated).toEqual({ fromYear: 2028, raisePct: 30 });
+  });
+
   it('artış sıfırsa tahmin yine işaretlenir ama tutar artışsızdır', () => {
     const org = smallOrg();
     const r = personnelRow(org, rows(2026), 2027, 0)!;

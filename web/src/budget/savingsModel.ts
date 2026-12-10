@@ -1,7 +1,7 @@
 // Tasarruf sekmesinin saf mantığı (tasarım 12.5). Tutarlar kuruş tamsayı, yıllık. Tasarruf `savingMonthly` kuralıyla
-// (yıllığı aşamaz) hesaplanır; hastane kırılımı dağıtım sonrası görünümdür (`hospitalFlows`), böylece tür, kategori ve
+// (yıllığı aşamaz) hesaplanır; hastane seçiliyse kalemin yalnız seçili hastanelerdeki payı sayılır (Pano ile aynı); hastane kırılımı dağıtım sonrası görünümdür (`hospitalFlows`), böylece tür, kategori ve
 // hastane kırılımlarının her biri genel hedef toplamına tam eşittir. Çıkarılan kalem sayılmaz.
-import { annual, hospitalFlows, savingMonthly, type BudgetItem, type BudgetKind, type Hospital, type Id } from '@os/domain';
+import { annual, hospitalFlows, savingMonthly, viewRows, type BudgetItem, type BudgetKind, type Hospital, type Id } from '@os/domain';
 
 export interface SavingsRow {
   item: BudgetItem;
@@ -13,14 +13,16 @@ export interface SavingsRow {
   after: number;
 }
 
-/** Tasarruf hedefi olan, çıkarılmamış kalemler; tasarruf büyükten küçüğe. */
-export function savingsRows(items: readonly BudgetItem[]): SavingsRow[] {
+/**
+ * Tasarruf hedefi olan, çıkarılmamış kalemler; tasarruf büyükten küçüğe. Hastane seçiliyse rakamlar Pano ile aynı görünümden
+ * (`viewRows`) gelir: dağıtımlı kalemde yalnız seçili hastanelerin payı (yıllık, tasarruf ve tasarruflu hâl pay üzerinden).
+ */
+export function savingsRows(items: readonly BudgetItem[], hospitalIds: readonly Id[] = []): SavingsRow[] {
   const rows: SavingsRow[] = [];
-  for (const item of items) {
-    if (!item.saving || item.amountSource === 'excluded') continue;
-    const a = annual(item.monthly);
-    const after = annual(savingMonthly(item, true));
-    rows.push({ item, annual: a, saved: a - after, after });
+  for (const r of viewRows(items, hospitalIds, false)) {
+    if (!r.item.saving) continue;
+    const a = annual(r.monthly);
+    rows.push({ item: r.item, annual: a, saved: r.saving, after: a - r.saving });
   }
   return rows.sort((x, y) => y.saved - x.saved || x.item.name.localeCompare(y.item.name, 'tr') || x.item.id.localeCompare(y.item.id));
 }
@@ -38,8 +40,12 @@ export interface SavingsSummary {
   byHospital: { id: Id; name: string; value: number }[];
 }
 
-export function savingsSummary(items: readonly BudgetItem[], hospitals: readonly Pick<Hospital, 'id' | 'name'>[]): SavingsSummary {
-  const rows = savingsRows(items);
+export function savingsSummary(
+  items: readonly BudgetItem[],
+  hospitals: readonly Pick<Hospital, 'id' | 'name'>[],
+  hospitalIds: readonly Id[] = [],
+): SavingsSummary {
+  const rows = savingsRows(items, hospitalIds);
   const byKind: Record<BudgetKind, number> = { opex: 0, capex: 0 };
   const cats = new Map<string, { kind: BudgetKind; key: string; value: number }>();
   let target = 0;
@@ -53,7 +59,7 @@ export function savingsSummary(items: readonly BudgetItem[], hospitals: readonly
     c.value += r.saved;
     cats.set(id, c);
   }
-  const current = items.reduce((s, i) => (i.amountSource === 'excluded' ? s : s + annual(i.monthly)), 0);
+  const current = viewRows(items, hospitalIds, false).reduce((s, r) => s + annual(r.monthly), 0);
 
   // hastane kırılımı: dağıtım sonrası hastane toplamlarının (tasarruf öncesi − sonrası) farkı
   const ids = new Set(hospitals.map((h) => h.id));
@@ -61,13 +67,14 @@ export function savingsSummary(items: readonly BudgetItem[], hospitals: readonly
     ids.add(i.hospitalId);
     for (const a of i.allocation ?? []) ids.add(a.hospitalId);
   }
+  const selected = hospitalIds.length > 0 ? new Set(hospitalIds) : null;
   const names = new Map(hospitals.map((h) => [h.id, h.name]));
   const before = hospitalFlows(items, [...ids], false);
   const withSaving = hospitalFlows(items, [...ids], true);
   const byHospital: SavingsSummary['byHospital'] = [];
   for (const [id, f] of before) {
     const value = f.after - (withSaving.get(id)?.after ?? f.after);
-    if (value !== 0) byHospital.push({ id, name: names.get(id) ?? '', value });
+    if (value !== 0 && (selected === null || selected.has(id))) byHospital.push({ id, name: names.get(id) ?? '', value });
   }
   byHospital.sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'tr'));
 

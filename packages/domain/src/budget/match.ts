@@ -122,8 +122,13 @@ export function planReimport(
         outcome.set(inc.tempId, { t: 'match', id: cands[0]!.id });
         return;
       }
-      // Birebir ikiz (tutar, imza, açıklayıcı alan eşit): soru yok; kaynak sırasındaki ilk boş ikiz eşleşir.
-      const twin = cands.find((e) => e.annual === inc.annual && e.signature === inc.signature && e.descriptor === inc.descriptor);
+      // Birebir ikiz: imza ve açıklayıcı alan eşit; tutar da eşit ya da (kur değişimi) hem mevcutlarda hem gelenlerde
+      // tutarı birbirine eşit ikiz kardeşler var (mevcut tutar eski kurda olabilir). Soru yok; ilk boş ikiz eşleşir.
+      const sameKind = (a: { annual: number; signature: string; descriptor: string }, b: { annual: number; signature: string; descriptor: string }) =>
+        a.annual === b.annual && a.signature === b.signature && a.descriptor === b.descriptor;
+      const incHasSibling = group.some((o) => o !== inc && sameKind(o, inc));
+      const twin = cands.find((e) => e.signature === inc.signature && e.descriptor === inc.descriptor
+        && (e.annual === inc.annual || (incHasSibling && cands.some((o) => o !== e && sameKind(o, e)))));
       if (twin) {
         taken.add(twin.id);
         outcome.set(inc.tempId, { t: 'match', id: twin.id });

@@ -44,6 +44,8 @@ export interface BudgetPreview {
   fxCurrencies: Currency[];
   /** Önerisi olduğu için sorulmadan eşlenen önekler (eski sunucu yanıtında yok). */
   autoHospitals?: { prefix: string; hospitalId: Id; subLabel: string | null }[];
+  /** Eşlemede kayıtlı önekler (açık cevap varsa cevaptaki hastane); "Değiştir" ile cevapla geçersiz kılınır. */
+  mappedHospitals?: { prefix: string; hospitalId: Id; subLabel: string | null }[];
   answered: boolean;
 }
 
@@ -55,11 +57,18 @@ export interface CommitResponse {
   counts: { items: number; added: number; changed: number; unchanged: number; removed: number; excluded: number };
 }
 
+type PrefixMap = { prefix: string; hospitalId: Id; subLabel: string | null }[];
+const mapText = (a: PrefixMap, nameOf: (id: Id) => string): string | null =>
+  a.length === 0 ? null : a.map((x) => `${x.prefix} → ${nameOf(x.hospitalId)}${x.subLabel ? ` (${x.subLabel})` : ''}`).join(', ');
+
 /** "AH → Ana Hastane, KUH Hastane → Kuzey (KUH Hastane)"; otomatik eşleme yoksa null. */
 export function autoHospitalText(p: Pick<BudgetPreview, 'autoHospitals'>, nameOf: (id: Id) => string): string | null {
-  const a = p.autoHospitals ?? [];
-  if (a.length === 0) return null;
-  return a.map((x) => `${x.prefix} → ${nameOf(x.hospitalId)}${x.subLabel ? ` (${x.subLabel})` : ''}`).join(', ');
+  return mapText(p.autoHospitals ?? [], nameOf);
+}
+
+/** Kayıtlı eşlemeler, aynı biçimde; yoksa null. */
+export function mappedHospitalText(p: Pick<BudgetPreview, 'mappedHospitals'>, nameOf: (id: Id) => string): string | null {
+  return mapText(p.mappedHospitals ?? [], nameOf);
 }
 
 // --- sorular ---
