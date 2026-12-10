@@ -1,18 +1,19 @@
 // /butce: bütçe yönetimi iskeleti (Task 8). Başlık satırında yıl ve hastane seçici, altında altı sekme. Sekme, hastane
 // seçimi, süzgeç ve açık kalem URL'dedir (budget/urlState.ts; tutar yok); yıl ekran durumudur (varsayılan 2027).
 // Personel satırı canlı kadrodan istemcide hesaplanır; senaryolar bütçeye yansımaz. Pano budget/Dashboard.tsx; sürüm yoksa
-// Pano yalnız Personel kutusu ve "Bu yıl için bütçe yüklenmedi." boş durumunu gösterir. Dağıtım ve Tasarruf sekmeleri budget/AllocationTab.tsx ve SavingsTab.tsx; yükleme sekmesi sonraki görevde dolar.
+// Pano yalnız Personel kutusu ve "Bu yıl için bütçe yüklenmedi." boş durumunu gösterir. Dağıtım ve Tasarruf sekmeleri budget/AllocationTab.tsx ve SavingsTab.tsx; Yükleme ve sürümler sekmesi budget/ImportTab.tsx (sürüm yokken de açılır: ilk yükleme buradan; user yalnız sürümleri görür).
 import type { BudgetItem, Hospital, Id } from '@os/domain';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { describeError } from '../api.ts';
 import { Empty, Select, Skeleton } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
-import { useBudget, useBudgetYears } from '../budget/data.ts';
+import { useBudget, useBudgetYears, type BudgetResponse } from '../budget/data.ts';
 import { AllocationTab } from '../budget/AllocationTab.tsx';
 import { Dashboard, type PersonnelState } from '../budget/Dashboard.tsx';
 import { emptyFilter, type BudgetFilter } from '../budget/filterModel.ts';
 import { HospitalPicker } from '../budget/HospitalPicker.tsx';
+import { ImportTab } from '../budget/ImportTab.tsx';
 import { ItemsTab } from '../budget/ItemsTab.tsx';
 import { personnelRow } from '../budget/personnel.ts';
 import { SavingsTab } from '../budget/SavingsTab.tsx';
@@ -142,7 +143,7 @@ interface ListProps {
 function TabContent({ tab, hasVersion, kindVersions, personnel, hospitalIds, year, savingsOn, onSavingsOn, onNavigate, list }: {
   tab: BudgetTab;
   hasVersion: boolean;
-  kindVersions: { opex: unknown; capex: unknown };
+  kindVersions: BudgetResponse['versions'];
   personnel: PersonnelState;
   hospitalIds: readonly string[];
   year: number;
@@ -173,6 +174,8 @@ function TabContent({ tab, hasVersion, kindVersions, personnel, hospitalIds, yea
     const { onOpenOnKindTab: _o, ...itemsProps } = list;
     return loaded ? <ItemsTab key={tab} kind={tab} hospitalIds={hospitalIds} {...itemsProps} /> : <Empty title={t('budget.empty')} />;
   }
+  // yükleme sekmesi sürüm yokken de çalışır (ilk yükleme); yıl değişince önizleme iptal edilsin diye yıla bağlı key
+  if (tab === 'yukleme') return <ImportTab key={year} year={year} items={list.items} hospitals={list.hospitals} versions={kindVersions} />;
   if (!loaded) return <Empty title={t('budget.empty')} />;
   if (tab === 'dagitim') {
     return (
@@ -197,5 +200,5 @@ function TabContent({ tab, hasVersion, kindVersions, personnel, hospitalIds, yea
       />
     );
   }
-  return <Empty title={t('budget.soon')} />;
+  return null;
 }

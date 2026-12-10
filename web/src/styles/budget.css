@@ -325,3 +325,31 @@
 }
 .alloc-tab__total { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-2) var(--s-3); margin: 0; }
 .alloc-tab__total strong { font-size: var(--fs-xl); font-weight: var(--fw-heading); font-variant-numeric: tabular-nums lining-nums; }
+
+/* Yükleme ve sürümler (Task 12) */
+.budget-import { display: grid; gap: var(--s-6); align-content: start; }
+.budget-upload-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--s-3); }
+.budget-upload-card { align-content: start; }
+.budget-upload-card input[type='file'] { width: 100%; }
+.budget-preview { display: grid; gap: var(--s-5); align-content: start; }
+.budget-group { display: grid; gap: var(--s-2); }
+.budget-group__title { font-size: var(--fs-md); font-weight: var(--fw-heading); }
+.budget-issues { align-items: flex-start; }
+.budget-issues__list, .budget-issue__list { margin: 0; padding-inline-start: var(--s-4); display: grid; gap: var(--s-2); }
+.budget-issue > summary, .budget-issues details > summary { cursor: pointer; font-weight: var(--fw-label); }
+.budget-issue__list { max-height: 14rem; overflow: auto; }
+.budget-import-table td { vertical-align: top; }
+.budget-import-row--warn td { background: var(--warning-tint); }
+.budget-dropped { display: block; margin-top: var(--s-1); font-size: var(--fs-sm); }
+.budget-q { display: grid; gap: var(--s-3); padding-top: var(--s-4); border-top: 1px solid var(--line); }
+.budget-q__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-3); }
+.budget-q__progress { margin: 0; font-weight: var(--fw-label); font-variant-numeric: tabular-nums lining-nums; }
+.budget-q__card { display: grid; gap: var(--s-3); padding: var(--s-4); border: 1px solid var(--line); border-radius: var(--r-control); background: var(--surface); }
+.budget-q__title { font-size: var(--fs-lg); font-weight: var(--fw-heading); }
+.budget-q__nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--s-2); }
+.budget-choices { display: grid; gap: var(--s-2); margin: 0; padding: 0; border: 0; min-width: 0; }
+.budget-choices > legend { font-weight: var(--fw-label); padding: 0; margin-bottom: var(--s-1); }
+.budget-choice { display: flex; align-items: center; gap: var(--s-2); min-height: 2.5rem; cursor: pointer; }
+.budget-choice input { flex: none; width: 1.125rem; height: 1.125rem; }
+.budget-done { background: var(--success-tint); }
+.budget-diff { display: grid; gap: var(--s-3); }
