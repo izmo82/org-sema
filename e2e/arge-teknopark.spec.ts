@@ -11,6 +11,12 @@
 //   setEffort { effort, rdBp } işlemi ekler, canlı değişmez. (Task 2'nin ayrı "ARGE süresi…" penceresi kaldırıldı;
 //   testler 5–6 bu yüzden yeni akışla yazıldı.)
 // - Kullanıcı rolünde tutamaç, taşıma girişleri ve satır menüsü yok.
+// - Task 3: Liste'de yöneticinin "{ad}: efor ve ARGE'yi düzenle" düğmesi (efor hücresi) aynı birleşik düzenleyiciyi açar:
+//   canlıda hemen yazılır (Liste ve Hastane özeti yeni eforu gösterir), senaryo taslağında tek setEffort işlemi eklenir.
+//   Hastane özeti: ARGE hastanesi işaretliyken ARGE girilen kişinin ARGE tutarı ARGE hastanesi sütununa geçer, kadro
+//   hastanesi sütunu o kadar azalır, genel toplam aynı; efor tablosunda "ARGE" sütunu ve ARGE hastanesi sütununda kişinin
+//   ARGE tutarı; senaryoda satır düzenlemesi hastaneler + ARGE = %100 kuralıyla (ARGE'li kişinin yalnız hastane yüzdesi
+//   değişince de işlem geçerli). Kullanıcı rolünde Liste ve efor tablosunda düzenleme girişi yok.
 // Her test büyük tohumla başlar (sıra ve işaret testten teste taşınmaz). Tutarlar sayfadan okunur; koda gömülü para yok.
 import type { Locator, Page, TestInfo } from '@playwright/test';
 import { BASE } from './support/env.ts';
@@ -312,6 +318,211 @@ test.describe('ARGE hastanesi ve hastane sırası, yönetici', () => {
   });
 });
 
+// ---------------------------------------------------------------- Task 3: Liste ve Hastane özeti
+
+const listEffortButton = (page: Page, p: Person) => page.getByRole('button', { name: `${fullName(p)}: efor ve ARGE'yi düzenle`, exact: true });
+/** Düğmenin hücresi (görünen metin düğmenin dışında, hücrede). */
+const listEffortCell = (page: Page, p: Person) => listEffortButton(page, p).locator('xpath=..');
+const grid = (page: Page) => page.locator('.sum-grid__table');
+const gridRow = (page: Page, p: Person) => grid(page).locator(`tbody tr[data-person="${p.id}"]`);
+/** Hastane özeti matrisinin "Hizmet toplamı" satırında i. hücrenin tutarı (kuruş; son hücre genel toplam). */
+const colTotal = async (page: Page, i: number) => kurus(await page.locator('.sum-matrix tfoot tr').first().locator('td').nth(i).getAttribute('title'));
+
+/** pick() + adı tabloda tek (aynı adlı iki kişi düğme adında karışmasın). */
+function pickUnique(o: Org, notIn: string[] = []): Person {
+  const regular = new Set(o.hospitals.filter((h) => !h.isDistributor && !notIn.includes(h.id)).map((h) => h.id));
+  const names = new Map<string, number>();
+  for (const x of o.people.filter((y) => y.active)) names.set(fullName(x), (names.get(fullName(x)) ?? 0) + 1);
+  const p = o.people.find((x) => x.active && x.unitId && x.rdBp === 0 && names.get(fullName(x)) === 1 && regular.has(x.payrollHospitalId)
+    && x.effort.length === 1 && x.effort[0]!.hospitalId === x.payrollHospitalId);
+  expect(p, 'uygun kişi').toBeTruthy();
+  return p!;
+}
+
+async function openList(page: Page, scenarioId?: string) {
+  await page.goto(scenarioId ? `/liste?senaryo=${scenarioId}` : '/liste');
+  await page.locator('.list-table tbody tr').first().waitFor();
+  await page.waitForTimeout(300);
+}
+async function openSummary(page: Page, scenarioId?: string) {
+  await page.goto(scenarioId ? `/hastane-ozeti?senaryo=${scenarioId}` : '/hastane-ozeti');
+  await grid(page).waitFor();
+  await page.waitForTimeout(300);
+}
+/** Efor tablosunu ada göre süzer ve kişinin satırını gösterir. */
+async function findGridRow(page: Page, p: Person): Promise<Locator> {
+  await page.getByRole('searchbox', { name: 'Ad ara' }).fill(fullName(p));
+  const row = gridRow(page, p);
+  await row.scrollIntoViewIfNeeded();
+  await expect(row).toBeVisible();
+  return row;
+}
+async function setRdLive(page: Page, p: Person, rdBp: number) {
+  const r = await api(page, 'PATCH', `/api/people/${encodeURIComponent(p.id)}`, { rdBp, effort: [{ hospitalId: p.payrollHospitalId, bp: 10000 - rdBp }] });
+  expect(r.status).toBe(200);
+}
+
+test.describe('Task 3: Liste ve Hastane özeti, yönetici', () => {
+  seedEach('large');
+
+  test("Liste (canlı): \"{ad}: efor ve ARGE'yi düzenle\" → %60/%40 (toplam %100 değilken Kaydet kapalı) → kaydedilir; Liste ve Hastane özeti yeni eforu gösterir", async ({ page }, info) => {
+    await openList(page);
+    const o = await full(page);
+    const p = pickUnique(o);
+    const payroll = o.hospitals.find((h) => h.id === p.payrollHospitalId)!;
+    const other = o.hospitals.find((h) => h.id !== payroll.id && !h.isDistributor)!;
+    const btn = listEffortButton(page, p);
+    await expect(btn).toHaveCount(1);
+    const box = (await btn.boundingBox())!;
+    expect(Math.min(box.width, box.height), 'dokunma hedefi ≥40 px').toBeGreaterThanOrEqual(40);
+    await press(page, info, btn);
+    const dlg = page.locator('dialog[open]');
+    await expect(dlg.getByRole('heading', { name: `Efor dağılımı: ${fullName(p)}` })).toBeVisible();
+    await expect(dlg).toContainText('Değişiklik canlı yapıya hemen yazılır');
+    const save = dlg.getByRole('button', { name: 'Kaydet', exact: true });
+    await dlg.getByLabel(`${payroll.name} efor yüzdesi`, { exact: true }).fill('60');
+    await expect(dlg.locator('.effort__total-value')).toHaveText('%60');
+    await expect(save).toHaveAttribute('aria-disabled', 'true');
+    await dlg.getByLabel(`${other.name} efor yüzdesi`, { exact: true }).fill('40');
+    await expect(dlg.locator('.effort__total-value')).toHaveText('%100');
+    await press(page, info, save);
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await expect(page.locator('.toast').filter({ hasText: `${fullName(p)}: efor ve ARGE kaydedildi.` })).toBeVisible();
+    const order = o.hospitals.map((h) => h.id);
+    const want = [{ hospitalId: payroll.id, bp: 6000 }, { hospitalId: other.id, bp: 4000 }].sort((a, b) => order.indexOf(a.hospitalId) - order.indexOf(b.hospitalId));
+    await expect.poll(async () => { const x = (await full(page)).people.find((y) => y.id === p.id)!; return { rdBp: x.rdBp, effort: x.effort }; })
+      .toEqual({ rdBp: 0, effort: want });
+    // Liste yeni eforu gösterir (sayfa yenilenmeden)
+    await expect(listEffortCell(page, p)).toContainText(`${payroll.code} %60`);
+    await expect(listEffortCell(page, p)).toContainText(`${other.code} %40`);
+    // Hastane özeti efor tablosu
+    await openSummary(page);
+    const row = await findGridRow(page, p);
+    const heads = await grid(page).locator('thead th').evaluateAll((xs) => xs.map((x) => x.getAttribute('title')));
+    await expect(row.locator('td').nth(heads.indexOf(payroll.name) - 1)).toHaveText('%60');
+    await expect(row.locator('td').nth(heads.indexOf(other.name) - 1)).toHaveText('%40');
+    await expect(row.locator('td.sum-grid__rd')).toHaveText('—');
+    await expect(row.locator('td').nth(-2)).toHaveText('%100');
+  });
+
+  test('Liste (senaryo taslağı): aynı düğme tek setEffort { effort, rdBp } işlemi ekler; canlı değişmez', async ({ page }, info) => {
+    await openList(page);
+    const o = await full(page);
+    const p = pickUnique(o);
+    const payroll = o.hospitals.find((h) => h.id === p.payrollHospitalId)!;
+    const sc = await newScenario(page, 'E2E Liste efor');
+    await openList(page, sc);
+    await press(page, info, listEffortButton(page, p));
+    const dlg = page.locator('dialog[open]');
+    await expect(dlg.getByRole('heading', { name: `Efor dağılımı: ${fullName(p)}` })).toBeVisible();
+    await expect(dlg).not.toContainText('Değişiklik canlı yapıya hemen yazılır');
+    await dlg.getByLabel('ARGE yüzdesi', { exact: true }).fill('25');
+    await expect(dlg.locator('.effort__total-value')).toHaveText('%125');
+    await expect(dlg.getByRole('button', { name: 'Kaydet', exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await dlg.getByLabel(`${payroll.name} efor yüzdesi`, { exact: true }).fill('75');
+    await press(page, info, dlg.getByRole('button', { name: 'Kaydet', exact: true }));
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await expect(page.locator('.toast').filter({ hasText: `${fullName(p)}: efor dağılımı senaryoya eklendi.` })).toBeVisible();
+    await expect.poll(async () => (await api<{ ops: { body: Record<string, unknown> }[] }>(page, 'GET', `/api/scenarios/${sc}`)).body.ops.map((x) => x.body))
+      .toEqual([{ kind: 'setEffort', personId: p.id, effort: [{ hospitalId: payroll.id, bp: 7500 }], rdBp: 2500 }]);
+    const live = (await full(page)).people.find((x) => x.id === p.id)!;
+    expect({ rdBp: live.rdBp, effort: live.effort }, 'canlı değişmez').toEqual({ rdBp: 0, effort: [{ hospitalId: payroll.id, bp: 10000 }] });
+    // senaryo görünümünde Liste yeni dağılımı gösterir (ARGE'li tek hastane yüzdesiyle)
+    await expect(listEffortCell(page, p)).toContainText(`${payroll.code} %75`);
+    await expect(listEffortCell(page, p)).toContainText('ARGE %25');
+  });
+
+  test("Hastane özeti: ARGE hastanesi işaretliyken ARGE girilince ARGE hastanesi sütunu artar, kadro hastanesi o kadar azalır, genel toplam aynı; efor tablosunda ARGE sütunu ve ARGE tutarı", async ({ page }) => {
+    await openSummary(page);
+    const o = await full(page);
+    const tp = o.hospitals.filter((h) => !h.isDistributor)[2]!;
+    expect((await api(page, 'PATCH', `/api/hospitals/${tp.id}`, { isRd: true })).status).toBe(200);
+    const p = pickUnique(o, [tp.id]);
+    await openSummary(page);
+    const iTp = o.hospitals.findIndex((h) => h.id === tp.id);
+    const iP = o.hospitals.findIndex((h) => h.id === p.payrollHospitalId);
+    const before = { tp: await colTotal(page, iTp), pay: await colTotal(page, iP), grand: await colTotal(page, o.hospitals.length) };
+    const row0 = await findGridRow(page, p);
+    const annual = kurus(await row0.locator('td.sum-grid__cost').getAttribute('title'));
+    expect(annual).toBeGreaterThan(0);
+    await expect(row0.locator('td.sum-grid__rd')).toHaveText('—');
+
+    await setRdLive(page, p, 4000);
+    await openSummary(page);
+    const rd = Math.round(annual * 0.4);
+    expect(await colTotal(page, iTp), 'ARGE hastanesi sütunu ARGE tutarı kadar artar').toBe(before.tp + rd);
+    expect(await colTotal(page, iP), 'kadro hastanesi sütunu o kadar azalır').toBe(before.pay - rd);
+    expect(await colTotal(page, o.hospitals.length), 'genel toplam aynı').toBe(before.grand);
+    // ARGE payı satırı: ARGE hastanesinde, diğerlerinde 0
+    const rdRow = page.locator('.sum-matrix tfoot tr.sum-matrix__rd');
+    await expect(rdRow).toBeVisible();
+    expect(kurus(await rdRow.locator('td').nth(iP).getAttribute('title'))).toBe(0);
+
+    // Efor tablosu: ARGE sütunu %40; ARGE hastanesi sütununda kişinin ARGE tutarı; kadro hastanesi %60; toplam %100
+    const row = await findGridRow(page, p);
+    const heads = await grid(page).locator('thead th').evaluateAll((xs) => xs.map((x) => x.getAttribute('title')));
+    await expect(grid(page).locator('thead th.sum-grid__rd-head')).toHaveText('ARGE');
+    await expect(row.locator('td.sum-grid__rd')).toHaveText('%40');
+    const tpCell = row.locator('td').nth(heads.indexOf(tp.name) - 1);
+    await expect(tpCell.locator('.sum-grid__rd-amt')).toContainText('ARGE');
+    expect(kurus(await tpCell.getAttribute('title')), 'ARGE hastanesi hücresi = ARGE tutarı').toBe(rd);
+    await expect(row.locator('td').nth(heads.indexOf(o.hospitals.find((h) => h.id === p.payrollHospitalId)!.name) - 1)).toHaveText('%60');
+    await expect(row.locator('td').nth(-2)).toHaveText('%100');
+    // ARGE'siz kişide ARGE sütunu boş, ARGE tutarı yok
+    const q = pickUnique({ ...o, people: o.people.filter((x) => x.id !== p.id) }, [tp.id]);
+    const qrow = await findGridRow(page, q);
+    await expect(qrow.locator('td.sum-grid__rd')).toHaveText('—');
+    await expect(qrow.locator('.sum-grid__rd-amt')).toHaveCount(0);
+  });
+
+  test('Hastane özeti (senaryo): satır düzenlemesi hastaneler + ARGE = %100; ARGE ile tek setEffort { effort, rdBp }; yalnız hastane yüzdesi değişince de geçerli', async ({ page }, info) => {
+    await openSummary(page);
+    const o = await full(page);
+    const p = pickUnique(o);
+    const q = pickUnique({ ...o, people: o.people.filter((x) => x.id !== p.id) });
+    await setRdLive(page, p, 4000);
+    await setRdLive(page, q, 4000);
+    const pay = o.hospitals.find((h) => h.id === p.payrollHospitalId)!;
+    const qPay = o.hospitals.find((h) => h.id === q.payrollHospitalId)!;
+    const qOther = o.hospitals.find((h) => h.id !== qPay.id && !h.isDistributor)!;
+    const sc = await newScenario(page, 'E2E özet ARGE');
+    await openSummary(page, sc);
+
+    const row = await findGridRow(page, p);
+    const rdIn = page.getByRole('textbox', { name: `${fullName(p)}, ARGE yüzdesi`, exact: true });
+    const payIn = page.getByRole('textbox', { name: `${fullName(p)}, ${pay.name} yüzdesi`, exact: true });
+    await expect(rdIn).toHaveValue('40');
+    await expect(payIn).toHaveValue('60');
+    await expect(row.locator('td').nth(-2)).toHaveText('%100');
+    await rdIn.fill('30');
+    await expect(row.locator('td').nth(-2)).toContainText('%90');
+    await payIn.fill('70');
+    await expect(row.locator('td').nth(-2)).toHaveText('%100');
+    await payIn.press('Enter');
+    await expect.poll(async () => (await api<{ ops: { body: Record<string, unknown> }[] }>(page, 'GET', `/api/scenarios/${sc}`)).body.ops.map((x) => x.body))
+      .toEqual([{ kind: 'setEffort', personId: p.id, effort: [{ hospitalId: pay.id, bp: 7000 }], rdBp: 3000 }]);
+    await expect(row.locator('td.sum-grid__rd.is-changed')).toHaveCount(1);
+
+    // ARGE'li kişide yalnız hastane yüzdeleri (ARGE %40 kalır): eski kuralda efor tek başına %100 isteniyordu
+    const qrow = await findGridRow(page, q);
+    const qPayIn = page.getByRole('textbox', { name: `${fullName(q)}, ${qPay.name} yüzdesi`, exact: true });
+    const qOtherIn = page.getByRole('textbox', { name: `${fullName(q)}, ${qOther.name} yüzdesi`, exact: true });
+    await qPayIn.fill('30');
+    await qOtherIn.fill('30');
+    await expect(qrow.locator('td').nth(-2)).toHaveText('%100');
+    await qOtherIn.press('Enter');
+    const order = o.hospitals.map((h) => h.id);
+    const want = [{ hospitalId: qPay.id, bp: 3000 }, { hospitalId: qOther.id, bp: 3000 }].sort((a, b) => order.indexOf(a.hospitalId) - order.indexOf(b.hospitalId));
+    await expect.poll(async () => (await api<{ ops: { body: Record<string, unknown> }[] }>(page, 'GET', `/api/scenarios/${sc}`)).body.ops.map((x) => x.body).slice(1))
+      .toEqual([{ kind: 'setEffort', personId: q.id, effort: want }]);
+    // işlem geçerli (Kural A): senaryo görünümü yeni yüzdeleri gösterir, geri dönmez
+    await expect(qPayIn).toHaveValue('30');
+    await expect(qOtherIn).toHaveValue('30');
+    await expect(qrow.locator('td').nth(-2)).toHaveText('%100');
+    void info;
+  });
+});
+
 test.describe('ARGE hastanesi ve hastane sırası, kullanıcı', () => {
   seedEach('large');
   test.use({ role: 'user' });
@@ -336,5 +547,15 @@ test.describe('ARGE hastanesi ve hastane sırası, kullanıcı', () => {
     const o = await full(page);
     const res = await api(page, 'PUT', '/api/hospitals/order', { ids: [...o.hospitals.map((h) => h.id)].reverse() });
     expect(res.status).toBe(403);
+
+    // Task 3: Liste'de efor düğmesi, Hastane özeti efor tablosunda giriş yok (canlı ve senaryo)
+    for (const id of [undefined, sc]) {
+      await openList(page, id);
+      await expect(page.getByRole('button', { name: /: efor ve ARGE'yi düzenle$/ })).toHaveCount(0);
+      expect(await visibleWriteControls(page)).toEqual([]);
+      await openSummary(page, id);
+      await expect(grid(page).locator('input, select')).toHaveCount(0);
+      await expect(grid(page).locator('thead th.sum-grid__rd-head')).toHaveText('ARGE');
+    }
   });
 });

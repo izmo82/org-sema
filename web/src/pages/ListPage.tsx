@@ -6,8 +6,12 @@
 // bu girişler çizilmez. ARGE: yalnız ≥1536 px'te (sığdıkları yerde) "ARGE %" ve "ARGE maliyeti" sütunları en sağda,
 // grup ve genel toplamda ARGE kişi-yıl ve ARGE maliyeti; daha dar ekranda sütunlar hiç çizilmez (mevcut düzen birebir
 // aynı) ve ARGE'li kişinin görev hücresinde "ARGE %x" rozeti görünür (maliyeti kişi kartında).
+// Efor ve ARGE (Task 3, Kural A): yöneticide "Hizmet verdiği hastaneler" hücresi "{ad}: efor ve ARGE'yi düzenle" düğmesidir
+// (yeni sütun yok, tablo genişliği aynı). Canlıda birleşik düzenleyici tek PATCH { effort, rdBp } yazar (useLiveEdits);
+// senaryo taslağında aynı düzenleyici tek setEffort { effort, rdBp? } işlemi ekler. Kullanıcıda ve kapalı senaryoda hücre
+// düz metindir. ARGE'li kişide hastaneler yüzdesiyle ve sonda ARGE payı yazılır ("AH %60 · ARGE %40").
 // Tutarlar kuruş tamsayıdan fmt.money ile (Intl tr-TR TRY); hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
-import type { Person } from '@os/domain';
+import type { EffortShare, Id, Person } from '@os/domain';
 import { Fragment, useCallback, useDeferredValue, useId, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { api, describeError } from '../api.ts';
@@ -25,6 +29,7 @@ import { fmt, fte, rdPct } from '../format.ts';
 import { useMediaQuery } from '../useMediaQuery.ts';
 import { t } from '../i18n/tr.ts';
 import { exportNoteVisible } from '../exportDisclosure.ts';
+import { EffortEditor } from '../hospitals/EffortEditor.tsx';
 import { buildList, effectiveSort, exportScope, listBarCommands, listEmptyState, type ListRow } from '../listModel.ts';
 import { pickPayrollParams } from '../chart/payrollYear.ts';
 import { departmentTones } from '../chart/tones.ts';
@@ -52,27 +57,57 @@ export function ListPage() {
   );
 }
 
-function ServedCell({ row }: { row: ListRow }) {
-  if (row.served.length === 0) return <>{t('fmt.empty')}</>;
-  const full = row.served.map((s) => (row.served.length > 1 ? `${s.name} ${fmt.pct(s.bp)}` : s.name)).join(', ');
-  return (
-    <span title={full}>
-      <span aria-hidden="true">
-        {/* "·" kendinden önceki hastaneye yapışık (bölünmez öğenin içinde, bölünmez boşlukla): satır sonu yalnız
-            ayırıcıdan sonra gelir, satır başına "·" düşmez (Z-R1). */}
-        {row.served.map((s, i) => (
-          <Fragment key={s.hospitalId}>
-            {i > 0 && ' '}
-            <span className="list-served__item">
-              <span className="list-served__code">{s.code}</span>
-              {row.served.length > 1 && <span className="list-served__pct">{` ${fmt.pct(s.bp)}`}</span>}
-              {i < row.served.length - 1 && <span className="list-served__sep">{'\u00a0·'}</span>}
-            </span>
-          </Fragment>
-        ))}
-      </span>
-      <span className="sr-only">{full}</span>
+/** Efor hücresi; `onEdit` verilirse (yönetici: canlı ya da senaryo taslağı) hücre birleşik düzenleyiciyi açan düğmedir. */
+function ServedCell({ row, editLabel, onEdit }: { row: ListRow; editLabel?: string; onEdit?: () => void }) {
+  // ARGE'li kişide tek hastane de yüzdesiyle ve sonda ARGE payı (tasarım "Gösterim": "AH %30, KUH %30, ARGE %40");
+  // ARGE'siz kişide metin eskisiyle aynı
+  const rdBp = row.person.rdBp;
+  const items = [
+    ...row.served.map((s) => ({ key: s.hospitalId, code: s.code, name: s.name, bp: s.bp })),
+    ...(rdBp > 0 ? [{ key: '__rd', code: t('summary.rdCol'), name: t('summary.rdCol'), bp: rdBp }] : []),
+  ];
+  const withPct = row.served.length > 1 || rdBp > 0;
+  const full = items.map((s) => (withPct ? `${s.name} ${fmt.pct(s.bp)}` : s.name)).join(', ');
+  const visual = items.length === 0 ? <span aria-hidden="true">{t('fmt.empty')}</span> : (
+    <span aria-hidden="true">
+      {/* "·" kendinden önceki hastaneye yapışık (bölünmez öğenin içinde, bölünmez boşlukla): satır sonu yalnız
+          ayırıcıdan sonra gelir, satır başına "·" düşmez (Z-R1). */}
+      {items.map((s, i) => (
+        <Fragment key={s.key}>
+          {i > 0 && ' '}
+          <span className="list-served__item">
+            <span className="list-served__code">{s.code}</span>
+            {withPct && <span className="list-served__pct">{` ${fmt.pct(s.bp)}`}</span>}
+            {i < items.length - 1 && <span className="list-served__sep">{'\u00a0·'}</span>}
+          </span>
+        </Fragment>
+      ))}
     </span>
+  );
+  if (!onEdit) {
+    if (items.length === 0) return <>{t('fmt.empty')}</>;
+    return (
+      <span title={full}>
+        {visual}
+        <span className="sr-only">{full}</span>
+      </span>
+    );
+  }
+  // Düğme hücreyi kaplar (görünen metin düğmenin dışında kalır: erişilebilir ad "{ad}: efor ve ARGE'yi düzenle",
+  // görünen metin kısaltma; axe label-content-name-mismatch). Hücre konumu `.list-served--edit`.
+  return (
+    <>
+      <button
+        type="button"
+        className="list-served__edit"
+        aria-label={editLabel}
+        title={editLabel}
+        onClick={(e) => { e.stopPropagation(); onEdit(); }}
+      />
+      {visual}
+      <span aria-hidden="true" className="list-served__icon"><Icon name="sliders" size={14} /></span>
+      <span className="sr-only">{full || t('fmt.empty')}</span>
+    </>
   );
 }
 
@@ -96,7 +131,26 @@ function ListScreen() {
   const [exporting, setExporting] = useState(false);
   const exportNoteId = useId();
 
-  const { live, paramsRows, scenario, shown, liveRaise } = sc;
+  const { live, paramsRows, scenario, shown, liveRaise, view, canEdit } = sc;
+  // Efor ve ARGE: canlıda (yönetici, senaryo kapalı) useLiveEdits; senaryo taslağında burada açılır, setEffort eklenir
+  const [effortOf, setEffortOf] = useState<Id | null>(null);
+  const scenarioEffort = canEdit && Boolean(view);
+  const canEffort = liveEdits.enabled || scenarioEffort;
+  const openEffort = useCallback((id: Id) => {
+    if (scenarioEffort) setEffortOf(id);
+    else liveEdits.open({ kind: 'effort', id });
+  }, [scenarioEffort, liveEdits.open]);
+  const effortPerson = effortOf && view ? view.people.find((p) => p.id === effortOf && p.active) ?? null : null;
+  const saveEffort = useCallback((personId: Id, effort: EffortShare[], rdBp: number) => {
+    setEffortOf(null);
+    const p = view?.people.find((x) => x.id === personId);
+    // ARGE değişmediyse işlem gövdesi eskisi gibi (rdBp yok); değiştiyse aynı işlemde (Hastaneler ile aynı)
+    const body = p && rdBp !== p.rdBp ? { kind: 'setEffort' as const, personId, effort, rdBp } : { kind: 'setEffort' as const, personId, effort };
+    void sc.addOp(body).then((ok) => {
+      if (ok && p) toast.show(t('effort.saved', { name: `${p.firstName} ${p.lastName}`.trim() }), 'success');
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, sc.addOp, toast]);
   const state = shown?.state ?? live;
   const costs = shown?.costs ?? null;
   const picked = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows) : null), [paramsRows]);
@@ -378,7 +432,11 @@ function ListScreen() {
                               <span aria-hidden="true">{r.payrollCode || r.payrollHospital}</span>
                               <span className="sr-only">{r.payrollHospital}</span>
                             </td>
-                            <td className="list-wrap list-served"><ServedCell row={r} /></td>
+                            <td className={canEffort ? 'list-wrap list-served list-served--edit' : 'list-wrap list-served'}>
+                              {canEffort
+                                ? <ServedCell row={r} editLabel={t('list.effortEdit', { name: full })} onEdit={() => openEffort(p.id)} />
+                                : <ServedCell row={r} />}
+                            </td>
                             <td className="list-wrap">{payTypeLabel(p)}</td>
                             <td className="num">{money(r.monthlyAvg)}</td>
                             <td className="num">{money(r.annual)}</td>
@@ -450,6 +508,9 @@ function ListScreen() {
       )}
       {phoneCmds.dialogs}
       {liveEdits.dialogs}
+      {scenarioEffort && view && (
+        <EffortEditor person={effortPerson} hospitals={view.hospitals} onClose={() => setEffortOf(null)} onSave={saveEffort} />
+      )}
     </div>
   );
 }

@@ -1,10 +1,13 @@
 // ARGE süresi (%): kişi başına ayrı oran. Yönetici kişi düzenleme penceresinden girer; liste (≥1536 px'te sütun, daha dar
 // ekranda görev hücresinde rozet), şema kartları (kişi, departman) ve Hastane özeti (ARGE payı satırı, CEO cümlesi) gösterir.
 // Hastane eforu ve maliyet hücreleri ARGE'den etkilenmez. `user` değerleri görür, düzenleyemez.
-// Task 2b (Kural A, kullanıcı 2026-12-10: hastane eforu + ARGE = %100): kişi penceresinde yalnız ARGE değişince sunucu
-// `effortSum` der; pencere açıklamayı ve "Efor ve ARGE'yi birlikte düzenle" düğmesini gösterir, birleşik düzenleyici
-// girilen ARGE ile açılır ("Eşit böl" kalan %60'ı hastanelere böler). Test 1 bu yüzden bu yolu yürür; test 3'ün API
-// isteği ARGE'yi eforla birlikte yazar (yalnız { rdBp } artık 400).
+// Task 2b (Kural A, kullanıcı 2026-12-10: hastane eforu + ARGE = %100): test 3'ün API isteği ARGE'yi eforla birlikte yazar
+// (yalnız { rdBp } artık 400).
+// Task 3: kişi penceresinde ARGE süresi salt okunur; yanındaki "Efor ve ARGE'yi düzenle" düğmesi birleşik düzenleyiciyi
+// pencerenin üstünde açar (pencere ve yazılan alanlar korunur). Eskiden (Task 2b) ARGE alanına yazıp Kaydet'e basınca sunucu
+// her zaman `effortSum` diyordu ve aynı kayıttaki ad/görev değişiklikleri de kaybolurdu. Test 1 bu yüzden yeni yolu yürür
+// (ARGE düzenleyicide girilir, yazılmış unvan değişikliği kaybolmadan ayrıca kaydedilir); test 2'nin 101 denetimi alan artık
+// düzenleyicide olduğu için orada yapılır (aynı rd.invalid metni, Kaydet kapalı, değer yazılmaz).
 import type { Page, TestInfo } from '@playwright/test';
 import { frame, nodes, openChart, searchPerson, showCard } from './support/chart.ts';
 import { query } from './support/db.ts';
@@ -49,21 +52,31 @@ test.describe('ARGE süresi, yönetici', () => {
   test('yönetici ARGE %40 girer → liste ARGE % ve maliyeti, şema kişi kartı, departman kartı kişi-yıl, Hastane özeti ARGE payı ve CEO cümlesi görünür', async ({ page }, info) => {
     const p = await pickPerson(page);
     const dlg = await openEdit(page, info, p);
-    await dlg.getByLabel('ARGE süresi (%)', { exact: true }).fill('40');
-    await press(page, info, dlg.getByRole('button', { name: 'Kaydet', exact: true }));
-    // Kural A: ARGE tek başına değişemez; açıklama + birleşik düzenleyiciye geçiş
-    await expect(dlg.getByRole('alert')).toContainText('ARGE süresi hastane eforlarıyla birlikte tam %100 olmalı');
-    expect((await query<{ rd_bp: number }>('select rd_bp from people where id = $1', [p.id]))[0]!.rd_bp, 'kaydedilmedi').toBe(0);
-    await press(page, info, dlg.getByRole('button', { name: "Efor ve ARGE'yi birlikte düzenle", exact: true }));
+    // ARGE süresi salt okunur; unvan alanına yazılan değişiklik düzenleyiciye gidip dönünce kaybolmaz
+    await expect(dlg.locator('.live-edit__rd-value')).toHaveText('%0');
+    await expect(dlg.getByRole('textbox', { name: 'ARGE süresi (%)' })).toHaveCount(0);
+    const title = `${p.title} (ARGE)`;
+    await dlg.getByLabel('Unvan', { exact: true }).fill(title);
+    await press(page, info, dlg.getByRole('button', { name: "Efor ve ARGE'yi düzenle", exact: true }));
     const ed = page.locator('dialog[open]');
     await expect(ed.getByRole('heading', { name: `Efor dağılımı: ${fullName(p)}` })).toBeVisible();
-    await expect(ed.getByLabel('ARGE yüzdesi', { exact: true })).toHaveValue('40');
+    await expect(ed).toContainText('Değişiklik canlı yapıya hemen yazılır');
+    await ed.getByLabel('ARGE yüzdesi', { exact: true }).fill('40');
     await expect(ed.locator('.effort__total-value')).toHaveText('%140');
+    await expect(ed.getByRole('button', { name: 'Kaydet', exact: true })).toHaveAttribute('aria-disabled', 'true');
     await press(page, info, ed.getByRole('button', { name: 'Eşit böl', exact: true }));
     await expect(ed.locator('.effort__total-value')).toHaveText('%100');
     await press(page, info, ed.getByRole('button', { name: 'Kaydet', exact: true }));
-    await expect(page.locator('dialog[open]')).toHaveCount(0);
     await expect.poll(async () => (await query<{ rd_bp: number }>('select rd_bp from people where id = $1', [p.id]))[0]!.rd_bp).toBe(4000);
+    // kişi penceresine dönülür: yeni ARGE değeri görünür, yazılan unvan duruyor; Kaydet unvanı yazar (ARGE'ye dokunmaz)
+    const back = page.locator('dialog[open]');
+    await expect(back.getByRole('heading', { name: `Kişiyi düzenle: ${fullName(p)}` })).toBeVisible();
+    await expect(back.locator('.live-edit__rd-value')).toHaveText('%40');
+    await expect(back.getByLabel('Unvan', { exact: true })).toHaveValue(title);
+    await press(page, info, back.getByRole('button', { name: 'Kaydet', exact: true }));
+    await expect(page.locator('dialog[open]')).toHaveCount(0);
+    await expect.poll(async () => (await query<{ title: string; rd_bp: number }>('select title, rd_bp from people where id = $1', [p.id]))[0])
+      .toEqual({ title, rd_bp: 4000 });
 
     // Liste: dar ekranda görev hücresinde rozet
     const row = page.locator('.list-table tbody tr').filter({ hasText: fullName(p) });
@@ -107,11 +120,16 @@ test.describe('ARGE süresi, yönetici', () => {
   test('geçersiz giriş (101) kaydedilmez, rd.invalid metni görünür', async ({ page }, info) => {
     const p = await pickPerson(page);
     const dlg = await openEdit(page, info, p);
-    const input = dlg.getByLabel('ARGE süresi (%)', { exact: true });
-    await input.fill('101');
-    await press(page, info, dlg.getByRole('button', { name: 'Kaydet', exact: true }));
-    await expect(dlg).toContainText('0 ile 100 arasında, en çok bir ondalıklı bir yüzde girin.');
+    // Task 3: ARGE kişi penceresinden açılan birleşik düzenleyicide girilir
+    await press(page, info, dlg.getByRole('button', { name: "Efor ve ARGE'yi düzenle", exact: true }));
+    const ed = page.locator('dialog[open]');
+    await ed.getByLabel('ARGE yüzdesi', { exact: true }).fill('101');
+    await expect(ed).toContainText('0 ile 100 arasında, en çok bir ondalıklı bir yüzde girin.');
+    await expect(ed.getByRole('button', { name: 'Kaydet', exact: true })).toHaveAttribute('aria-disabled', 'true');
+    await press(page, info, ed.getByRole('button', { name: 'Vazgeç', exact: true }));
+    // kişi penceresine dönülür
     await expect(page.locator('dialog[open]')).toHaveCount(1);
+    await expect(page.locator('dialog[open]').getByRole('heading', { name: `Kişiyi düzenle: ${fullName(p)}` })).toBeVisible();
     const stored = await query<{ rd_bp: number }>('select rd_bp from people where id = $1', [p.id]);
     expect(stored[0]!.rd_bp, 'değer kaydedilmedi').toBe(0);
   });

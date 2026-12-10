@@ -2,28 +2,25 @@
 // Kişi/işe giriş/departman/birim düzeltmesi yalnız yöneticide ve senaryo kapalıyken (canlı görünüm); hastane düzeltmesi
 // ve ekleme senaryo açıkken de (dağıtıcı işareti gibi: senaryo işlemleri hastaneye dokunmaz, canlı ana veridir).
 // Salt okunur kullanıcıda hiçbir giriş çizilmez (enabled false), kutular da hiç oluşmaz.
-// Efor ve ARGE (Task 2b, Kural A): canlıda birleşik düzenleyici tek `PATCH /api/people/:id { effort, rdBp }` gönderir;
-// Hastaneler satır menüsünden ve kişi düzenleme penceresinin "Efor ve ARGE'yi birlikte düzenle" düğmesinden açılır.
+// Efor ve ARGE (Task 2b, Kural A): canlıda birleşik düzenleyici tek `PATCH /api/people/:id { effort, rdBp }` gönderir
+// (useLiveEffortSave); Hastaneler satır menüsünden ve Liste'nin "{ad}: efor ve ARGE'yi düzenle" düğmesinden açılır. Kişi
+// düzenleme penceresi aynı düzenleyiciyi kendi içinden açar (pencere ve yazılan alanlar kapanmaz; Task 3).
 import type { EffortShare, Id } from '@os/domain';
-import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
-import { api, describeError } from '../../api.ts';
 import { pickPayrollParams } from '../../chart/payrollYear.ts';
-import { useToast } from '../../components/Toast.tsx';
 import { EffortEditor } from '../../hospitals/EffortEditor.tsx';
-import { t } from '../../i18n/tr.ts';
-import { keys } from '../../scenario/data.ts';
 import { CreateScenarioDialog } from '../../scenario/ScenarioBar.tsx';
 import { useScenario } from '../../scenario/ScenarioContext.tsx';
 import { useSession } from '../../session.tsx';
 import { OrgEntityDialog, type EntityTarget } from './OrgEntityDialog.tsx';
 import { HireDialog, PersonEditDialog } from './PersonEditDialog.tsx';
+import { useLiveEffortSave } from './useLiveEffortSave.ts';
 
 export type LiveTarget =
   | EntityTarget
   | { kind: 'person'; id: Id }
-  /** Efor ve ARGE birlikte (canlı); rdBp: ARGE satırının açılış değeri (kişi penceresinde girilen). */
-  | { kind: 'effort'; id: Id; rdBp?: number }
+  /** Efor ve ARGE birlikte (canlı). */
+  | { kind: 'effort'; id: Id }
   /**
    * Yeni işe giriş; nodeId (nodeIds biçimi) formu o birim/departmana göre doldurur. `resume`: işe giriş kutusundan
    * açılan "Hastane ekle" kutusundan dönüş (yazılanlar korunur; eklenen hastane kadro hastanesi olarak seçilir).
@@ -49,8 +46,6 @@ export function useLiveEdits(): LiveEdits {
   const enabled = isAdmin && Boolean(live) && !scenario && !requestedId;
   const hospitals = isAdmin && Boolean(live);
   const params = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows)?.params ?? null : null), [paramsRows]);
-  const qc = useQueryClient();
-  const toast = useToast();
 
   const open = useCallback((x: LiveTarget) => {
     if (!isAdmin) return;
@@ -66,19 +61,12 @@ export function useLiveEdits(): LiveEdits {
 
   const person = target?.kind === 'person' && live ? live.people.find((p) => p.id === target.id && p.active) ?? null : null;
   const effortPerson = target?.kind === 'effort' && live ? live.people.find((p) => p.id === target.id && p.active) ?? null : null;
+  const liveSave = useLiveEffortSave(live);
   const saveEffort = useCallback(async (personId: Id, effort: EffortShare[], rdBp: number): Promise<string | null> => {
-    const p = live?.people.find((x) => x.id === personId);
-    try {
-      await api.send('PATCH', `/api/people/${encodeURIComponent(personId)}`, { effort, rdBp });
-      await qc.invalidateQueries({ queryKey: keys.org });
-      if (p) toast.show(t('effort.savedLive', { name: `${p.firstName} ${p.lastName}`.trim() }), 'success');
-      setTarget(null);
-      return null;
-    } catch (e) {
-      void qc.invalidateQueries({ queryKey: keys.org });
-      return describeError(e);
-    }
-  }, [live, qc, toast]);
+    const problem = await liveSave(personId, effort, rdBp);
+    if (problem === null) setTarget(null);
+    return problem;
+  }, [liveSave]);
   const entity = target && (target.kind === 'department' || target.kind === 'unit' || target.kind === 'hospital') ? target : null;
   const dialogs = isAdmin && live ? (
     <>
@@ -89,13 +77,11 @@ export function useLiveEdits(): LiveEdits {
             live={live}
             onClose={close}
             onOpenScenario={() => { setTarget(null); setCreating(true); }}
-            onEditEffort={(rdBp) => { if (person) setTarget({ kind: 'effort', id: person.id, ...(rdBp === undefined ? {} : { rdBp }) }); }}
           />
           <EffortEditor
             person={effortPerson}
             hospitals={live.hospitals}
             mode="live"
-            {...(target?.kind === 'effort' && target.rdBp !== undefined ? { initialRdBp: target.rdBp } : {})}
             onClose={close}
             onSave={saveEffort}
           />

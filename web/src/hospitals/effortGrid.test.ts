@@ -1,4 +1,4 @@
-import { costPeople, type EffortShare } from '@os/domain';
+import { costPeople, rdAnnualOf, type EffortShare } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import { person, smallOrg } from '../chart/testFixtures.ts';
 import { changedFields, DEFAULT_QUERY, draftEffort, gridFooter, frozenOrder, gridRows, hasFilter, nextGridSort, sameEffort } from './effortGrid.ts';
@@ -117,5 +117,82 @@ describe('frozenOrder', () => {
     expect(frozenOrder(['a', 'b', 'c'], r('c', 'a', 'b'), false)).toEqual(['a', 'b', 'c']);
     expect(frozenOrder(['a', 'b', 'c'], r('c', 'a', 'd'), false)).toEqual(['a', 'c', 'd']);
     expect(frozenOrder(['a', 'b', 'c'], r('c', 'a', 'b'), true)).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('ARGE (Kural A ve B, 2026-12-10): efor tablosu', () => {
+  /** smallOrg + h2 ARGE hastanesi; p3 (eforu h1 %100) ARGE %40 → h1 %60. */
+  const rdOrg = (flag = true) => {
+    const s = smallOrg();
+    if (flag) s.hospitals = s.hospitals.map((h) => (h.id === 'h2' ? { ...h, isRd: true } : h));
+    s.people = s.people.map((p) => (p.id === 'p3' ? { ...p, rdBp: 4000, effort: [{ hospitalId: 'h1', bp: 6000 }] } : p));
+    return s;
+  };
+
+  it('satırda ARGE yüzdesi ve ARGE hastanesine düşen ARGE tutarı; ARGE hastanesi sütunu payı = ARGE tutarı; toplam tam yıllık', () => {
+    const s = rdOrg();
+    const costs = costPeople(s, TEST_PARAMS);
+    const rows = gridRows(s, costs, DEFAULT_QUERY);
+    const r = rows.find((x) => x.person.id === 'p3')!;
+    const annual = costs.get('p3')!.annual;
+    expect(r.rdBp).toBe(4000);
+    expect(r.rdAmount).toBe(rdAnnualOf(annual, 4000));
+    expect(r.split.get('h2')).toBe(rdAnnualOf(annual, 4000));
+    expect(r.split.get('h1')! + r.split.get('h2')!).toBe(annual);
+    expect([...r.bp.entries()]).toEqual([['h1', 6000]]);
+    // ARGE'siz kişi: ARGE yok, tutar yok
+    const q = rows.find((x) => x.person.id === 'p1')!;
+    expect(q.rdBp).toBe(0);
+    expect(q.rdAmount).toBeNull();
+    // alt satır ARGE hastanesinde ARGE tutarını da içerir (summarize ile aynı)
+    expect(gridFooter(rows, s.hospitals).get('h2')).toBe(rows.reduce((a, x) => a + (x.split.get('h2') ?? 0), 0));
+  });
+
+  it('ARGE hastanesi yoksa ARGE tutarı ayrı gösterilmez (efora göre bölünür); maliyet yoksa null', () => {
+    const s = rdOrg(false);
+    const costs = costPeople(s, TEST_PARAMS);
+    const r = gridRows(s, costs, DEFAULT_QUERY).find((x) => x.person.id === 'p3')!;
+    expect(r.rdBp).toBe(4000);
+    expect(r.rdAmount).toBeNull();
+    expect(r.split.get('h1')).toBe(costs.get('p3')!.annual);
+    expect(gridRows(rdOrg(), null, DEFAULT_QUERY).find((x) => x.person.id === 'p3')!.rdAmount).toBeNull();
+  });
+
+  it('matris sütun seçimi ARGE hastanesindeyse ARGE\'li kişi de listelenir', () => {
+    const s = rdOrg();
+    expect(gridRows(s, null, { ...DEFAULT_QUERY, pick: { kind: 'col', servedId: 'h2' } }).map((r) => r.person.id)).toContain('p3');
+    expect(gridRows(rdOrg(false), null, { ...DEFAULT_QUERY, pick: { kind: 'col', servedId: 'h2' } }).map((r) => r.person.id)).not.toContain('p3');
+  });
+
+  const hospitals = [{ id: 'h1' }, { id: 'h2' }, { id: 'h3' }] as never;
+  const p = person({ id: 'x', rdBp: 4000, effort: [{ hospitalId: 'h1', bp: 3000 }, { hospitalId: 'h2', bp: 3000 }] });
+  const d = (texts: Record<string, string>, rdText?: string) => ({ personId: 'x', texts: new Map(Object.entries(texts)), ...(rdText === undefined ? {} : { rdText }) });
+
+  it('draftEffort: toplam hastaneler + ARGE; ARGE dokunulmadıysa kayıtlı ARGE sayılır ve rdBp dönmez', () => {
+    expect(draftEffort(p, d({ h1: '40', h2: '20' }), hospitals)).toEqual({ effort: [{ hospitalId: 'h1', bp: 4000 }, { hospitalId: 'h2', bp: 2000 }], totalBp: 10000 });
+    expect(draftEffort(p, d({ h1: '40', h2: '20' }), hospitals)).not.toHaveProperty('rdBp');
+    // eski kural (efor tek başına %100) artık %140
+    expect(draftEffort(p, d({ h1: '50', h2: '50' }), hospitals)).toEqual({ effort: null, totalBp: 14000, problem: 'total' });
+  });
+
+  it('draftEffort: ARGE hücresi değişince rdBp döner; boş ARGE %0; ARGE %100 ve boş efor geçerli', () => {
+    expect(draftEffort(p, d({ h1: '35', h2: '35' }, '30'), hospitals)).toEqual({ effort: [{ hospitalId: 'h1', bp: 3500 }, { hospitalId: 'h2', bp: 3500 }], rdBp: 3000, totalBp: 10000 });
+    expect(draftEffort(p, d({ h1: '50', h2: '50' }, ''), hospitals)).toEqual({ effort: [{ hospitalId: 'h1', bp: 5000 }, { hospitalId: 'h2', bp: 5000 }], rdBp: 0, totalBp: 10000 });
+    expect(draftEffort(p, d({ h1: '', h2: '' }, '100'), hospitals)).toEqual({ effort: [], rdBp: 10000, totalBp: 10000 });
+    // ARGE metni kayıtlı değerle aynıysa rdBp dönmez
+    expect(draftEffort(p, d({ h1: '30' }, '40'), hospitals)).not.toHaveProperty('rdBp');
+    expect(draftEffort(p, d({}, '30'), hospitals)).toEqual({ effort: null, totalBp: 9000, problem: 'total' });
+  });
+
+  it('draftEffort: ARGE en çok bir ondalık (kişi penceresi ve Excel ile aynı); 100 üstü biçimsiz', () => {
+    expect(draftEffort(p, d({ h1: '34,95', h2: '35' }, '30,05'), hospitals)).toEqual({ effort: null, totalBp: null, problem: 'format' });
+    expect(draftEffort(p, d({}, '101'), hospitals)).toEqual({ effort: null, totalBp: null, problem: 'format' });
+    expect(draftEffort(p, d({ h1: '34,5', h2: '35' }, '30,5'), hospitals)).toMatchObject({ rdBp: 3050, totalBp: 10000 });
+  });
+
+  it('changedFields: ARGE değişince "rd"', () => {
+    const live = person({ id: 'x', rdBp: 0, effort: [{ hospitalId: 'h1', bp: 10000 }] });
+    const view = { ...live, rdBp: 4000, effort: [{ hospitalId: 'h1', bp: 6000 }] };
+    expect(changedFields(live, view)).toEqual(new Set(['h1', 'rd']));
   });
 });

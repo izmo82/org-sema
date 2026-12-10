@@ -6,6 +6,10 @@
 // istemcide; yalnız odak satırdan çıkınca ya da Enter'da, toplam tam %100 ise setEffort gönderilir. Esc taslağı geri
 // alır. Düzenleme sırasında satır sırası sabit (frozenOrder); düzenlenen kişi süzgeçten çıksa da sorgu değişene dek
 // görünür kalır. Gönderilmemiş taslakla ekrandan ayrılırken onay sorulur.
+// ARGE (2026-12-10): hastane sütunlarından sonra "ARGE" sütunu (kişinin ARGE yüzdesi; 0 ise boş). ARGE hastanesi işaretliyse
+// o hastanenin sütununda kişinin ARGE tutarı ("ARGE 400 B ₺", Kural B) da yazılır; alt satır o tutarı içerir. Senaryoda ARGE
+// hücresi de giriş alanıdır; satır toplamı hastaneler + ARGE (Kural A) ve kayıt tek setEffort { effort, rdBp? } işlemidir
+// (ARGE değişmediyse rdBp gövdeye girmez).
 // Maliyeti sıfırla (senaryoda çıkış): bayraklı kişide adın altında "Çıkış (senaryo)" rozeti, maliyet hücresinde 0 ve özgün
 // tutar "sıfırlandı" notuyla; yönetici + açık senaryoda (editable) maliyet hücresinde onay kutusu (kişi sütunu genişlemez).
 import type { CostMap, EffortShare, Hospital, Id, OrgState, Person } from '@os/domain';
@@ -24,6 +28,7 @@ import {
   type GridQuery, type GridSortKey, type RowDraft,
 } from './effortGrid.ts';
 import { formatEffortInput } from './effortInput.ts';
+import { formatRdInput } from '../rdInput.ts';
 import type { OverviewPick } from './overview.ts';
 
 type SortKey = Exclude<GridSortKey, 'default'>;
@@ -65,7 +70,8 @@ export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, costZ
   /** Senaryo taslağı ve yönetici: hücreler düzenlenebilir. */
   editable?: boolean;
   onPayroll?: (personId: Id, hospitalId: Id) => void;
-  onEffort?: (personId: Id, effort: EffortShare[]) => Promise<boolean>;
+  /** Satır kaydı: efor ve (değiştiyse) ARGE tek işlemde. */
+  onEffort?: (personId: Id, effort: EffortShare[], rdBp?: number) => Promise<boolean>;
   /** "Maliyeti sıfırla" kutusu; yalnız editable iken çizilir. */
   onCostZero?: (person: Person, on: boolean) => void;
 }) {
@@ -118,9 +124,16 @@ export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, costZ
   }), []);
   const setText = (pid: Id, hid: Id, text: string) => setDrafts((m) => {
     const n = new Map(m);
-    const texts = new Map(m.get(pid)?.texts ?? []);
+    const prev = m.get(pid);
+    const texts = new Map(prev?.texts ?? []);
     texts.set(hid, text);
-    n.set(pid, { personId: pid, texts });
+    n.set(pid, { ...prev, personId: pid, texts });
+    return n;
+  });
+  const setRdText = (pid: Id, rdText: string) => setDrafts((m) => {
+    const n = new Map(m);
+    const prev = m.get(pid);
+    n.set(pid, { personId: pid, texts: prev?.texts ?? new Map(), rdText });
     return n;
   });
   const commit = useCallback(async (p: Person) => {
@@ -134,9 +147,9 @@ export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, costZ
       return;
     }
     dropDraft(p.id);
-    if (sameEffort(r.effort, p.effort)) return;
+    if (sameEffort(r.effort, p.effort) && r.rdBp === undefined) return;
     touched.current.ids.add(p.id);
-    const ok = await onEffort(p.id, r.effort);
+    const ok = await onEffort(p.id, r.effort, r.rdBp);
     if (ok) {
       setFlash(p.id);
       announce(t('summary.effortSaved', { name: `${p.firstName} ${p.lastName}` }));
@@ -174,6 +187,7 @@ export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, costZ
   const total = rows.every((r) => r.annual !== null) ? rows.reduce((a, r) => a + (r.annual ?? 0), 0) : null;
   const liveTotal = liveFooter ? [...liveFooter.values()].reduce<number | null>((a, v) => (a === null || v === null ? null : a + v), 0) : null;
   const byId = useMemo(() => new Map(hospitals.map((h) => [h.id, h])), [hospitals]);
+  const rdH = useMemo(() => hospitals.find((h) => h.isRd === true)?.id ?? null, [hospitals]);
   const units = useMemo(
     () => [...state.units].sort((a, b) => a.name.localeCompare(b.name, 'tr')),
     [state.units],
@@ -242,22 +256,23 @@ export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, costZ
               {hospitals.map((h) => (
                 <th key={h.id} scope="col" className="num sum-grid__hosp" title={h.name}>{h.code}</th>
               ))}
+              <th scope="col" className="num sum-grid__rd-head" title={t('summary.rdColHint')}>{t('summary.rdCol')}</th>
               <th scope="col" className="num">{t('summary.totalPct')}</th>
               <SortTh label={t('fmt.annualCost')} k="annual" q={query} onQuery={onQuery} end />
             </tr>
           </thead>
           <tbody>
             {rows.length === 0 && (
-              <tr><td colSpan={hospitals.length + 5} className="sum-grid__empty">{t('summary.noRows')}</td></tr>
+              <tr><td colSpan={hospitals.length + 6} className="sum-grid__empty">{t('summary.noRows')}</td></tr>
             )}
             {rows.map((r) => {
               const p = r.person;
               const draft = editable ? drafts.get(p.id) : undefined;
               const check = draft ? draftEffort(p, draft, hospitals) : null;
-              const sum = check ? check.totalBp : [...r.bp.values()].reduce((a, b) => a + b, 0);
+              const sum = check ? check.totalBp : [...r.bp.values()].reduce((a, b) => a + b, r.rdBp);
               const changed = live ? changedFields(livePeople.get(p.id), p) : null;
               const name = `${p.firstName} ${p.lastName}`;
-              const mark = (k: Id | 'payroll') => (changed?.has(k) ? ' is-changed' : '');
+              const mark = (k: Id | 'payroll' | 'rd') => (changed?.has(k) ? ' is-changed' : '');
               const changedNote = <span className="sr-only">{t('summary.changed')}</span>;
               return (
                 <tr key={p.id} data-person={p.id} className={flash === p.id ? 'is-flash' : undefined} onBlur={editable ? onRowBlur(p) : undefined}>
@@ -289,8 +304,10 @@ export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, costZ
                     const bp = r.bp.get(h.id) ?? 0;
                     const part = r.split.get(h.id);
                     const text = draft?.texts.get(h.id);
+                    // ARGE hastanesi sütununda kişinin ARGE tutarı (Kural B; eforu orada olmasa da)
+                    const rdAmt = h.id === rdH ? r.rdAmount : null;
                     return (
-                      <td key={h.id} className={`num sum-grid__pct${mark(h.id)}`} title={part !== undefined && bp > 0 ? fmt.money(part) : undefined}>
+                      <td key={h.id} className={`num sum-grid__pct${mark(h.id)}`} title={part !== undefined && (bp > 0 || rdAmt !== null) ? fmt.money(part) : undefined}>
                         {editable ? (
                           <input
                             className="input input--sm sum-grid__input"
@@ -303,10 +320,26 @@ export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, costZ
                             onKeyDown={onCellKey(p)}
                           />
                         ) : bp > 0 ? fmt.pct(bp) : <span className="sum-cell__value is-zero">{t('fmt.empty')}</span>}
+                        {rdAmt !== null && <span className="sum-grid__rd-amt">{t('summary.rdAmount', { amount: fmt.moneyCompact(rdAmt) })}</span>}
                         {mark(h.id) && changedNote}
                       </td>
                     );
                   })}
+                  <td className={`num sum-grid__pct sum-grid__rd${mark('rd')}`}>
+                    {editable ? (
+                      <input
+                        className="input input--sm sum-grid__input"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        aria-label={t('summary.rdLabel', { name })}
+                        value={draft?.rdText ?? (r.rdBp > 0 ? formatRdInput(r.rdBp) : '')}
+                        placeholder="0"
+                        onChange={(e) => setRdText(p.id, e.target.value)}
+                        onKeyDown={onCellKey(p)}
+                      />
+                    ) : r.rdBp > 0 ? fmt.pct(r.rdBp) : <span className="sum-cell__value is-zero">{t('fmt.empty')}</span>}
+                    {mark('rd') && changedNote}
+                  </td>
                   <td className={check && check.effort === null ? 'num sum-grid__bad' : 'num'}>
                     {check && check.effort === null ? (
                       <span className="sum-grid__warn">
@@ -340,6 +373,7 @@ export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, costZ
                   </td>
                 );
               })}
+              <td />
               <td />
               <td className="num" title={total === null ? undefined : fmt.money(total)}>
                 <span className="sum-cell__value">{total === null ? t('fmt.empty') : fmt.moneyWhole(total)}</span>

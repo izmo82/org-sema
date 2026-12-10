@@ -106,7 +106,9 @@ function SummaryScreen() {
         : t('summary.payrollMoved', { name, to: h.code }));
     });
   }, [view, sc, announce]);
-  const onEffort = useCallback((personId: Id, effort: EffortShare[]) => sc.addOp({ kind: 'setEffort', personId, effort }), [sc]);
+  // Efor tablosu satırı (Kural A): ARGE değişmediyse işlem gövdesi eskisi gibi (rdBp yok); değiştiyse aynı işlemde
+  const onEffort = useCallback((personId: Id, effort: EffortShare[], rdBp?: number) =>
+    sc.addOp(rdBp === undefined ? { kind: 'setEffort', personId, effort } : { kind: 'setEffort', personId, effort, rdBp }), [sc]);
   const toggleCostZero = useCostZeroToggle();
   const costZeroBusy = useMemo(() => costZeroPending(sc.ops, sc.pending), [sc.ops, sc.pending]);
   const onCostZero = useCallback((p: Person, on: boolean) => {

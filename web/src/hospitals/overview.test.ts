@@ -1,4 +1,4 @@
-import { applyOps, costPeople, summarize, zeroedCosts, type OrgState } from '@os/domain';
+import { applyOps, costPeople, rdAnnualOf, summarize, zeroedCosts, type OrgState } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import { largeOrg, smallOrg } from '../chart/testFixtures.ts';
 import { buildOverview, cellKey, matchesPick, overviewDelta } from './overview.ts';
@@ -79,6 +79,128 @@ describe('buildOverview: ARGE payı (hizmet verilen hastaneye efora göre bölü
     expect(m.rdBp).toBe(5000);
     expect(m.rdTotal).toBeNull();
     expect(m.rd.get('h1')).toBeNull();
+  });
+});
+
+describe('buildOverview: ARGE hastanesi işaretliyken (Kural B, 2026-12-10) summarize ile birebir', () => {
+  /**
+   * largeOrg + KZY ARGE hastanesi. ARGE'li kişiler (Kural A: efor + ARGE = %100):
+   * - eforu KZY'de olmayan kişiler (ARGE parçası yine KZY'ye),
+   * - eforu KZY'yi de içeren bir kişi (iki parça KZY'de toplanır),
+   * - ARGE %100, efor boş bir kişi (tüm maliyet KZY'de).
+   */
+  const rdOrg = (): { s: OrgState; rdH: string; noEffortThere: string[]; full: string; mixed: string } => {
+    const base = largeOrg();
+    const rdH = base.hospitals[2]!.id;
+    const s: OrgState = { ...base, hospitals: base.hospitals.map((h) => (h.id === rdH ? { ...h, isRd: true } : h)) };
+    const active = s.people.filter((p) => p.active);
+    const noEffortThere = active.filter((p) => !p.effort.some((e) => e.hospitalId === rdH)).slice(0, 6).map((p) => p.id);
+    const full = active.find((p) => !noEffortThere.includes(p.id))!.id;
+    const mixed = active.find((p) => !noEffortThere.includes(p.id) && p.id !== full)!.id;
+    s.people = s.people.map((p) => {
+      if (noEffortThere.includes(p.id)) {
+        // ARGE %40; eforlar %60'a ölçeklenir (tek hastanede 6000, iki hastanede 3000/3000…)
+        const n = p.effort.length;
+        const each = Math.floor(6000 / n);
+        return { ...p, rdBp: 4000, effort: p.effort.map((e, i) => ({ hospitalId: e.hospitalId, bp: i === 0 ? 6000 - each * (n - 1) : each })) };
+      }
+      if (p.id === full) return { ...p, rdBp: 10000, effort: [] };
+      if (p.id === mixed) return { ...p, rdBp: 3330, effort: [{ hospitalId: rdH, bp: 3334 }, { hospitalId: s.hospitals[0]!.id, bp: 3336 }] };
+      return p;
+    });
+    return { s, rdH, noEffortThere, full, mixed };
+  };
+  /** Yalnız verilen kişi etkin (diğerleri ayrılmış). */
+  const only = (s: OrgState, id: string): OrgState => ({ ...s, people: s.people.map((x) => (x.id === id ? x : { ...x, active: false })) });
+
+  it('hücre, satır ve sütun toplamları summarize (byPayrollHospital, byEffortHospital) ile birebir; kuruş kaybı yok', () => {
+    const { s } = rdOrg();
+    const costs = costPeople(s, TEST_PARAMS);
+    const sum = summarize(s, costs);
+    const m = buildOverview(s, costs);
+    for (const h of s.hospitals) {
+      expect(m.row.get(h.id)!.annual, `satır ${h.code}`).toBe(sum.byPayrollHospital.get(h.id)?.annual ?? 0);
+      expect(m.col.get(h.id)!.annual, `sütun ${h.code}`).toBe(sum.byEffortHospital.get(h.id)?.annual ?? 0);
+      const rowCells = s.hospitals.reduce((a, c) => a + (m.cells.get(cellKey(h.id, c.id))!.annual ?? 0), 0);
+      expect(rowCells, `satır hücreleri ${h.code}`).toBe(m.row.get(h.id)!.annual);
+      const colCells = s.hospitals.reduce((a, r) => a + (m.cells.get(cellKey(r.id, h.id))!.annual ?? 0), 0);
+      expect(colCells, `sütun hücreleri ${h.code}`).toBe(m.col.get(h.id)!.annual);
+    }
+    expect(m.total.annual).toBe(sum.total.annual);
+    const colSum = s.hospitals.reduce((a, h) => a + (m.col.get(h.id)!.annual ?? 0), 0);
+    expect(colSum, 'sütunlar toplamı = genel toplam').toBe(m.total.annual);
+  });
+
+  it('eforu ARGE hastanesinde olmayan kişinin ARGE parçası ARGE hastanesi hücresinde ve sütun kişi sayısında', () => {
+    const { s, rdH, noEffortThere } = rdOrg();
+    const pid = noEffortThere[0]!;
+    const p = s.people.find((x) => x.id === pid)!;
+    const one = only(s, pid);
+    const annual = costPeople(one, TEST_PARAMS).get(pid)!.annual;
+    const m = buildOverview(one, costPeople(one, TEST_PARAMS));
+    expect(m.cells.get(cellKey(p.payrollHospitalId, rdH))).toEqual({ annual: rdAnnualOf(annual, 4000), people: 1 });
+    expect(m.col.get(rdH)).toEqual({ annual: rdAnnualOf(annual, 4000), people: 1 });
+    expect(m.row.get(p.payrollHospitalId)!.annual).toBe(annual);
+    // ARGE payı satırı: tamamı ARGE hastanesinde
+    expect(m.rd.get(rdH)).toBe(rdAnnualOf(annual, 4000));
+    for (const h of s.hospitals.filter((x) => x.id !== rdH)) expect(m.rd.get(h.id)).toBe(0);
+    const all = buildOverview(s, costPeople(s, TEST_PARAMS));
+    expect(all.col.get(rdH)!.people).toBeGreaterThanOrEqual(noEffortThere.length);
+  });
+
+  it('ARGE %100, efor boş kişi: tüm maliyeti ARGE hastanesinde; eforu ARGE hastanesini de içeren kişide iki parça tek hücrede', () => {
+    const { s, rdH, full, mixed } = rdOrg();
+    const f = only(s, full);
+    const fc = costPeople(f, TEST_PARAMS);
+    const fm = buildOverview(f, fc);
+    const fp = s.people.find((x) => x.id === full)!;
+    const fa = fc.get(full)!.annual;
+    expect(fm.cells.get(cellKey(fp.payrollHospitalId, rdH))).toEqual({ annual: fa, people: 1 });
+    expect(fm.col.get(rdH)!.annual).toBe(fa);
+    expect(fm.rd.get(rdH)).toBe(fa);
+    expect(fm.rdTotal).toBe(fa);
+
+    const x = only(s, mixed);
+    const xc = costPeople(x, TEST_PARAMS);
+    const xm = buildOverview(x, xc);
+    const xs = summarize(x, xc);
+    expect(xm.col.get(rdH)).toEqual({ annual: xs.byEffortHospital.get(rdH)!.annual, people: 1 });
+    expect(xm.col.get(s.hospitals[0]!.id)).toEqual({ annual: xs.byEffortHospital.get(s.hospitals[0]!.id)!.annual, people: 1 });
+    expect(xm.col.get(rdH)!.annual! + xm.col.get(s.hospitals[0]!.id)!.annual!).toBe(xc.get(mixed)!.annual);
+  });
+
+  it('ARGE payı satırı = byEffortHospital.rdAnnual (tamamı ARGE hastanesinde); diğer sütunlarda 0', () => {
+    const { s, rdH } = rdOrg();
+    const costs = costPeople(s, TEST_PARAMS);
+    const sum = summarize(s, costs);
+    const m = buildOverview(s, costs);
+    for (const h of s.hospitals) expect(m.rd.get(h.id), h.code).toBe(sum.byEffortHospital.get(h.id)?.rdAnnual ?? 0);
+    expect(m.rd.get(rdH)).toBe(sum.total.rdAnnual);
+    expect(m.rdTotal).toBe(sum.total.rdAnnual);
+    expect(m.rdHospitalId).toBe(rdH);
+  });
+
+  it('ARGE hastanesi yokken ARGE payı yine efora göre bölünür (bugünkü davranış) ve rdHospitalId null', () => {
+    const { s } = rdOrg();
+    const plain: OrgState = { ...s, hospitals: s.hospitals.map(({ isRd: _isRd, ...h }) => h) };
+    const costs = costPeople(plain, TEST_PARAMS);
+    const sum = summarize(plain, costs);
+    const m = buildOverview(plain, costs);
+    for (const h of plain.hospitals) {
+      expect(m.rd.get(h.id)).toBe(sum.byEffortHospital.get(h.id)?.rdAnnual ?? 0);
+      expect(m.col.get(h.id)!.annual).toBe(sum.byEffortHospital.get(h.id)?.annual ?? 0);
+    }
+    expect(m.rdHospitalId).toBeNull();
+  });
+
+  it("matchesPick: ARGE hastanesi sütunu seçiliyken ARGE'li kişi (eforu orada olmasa da) seçime girer; ARGE hastanesi verilmezse eskisi gibi", () => {
+    const { s, rdH, noEffortThere } = rdOrg();
+    const p = s.people.find((x) => x.id === noEffortThere[0])!;
+    expect(matchesPick(p, { kind: 'col', servedId: rdH }, rdH)).toBe(true);
+    expect(matchesPick(p, { kind: 'cell', payrollId: p.payrollHospitalId, servedId: rdH }, rdH)).toBe(true);
+    expect(matchesPick(p, { kind: 'col', servedId: rdH })).toBe(false);
+    const other = s.hospitals.find((h) => h.id !== rdH && !p.effort.some((e) => e.hospitalId === h.id))!;
+    expect(matchesPick(p, { kind: 'col', servedId: other.id }, rdH)).toBe(false);
   });
 });
 

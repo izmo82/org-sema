@@ -1367,3 +1367,106 @@ kodu `effortSum` (iletide tutar yok). ARGE'si 0 olan herkes için davranış ve 
 
 - Hastane özeti efor ızgarası (`EffortGrid`, Task 3) satır toplamını hâlâ %100 sayar; ARGE'li kişide ızgaradan kayıt
   sunucuda `effortSum` ile reddedilir. Task 3 düzeltecek.
+
+## ARGE payı Teknopark'ta ve efor + ARGE = %100 (2026-12-10)
+
+Dal `feat/arge-teknopark` (Task 1, 2, 2b, 3). Tasarım: `docs/superpowers/specs/2026-12-10-arge-teknopark-design.md`
+("Değişiklik (kullanıcı, 2026-12-10)" bölümü önceki kararların önündedir). Bu bölüm dalın tamamını özetler; görev
+bölümleri yukarıda.
+
+### Kurallar
+
+- **Kural A (toplam):** her etkin kişide Σ hastane eforu (bp) + `rdBp` = 10000. `rdBp` 10000 iken efor boş olabilir.
+  Denetim: `validateEffort` / `validateState` (domain), `POST`/`PATCH /api/people`, senaryo işlemleri (`setEffort`,
+  `setRd`) ve onay, Excel içe aktarma. Hata kodu `effortSum` (iletide tutar yok). Toplam %100 değilken hiçbir arayüz
+  Kaydet'i açmaz, değer sessizce düzeltilmez.
+- **Kural B (bölme):** ARGE hastanesi (`hospitals.is_rd`, en çok bir hastane) işaretliyse kişinin yıllık maliyeti
+  `[rdBp, ...efor]` ağırlıklarıyla bölünür; ARGE parçası ARGE hastanesine (efor orada da varsa toplanır). İşaret yoksa
+  bölme eskisiyle birebir aynı (yalnız efor). Tek kaynak `effortSplit`; `summarize`, `allocate`, Hastaneler panosu,
+  Hastane özeti matrisi ve efor tablosu, Bütçe Personel, Şema grup kartı "hizmet verilen hastaneler" hep buradan okur.
+- Hastane sırası (`hospitals.sort_order`) hastane ana verisidir; senaryoya işlem eklenmez.
+
+### Yazma yolları (hepsi oturum + `admin` + CSRF + Zod + denetim kaydı)
+
+| Yol | Uç / işlem | Ekran girişi |
+|---|---|---|
+| Canlı efor ve ARGE | `PATCH /api/people/:id { effort, rdBp }` (tek istek, `person.update`) | Hastaneler satır menüsü "Efor ve ARGE…" (canlı, yönetici); Liste "{ad}: efor ve ARGE'yi düzenle" (canlı); kişi düzenleme penceresi "Efor ve ARGE'yi düzenle" |
+| Senaryo efor ve ARGE | işlem `setEffort { personId, effort, rdBp? }` (ARGE değişmediyse `rdBp` yok) | Hastaneler satır menüsü "Efor ve ARGE…" (taslak); Liste aynı düğme (taslak); Hastane özeti efor tablosu satır düzenlemesi (taslak) |
+| Senaryo yalnız ARGE | işlem `setRd { personId, rdBp }` (toplam 10000 kalmıyorsa önizlemede uygulanmaz) | arayüz girişi yok (API ve eski taslaklar için) |
+| İşe giriş | `POST /api/people` (`rdBp`, `effort`) | Liste "Yeni kişi" penceresi (varsayılan efor = kadro hastanesine ARGE'den kalan pay) |
+| Excel içe aktarma | `/api/excel/import` (Personel "ARGE %" sütunu + Efor sayfası) | İçe aktar ekranı |
+| ARGE hastanesi işareti | `PATCH /api/hospitals/:id { isRd }`, `POST /api/hospitals { isRd }` (açılınca önceki kapanır) | Hastane düzeltme/ekleme penceresi (Hastaneler sütun menüsü, Ayarlar) |
+| Hastane sırası | `PUT /api/hospitals/order { ids }` (`hospital.reorder`) | Hastaneler sütun tutamacı (sürükle-bırak, ok tuşları) ve sütun menüsü "Sola taşı" / "Sağa taşı" |
+| Mevcut veri | migration `016_effort_plus_rd.sql` (ARGE'li kişinin %100 eforu 10000 − rdBp'ye ölçeklenir) | — |
+
+Kişi düzenleme penceresinin Kaydet'i artık ARGE yazmaz (yalnız ad, soyad, unvan, işe başlama, özel durum, fotoğraf,
+ayrılış); ARGE ve efor yalnız birleşik düzenleyiciden, tek istekte yazılır.
+
+### Önce / sonra işlev envanteri
+
+"Önce" = `main` (`git show main:<yol>`), "Sonra" = bu dalın son commit'i; ikisi koddan karşılaştırıldı. Kanıt:
+**E** = e2e (`arge-teknopark.spec`, `arge.spec` ve adı geçen spec), **B** = birim testi. "Gerçek yürüyüşte doğrulandı"
+sütununu denetleyici gerçek tarayıcı yürüyüşünden sonra doldurur.
+
+| Ekran | Öğe | Önce | Sonra | Kanıt | Gerçek yürüyüşte doğrulandı |
+|---|---|---|---|---|---|
+| Hastaneler | Hastane sütunları, kadro/efor maliyeti başlığı, "ARGE payı" rakamı, birim grupları, kişi satırları, telefon hastane seçici, senaryo seçici, Artışlı görünüm, hastane işlemleri | var | hepsi var; ARGE payı ipucu ARGE hastanesine göre ("tamamı burada" / "ARGE hastanesine yazılır") | E `hospitals.spec`, `tablet-fit.spec` | bekliyor |
+| Hastaneler | Satır menüsü (senaryo taslağı): "Başka hastaneye taşı…", "Eforu düzenle…" | var | "Başka hastaneye taşı…" aynı; "Eforu düzenle…" yerine "Efor ve ARGE…" (aynı yerde, aynı dokunuş sayısı; düzenleyici ARGE satırını da içerir) | E `arge-teknopark` 6, `hospitals.spec` | bekliyor |
+| Hastaneler | Satır menüsü (canlı, yönetici) | yok (canlı salt okunur) | yalnız "Efor ve ARGE…" (hemen yazılır) | E `arge-teknopark` 5 | bekliyor |
+| Hastaneler | Sürükle-bırak taşıma (fare, uzun basış, klavye), "Efor korundu" / "Taşındı" rozetleri | var | değişmedi | E `hospitals.spec` | bekliyor |
+| Hastaneler | Sütun sırası | sabit | tutamaç (≥721 px, 40 px; sürükle-bırak ve ok tuşları) + sütun menüsü "Sola taşı" / "Sağa taşı" (uçta kapalı); canlı ve senaryoda | E `arge-teknopark` 1–3, 7 | bekliyor |
+| Hastaneler | Sütun başlığında "ARGE" rozeti | yok | ARGE hastanesinde var | E `arge-teknopark` 4 | bekliyor |
+| Hastaneler | `user` rolü | yazma girişi yok | aynı (tutamaç, taşıma girişleri, satır menüsü yok) | E `arge-teknopark` kullanıcı testi | bekliyor |
+| Hastane özeti | Matris: kadro yeri × hizmet verilen hastane, satır/sütun/genel toplam, süzme düğmeleri, "ARGE payı" satırı, "Sıfırlanan maliyet" satırı, CEO cümlesi | var | hepsi var; ARGE hastanesi işaretliyken hücreler/toplamlar `summarize` ile birebir (ARGE parçası ARGE hastanesi sütununda; eforu orada olmayan ARGE'li kişi de o sütunun kişi sayısına girer), ARGE payı satırı yalnız ARGE hastanesinde; işaret yokken eskisiyle aynı | B `overview.test` (6 yeni), E `arge-teknopark` Task 3 matris testi, `hospital-summary.spec`, `cost-zero.spec` | bekliyor |
+| Hastane özeti | Efor tablosu sütunları: Kişi, Birim, Kadro yeri, hastaneler, Toplam, Yıllık maliyet (12 ay) | var | aynı sırada; Toplam'dan önce "ARGE" sütunu (ARGE %, 0 ise "—"); ARGE hastanesi sütununda kişinin ARGE tutarı ("ARGE {tutar}") | B `effortGrid.test` (7 yeni), E `arge-teknopark` Task 3 | bekliyor |
+| Hastane özeti | Efor tablosu satır düzenlemesi (senaryo taslağı): yüzde girişleri, kadro yeri seçici, Enter/odak çıkışında işlem, Esc geri al, %100 değilken işlem yok, değişen hücre işareti | var (toplam yalnız hastaneler) | aynı; toplam hastaneler + ARGE (Kural A), ARGE girişi de satırda; tek `setEffort { effort, rdBp? }` | B `effortGrid.test`, E `hospital-summary.spec` (değişmeden), `arge-teknopark` Task 3 senaryo testi | bekliyor |
+| Hastane özeti | Arama, süzgeçler, sıralama, senaryo seçici, fark şeridi, değişiklik listesi, Onayla/Arşivle, "Hastane kadroları" bağlantısı, maliyeti sıfırla kutusu | var | değişmedi | E `hospital-summary.spec`, `cost-zero.spec`, `approve-summary.spec` | bekliyor |
+| Hastane özeti | `user` rolü | giriş yok | aynı; ARGE sütunu görünür, giriş yok | E `arge-teknopark` kullanıcı testi, `roles.spec` | bekliyor |
+| Liste | Sütunlar (Kişi, Görev, Birim, Kadro hastanesi, Hizmet verdiği hastaneler, Ücret tipi, Aylık ortalama, Yıllık maliyet; ≥1536 ARGE %, ARGE maliyeti; yönetici Düzenle), sıralama, süzgeçler, arama, gruplar, toplam satırları, Excel'e aktar, Yeni kişi, "{ad}: düzenle", ARGE rozeti | var | hepsi aynı yerde, aynı genişlikte (yeni sütun yok) | E `tablet-fit.spec`, `arge.spec`, `live-edits.spec` | bekliyor |
+| Liste | "Hizmet verdiği hastaneler" hücresi | düz metin ("AH", birden çoksa yüzdeli) | ARGE'siz kişide metin aynı; ARGE'li kişide yüzdeli ve sonda "ARGE %x". Yönetici (canlı ve senaryo taslağı) için hücre "{ad}: efor ve ARGE'yi düzenle" düğmesi (≥40 px, ayar simgesi) → birleşik düzenleyici; kullanıcı ve kapalı senaryoda düz metin | E `arge-teknopark` Task 3 Liste testleri | bekliyor |
+| Şema | Düğümler, kartlar, arama, senaryo komutları, sürükleme; kişi kartı ARGE satırı; grup kartı ARGE kişi-yıl/maliyeti | var | kod değişmedi; grup kartı "hizmet verilen hastaneler" tutarları ARGE hastanesi işaretliyken Kural B ile (ARGE parçası ARGE hastanesinde); işaret yokken aynı | B `rdSplit.test`, `chartData.test` (değişmeden) | bekliyor |
+| Dağıtım | Kurulum, kaynak hastane, dağıtıcı anahtarı, Dağıt, matris sonucu, Excel indirme | var | aynı; ARGE hastanesi işaretliyken ARGE parçası ARGE hastanesi satırına (kaynak ARGE hastanesiyse `retained`), dağıtılamayan yalnız ARGE dışı tutar; işaret yokken aynı | B `rdSplit.test`, E `allocation.spec` | bekliyor |
+| Bütçe → Personel | Hastane başına personel maliyeti | var | kod değişmedi; `byEffortHospital` Kural B ile (işaret yokken aynı) | B `rdSplit.test` | bekliyor |
+| Kişi düzenleme penceresi | Ad, Soyad, Unvan, İşe başlama, Özel durum, fotoğraf, İşten ayrıldı, Kişinin verisini indir, senaryo bağlantısı, Kaydet/Vazgeç | var | hepsi aynı | E `live-edits.spec`, `arge.spec` | bekliyor |
+| Kişi düzenleme penceresi | "ARGE süresi (%)" | yazılabilir alan (main) | değer salt okunur ("%40") + yanında "Efor ve ARGE'yi düzenle" düğmesi: birleşik düzenleyici pencerenin üstünde açılır, hemen kaydeder; pencereye dönülür, yazılmış alanlar korunur (dokunuş: alan + Kaydet yerine düğme + Kaydet) | E `arge.spec` 1–2 | bekliyor |
+| İşe giriş (Yeni kişi) | Mevcut alanlar, önizleme, "ARGE süresi (%)" | var | aynı; varsayılan efor kadro hastanesine ARGE'den kalan pay, ipucu toplamı gösterir | B `rdInput.test` (`hireRdSplit`), E `arge.spec` | bekliyor |
+| İçe aktar | Şablon, önizleme, hata listesi, onay; 13 ve 14 sütunlu Personel | var | aynı; Efor + ARGE = %100 denetimi (`effortSum` satır hatası), ARGE değişince varsayılan efor uyar, özel efor korunur; `is_rd`'ye dokunulmaz | B `excel-parse.test`, `excel-api.test` | bekliyor |
+| Excel dışa aktarım | Sütunlar ve "Efor Dağılımı" metni | var | sütunlar aynı; "Efor Dağılımı" metnine ", ARGE %x" eklendi (yalnız ARGE'li kişide) | B `excel-api.test` | bekliyor |
+| Ayarlar / hastane penceresi | Ad, kod, dağıtıcı anahtarı, Kaydet/Vazgeç | var | aynı; "ARGE hastanesi" anahtarı eklendi (başka hastanede açıksa uyarı) | B `orgEntityForm.test`, E `arge-teknopark` 4 | bekliyor |
+| Senaryolar | Değişiklik listesi, geri al, onay | var | aynı; `setEffort` ARGE'li işlemde "…, ARGE %x" yazar; `setRd` "ARGE süresi %x" | B `model.test` | bekliyor |
+| Roller | `user` hiçbir yazma girişi görmez | var | aynı; yeni girişler (`list.effortEdit`, `personEdit.effortAction`, `hospitals.effortAction`, sıra girişleri) sızma listesinde | E `roles.spec`, `support/write-controls.ts` | bekliyor |
+
+Özellik anahtarı yok. ARGE hastanesi işaretli de değilken de bütün eski işlevler erişilebilir (işaret yokken sayılar
+eskisiyle birebir: `rdSplit.test`, `overview.test` ilk testleri, `hospital-summary.spec`).
+
+### Dalda değişen eski testler (neden)
+
+- Task 1: `tests/authz.test.ts` rota envanterine `['PUT', '/api/hospitals/order', 'admin']` (yeni uç her `/api` ucunun
+  tabloda olmasını şart koşan teste eklenmek zorunda). `ops.test.ts`'e yalnız `import`.
+- Task 2: yok (`orgEntityForm.test.ts` import satırına `rdHolder`; yeni bloklar sona).
+- Task 2b (Kural A): `tests/org-api.test.ts` "PATCH rdBp: admin 200…" gövdesi eforu da yazar (yalnız `{ rdBp }` artık
+  400) ve Task 1 dal testi efor %60; `tests/scenarios-api.test.ts` dal testleri `setEffort { effort, rdBp }`;
+  `packages/domain/src/ops.test.ts` `setRd` testinde p3 eforu %60; `tests/excel-api.test.ts` ARGE gidiş-dönüşü eforla;
+  `tests/db.test.ts` "large: efor toplamı" = efor + rd_bp; `effortInput.test.ts`, `rdInput.test.ts` yalnız import
+  satırı; e2e `arge-teknopark.spec` 5–6, `arge.spec` 1 ve 3, `hospitals.spec` / `inventory.spec` / `cost-zero.spec`
+  menü adı "Eforu düzenle…" → "Efor ve ARGE…", `support/write-controls.ts` `hospitals.rdAction` → `hospitals.effortAction`.
+- Task 3:
+  - `e2e/arge.spec.ts` test 1: kişi penceresinde ARGE artık salt okunur; test "Efor ve ARGE'yi düzenle" → düzenleyicide
+    ARGE %40 + Eşit böl → Kaydet yolunu yürür ve ayrıca yazılmış unvanın düzenleyiciden dönünce korunup kaydedildiğini
+    denetler (Task 2b yolu: alan + `effortSum` uyarısı + "birlikte düzenle" kaldırıldı, çünkü ARGE alanına yazıp Kaydet
+    her zaman reddediliyor ve aynı kayıttaki ad/unvan değişiklikleri kayboluyordu). Sonraki adımlar (Liste, Şema, Hastane
+    özeti, CEO cümlesi) değişmedi.
+  - `e2e/arge.spec.ts` test 2 (101 reddedilir): ARGE alanı düzenleyiciye taşındığı için giriş orada yapılır; aynı
+    `rd.invalid` metni, Kaydet kapalı, değer yazılmaz beklentileri aynı.
+  - `web/src/hospitals/effortGrid.test.ts`, `overview.test.ts`: yalnız import satırı (yeni bloklar sona).
+  - `e2e/support/write-controls.ts`: yönetici denetim listesine `list.effortEdit`, `personEdit.effortAction` eklendi
+    (kullanıcıya sızma denetimi genişledi).
+- Task 2b'nin ertelenen maddesi (efor tablosu toplamı ARGE'yi saymıyordu) Task 3'te kapandı.
+
+### Bilinen sınırlar
+
+- `rdChange` (`web/src/rdInput.ts`) artık uygulamada kullanılmıyor; eski birim testi değişmeden geçsin diye bırakıldı.
+- Liste'de efor düğmesi ayrı bir sütun değil, "Hizmet verdiği hastaneler" hücresinin kendisidir (768 px tablet
+  düzeninde yan kaydırma olmasın diye; `tablet-fit.spec` Z6).
+- Kişi düzenleme penceresinden açılan düzenleyici hemen kaydeder; pencerede Vazgeç ARGE değişikliğini geri almaz
+  (ipucunda yazılı).

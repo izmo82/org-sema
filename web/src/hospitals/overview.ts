@@ -3,12 +3,15 @@
  * o hastaneye düşen yıllık maliyet payları toplamıdır (`effortSplit`, kuruş kaybı yok). Satır toplamı kadro maliyeti
  * (`byPayrollHospital`), sütun toplamı efor payı maliyeti (`byEffortHospital`) ile birebir aynıdır. Bütün hastaneler satır
  * ve sütun olarak görünür (filtresiz); bordro parametresi yoksa tutarlar null, kişi sayıları yine dolu.
- * ARGE payı: hizmet verilen hastane başına, kişilerin ARGE maliyetinin (`rdAnnualOf`) aynı efor paylarıyla bölünmüşü
- * (`summarize` byEffortHospital.rdAnnual ile birebir). Hücre, satır ve sütun tutarlarını değiştirmez.
+ * ARGE payı: hizmet verilen hastane başına kişilerin ARGE maliyeti (`rdAnnualOf`), `summarize` byEffortHospital.rdAnnual ile
+ * birebir: ARGE hastanesi işaretli değilse aynı efor paylarıyla bölünür; işaretliyse tamamı ARGE hastanesinde (Kural B,
+ * 2026-12-10). ARGE hastanesi varken kişinin ARGE parçası (`effortSplit`) eforu orada olmasa da ARGE hastanesi hücresine ve
+ * sütununa girer; o hücrede/sütunda kişi sayısına da katılır (eforu > 0 ya da ARGE'si > 0). Hücre, satır ve sütun tutarları
+ * her durumda `summarize` byPayrollHospital / byEffortHospital ile birebir aynıdır.
  * Sıfırlanan maliyet (senaryoda çıkış): bayraklı kişilerin özgün tutarı efor paylarıyla hastaneye bölünür; toplamlara girmez
  * (bayraklı kişi 0 maliyetle sayılır, kişi sayıları değişmez). Kimse sıfırlanmadıysa `zeroed` null.
  */
-import { effortSplit, hospitalOrder, rdAnnualOf, type CostMap, type Hospital, type Id, type OrgState, type Person } from '@os/domain';
+import { effortSplit, hospitalOrder, rdAnnualOf, rdHospitalId, type CostMap, type Hospital, type Id, type OrgState, type Person } from '@os/domain';
 
 export const cellKey = (payrollId: Id, servedId: Id): string => `${payrollId}|${servedId}`;
 
@@ -17,11 +20,11 @@ export interface Tally { annual: number | null; people: number }
 export interface OverviewMatrix {
   /** Satır ve sütun sırası (hastane sırası). */
   hospitals: Hospital[];
-  /** `cellKey(kadro, hizmet)`; people = o kadrodan o hastanede eforu > 0 olan kişi. */
+  /** `cellKey(kadro, hizmet)`; people = o kadrodan o hastanede eforu > 0 olan (ARGE hastanesinde: ya da ARGE'si > 0) kişi. */
   cells: Map<string, Tally>;
   /** Kadro yeri: kadrodaki aktif kişi sayısı ve kadro maliyeti. */
   row: Map<Id, Tally>;
-  /** Hizmet verilen hastane: eforu > 0 olan kişi sayısı ve efor payı maliyeti. */
+  /** Hizmet verilen hastane: eforu > 0 olan (ARGE hastanesinde: ya da ARGE'si > 0) kişi sayısı ve efor payı maliyeti. */
   col: Map<Id, Tally>;
   total: Tally;
   /** Hizmet verilen hastanenin ARGE payı (kuruş); parametre yoksa null. */
@@ -30,6 +33,8 @@ export interface OverviewMatrix {
   rdTotal: number | null;
   /** Etkin kişilerin ARGE payları toplamı (bp); 0 ise ARGE satırı gösterilmez. */
   rdBp: number;
+  /** ARGE hastanesi (`isRd`); yoksa null (ARGE payı efora göre bölünür). */
+  rdHospitalId: Id | null;
   /** Sıfırlanan maliyet: hastane başına tutar (efor bölüşümü), toplam ve kişi sayısı; sıfırlanan yoksa null. */
   zeroed: { byHospital: Map<Id, number>; total: number; people: number } | null;
 }
@@ -61,18 +66,21 @@ export function buildOverview(s: OrgState, costs: CostMap | null, zeroedCostMap:
     t.people += people;
     if (t.annual !== null && annual !== null) t.annual += annual;
   };
+  const rdH = rdHospitalId(s);
   for (const p of s.people) {
     if (!p.active) continue;
     const annual = costs ? costs.get(p.id)?.annual ?? 0 : null;
     add(row.get(p.payrollHospitalId), annual, 1);
     add(total, annual, 1);
-    const parts = annual === null
-      ? p.effort.map((e) => ({ hospitalId: e.hospitalId, annual: null as number | null, bp: e.bp }))
-      : effortSplit(s, p, annual).map((x) => ({ ...x, bp: p.effort.find((e) => e.hospitalId === x.hospitalId)?.bp ?? 0 }));
-    for (const part of parts) {
-      if (part.bp <= 0) continue;
-      add(col.get(part.hospitalId), part.annual, 1);
-      add(cells.get(cellKey(p.payrollHospitalId, part.hospitalId)), part.annual, 1);
+    // Kişinin hizmet verdiği hastaneler (eforu > 0; ARGE hastanesi varsa ve ARGE'si > 0 ise o da) ve oraya düşen tutar
+    // (`effortSplit`: ARGE parçası dahil, toplamı tam yıllık tutar).
+    const served = new Set(p.effort.filter((e) => e.bp > 0).map((e) => e.hospitalId));
+    if (rdH !== null && p.rdBp > 0) served.add(rdH);
+    const split = annual === null ? null : new Map(effortSplit(s, p, annual).map((x) => [x.hospitalId, x.annual]));
+    for (const h of served) {
+      const part = split === null ? null : split.get(h) ?? 0;
+      add(col.get(h), part, 1);
+      add(cells.get(cellKey(p.payrollHospitalId, h)), part, 1);
     }
     if (p.costZeroed && costs !== null) {
       const z = zeroedCostMap?.get(p.id);
@@ -87,14 +95,16 @@ export function buildOverview(s: OrgState, costs: CostMap | null, zeroedCostMap:
     if (annual !== null && p.rdBp > 0) {
       const rdAnnual = rdAnnualOf(annual, p.rdBp);
       rdTotal = (rdTotal ?? 0) + rdAnnual;
-      for (const part of effortSplit(s, p, rdAnnual)) {
+      // ARGE hastanesi varsa tamamı orada (summarize ile aynı); yoksa efor paylarıyla (effortSplit bu durumda yalnız efor)
+      const parts = rdH !== null ? [{ hospitalId: rdH, annual: rdAnnual }] : effortSplit(s, p, rdAnnual);
+      for (const part of parts) {
         const v = rd.get(part.hospitalId);
         if (v !== undefined && v !== null) rd.set(part.hospitalId, v + part.annual);
       }
     }
   }
   const zeroed = zPeople > 0 ? { byHospital: zByHospital, total: zTotal, people: zPeople } : null;
-  return { hospitals, cells, row, col, total, rd, rdTotal, rdBp, zeroed };
+  return { hospitals, cells, row, col, total, rd, rdTotal, rdBp, rdHospitalId: rdH, zeroed };
 }
 
 export interface OverviewDelta { cells: Map<string, number>; row: Map<Id, number>; col: Map<Id, number>; total: number }
@@ -119,11 +129,13 @@ export type OverviewPick =
   | { kind: 'col'; servedId: Id }
   | null;
 
-const serves = (p: Person, h: Id) => p.effort.some((e) => e.hospitalId === h && e.bp > 0);
+/** Kişi bu hastaneye hizmet veriyor mu: eforu > 0, ya da hastane ARGE hastanesi ve kişinin ARGE'si > 0. */
+const serves = (p: Person, h: Id, rdH: Id | null) => p.effort.some((e) => e.hospitalId === h && e.bp > 0) || (rdH !== null && h === rdH && p.rdBp > 0);
 
-export function matchesPick(p: Person, pick: OverviewPick): boolean {
+/** Matris seçimine uyan kişi. `rdH` (ARGE hastanesi) verilirse o sütunda ARGE'li kişiler de sayılır (matris sayımıyla aynı). */
+export function matchesPick(p: Person, pick: OverviewPick, rdH: Id | null = null): boolean {
   if (!pick) return true;
   if (pick.kind === 'row') return p.payrollHospitalId === pick.payrollId;
-  if (pick.kind === 'col') return serves(p, pick.servedId);
-  return p.payrollHospitalId === pick.payrollId && serves(p, pick.servedId);
+  if (pick.kind === 'col') return serves(p, pick.servedId, rdH);
+  return p.payrollHospitalId === pick.payrollId && serves(p, pick.servedId, rdH);
 }

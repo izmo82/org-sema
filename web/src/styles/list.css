@@ -238,6 +238,26 @@
 .list-served__item { white-space: nowrap; }
 .list-served__code { font-weight: var(--fw-medium); }
 .list-served__pct, .list-served__sep { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+/* Efor ve ARGE (Task 3; yönetici, canlı ve senaryo taslağı): hücrenin tamamı düzenleyiciyi açan düğme. Yeni sütun yok
+   (tablo genişliği ve sütunlar aynı). Düğme hücreyi kaplayan saydam katmandır; metin hücrede eskisi gibi sarar (düğmenin
+   adı "{ad}: efor ve ARGE'yi düzenle", görünen kısaltmalar düğmenin içinde değil). Dokunma hedefi satır yüksekliği × sütun
+   genişliği (≥40 px). */
+.list-served--edit { position: relative; cursor: pointer; }
+.list-served__edit {
+  position: absolute;
+  inset: 2px;
+  width: auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  cursor: pointer;
+}
+.list-served--edit .list-served__icon { display: inline-flex; vertical-align: middle; margin-left: var(--s-1); color: var(--ink-3); pointer-events: none; }
+.list-served__edit:hover { background: color-mix(in srgb, var(--surface-sunken) 70%, transparent); }
+.list-served--edit:hover .list-served__icon { color: var(--ink); }
+.list-served__edit:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+@media (forced-colors: active) { .list-served__edit:focus-visible { outline: 2px solid Highlight; } }
 
 /* Grup başlığı: birim adı + departman etiketi + kişi sayısı; daraltma düğmesi yatay kaymada solda kalır */
 .list-table tbody tr.list-group__head,

@@ -1,9 +1,11 @@
-// Canlı kişi düzeltmesi (yalnız yönetici, senaryo kapalıyken): ad, soyad, görev, işe başlama, özel durum, ARGE süresi
-// (%; değişmediyse PATCH gövdesine girmez); fotoğraf
+// Canlı kişi düzeltmesi (yalnız yönetici, senaryo kapalıyken): ad, soyad, görev, işe başlama, özel durum; fotoğraf
 // yükle/kaldır (aydınlatma notuyla); "İşten ayrıldı" (sonuçları söyleyen onayla); "Kişinin verisini indir" (KVKK m.11).
-// Ücret, efor, birim ve yönetici burada yok: "Bu değişiklik için senaryo açın" bağlantısı ScenarioBar "Yeni senaryo"
-// akışını açar. Kural A (2026-12-10): ARGE hastane eforlarıyla birlikte %100 olmalı; sunucu `effortSum` derse açıklama
-// ve "Efor ve ARGE'yi birlikte düzenle" düğmesi çıkar (birleşik düzenleyici, girilen ARGE değeriyle açılır). Yeni işe giriş (oluşturma kipi) senaryodaki kişi ekleme formunu `hire` ile kullanır (HireDialog).
+// Ücret, birim ve yönetici burada yok: "Bu değişiklik için senaryo açın" bağlantısı ScenarioBar "Yeni senaryo" akışını açar.
+// ARGE süresi (Kural A, 2026-12-10: hastane eforları + ARGE = %100): alan salt okunur gösterilir; yanındaki "Efor ve
+// ARGE'yi düzenle" düğmesi birleşik düzenleyiciyi (EffortEditor, canlı) bu pencerenin üstünde açar. Pencere kapanmaz,
+// yazılan ad/görev alanları korunur; düzenleyici tek PATCH { effort, rdBp } yazar (useLiveEffortSave). Böylece bu
+// penceredeki Kaydet ARGE'ye hiç dokunmaz ve Kural A yüzünden reddedilip diğer değişiklikleri kaybetmez (Task 3).
+// Yeni işe giriş (oluşturma kipi) senaryodaki kişi ekleme formunu `hire` ile kullanır (HireDialog).
 // Yazmalar sunucuda oturum + admin + CSRF + Zod + denetim; başarıda canlı yapı yeniden çekilir (tüm ekranlar güncellenir).
 // Tutar bu ekranda gösterilmez; KVKK dosyası yalnız bellekte Blob olarak indirilir (adında kişi adı yok).
 import type { OrgState, Person } from '@os/domain';
@@ -21,41 +23,39 @@ import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { useToast } from '../../components/Toast.tsx';
 import { saveBlob } from '../../download.ts';
+import { rdPct } from '../../format.ts';
+import { EffortEditor } from '../../hospitals/EffortEditor.tsx';
 import { t, type TrKey } from '../../i18n/tr.ts';
-import { formatRdInput, rdChange } from '../../rdInput.ts';
 import { keys } from '../../scenario/data.ts';
 import type { FormErrors, PersonForm } from '../../scenario/forms.ts';
 import { AddPersonDialog, Field, inputProps } from '../../scenario/ScenarioDialogs.tsx';
+import { useLiveEffortSave } from './useLiveEffortSave.ts';
 
 const fullName = (p: { firstName: string; lastName: string }) => `${p.firstName} ${p.lastName}`.trim();
 
 /** Ayarlar ekranıyla aynı sorgu anahtarı (SettingsPage): kayıt sonrası iki ekran aynı değeri görür. */
 const RETENTION_KEY = ['settings', 'retention'] as const;
 
-export function PersonEditDialog({ person, live, onClose, onOpenScenario, onEditEffort }: {
+export function PersonEditDialog({ person, live, onClose, onOpenScenario }: {
   /** Düzenlenen kişi (canlı); null iken kapalı. */
   person: Person | null;
   live: OrgState;
   onClose: () => void;
   /** "Bu değişiklik için senaryo açın": düzenleme kapanır, yeni senaryo kutusu açılır. */
   onOpenScenario: () => void;
-  /** "Efor ve ARGE'yi birlikte düzenle": birleşik düzenleyici (girilen ARGE değeriyle; geçersiz/boşsa kayıtlı değer). */
-  onEditEffort?: (rdBp: number | undefined) => void;
 }) {
   const uid = useId();
   const qc = useQueryClient();
   const toast = useToast();
   const [f, setF] = useState<PersonEditForm | null>(null);
   const [errors, setErrors] = useState<FormErrors<PersonEditForm>>({});
-  /** ARGE süresi (%) alanı: ad/görev formundan ayrı tutulur (personPatch sözleşmesi değişmez). */
-  const [rd, setRd] = useState('');
-  const [rdError, setRdError] = useState<TrKey | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  /** Sunucu Kural A'yı reddetti (`effortSum`): açıklama ve birleşik düzenleyici düğmesi. */
-  const [effortSum, setEffortSum] = useState(false);
   const [nothing, setNothing] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  /** Birleşik efor ve ARGE düzenleyicisi açık (bu pencere gizlenir, form korunur; işten ayrılış onayıyla aynı kalıp). */
+  const [effortOpen, setEffortOpen] = useState(false);
+  const liveSave = useLiveEffortSave(live);
   const [exporting, setExporting] = useState(false);
   const open = person !== null;
 
@@ -67,13 +67,11 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario, onEdit
     setFormFor(pid);
     if (person) {
       setF(editFormOf(person));
-      setRd(formatRdInput(person.rdBp));
-      setRdError(undefined);
       setErrors({});
       setProblem(null);
-      setEffortSum(false);
       setNothing(false);
       setLeaving(false);
+      setEffortOpen(false);
     }
   }
 
@@ -90,17 +88,14 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario, onEdit
   const save = async () => {
     if (!current || !f || busy) return;
     const r = personPatch(f, current);
-    const rdc = rdChange(rd, current.rdBp);
     setErrors(r.errors);
-    setRdError(rdc.error);
     setProblem(null);
-    setEffortSum(false);
-    if (Object.keys(r.errors).length > 0 || rdc.error) {
-      const first = Object.keys(r.errors)[0] ?? 'rdPct';
+    if (Object.keys(r.errors).length > 0) {
+      const first = Object.keys(r.errors)[0];
       document.getElementById(`${uid}-${first}`)?.focus();
       return;
     }
-    const patch = rdc.rdBp === undefined ? r.patch : { ...r.patch, rdBp: rdc.rdBp };
+    const patch = r.patch;
     if (!patch) {
       setNothing(true);
       return;
@@ -113,8 +108,7 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario, onEdit
       onClose();
     } catch (e) {
       void qc.invalidateQueries({ queryKey: keys.org });
-      if (e instanceof ApiError && e.code === 'effortSum') setEffortSum(true);
-      else setProblem(describeError(e));
+      setProblem(describeError(e));
     } finally {
       setBusy(false);
     }
@@ -139,7 +133,7 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario, onEdit
   return (
     <>
       <Dialog
-        open={open && !leaving}
+        open={open && !leaving && !effortOpen}
         onClose={() => { if (!busy) onClose(); }}
         title={current ? t('personEdit.title', { name: fullName(current) }) : ''}
         size="lg"
@@ -171,37 +165,27 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario, onEdit
               <Field id={fid('specialCase')} label={t('person.specialCase')} error={errors.specialCase} hint={t('person.specialCaseHint')} wide>
                 <input className="input" autoComplete="off" value={f.specialCase} onChange={(e) => set('specialCase', e.target.value)} {...inputProps(fid('specialCase'), errors.specialCase, true)} />
               </Field>
-              <Field id={`${uid}-rdPct`} label={t('rd.field')} error={rdError} hint={t('rd.hint')}>
-                <input
-                  className="input num"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={rd}
-                  onChange={(e) => { setRd(e.target.value); setNothing(false); setRdError(undefined); }}
-                  {...inputProps(`${uid}-rdPct`, rdError, true)}
-                />
-              </Field>
             </form>
+            {/* ARGE süresi salt okunur: Kural A gereği hastane eforlarıyla birlikte, birleşik düzenleyicide değişir */}
+            <div className="field live-edit__rd" role="group" aria-labelledby={`${uid}-rdLabel`}>
+              <span id={`${uid}-rdLabel`} className="field__label">{t('rd.field')}</span>
+              <div className="live-edit__rd-row">
+                <span className="live-edit__rd-value num" aria-describedby={`${uid}-rdHint`}>{rdPct(current.rdBp)}</span>
+                <button
+                  type="button"
+                  className="button button--secondary"
+                  onClick={() => setEffortOpen(true)}
+                  disabled={busy}
+                  aria-describedby={`${uid}-rdHint`}
+                >
+                  <Icon name="sliders" size={16} />{t('personEdit.effortAction')}
+                </button>
+              </div>
+              <p id={`${uid}-rdHint`} className="field-hint">{t('personEdit.rdHint')}</p>
+            </div>
             {nothing && <p className="field-hint live-edit__nothing" role="status">{t('live.nothing')}</p>}
             {problem && (
               <div className="notice notice--danger" role="alert"><Icon name="alert" className="notice__icon" /><p>{problem}</p></div>
-            )}
-            {effortSum && (
-              <div className="notice notice--danger live-edit__effort-sum" role="alert">
-                <Icon name="alert" className="notice__icon" />
-                <div>
-                  <p>{t('personEdit.effortSum')}</p>
-                  {onEditEffort && (
-                    <button
-                      type="button"
-                      className="button button--secondary"
-                      onClick={() => { const v = rdChange(rd, current.rdBp); onEditEffort(v.error ? undefined : v.rdBp); }}
-                    >
-                      <Icon name="sliders" size={16} />{t('personEdit.effortSumAction')}
-                    </button>
-                  )}
-                </div>
-              </div>
             )}
 
             <div className="live-scenario">
@@ -233,6 +217,17 @@ export function PersonEditDialog({ person, live, onClose, onOpenScenario, onEdit
           </div>
         )}
       </Dialog>
+      <EffortEditor
+        person={open && effortOpen ? current : null}
+        hospitals={live.hospitals}
+        mode="live"
+        onClose={() => setEffortOpen(false)}
+        onSave={async (personId, effort, rdBp) => {
+          const p = await liveSave(personId, effort, rdBp);
+          if (p === null) setEffortOpen(false);
+          return p;
+        }}
+      />
       {current && (
         <LeaveDialog
           open={open && leaving}

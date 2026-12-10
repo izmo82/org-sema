@@ -25,6 +25,8 @@ export const ADMIN_BUTTON_KEYS = [
   // ARGE payı Teknopark'ta (Task 2): sütun tutamacı, sütun menüsünde taşıma; satır menüsünde "Efor ve ARGE…" (Task 2b:
   // eski "Eforu düzenle…" + "ARGE süresi…" birleşti)
   'hospitals.colDrag', 'hospitals.colLeft', 'hospitals.colRight', 'hospitals.effortAction',
+  // Task 3: Liste'de efor hücresi düğmesi; kişi penceresinde birleşik düzenleyici düğmesi
+  'list.effortEdit', 'personEdit.effortAction',
   'params.newYear', 'params.firstYear', 'scenario.new', 'users.add',
 ] as const satisfies readonly TrKey[];
 /** Yalnız yöneticide çizilen anahtarlar (role=switch). */

@@ -164,7 +164,13 @@ export function OverviewMatrix({ m, delta, pick, onPick }: {
           </tr>
           {m.rdBp > 0 && (
             <tr className="sum-matrix__rd">
-              <th scope="row" className="sum-matrix__row sum-matrix__total" title={t('rd.hospitalColHint')}>{t('rd.hospitalCol')}</th>
+              <th
+                scope="row"
+                className="sum-matrix__row sum-matrix__total"
+                title={m.rdHospitalId === null ? t('rd.hospitalColHint') : t('summary.rdRowHintRd', { name: m.hospitals.find((h) => h.id === m.rdHospitalId)?.name ?? '' })}
+              >
+                {t('rd.hospitalCol')}
+              </th>
               {m.hospitals.map((c) => {
                 const v = m.rd.get(c.id) ?? null;
                 return (

@@ -101,6 +101,10 @@
 .sum-grid__unit { max-width: 12rem; overflow: hidden; text-overflow: ellipsis; }
 .sum-grid__hosp { min-width: 4.5rem; }
 .sum-grid__pct { min-width: 4.5rem; }
+/* ARGE (2026-12-10): ARGE sütunu hastane sütunlarından ince bir çizgiyle ayrılır; ARGE hastanesi sütununda kişinin ARGE
+   tutarı yüzdenin altında küçük yazıyla (renk tek başına anlam taşımaz: "ARGE" yazılı) */
+.sum-grid__table .sum-grid__rd-head, .sum-grid__table td.sum-grid__rd { box-shadow: inset 1px 0 0 var(--line); }
+.sum-grid__rd-amt { display: block; color: var(--ink-2); font-size: var(--fs-xs); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .sum-grid__bad { color: var(--danger); font-weight: var(--fw-label); }
 .sum-grid__empty { color: var(--ink-2); text-align: center !important; }
 /* Alt satır: tablo kabının altına yapışır */
