@@ -42,6 +42,10 @@ export interface BudgetBookSpec {
   fx?: Partial<Record<'USD' | 'EUR' | 'GPB', number[]>>;
   /** "Ocak" başlığının sütunu (1 tabanlı, en az 3); gerçek dosyalarda iki dosyada farklıdır. Varsayılan 6. */
   fxColumn?: number;
+  /** "Ocak" başlığının satırı (1 tabanlı, varsayılan 1, en çok 50); üstteki satırlarda ilgisiz metin olur. */
+  fxRow?: number;
+  /** Veri sayfalarının sonuna eklenen, yalnız kenarlık/biçim taşıyan boş satır sayısı (exceljs rowCount'u şişirir). */
+  trailingStyled?: number;
   sheets: { name: string; rows: BudgetRowSpec[] }[];
   /** Ek sayfalar (ör. "AH Özet"); içlerinde başlık benzeri sentetik metin olur, veri sayfası değildir. */
   extraSheets?: string[];
@@ -65,15 +69,17 @@ export async function buildBudgetBook(spec: BudgetBookSpec): Promise<Buffer> {
   // Parametreler: ilk sütunlarda ilgisiz liste başlıkları, sağda "Ocak … Aralık"; "Ocak"ın solunda para birimi etiketleri.
   const par = wb.addWorksheet('Parametreler');
   const oc = spec.fxColumn ?? 6;
+  const hr = spec.fxRow ?? 1;
+  for (let i = 1; i < hr; i++) par.getRow(i).getCell(1).value = `Not ${i}`;
   const head: BudgetCell[] = Array.from({ length: oc - 1 + 12 }, () => null);
   head[0] = 'AH - Maliyet Merkezleri';
   head[1] = 'Para Birimleri';
   MONTH_NAMES.forEach((m, i) => { head[oc - 1 + i] = m; });
-  par.addRow(head);
+  head.forEach((v, i) => { if (v !== null) par.getRow(hr).getCell(i + 1).value = v; });
   const filler = ['Örnek A', 'TL', 'Örnek B', 'EUR ', 'Örnek C'];
-  filler.forEach((v, i) => { par.getRow(i + 2).getCell(1).value = v; });
-  par.getRow(2).getCell(oc - 1).value = 'Liste notu'; // kur etiketi olmayan, ilgisiz değer
-  let r = 3;
+  filler.forEach((v, i) => { par.getRow(hr + i + 1).getCell(1).value = v; });
+  par.getRow(hr + 1).getCell(oc - 1).value = 'Liste notu'; // kur etiketi olmayan, ilgisiz değer
+  let r = hr + 2;
   for (const cur of ['USD', 'EUR', 'GPB'] as const) {
     const rates = spec.fx?.[cur];
     if (!rates) continue;
@@ -107,6 +113,11 @@ export async function buildBudgetBook(spec: BudgetBookSpec): Promise<Buffer> {
         ...orig, yearEnd(orig),
         ...tl, yearEnd(tl),
       ]);
+    }
+    for (let i = 0; i < (spec.trailingStyled ?? 0); i++) {
+      const rr = ws.getRow(sh.rows.length + 3 + i);
+      rr.getCell(1).border = { bottom: { style: 'thin' } };
+      rr.getCell(2).border = { bottom: { style: 'thin' } };
     }
   }
 

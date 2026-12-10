@@ -7,8 +7,8 @@ import { AppError } from '../errors.ts';
 import { cellScalar, normKey, toText, type Scalar } from '../excel/parse.ts';
 import { assertSafeXlsx } from '../excel/zip.ts';
 
-export interface BudgetSkipped { sheet: string; row: number; reason: 'negative' | 'unknownCurrency' | 'noFx' }
-export interface BudgetWarning { sheet: string; row: number; code: 'capexMarkedOpex' | 'formulaNoResult' }
+export interface BudgetSkipped { sheet: string; row: number; reason: 'negative' | 'unknownCurrency' | 'noFx' | 'noName' }
+export interface BudgetWarning { sheet: string; row: number; code: 'capexMarkedOpex' | 'formulaNoResult' | 'notANumber' }
 
 export interface ParsedBudget {
   kind: BudgetKind;
@@ -95,18 +95,31 @@ function cellText(v: ExcelJS.CellValue): { text: string; noResult: boolean } {
   return { text: toText(s) ?? '', noResult: false };
 }
 
-/** Fiyat/adet hücresi: sayı → sayı; boş → 0; sonuçsuz formül, hata, sonlu olmayan sayı ya da sayı olmayan metin → 0 + `noResult`. */
-function cellNumber(v: ExcelJS.CellValue): { n: number; noResult: boolean } {
-  const s: Scalar | undefined = cellScalar(v);
-  if (s === null) return { n: 0, noResult: false };
-  if (typeof s === 'number') return Number.isFinite(s) ? { n: s, noResult: false } : { n: 0, noResult: true };
+/** tr-TR sayı metni: "12,5", "1.250", "1.250,50". "12.5" gibi belirsiz biçimler kabul edilmez. */
+const TR_NUMBER = /^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/;
+
+/**
+ * Fiyat/adet hücresi: sayı → sayı; boş → 0; sonuçsuz formül/hata → 0 + `formula`;
+ * sonlu olmayan sayı ya da tr-TR biçiminde olmayan metin → 0 + `notNumber`.
+ */
+function cellNumber(raw: ExcelJS.CellValue): { n: number; formula: boolean; notNumber: boolean } {
+  const s: Scalar | undefined = cellScalar(raw);
+  const ok = (n: number) => ({ n, formula: false, notNumber: false });
+  if (s === undefined) return { n: 0, formula: true, notNumber: false };
+  if (s === null) return ok(0);
+  if (typeof s === 'number') return Number.isFinite(s) ? ok(s) : { n: 0, formula: false, notNumber: true };
   if (typeof s === 'string') {
     const t = s.trim();
-    if (t === '') return { n: 0, noResult: false };
-    if (/^-?\d+(?:[.,]\d+)?$/.test(t)) return { n: Number(t.replace(',', '.')), noResult: false };
+    if (t === '') return ok(0);
+    if (TR_NUMBER.test(t)) return ok(Number(t.replace(/\./g, '').replace(',', '.')));
   }
-  return { n: 0, noResult: true };
+  return { n: 0, formula: false, notNumber: true };
 }
+
+const isEmptyCell = (v: ExcelJS.CellValue): boolean => {
+  const s = cellScalar(v);
+  return s === null || (typeof s === 'string' && s.trim() === '');
+};
 
 /** Excel TL hücresi → kuruş; boş, sonuçsuz formül, hata ya da sayı olmayan → null. */
 function cellKurus(v: ExcelJS.CellValue): number | null {
@@ -124,14 +137,16 @@ function readFx(ws: ExcelJS.Worksheet | undefined): { found: boolean; fx: FxTabl
   const fx: FxTable = { TRY: Array.from({ length: MONTHS }, () => 1_000_000), USD: zeros(), EUR: zeros(), GBP: zeros() };
   if (!ws) return { found: false, fx };
   let ocak = 0;
-  const head = ws.getRow(1);
-  for (let c = 1; c <= ws.columnCount; c++) {
-    const { text } = cellText(head.getCell(c).value);
-    if (normKey(text) === 'ocak') { ocak = c; break; }
+  let ocakRow = 0;
+  const maxRow = Math.min(50, ws.rowCount);
+  find: for (let r = 1; r <= maxRow; r++) {
+    for (let c = 1; c <= ws.columnCount; c++) {
+      if (normKey(cellText(ws.getRow(r).getCell(c).value).text) === 'ocak') { ocak = c; ocakRow = r; break find; }
+    }
   }
   if (ocak < 2) return { found: false, fx };
   const seen = new Set<Currency>();
-  for (let r = 2; r <= ws.rowCount; r++) {
+  for (let r = ocakRow + 1; r <= ws.rowCount; r++) {
     const row = ws.getRow(r);
     const label = normKey(cellText(row.getCell(ocak - 1).value).text);
     const cur: Currency | null = label === 'usd' ? 'USD' : label === 'eur' ? 'EUR' : label === 'gbp' || label === 'gpb' ? 'GBP' : null;
@@ -234,26 +249,44 @@ export async function parseBudgetWorkbook(buf: Buffer): Promise<ParsedBudget> {
         return t.text;
       };
 
-      const name = text(kind === 'opex' ? H.opexName : H.capexName);
-      // Şablon/başlık tekrarı: ad boş ya da herhangi bir açıklayıcı hücre kendi sütun başlığıyla aynı.
-      let template = name === '';
-      if (!template) {
-        for (const h of lay.descHeaders) {
-          const t = cellText(row.getCell(h.col).value).text;
-          if (t !== '' && normKey(t) === h.key) { template = true; break; }
+      // Tamamen boş satır (biçimli ama değersiz; yalnız formüllü açıklayıcı/tutar hücreleri sayılmaz): hiç değerlendirilmez.
+      const isFormula = (v: ExcelJS.CellValue): boolean => v !== null && typeof v === 'object' && ('formula' in v || 'sharedFormula' in v);
+      let blank = true;
+      for (const h of lay.descHeaders) {
+        const v = row.getCell(h.col).value;
+        if (!isFormula(v) && !isEmptyCell(v)) { blank = false; break; }
+      }
+      if (blank) {
+        for (let i = 0; i < MONTHS && blank; i++) {
+          if (!isEmptyCell(row.getCell(lay.price + i).value) || !isEmptyCell(row.getCell(lay.qty + i).value)) blank = false;
         }
       }
-      if (template) { skippedTemplate++; continue; }
+      if (blank) continue;
 
+      const name = text(kind === 'opex' ? H.opexName : H.capexName);
       const price: number[] = [];
       const qty: number[] = [];
+      let notNumber = false;
+      let hasAmount = false;
       for (let i = 0; i < MONTHS; i++) {
         const p = cellNumber(row.getCell(lay.price + i).value);
         const q = cellNumber(row.getCell(lay.qty + i).value);
-        if (p.noResult || q.noResult) noResult = true;
+        if (p.formula || q.formula) noResult = true;
+        if (p.notNumber || q.notNumber) notNumber = true;
+        if (p.n !== 0 || q.n !== 0 || p.formula || q.formula || p.notNumber || q.notNumber) hasAmount = true;
         price.push(p.n);
         qty.push(q.n);
       }
+      // Şablon/başlık tekrarı: açıklayıcı hücre kendi sütun başlığıyla aynı; ya da ad boş ve tutar yok.
+      let template = false;
+      for (const h of lay.descHeaders) {
+        const t = cellText(row.getCell(h.col).value).text;
+        if (t !== '' && normKey(t) === h.key) { template = true; break; }
+      }
+      if (!template && name === '' && !hasAmount) template = true;
+      if (template) { skippedTemplate++; continue; }
+      if (name === '') { skipped.push({ sheet: info.name, row: r, reason: 'noName' }); continue; }
+
       let tl: number[] | null = null;
       if (lay.tl !== null) {
         const cells = Array.from({ length: MONTHS }, (_, i) => cellKurus(row.getCell(lay.tl! + i).value));
@@ -286,10 +319,10 @@ export async function parseBudgetWorkbook(buf: Buffer): Promise<ParsedBudget> {
         if (who !== '') details['Talep Eden'] = who;
       }
 
-      if (noResult) warnings.push({ sheet: info.name, row: r, code: 'formulaNoResult' });
-      if (kind === 'opex' && runGrow !== null && /capex\s*$/.test(normKey(runGrow))) {
-        warnings.push({ sheet: info.name, row: r, code: 'capexMarkedOpex' });
-      }
+      const pending: BudgetWarning['code'][] = [];
+      if (noResult) pending.push('formulaNoResult');
+      if (notNumber) pending.push('notANumber');
+      if (kind === 'opex' && runGrow !== null && /capex\s*$/.test(normKey(runGrow))) pending.push('capexMarkedOpex');
 
       if (price.some((x) => x < 0) || qty.some((x) => x < 0)) {
         skipped.push({ sheet: info.name, row: r, reason: 'negative' });
@@ -308,6 +341,7 @@ export async function parseBudgetWorkbook(buf: Buffer): Promise<ParsedBudget> {
         }
       }
 
+      for (const code of pending) warnings.push({ sheet: info.name, row: r, code });
       rows.push({
         kind, sheet: info.name, row: r, prefix: info.prefix, sheetGroup: info.group, costCenter, name, tip1, tip2,
         vendor, priority: priority || null, runGrow, currency, price, qty, excelTry: tl, details,

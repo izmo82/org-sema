@@ -10,13 +10,25 @@ export function toCents(price: number, qty: number): number {
   return Math.round(Number((price * qty * 100).toPrecision(15)));
 }
 
+/** Para biriminin 12 aylık kurunun hepsi var mı (TRY her zaman; diğerleri yalnız 12 kur da > 0 ise). */
+export function hasRate(fx: FxTable, cur: Currency): boolean {
+  if (cur === 'TRY') return true;
+  const r = fx[cur];
+  return r.length === MONTHS && r.every((x) => x > 0);
+}
+
 export function annual(m: readonly number[]): number {
   return m.reduce((a, b) => a + b, 0);
 }
 
 function toTl(orig: readonly number[], currency: Currency, fx: FxTable): number[] {
   const rates = fx[currency];
-  return orig.map((o, i) => mulRate(o, rates[i]!));
+  return orig.map((o, i) => {
+    const rate = rates[i] ?? 0;
+    // Kur yok (sıfır nöbetçi): tutar sessizce 0 TL olmasın.
+    if (o !== 0 && rate <= 0) throw new Error('noFx');
+    return mulRate(o, rate);
+  });
 }
 
 /** Satırın hesaplanan aylık tutarı: orijinal para biriminde (sent) ve o ayın kuruyla TL (kuruş). */

@@ -2,7 +2,11 @@ export type BudgetKind = 'opex' | 'capex';
 export type Currency = 'TRY' | 'USD' | 'EUR' | 'GBP';
 /** 12 aylık dizi (uzunluk 12). */
 export type Months = readonly number[];
-/** Para birimi başına 12 aylık `rate_micro` (kur × 1.000.000); TRY her ay 1_000_000. */
+/**
+ * Para birimi başına 12 aylık `rate_micro` (kur × 1.000.000); TRY her ay 1_000_000.
+ * Nöbetçi: dosyada kuru olmayan para biriminin 12 değeri 0'dır (`hasRate` false); böyle bir kurla sıfırdan farklı tutar
+ * çevirmek `Error('noFx')` atar.
+ */
 export type FxTable = Record<Currency, number[]>;
 export type AmountSource = 'computed' | 'excel' | 'manual' | 'excluded';
 

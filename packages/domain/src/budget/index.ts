@@ -2,7 +2,7 @@ export type {
   BudgetKind, Currency, Months, FxTable, AmountSource, ManualAmount, SourceRow,
 } from './types.ts';
 export {
-  toCents, computeMonthly, manualMonthly, effectiveMonthly, discrepancy, sourceSignature, normalizeCurrency, annual,
+  toCents, computeMonthly, manualMonthly, hasRate, effectiveMonthly, discrepancy, sourceSignature, normalizeCurrency, annual,
 } from './amounts.ts';
 export type { BudgetItem, BudgetAllocation, BudgetSaving, ViewRow, HospitalFlow } from './view.ts';
 export { savingMonthly, viewRows, hospitalFlows } from './view.ts';

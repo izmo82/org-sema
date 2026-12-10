@@ -1,6 +1,7 @@
 // Bütçe Excel ayrıştırıcısı (veritabanısız). Dosyalar `buildBudgetBook` ile bellekte üretilir; tüm veri sentetiktir.
 import { describe, expect, it } from 'vitest';
 import { buildBudgetBook, type BudgetRowSpec } from '../../../tests/helpers/budgetXlsx.ts';
+import { hasRate } from '@os/domain';
 import { AppError } from '../errors.ts';
 import { parseBudgetWorkbook } from './parse.ts';
 
@@ -83,7 +84,7 @@ describe('parseBudgetWorkbook', () => {
         name: 'AH BT Bakım',
         rows: [
           opexRow(),
-          opexRow({ fields: { 'Bütçe Kalem Adı': '' } }),
+          opexRow({ fields: { 'Bütçe Kalem Adı': '' }, price: 0, qty: 0 }),
           opexRow({ fields: { 'Alt Kategori': 'Alt Kategori', 'Bütçe Kalem Adı': 'Başlık tekrarı' } }),
           opexRow({ fields: { 'Bütçe Kalem Adı': 'Kalem B' } }),
         ],
@@ -247,5 +248,62 @@ describe('parseBudgetWorkbook', () => {
 
   it('makro/zip olmayan dosya → invalidFile', async () => {
     await expect(parseBudgetWorkbook(Buffer.from('düz metin'))).rejects.toMatchObject({ status: 400, code: 'invalidFile' });
+  });
+
+  it('biçimli boş satırlar ve formül-only satırlar yok sayılır, sayılmaz; adsız ama tutarlı satır noName ile atlananlarda', async () => {
+    const buf = await buildBudgetBook({
+      kind: 'opex',
+      trailingStyled: 300,
+      sheets: [{
+        name: 'AH BT Bakım',
+        rows: [
+          opexRow(),
+          // yalnız formüllü hücreler (Ana Kategori, Tutar): boş satır
+          { fields: { 'Ana Kategori': { formula: 'B3', result: 'x' } }, tl: Array.from({ length: 12 }, () => ({ formula: 'A1', result: 0 })) },
+          opexRow({ fields: { 'Bütçe Kalem Adı': '' } }), // ad yok ama tutar var
+        ],
+      }],
+    });
+    const out = await parseBudgetWorkbook(buf);
+    expect(out.rows.map((r) => r.row)).toEqual([3]);
+    expect(out.skippedTemplate).toBe(0);
+    expect(out.skipped).toEqual([{ sheet: 'AH BT Bakım', row: 5, reason: 'noName' }]);
+  });
+
+  it('metin sayı yalnız tr-TR biçiminde: 1.250 → 1250, 1.250,50 → 1250.5, 12,5 → 12.5', async () => {
+    const out = await parseBudgetWorkbook(await opexBook([
+      opexRow({ price: ['1.250', '1.250,50', '12,5', '7', ...Array(8).fill(null)], qty: 1 }),
+    ]));
+    expect(out.rows[0]!.price.slice(0, 5)).toEqual([1250, 1250.5, 12.5, 7, 0]);
+    expect(out.warnings).toEqual([]);
+  });
+
+  it('metin sayı "12.5" ya da "abc" → 0 + notANumber (formulaNoResult değil)', async () => {
+    const out = await parseBudgetWorkbook(await opexBook([
+      opexRow({ price: ['12.5', 'abc', ...Array(10).fill(null)], qty: 1 }),
+    ]));
+    expect(out.rows[0]!.price.slice(0, 2)).toEqual([0, 0]);
+    expect(out.warnings).toEqual([{ sheet: 'AH BT Bakım', row: 3, code: 'notANumber' }]);
+  });
+
+  it('"Ocak" ilk 50 satırda herhangi bir satırda olabilir; etiketler altındaki satırlardan okunur', async () => {
+    const out = await parseBudgetWorkbook(await opexBook([opexRow({ currency: 'EUR' })], { fx: FX, fxRow: 7, fxColumn: 5 }));
+    expect(out.fx.EUR).toEqual(Array(12).fill(35_500_000));
+    expect(out.fx.USD[1]).toBe(30_250_000);
+    expect(out.rows).toHaveLength(1);
+  });
+
+  it('atlanan satırın uyarısı yazılmaz', async () => {
+    const out = await parseBudgetWorkbook(await opexBook([
+      opexRow({ price: [-1, ...Array(11).fill(1)], fields: { 'Ana Kategori': { formula: 'B3' } } }),
+    ]));
+    expect(out.skipped).toHaveLength(1);
+    expect(out.warnings).toEqual([]);
+  });
+
+  it('eksik kurlu para birimi hasRate false (nöbetçi sıfır)', async () => {
+    const out = await parseBudgetWorkbook(await opexBook([opexRow()], { fx: { USD: FX.USD } }));
+    expect(hasRate(out.fx, 'USD')).toBe(true);
+    expect(hasRate(out.fx, 'EUR')).toBe(false);
   });
 });
