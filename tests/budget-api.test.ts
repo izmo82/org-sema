@@ -322,6 +322,44 @@ describe('tutar kararı', () => {
     expect((await auditRows(db, 'budget.amount.set')).map((r) => r.detail)).toEqual([{ itemId: a.id, choice: 'exclude' }, { itemId: a.id, choice: 'restore' }]);
   });
 
+  it('tutar düşünce tutar tasarrufu yeni yıllığa kısılır; sıfırsa silinir; yüzde değişmez; exclude dokunmaz', async () => {
+    await seedBudget();
+    const a = await itemOf('Kalem A'); // computed yıllık 1.200.000
+    const amount = (body: object) => call('PUT', `/api/budget/items/${a.id}/amount`, body);
+    const saving = (body: object) => call('PUT', `/api/budget/items/${a.id}/saving`, body);
+    const manual = (annualOrig: number) => amount({ choice: 'manual', manual: { currency: 'TRY', annualOrig, month: 'even' } });
+    const lastDetail = async () => (await auditRows(db, 'budget.amount.set')).at(-1)!.detail;
+    // elle düşük tutar → kısılır
+    expect((await saving({ mode: 'amount', value: 1_000_000 })).statusCode).toBe(200);
+    expect((await manual(500_004)).statusCode).toBe(200);
+    expect((await itemOf('Kalem A')).saving).toEqual({ mode: 'amount', value: 500_004 });
+    expect(await lastDetail()).toEqual({ itemId: a.id, choice: 'manual', savingClamped: true });
+    // sınır içindeyse dokunulmaz ve işaret yok
+    expect((await saving({ mode: 'amount', value: 100_000 })).statusCode).toBe(200);
+    expect((await manual(600_000)).statusCode).toBe(200);
+    expect((await itemOf('Kalem A')).saving).toEqual({ mode: 'amount', value: 100_000 });
+    expect(await lastDetail()).toEqual({ itemId: a.id, choice: 'manual' });
+    // exclude dokunmaz; restore (computed 1.200.000) üstüne çıkmaz → önce yüksek elle tutar, sonra exclude, restore
+    expect((await manual(2_000_004)).statusCode).toBe(200);
+    expect((await saving({ mode: 'amount', value: 1_500_000 })).statusCode).toBe(200);
+    expect((await amount({ choice: 'exclude' })).statusCode).toBe(200);
+    expect((await itemOf('Kalem A')).saving).toEqual({ mode: 'amount', value: 1_500_000 });
+    expect(await lastDetail()).toEqual({ itemId: a.id, choice: 'exclude' });
+    expect((await amount({ choice: 'restore' })).statusCode).toBe(200);
+    expect((await itemOf('Kalem A')).saving).toEqual({ mode: 'amount', value: ANNUAL_A });
+    expect(await lastDetail()).toEqual({ itemId: a.id, choice: 'restore', savingClamped: true });
+    // yıllık 0 → satır silinir
+    expect((await manual(0)).statusCode).toBe(200);
+    expect((await itemOf('Kalem A')).saving).toBeNull();
+    expect(await lastDetail()).toEqual({ itemId: a.id, choice: 'manual', savingClamped: true });
+    // yüzde tasarruf etkilenmez
+    expect((await amount({ choice: 'computed' })).statusCode).toBe(200);
+    expect((await saving({ mode: 'percent', value: 2500 })).statusCode).toBe(200);
+    expect((await manual(1_200)).statusCode).toBe(200);
+    expect((await itemOf('Kalem A')).saving).toEqual({ mode: 'percent', value: 2500 });
+    expect(await lastDetail()).toEqual({ itemId: a.id, choice: 'manual' });
+  });
+
   it('excel seçeneği: Excel TL yoksa 409 noExcelAmount; varsa kararı kaydeder', async () => {
     await importBook(await book([row('Excelsiz', 1000, { tl: null }), row('Excelli', 1000, { tl: 1000 })]));
     const none = await itemOf('Excelsiz');

@@ -1117,3 +1117,4 @@ Yalnız yeni alanı (`rdBp`, `rdAnnual`) yansıtmak için; hiçbir eski beklenti
   `POST /items/bulk`, `PUT|DELETE /items/:id/allocation`, `PUT|DELETE /items/:id/saving`, `POST /:year/savings/clear`,
   `PUT /:year/vendors/alias`, `PUT /items/:id/amount`, `PUT /:year/settings`; rol `admin`). Neden: test uygulamadaki her
   `/api` ucunun envanteridir. Başka satır ya da doğrulama değişmedi; hiçbir doğrulama gevşetilmedi.
+- Toplu tasarruf (`POST /api/budget/items/bulk`) hataları 400 döner (kod `itemExcluded` ya da `savingTooLarge`); tekil tasarruf ucu (`PUT /items/:id/saving`) excluded kalemde 409 `itemExcluded` döner.

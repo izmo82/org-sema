@@ -473,7 +473,22 @@ export async function budgetRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
       await c.query(
         `update budget_items set amount_source = $2, monthly_try = $3, manual = $4, amount_decided_version_id = null where id = $1`,
         [id, source, monthly, manual === null ? null : JSON.stringify(manual)]);
-      await audit(c, { actorId: actor.id, action: 'budget.amount.set', resourceType: 'budget_item', resourceId: id, detail: { itemId: id, choice: body.choice } });
+      // Tutar düşünce mevcut tutar tasarrufu yeni yıllığı aşamaz: yıllık > 0 ise kısılır, 0 ise silinir. exclude dokunmaz
+      // (geri alınınca yeniden denetlenir); yüzde tasarruf etkilenmez. Tutar denetime yazılmaz, yalnız işaret.
+      let clamped = false;
+      if (source !== 'excluded') {
+        const newAnnual = annual(monthly);
+        const sv = (await c.query<{ value: string }>(`select value::text as value from budget_savings where item_id = $1 and mode = 'amount'`, [id])).rows[0];
+        if (sv && toBigint(sv.value) > newAnnual) {
+          clamped = true;
+          if (newAnnual > 0) await c.query(`update budget_savings set value = $2 where item_id = $1`, [id, newAnnual]);
+          else await c.query('delete from budget_savings where item_id = $1', [id]);
+        }
+      }
+      await audit(c, {
+        actorId: actor.id, action: 'budget.amount.set', resourceType: 'budget_item', resourceId: id,
+        detail: { itemId: id, choice: body.choice, ...(clamped ? { savingClamped: true } : {}) },
+      });
       return { id };
     });
   });
