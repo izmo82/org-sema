@@ -9,6 +9,7 @@ const ROUTES: [string, string][] = [
   ['/hastane-ozeti', 'Hastane özeti'],
   ['/hastaneler', 'Hastaneler'],
   ['/dagitim', 'Dağıtım'],
+  ['/butce', 'Bütçe'],
   ['/senaryolar', 'Senaryolar'],
   ['/senaryolar/karsilastir', 'Senaryo karşılaştırma'],
   ['/yonetim/parametreler', 'Parametreler'],

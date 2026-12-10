@@ -1123,3 +1123,49 @@ Yalnız yeni alanı (`rdBp`, `rdAnnual`) yansıtmak için; hiçbir eski beklenti
 - Toplu tasarruf (`POST /api/budget/items/bulk`) hataları 400 döner (kod `itemExcluded` ya da `savingTooLarge`); tekil tasarruf ucu (`PUT /items/:id/saving`) excluded kalemde 409 `itemExcluded` döner.
 - `web/src/components/nav.test.ts` (Task 8): `MAIN_NAV` beklenen dizisine `/butce` eklendi (`[..., '/dagitim', '/butce', '/senaryolar']`), `web/src/components/fullscreenModel.test.ts` (Task 8): `WORK_SCREENS` beklenen dizisine `/butce` eklendi. Neden: yeni ray girişi / tam ekran ekranı. Mevcut girişlerin yeri ve sırası değişmedi; iki test de aynı doğrulamayı yapar (testin adındaki "beş çalışma ekranı" sözü bırakıldı). `web/src/components/shellModel.test.ts`'e yalnız yeni bir `describe` eklendi (bütçe başlığı, antet ipucu); eski durumlara dokunulmadı.
 - Task 11 (dağıtım editörü, Dağıtım ve Tasarruf sekmeleri): eski test değişmedi. Doğrulanmamış: gerçek veritabanı ve gerçek dosyayla uçtan uca yürüyüş yapılmadı; ekranlar yalnız sentetik veriyle (fetch yaması, yazmalar saplandı) 5380'de gözle görüldü; `user` rolü ve dar ekran (telefon) gözle denetlenmedi.
+
+## Bütçe yönetimi (2026-12-10)
+
+**Ne yapıldı.** `/butce` ekranı (ray girişi, tam ekran çalışma ekranı), altı sekme: Pano, OPEX, CAPEX, Dağıtım, Tasarruf,
+"Yükleme ve sürümler". Yıl seçici (varsayılan 2027); süzgeçler URL'dedir (`sekme`, `hastane`, `kalem`, `tip1`, `firma`).
+Yönetici OPEX/CAPEX Excel dosyasını yükler, önizleme sorularını (hastane eşleme, tutar farkı: hesaplanan / Excel TL / elle /
+çıkar) cevaplar ve onaylar; onayda tek transaction içinde yeni sürüm yazılır. `user` her şeyi görür, hiçbir şey yazamaz.
+Uçlar: `POST /api/budget/import/preview`, `/import/:batchId/{answers,commit,discard}`; `GET /api/budget/:year`,
+`/:year/versions`, `/versions/:a/diff/:b`; `PATCH /items/:id`, `POST /items/bulk`, `PUT|DELETE /items/:id/allocation`,
+`PUT|DELETE /items/:id/saving`, `PUT /items/:id/amount`, `POST /:year/savings/clear`, `PUT /:year/vendors/alias`,
+`PUT /:year/settings`. Göç: `013_budget.sql` (yeni göçle birlikte geliştirme veritabanında çalıştırılmalıdır).
+
+**Çalıştırma.** Göçü uygulamak için: `NODE_ENV=development pnpm -s db:migrate`
+
+**Sayılar (2026-12-10).**
+- `pnpm test`: 98 dosya, 1467/1467 geçti. `pnpm typecheck`: temiz (sunucu, web, e2e).
+- `pnpm e2e` (tam, ilk koşu): 443 geçti, 149 atlandı, 4 başarısız (33 dk). Proje başına geçti/atlandı/başarısız:
+  chromium-1280 94/12/2, chromium-768-touch 86/4/0, chromium-375-touch 82/18/0, webkit-1280 80/14/1,
+  webkit-768-touch 83/6/1, firefox-1280 0/95/0 (atlandı, aşağıya bakın), reduced-motion 15/0/0, prod-dist 3/0/0.
+- İlk koşudaki 4 başarısızın 3'ü yeni `budget.spec.ts` içindeydi (kalem paneli açık kalıp sekme çubuğunu kapatıyordu;
+  testteki panel kapatma Esc yerine "Kapat" düğmesine çevrildi, uygulama hatası değil); 4.sü eski bilinen dalgalanma
+  (`move-dialog.spec.ts:101`, webkit-768-touch). Hepsi yeniden koşuda geçti; `budget.spec.ts` 7 test × 5 proje yeşil.
+- Yeni `e2e/budget.spec.ts` (7 test, sentetik veri; beklenen toplamlar girdiden hesaplanır) + `e2e/support/budget.ts`.
+
+**Değişen eski testler ve nedenleri.**
+- `web/src/components/nav.test.ts`: `MAIN_NAV` beklenen dizisine `/butce` eklendi (yeni ray girişi); mevcut sıra değişmedi.
+- `web/src/components/fullscreenModel.test.ts`: `WORK_SCREENS` dizisine `/butce` eklendi (yeni tam ekran ekranı).
+- `web/src/components/shellModel.test.ts`: yalnız yeni `describe` eklendi (bütçe başlığı, antet ipucu); eski durumlara dokunulmadı.
+- `e2e/title.spec.ts`: tabloya `['/butce','Bütçe']` satırı eklendi; mevcut satırlar aynı.
+- `e2e/a11y.spec.ts`: `LIVE` listesine `/butce` eklendi (yeni ekran erişilebilirlik taramasına girer).
+- `e2e/playwright.config.ts`: `CORE` listesine `budget.spec.ts` eklendi.
+- `tests/authz.test.ts`: rota envanteri `TABLE`'a bütçe uçlarının satırları eklendi (17 uç); hiçbir doğrulama gevşetilmedi.
+Hiçbir eski testin doğrulaması değiştirilmedi ya da zayıflatılmadı.
+
+**Doğrulanmamış (Bütçe).**
+- Firefox: bu makinede firefox-1280 projesi yoklamada çalışmıyor, tüm testler atlandı; Bütçe Firefox'ta koşulmadı.
+- Gerçek cihazlar (telefon, tablet) ve ekran okuyucular (VoiceOver, NVDA); yalnız Chromium/WebKit emülasyonu ve ARIA ağacı denetlendi.
+- 2028 yılı akışı (yıl seçici ile ikinci yıl): e2e yalnız 2027'yi yürür.
+- Zorlanmış renkler (forced-colors) görünümü gözle denetlenmedi.
+- Gerçek (özel) Excel dosyalarıyla yürüyüş bu işte yapılmadı; testler yalnız sentetik dosya kullanır.
+- Geliştirme sunucusu 5380 çalışırken e2e'nin Vite'ı kilit nedeniyle başlamaz (Vite 8 komut kilidi); bu işte elle
+  `vite --port 5390 --bypass-lock` + `E2E_REUSE=1` ile aşıldı. Kalıcı çözüm: `playwright.config.ts` web komutuna `--bypass-lock`.
+
+**GERÇEK YÜRÜYÜŞ:** (denetleyici dolduracak)
+
+**ENVANTER:** (denetleyici dolduracak)
