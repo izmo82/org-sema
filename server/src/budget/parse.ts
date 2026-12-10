@@ -173,29 +173,51 @@ interface Layout {
   price: number;
   qty: number;
   tl: number | null;
+  /** Sütun başlıklarının satırı (1 tabanlı); veri sonraki satırdan başlar. */
+  header: number;
 }
 
 const bad = (): AppError => new AppError(400, 'invalidFile');
 
+/** Başlık satırı ilk kaç satırda aranır. */
+const HEADER_SCAN_ROWS = 20;
+
 function layoutOf(ws: ExcelJS.Worksheet, kind: BudgetKind): Layout {
-  const r1 = ws.getRow(1);
-  const r2 = ws.getRow(2);
+  const cols = ws.columnCount;
+  const textAt = (r: number, c: number): string => cellText(ws.getRow(r).getCell(c).value).text;
+  /** Bir sütunun `row`'un üstündeki en yakın boş olmayan etiketi (yoksa ''), normalize. */
+  const groupOf = (row: number, c: number): string => {
+    for (let r = row - 1; r >= 1; r--) {
+      const t = textAt(r, c);
+      if (t !== '') return normKey(t);
+    }
+    return '';
+  };
+  const isBlockLabel = (g: string): boolean => g === BLOCK.price || g === BLOCK.qty || g === BLOCK.tl;
+
+  // Başlık satırı H: ilk 20 satırda, bir blok grup etiketinin altında "ocak" olan hücreyi taşıyan ilk satır.
+  let header = 0;
+  const maxScan = Math.min(HEADER_SCAN_ROWS, ws.rowCount);
+  for (let r = 2; r <= maxScan && header === 0; r++) {
+    for (let c = 1; c <= cols; c++) {
+      if (normKey(textAt(r, c)) === 'ocak' && isBlockLabel(groupOf(r, c))) { header = r; break; }
+    }
+  }
+  if (header === 0) throw bad();
+
   const blockStart: Record<string, number> = {};
   const inBlock = new Set<number>();
-  for (let c = 1; c <= ws.columnCount; c++) {
-    const g = normKey(cellText(r1.getCell(c).value).text);
-    const m = normKey(cellText(r2.getCell(c).value).text);
-    if (g !== '' && m === 'ocak' && (g === BLOCK.price || g === BLOCK.qty || g === BLOCK.tl) && blockStart[g] === undefined) {
-      blockStart[g] = c;
-    }
+  for (let c = 1; c <= cols; c++) {
+    const g = groupOf(header, c);
+    if (normKey(textAt(header, c)) === 'ocak' && isBlockLabel(g) && blockStart[g] === undefined) blockStart[g] = c;
   }
   for (const s of Object.values(blockStart)) for (let i = 0; i < MONTHS + 1; i++) inBlock.add(s + i);
   const desc = new Map<string, number>();
   const descHeaders: Layout['descHeaders'] = [];
-  for (let c = 1; c <= ws.columnCount; c++) {
-    // Açıklayıcı sütunlarda 1. satır boştur; aylık bloklarda (okunmayanlar dahil) grup etiketi vardır.
-    if (inBlock.has(c) || cellText(r1.getCell(c).value).text !== '') continue;
-    const label = cellText(r2.getCell(c).value).text;
+  for (let c = 1; c <= cols; c++) {
+    // Açıklayıcı sütunlarda başlığın üstünde etiket yoktur; aylık bloklarda (okunmayanlar dahil) grup etiketi vardır.
+    if (inBlock.has(c) || groupOf(header, c) !== '') continue;
+    const label = textAt(header, c);
     if (label === '') continue;
     const key = normKey(label);
     if (desc.has(key)) continue;
@@ -206,7 +228,7 @@ function layoutOf(ws: ExcelJS.Worksheet, kind: BudgetKind): Layout {
   const price = blockStart[BLOCK.price];
   const qty = blockStart[BLOCK.qty];
   if (price === undefined || qty === undefined) throw bad();
-  return { desc, descHeaders, price, qty, tl: blockStart[BLOCK.tl] ?? null };
+  return { desc, descHeaders, price, qty, tl: blockStart[BLOCK.tl] ?? null, header };
 }
 
 export async function parseBudgetWorkbook(buf: Buffer): Promise<ParsedBudget> {
@@ -242,7 +264,7 @@ export async function parseBudgetWorkbook(buf: Buffer): Promise<ParsedBudget> {
     const lay = layoutOf(ws, kind);
     const at = (row: ExcelJS.Row, key: string): ExcelJS.CellValue => row.getCell(lay.desc.get(key)!).value;
 
-    for (let r = 3; r <= ws.rowCount; r++) {
+    for (let r = lay.header + 1; r <= ws.rowCount; r++) {
       const row = ws.getRow(r);
       let noResult = false;
       const text = (key: string): string => {

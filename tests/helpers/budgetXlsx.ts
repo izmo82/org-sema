@@ -46,7 +46,8 @@ export interface BudgetBookSpec {
   fxRow?: number;
   /** Veri sayfalarının sonuna eklenen, yalnız kenarlık/biçim taşıyan boş satır sayısı (exceljs rowCount'u şişirir). */
   trailingStyled?: number;
-  sheets: { name: string; rows: BudgetRowSpec[] }[];
+  /** `blankRowBeforeHeader`: grup etiketleri (1. satır) ile sütun başlıkları arasında tamamen boş bir satır bırakır (veri 4. satırdan başlar). */
+  sheets: { name: string; rows: BudgetRowSpec[]; blankRowBeforeHeader?: boolean }[];
   /** Ek sayfalar (ör. "AH Özet"); içlerinde başlık benzeri sentetik metin olur, veri sayfası değildir. */
   extraSheets?: string[];
 }
@@ -98,6 +99,7 @@ export async function buildBudgetBook(spec: BudgetBookSpec): Promise<Buffer> {
       g1.push(label); g2.push('Yıl Sonu');
     }
     ws.addRow(g1);
+    if (sh.blankRowBeforeHeader) ws.addRow([]);
     ws.addRow(g2);
     for (const row of sh.rows) {
       const fields = { ...(row.fields ?? {}) };
@@ -115,7 +117,7 @@ export async function buildBudgetBook(spec: BudgetBookSpec): Promise<Buffer> {
       ]);
     }
     for (let i = 0; i < (spec.trailingStyled ?? 0); i++) {
-      const rr = ws.getRow(sh.rows.length + 3 + i);
+      const rr = ws.getRow(sh.rows.length + (sh.blankRowBeforeHeader ? 4 : 3) + i);
       rr.getCell(1).border = { bottom: { style: 'thin' } };
       rr.getCell(2).border = { bottom: { style: 'thin' } };
     }

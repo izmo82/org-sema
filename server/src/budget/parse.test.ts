@@ -34,6 +34,45 @@ const opexBook = (rows: BudgetRowSpec[], extra: Partial<Parameters<typeof buildB
   buildBudgetBook({ kind: 'opex', sheets: [{ name: 'AH BT Bakım', rows }], ...extra });
 
 describe('parseBudgetWorkbook', () => {
+  it('başlık satırı sayfaya göre bulunur: grup etiketleri ile başlıklar arasında boş satır olan sayfa da okunur', async () => {
+    const buf = await buildBudgetBook({
+      kind: 'opex',
+      sheets: [
+        { name: 'AH BT Bakım', rows: [opexRow({ fields: { 'Bütçe Kalem Adı': 'Düz A' }, price: 100, qty: 2 })] },
+        {
+          name: 'ATM BT Bakım',
+          blankRowBeforeHeader: true,
+          rows: [
+            opexRow({ fields: { 'Bütçe Kalem Adı': 'Boşluklu A' }, price: 50, qty: 3 }),
+            opexRow({ fields: { 'Bütçe Kalem Adı': 'Boşluklu B' }, price: 10, qty: 1 }),
+          ],
+        },
+      ],
+    });
+    const out = await parseBudgetWorkbook(buf);
+    expect(out.sheets).toBe(2);
+    expect(out.rows.map((r) => [r.sheet, r.row, r.name])).toEqual([
+      ['AH BT Bakım', 3, 'Düz A'],
+      ['ATM BT Bakım', 4, 'Boşluklu A'],
+      ['ATM BT Bakım', 5, 'Boşluklu B'],
+    ]);
+    expect(out.rows[1]!.price).toEqual(Array(12).fill(50));
+    expect(out.rows[1]!.qty).toEqual(Array(12).fill(3));
+    expect(out.rows[1]!.tip1).toBe('Yazılım');
+    expect(out.skippedTemplate).toBe(0);
+    expect(out.skipped).toEqual([]);
+  });
+
+  it('başlık satırı hiç bulunamazsa invalidFile', async () => {
+    const buf = await buildBudgetBook({ kind: 'opex', sheets: [{ name: 'AH BT Bakım', rows: [opexRow()] }] });
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(buf as unknown as ArrayBuffer);
+    wb.getWorksheet('AH BT Bakım')!.getRow(2).values = [];
+    const broken = Buffer.from(await wb.xlsx.writeBuffer());
+    await expect(parseBudgetWorkbook(broken)).rejects.toMatchObject({ code: 'invalidFile' });
+  });
+
   it('OPEX tanınır, kur tablosu GPB → GBP, TL kuru 1', async () => {
     const out = await parseBudgetWorkbook(await opexBook([opexRow()], { fx: FX }));
     expect(out.kind).toBe('opex');
