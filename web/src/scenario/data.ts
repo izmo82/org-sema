@@ -67,6 +67,8 @@ export interface Side {
   results: OpResult[];
   costs: CostMap | null;
   summary: Summary | null;
+  /** Maliyeti sıfırlanan (senaryoda çıkış) kişilerin özgün maliyeti; parametre yoksa null. */
+  zeroed: CostMap | null;
   paramsYear: number | null;
   raisePct: number;
 }
@@ -128,12 +130,13 @@ export function approveSummary(
 }
 
 export function withCosts(state: OrgState, results: OpResult[], params: PayrollParams | null, paramsYear: number | null, raisePct: number): Side {
-  if (!params) return { state, results, costs: null, summary: null, paramsYear, raisePct };
+  if (!params) return { state, results, costs: null, summary: null, zeroed: null, paramsYear, raisePct };
   try {
     const costs = costCache(state, params, raisePct || undefined);
-    return { state, results, costs, summary: summarize(state, costs, zeroedCosts(state, params, raisePct || undefined)), paramsYear, raisePct };
+    const zeroed = zeroedCosts(state, params, raisePct || undefined);
+    return { state, results, costs, summary: summarize(state, costs, zeroed), zeroed, paramsYear, raisePct };
   } catch {
     // tutar ya da kişi bilgisi hata metnine/günlüğe yazılmaz
-    return { state, results, costs: null, summary: null, paramsYear, raisePct };
+    return { state, results, costs: null, summary: null, zeroed: null, paramsYear, raisePct };
   }
 }

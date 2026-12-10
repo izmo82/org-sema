@@ -26,4 +26,17 @@ describe('rdHeadline', () => {
     expect(rdHeadline(summarize(orgOf([0, 0]), costsOf({ p0: 100, p1: 100 })))).toBeNull();
     expect(rdHeadline(summarize(orgOf([]), costsOf({})))).toBeNull();
   });
+  it('maliyeti sıfırlanan kişi (rdBp > 0) kişi-yıl, pay ve ARGE maliyetinden düşer; çalışan sayısından da', () => {
+    const org = orgOf([4000, 2500, 0]);
+    org.people[0] = { ...org.people[0]!, costZeroed: true };
+    const costs = costsOf({ p0: 0, p1: 2_000_000, p2: 3_000_000 });
+    const s = summarize(org, costs, costsOf({ p0: 1_000_000 }));
+    // p0 sıfırlandı: kalan 2 kişi, yalnız p1 (2500 bp)
+    expect(rdHeadline(s)).toEqual({ shareBp: 1250, fteBp: 2500, annual: 500_000 });
+  });
+  it("yalnız ARGE'li kişi sıfırlanmışsa cümle yok (null)", () => {
+    const org = orgOf([4000, 0]);
+    org.people[0] = { ...org.people[0]!, costZeroed: true };
+    expect(rdHeadline(summarize(org, costsOf({ p0: 0, p1: 100 }), costsOf({ p0: 1_000_000 })))).toBeNull();
+  });
 });

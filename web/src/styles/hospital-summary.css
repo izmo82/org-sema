@@ -144,3 +144,18 @@
 @media (forced-colors: active) {
   .sum-head[aria-pressed='true'], .sum-cell__btn[aria-pressed='true'] { outline: 2px solid Highlight; }
 }
+
+/* Maliyeti sıfırla (senaryoda çıkış): rozet, özgün tutar notu, kutu. Kutu maliyet hücresinde (yapışkan kişi sütunu genişlemez). */
+.costzero-badge {
+  display: inline-block; align-self: start; width: fit-content; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 0 6px; border: 1px solid color-mix(in srgb, var(--bordo) 40%, var(--surface)); border-radius: var(--r-round);
+  background: var(--bordo-tint); color: var(--bordo); font-size: 11px; font-weight: var(--fw-label); line-height: 1.25rem;
+}
+.costzero-was { display: block; color: var(--ink-2); font-size: var(--fs-xs); font-weight: var(--fw-text); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.check.costzero-box { min-height: 1.75rem; gap: var(--s-1); font-size: var(--fs-xs); font-weight: var(--fw-text); white-space: nowrap; }
+.sum-grid__cost .costzero-box { justify-content: flex-end; }
+.sum-matrix__sub { display: block; color: var(--ink-2); font-size: var(--fs-xs); font-weight: var(--fw-text); }
+.sum-matrix tfoot > tr.sum-matrix__zeroed > * { border-top: 1px solid var(--line); color: var(--ink-2); font-weight: var(--fw-text); }
+@media (forced-colors: active) {
+  .costzero-badge { border-color: CanvasText; color: CanvasText; background: Canvas; }
+}

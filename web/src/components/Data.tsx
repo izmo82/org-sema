@@ -40,9 +40,9 @@ export function Select({ className, children, ...rest }: SelectHTMLAttributes<HT
 }
 
 /** Onay kutusu: etiket tıklanabilir, en az 40 px dokunma alanı. */
-export function Checkbox({ label, ...rest }: { label: ReactNode } & Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
+export function Checkbox({ label, className, ...rest }: { label: ReactNode } & Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>) {
   return (
-    <label className="check">
+    <label className={className ? `check ${className}` : 'check'}>
       <input type="checkbox" {...rest} />
       <span>{label}</span>
     </label>

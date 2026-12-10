@@ -4,7 +4,7 @@
 // aynı (parametre bandı, senaryo seçici, fark şeridi, değişiklik listesi, onay/arşiv). Tutarlar kuruş tamsayıdan fmt ile;
 // hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz. Başlığın altında CEO cümlesi (ARGE payı; `rdHeadline`): gösterilen
 // tarafın özetinden (senaryo açıksa senaryonun); ARGE girilmemişse ya da maliyet yoksa çizilmez.
-import { applyOps, rdHeadline, type EffortShare, type Id, type ScenarioOp } from '@os/domain';
+import { applyOps, rdHeadline, type EffortShare, type Id, type Person, type ScenarioOp } from '@os/domain';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useReducedMotion } from 'motion/react';
 import { Link, useLocation, useNavigate } from 'react-router';
@@ -21,6 +21,7 @@ import { t } from '../i18n/tr.ts';
 import { useSession } from '../session.tsx';
 import { ChangeList } from '../scenario/ChangeList.tsx';
 import { closedNotice } from '../scenario/closedNotice.ts';
+import { useCostZeroToggle } from '../scenario/CostZero.tsx';
 import { paramsForYear } from '../scenario/data.ts';
 import { DiffStrip } from '../scenario/DiffStrip.tsx';
 import { ScenarioSwitcher, useScenarioPhoneCommands } from '../scenario/ScenarioBar.tsx';
@@ -72,7 +73,7 @@ function SummaryScreen() {
   const picked = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows) : null), [paramsRows]);
   const scenarioParams = scenario ? paramsForYear(paramsRows, scenario.paramsYear) : null;
   const headline = useMemo(() => (shown?.summary ? rdHeadline(shown.summary) : null), [shown]);
-  const matrix = useMemo(() => (state ? buildOverview(state, shown?.costs ?? null) : null), [state, shown]);
+  const matrix = useMemo(() => (state ? buildOverview(state, shown?.costs ?? null, shown?.zeroed ?? null) : null), [state, shown]);
   const liveMatrix = useMemo(
     () => (scenario && liveBase ? buildOverview(liveBase.state, liveBase.costs) : null),
     [scenario, liveBase],
@@ -105,6 +106,11 @@ function SummaryScreen() {
     });
   }, [view, sc, announce]);
   const onEffort = useCallback((personId: Id, effort: EffortShare[]) => sc.addOp({ kind: 'setEffort', personId, effort }), [sc]);
+  const toggleCostZero = useCostZeroToggle();
+  const onCostZero = useCallback((p: Person, on: boolean) => {
+    const name = `${p.firstName} ${p.lastName}`;
+    void toggleCostZero(p, on).then((ok) => { if (ok) announce(t(on ? 'costZero.on' : 'costZero.off', { name })); });
+  }, [toggleCostZero, announce]);
   const activePeople = useMemo(() => state?.people.filter((p) => p.active).length ?? 0, [state]);
 
   const approve = async () => {
@@ -235,12 +241,14 @@ function SummaryScreen() {
                 live={scenario ? liveBase?.state : undefined}
                 costs={shown?.costs ?? null}
                 liveCosts={scenario ? liveBase?.costs ?? null : null}
+                zeroed={shown?.zeroed ?? null}
                 hospitals={matrix.hospitals}
                 query={query}
                 onQuery={setQuery}
                 editable={editable}
                 onPayroll={onPayroll}
                 onEffort={onEffort}
+                onCostZero={onCostZero}
               />
             </section>
           </div>

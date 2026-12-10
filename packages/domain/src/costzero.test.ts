@@ -4,7 +4,8 @@ import { P } from '../../cost/src/fixtures.ts';
 import { costPeople, zeroedCosts } from './costs.ts';
 import { makeOrg } from './fixtures.ts';
 import { applyOps, finalizeForApproval } from './ops.ts';
-import { summarize } from './rollup.ts';
+import { rdHeadline } from './rd.ts';
+import { rdAnnualOf, summarize } from './rollup.ts';
 import { opBodySchema, storedOpBodySchema } from './types.ts';
 import type { OpBody, OrgState, Person, ScenarioOp } from './types.ts';
 
@@ -83,6 +84,26 @@ describe('summarize sıfırlanan', () => {
     expect(s.zeroedByHospital.get('h2')).toBe(orig - Math.round(orig * 0.6));
     expect(s.total.annual).toBe(summarize(makeOrg(), costPeople(makeOrg(), P)).total.annual - orig);
     expect(s.total.rdAnnual).toBe(0);
+  });
+
+  it('ARGE payı da 0: rdBp > 0 olan bayraklı kişi kişi-yıl, pay ve ARGE maliyetinden düşer', () => {
+    const base = structuredClone(makeOrg()) as OrgState;
+    for (const id of ['p3', 'p8']) base.people.find((p) => p.id === id)!.rdBp = 5000;
+    const before = summarize(base, costPeople(base, P));
+    expect(before.total.rdBp).toBe(10000);
+    const { state } = run([zero('p3')], base);
+    const costs = costPeople(state, P);
+    const s = summarize(state, costs, zeroedCosts(state, P));
+    expect(s.total.rdBp).toBe(5000);
+    expect(s.zeroedCount).toBe(1);
+    expect(s.total.rdAnnual).toBe(rdAnnualOf(costs.get('p8')!.annual, 5000));
+    expect(s.byDepartment.get('d1')!.rdBp).toBe(0);
+    expect(s.byDepartment.get('d2')!.rdBp).toBe(5000);
+    const head = rdHeadline(s)!;
+    expect(head.fteBp).toBe(5000);
+    expect(head.annual).toBe(s.total.rdAnnual);
+    // pay: ARGE'si olan kalan kişi başına değil, bayraklı hariç çalışan sayısına göre
+    expect(head.shareBp).toBe(Math.round(5000 / (s.total.headcount - 1)));
   });
 
   it('üçüncü argüman yoksa boş harita ve 0; mevcut alanlar aynı', () => {

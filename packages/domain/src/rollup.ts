@@ -22,6 +22,8 @@ export interface Summary {
   /** Maliyeti sıfırlanan kişilerin özgün tutarı, efor payıyla hastaneye bölünmüş (toplamlara dahil değil). */
   zeroedByHospital: Map<Id, number>;
   zeroedTotal: number;
+  /** Maliyeti sıfırlanan (senaryoda çıkış) etkin kişi sayısı; kişi sayımlarına dahil kalırlar, ARGE paylarına değil. */
+  zeroedCount: number;
 }
 
 /** Hastane sırası (state.hospitals); bilinmeyen hastane sona. */
@@ -52,8 +54,10 @@ function rollupOf(s: OrgState, costs: CostMap, people: Person[], splits: Map<Id,
   for (const p of people) {
     const cost = costs.get(p.id)!.annual;
     annual += cost;
-    rdBp += p.rdBp;
-    rdAnnual += rdAnnualOf(cost, p.rdBp);
+    // Senaryoda çıkış (maliyeti sıfırlanan): ARGE payı da 0 (kişi-yıl ve pay hesabına girmez)
+    const rd = p.costZeroed ? 0 : p.rdBp;
+    rdBp += rd;
+    rdAnnual += rdAnnualOf(cost, rd);
     for (const part of splits.get(p.id)!) perHospital.set(part.hospitalId, (perHospital.get(part.hospitalId) ?? 0) + part.annual);
   }
   const rows = [...perHospital.entries()]
@@ -96,11 +100,13 @@ export function summarize(s: OrgState, costs: CostMap, zeroed?: CostMap): Summar
 
   const zeroedByHospital = new Map<Id, number>();
   let zeroedTotal = 0;
+  let zeroedCount = 0;
   if (zeroed) {
     for (const p of s.people) {
       const z = zeroed.get(p.id);
       if (!p.active || !p.costZeroed || !z) continue;
       zeroedTotal += z.annual;
+      zeroedCount += 1;
       for (const part of effortSplit(s, p, z.annual)) zeroedByHospital.set(part.hospitalId, (zeroedByHospital.get(part.hospitalId) ?? 0) + part.annual);
     }
   }
@@ -113,5 +119,6 @@ export function summarize(s: OrgState, costs: CostMap, zeroed?: CostMap): Summar
     byEffortHospital,
     zeroedByHospital,
     zeroedTotal,
+    zeroedCount,
   };
 }

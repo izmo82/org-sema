@@ -1,4 +1,4 @@
-import { applyOps, costPeople, summarize, type OrgState } from '@os/domain';
+import { applyOps, costPeople, summarize, zeroedCosts, type OrgState } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import { largeOrg, smallOrg } from '../chart/testFixtures.ts';
 import { buildOverview, cellKey, matchesPick, overviewDelta } from './overview.ts';
@@ -115,5 +115,45 @@ describe('matchesPick', () => {
     expect(matchesPick(p('p8'), { kind: 'col', servedId: 'h1' })).toBe(true);
     expect(matchesPick(p('p6'), { kind: 'col', servedId: 'h1' })).toBe(false);
     expect(matchesPick(p('p6'), null)).toBe(true);
+  });
+});
+
+describe('buildOverview: sıfırlanan maliyet (senaryoda çıkış)', () => {
+  const flagged = (ids: string[]) => {
+    const s = smallOrg();
+    for (const id of ids) s.people.find((p) => p.id === id)!.costZeroed = true;
+    return s;
+  };
+  it('bayraklı kişi yoksa ya da zeroed verilmediyse null (satır gösterilmez)', () => {
+    const s = smallOrg();
+    expect(buildOverview(s, costPeople(s, TEST_PARAMS)).zeroed).toBeNull();
+    expect(buildOverview(s, costPeople(s, TEST_PARAMS), zeroedCosts(s, TEST_PARAMS)).zeroed).toBeNull();
+    expect(buildOverview(s, null).zeroed).toBeNull();
+  });
+  it('hastane başına tutar efor bölüşümüyle, toplam ve kişi sayısı; summarize ile birebir', () => {
+    const s = flagged(['p8', 'p3']); // p8: h1 %60 / h2 %40
+    const costs = costPeople(s, TEST_PARAMS);
+    const z = zeroedCosts(s, TEST_PARAMS);
+    const sum = summarize(s, costs, z);
+    const m = buildOverview(s, costs, z);
+    expect(m.zeroed).not.toBeNull();
+    expect(m.zeroed!.people).toBe(2);
+    expect(m.zeroed!.total).toBe(sum.zeroedTotal);
+    for (const h of s.hospitals) expect(m.zeroed!.byHospital.get(h.id) ?? 0).toBe(sum.zeroedByHospital.get(h.id) ?? 0);
+    expect([...m.zeroed!.byHospital.values()].reduce((a, b) => a + b, 0)).toBe(m.zeroed!.total);
+  });
+  it('toplamlara sıfırlanan girmez; kişi sayıları aynı kalır (kişi onaya dek çalışıyor)', () => {
+    const base = smallOrg();
+    const b = buildOverview(base, costPeople(base, TEST_PARAMS));
+    const s = flagged(['p3']);
+    const m = buildOverview(s, costPeople(s, TEST_PARAMS), zeroedCosts(s, TEST_PARAMS));
+    expect(m.total.people).toBe(b.total.people);
+    expect(m.total.annual).toBe(b.total.annual! - m.zeroed!.total);
+    expect(m.row.get('h1')!.people).toBe(b.row.get('h1')!.people);
+  });
+  it('aktif olmayan bayraklı kişi sayılmaz', () => {
+    const s = flagged(['p3']);
+    s.people.find((p) => p.id === 'p3')!.active = false;
+    expect(buildOverview(s, costPeople(s, TEST_PARAMS), zeroedCosts(s, TEST_PARAMS)).zeroed).toBeNull();
   });
 });

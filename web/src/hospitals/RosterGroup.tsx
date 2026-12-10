@@ -2,10 +2,12 @@
 // Senaryo + yönetici (canEdit) iken satır ve birim başlığı sürüklenebilir (dnd-kit; DragBind şemayla ortak), odaklanır
 // (Boşluk kaldırır) ve "Başka hastaneye taşı…" / "Eforu düzenle…" işlemleri olan küçük menü taşır. Salt okunur
 // görünümde (canlı yapı ya da kullanıcı rolü) tutamak, odak durağı ve menü yoktur.
+// Maliyeti sıfırla (senaryoda çıkış): bayraklı kişide "Çıkış (senaryo)" rozeti ve özgün tutar notu (maliyet 0); yönetici + açık
+// senaryoda (canEdit) satırda onay kutusu. Kullanıcı rolü rozeti görür, kutu yok.
 // Satırlar Motion `layout="position"`: taşıma sonrası sütundaki kardeşler yeni yerlerine yayla kayar.
 // Pano çizildikten sonra doğan içerik (açılan grubun listesi, taşınıp gelen satır ya da grup) yüksekliği 0'dan açılarak
 // ve solukluktan belirerek girer (entry.ts): kardeşler onunla birlikte itilir, hiçbir an yazı yazının üstüne binmez.
-import type { Hospital, Id } from '@os/domain';
+import type { CostMap, Hospital, Id, Person } from '@os/domain';
 import { motion, type Transition } from 'motion/react';
 import { memo, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { Avatar, type DeptTone } from '../components/Avatar.tsx';
@@ -13,6 +15,7 @@ import { Icon } from '../components/Icon.tsx';
 import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { DragBind } from '../chart/ChartNode.tsx';
 import { fmt } from '../format.ts';
+import { CostZeroBadge, CostZeroBox, CostZeroWas } from '../scenario/CostZero.tsx';
 import { t } from '../i18n/tr.ts';
 import type { ListGroup, ListRow } from '../listModel.ts';
 import { customEffort } from './board.ts';
@@ -40,6 +43,10 @@ export interface RosterCtx {
   entering: () => boolean;
   onMove: (src: HospitalDrag) => void;
   onEffort: (personId: Id) => void;
+  /** Bayraklı kişilerin özgün maliyeti ("sıfırlandı" notu); canlıda ve parametre yokken null. */
+  zeroed: CostMap | null;
+  /** "Maliyeti sıfırla" kutusu; yalnız canEdit iken verilir. */
+  onCostZero?: (person: Person, on: boolean) => void;
 }
 
 const money = (v: number | null) => (v === null ? t('fmt.empty') : fmt.money(v));
@@ -183,12 +190,13 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging, enter }: { row: 
   const livePay = ctx.livePayroll?.get(p.id);
   const moved = livePay !== undefined && livePay !== p.payrollHospitalId;
   const kept = ctx.kept.has(p.id);
+  const zeroedAnnual = p.costZeroed ? ctx.zeroed?.get(p.id)?.annual : undefined;
   const shares = row.served.map((s) => `${s.name} ${fmt.pct(s.bp)}`).join(', ');
   const items: MenuItem[] = [
     moveItem(ctx, { kind: 'person', id: p.id }),
     { key: 'effort', label: t('hospitals.effortAction'), icon: 'sliders', onSelect: () => ctx.onEffort(p.id) },
   ];
-  const label = [t('hospitals.rowLabel', { name: full, title: p.title }), money(row.annual), custom ? t('hospitals.effortShares', { list: shares }) : '', moved ? t('diff.tag.moved') : '', kept ? t('hospitals.effortKept') : '']
+  const label = [t('hospitals.rowLabel', { name: full, title: p.title }), money(row.annual), custom ? t('hospitals.effortShares', { list: shares }) : '', moved ? t('diff.tag.moved') : '', kept ? t('hospitals.effortKept') : '', p.costZeroed ? t('costZero.badge') : '']
     .filter(Boolean).join('. ');
 
   return (
@@ -215,7 +223,7 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging, enter }: { row: 
           <span className="roster-row__cost num" title={t('fmt.annualCost')}>{money(row.annual)}</span>
         </span>
         <span className="roster-row__sub">{p.title}</span>
-        {(custom || moved || kept) && (
+        {(custom || moved || kept || p.costZeroed) && (
           <span className="roster-row__meta">
             {custom && (
               <span className="roster-row__effort" title={t('hospitals.effortShares', { list: shares })}>
@@ -227,6 +235,8 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging, enter }: { row: 
                 ))}
               </span>
             )}
+            {p.costZeroed && <CostZeroBadge />}
+            {zeroedAnnual !== undefined && <CostZeroWas annual={zeroedAnnual} />}
             {moved && <span className="roster-badge roster-badge--moved">{t('diff.tag.moved')}</span>}
             {kept && (
               <button
@@ -244,6 +254,7 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging, enter }: { row: 
             )}
           </span>
         )}
+        {ctx.canEdit && ctx.onCostZero && <CostZeroBox name={full} checked={Boolean(p.costZeroed)} onChange={(on) => ctx.onCostZero!(p, on)} />}
         {kept && <p id={explainId} className="roster-row__explain" hidden={!explain}>{t('opWarn.effortKept')}</p>}
       </div>
       {ctx.canEdit && (

@@ -151,4 +151,13 @@ describe('scenarioSide / approveSummary: maliyeti sıfırla', () => {
     expect(a.applied.headcount.diff).toBe(-1);
     expect(a.applied.total.diff).toBe(-side.zeroedTotal);
   });
+  it('Side.zeroed: yalnız bayraklı kişilerin özgün tutarı (ekranda "sıfırlandı" notu); bayrak yoksa boş', () => {
+    const { live, o, p } = flagged();
+    const side = scenarioSide(live, rows, meta, o);
+    expect(side.costs!.get(p.id)!.annual).toBe(0);
+    expect(side.zeroed!.size).toBe(1);
+    expect(side.zeroed!.get(p.id)!.annual).toBe(side.summary!.zeroedTotal);
+    expect(liveSide(live, rows).zeroed!.size).toBe(0);
+    expect(liveSide(live, undefined).zeroed).toBeNull();
+  });
 });

@@ -194,3 +194,21 @@ describe('seçenekler', () => {
     expect(unitOptions(s, null).map((u) => u.id)).toEqual(['bt-yaz', 'bt-ag', 'ik-bordro']);
   });
 });
+
+describe('buildAllocationView: maliyeti sıfırlanan kişi (senaryoda çıkış)', () => {
+  it('₺0 kişi dağıtılamayan sayılmaz, kapsama da girmez; tutarlar ve diğer sayılar değişmez', () => {
+    const t = org();
+    const base = buildAllocationView(t.s, t.costs, 'A', ALL)!;
+    // z: kadro A, %100 kaynakta (normalde dağıtılamayan). Sıfırlanınca maliyeti 0 ve bayraklı.
+    const z = t.s.people.find((p) => p.id === 'z')!;
+    t.s.people[t.s.people.indexOf(z)] = { ...z, costZeroed: true };
+    t.costs.set('z', ac(0));
+    const v = buildAllocationView(t.s, t.costs, 'A', ALL)!;
+    expect(base.people).toEqual({ inScope: 5, undistributable: 2 });
+    expect(v.people).toEqual({ inScope: 4, undistributable: 1 });
+    expect(v.undistributable).toBe(base.undistributable - 250);
+    expect(v.total).toBe(base.total - 250);
+    expect(v.retained).toBe(base.retained);
+    expect(v.distributed).toBe(base.distributed);
+  });
+});

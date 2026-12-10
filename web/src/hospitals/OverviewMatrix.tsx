@@ -4,6 +4,8 @@
 // yoksa tutar yerine "—". Tutarlar kuruş tamsayıdan fmt ile; hiçbiri URL'ye ya da depoya yazılmaz.
 // ARGE oranı girilmiş kuruluşta altta "ARGE payı" satırı: hizmet verilen hastane başına efora göre bölünmüş ARGE maliyeti
 // (hücre/satır/sütun tutarları değişmez; süzme düğmesi değildir).
+// Senaryoda maliyeti sıfırlanan (çıkış) kişi varsa en altta "Sıfırlanan maliyet" satırı: hastane başına özgün tutar, toplam ve
+// kaç kişi; toplamlara dahil değildir. Kimse sıfırlanmadıysa satır yok.
 import type { Id } from '@os/domain';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
@@ -173,6 +175,25 @@ export function OverviewMatrix({ m, delta, pick, onPick }: {
               })}
               <td className="num sum-cell sum-matrix__grand" title={m.rdTotal === null ? undefined : fmt.money(m.rdTotal)}>
                 <RdAmount v={m.rdTotal} />
+              </td>
+            </tr>
+          )}
+          {m.zeroed && (
+            <tr className="sum-matrix__zeroed">
+              <th scope="row" className="sum-matrix__row sum-matrix__total" title={t('costZero.rowHint')}>
+                {t('costZero.row')}
+                <span className="sum-matrix__sub">{people(m.zeroed.people)}</span>
+              </th>
+              {m.hospitals.map((c) => {
+                const v = m.zeroed!.byHospital.get(c.id) ?? 0;
+                return (
+                  <td key={c.id} className="num sum-cell sum-matrix__total" title={v === 0 ? undefined : fmt.money(v)}>
+                    <RdAmount v={v} />
+                  </td>
+                );
+              })}
+              <td className="num sum-cell sum-matrix__grand" title={fmt.money(m.zeroed.total)}>
+                <RdAmount v={m.zeroed.total} />
               </td>
             </tr>
           )}
