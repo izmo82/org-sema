@@ -1,12 +1,15 @@
 // Dağıtım editörü ve sekmesinin saf mantığı (tasarım 12.4). Yüzde girişi (iki ondalık) → baz puan (%100 = 10000), eşit
 // bölme, kaydetmeden önizleme ve hastane akış özeti. Tutarlar kuruş tamsayıdır; bölme `splitByBp` ile yapılır (kuruş tam
 // toplanır). Önizleme `hospitalFlows`u taslak uygulanmış kalemlerle çağırır: kayıttan sonra görünecek sayılarla birebir.
-import { annual, hospitalFlows, splitByBp, type BudgetAllocation, type BudgetItem, type Hospital, type Id, type ViewRow } from '@os/domain';
+import { annual, hospitalFlows, savingMonthly, splitByBp, type BudgetAllocation, type BudgetItem, type Hospital, type Id, type ViewRow } from '@os/domain';
 import { foldTr } from '../chart/search.ts';
 import { parsePercentTR } from '../format.ts';
 import { emptyFilter, matchItem } from './filterModel.ts';
 
 export interface Share { hospitalId: Id; bp: number }
+
+/** Kanonik pay sırası: hastane kimliği (uuid küçük harf onaltılık; Postgres sırasıyla aynı). */
+const byHospital = (a: Share, b: Share): number => (a.hospitalId < b.hospitalId ? -1 : a.hospitalId > b.hospitalId ? 1 : 0);
 
 export interface DraftShares {
   /** Payı sıfırdan büyük satırlar, giriş sırasıyla (sunucuya giden gövde). */
@@ -37,6 +40,8 @@ export function draftShares(input: Record<Id, string>): DraftShares {
     shares.push({ hospitalId, bp });
     sumBp += bp;
   }
+  // sunucunun sırası (hospital_id): kalan kuruşun düştüğü hastane editörde de kayıttan sonra da aynı olur
+  shares.sort(byHospital);
   return { shares, sumBp, valid: Object.keys(errors).length === 0 && sumBp === 10000, errors };
 }
 
@@ -62,7 +67,8 @@ export function bpText(bp: number): string {
  * eşittir ve `hospitalFlows` ile aynı sayıları verir. Toplam %100'ün altındaysa kalan `rest` olarak ayrılır; üstündeyse
  * pay hesaplanmaz (boş + rest null).
  */
-export function shareAmounts(monthly: readonly number[], shares: readonly Share[]): { amounts: Map<Id, number>; rest: number | null } {
+export function shareAmounts(monthly: readonly number[], sharesIn: readonly Share[]): { amounts: Map<Id, number>; rest: number | null } {
+  const shares = [...sharesIn].sort(byHospital);
   const sum = shares.reduce((s, x) => s + x.bp, 0);
   const amounts = new Map<Id, number>();
   if (shares.length === 0 || sum > 10000) return { amounts, rest: null };
@@ -167,4 +173,9 @@ export function searchItems(items: readonly BudgetItem[], query: string): Budget
   return items
     .filter((i) => i.amountSource !== 'excluded' && matchItem(filter, asRow(i)))
     .sort((a, b) => a.name.localeCompare(b.name, 'tr') || a.id.localeCompare(b.id));
+}
+
+/** Dağıtılan (çıkarılmamış) kalemlerin toplam yıllık tutarı; `savingsOn` açıkken tasarruflu tutar. */
+export function allocatedTotal(items: readonly BudgetItem[], savingsOn: boolean): number {
+  return items.reduce((s, i) => (i.allocation && i.amountSource !== 'excluded' ? s + annual(savingMonthly(i, savingsOn)) : s), 0);
 }

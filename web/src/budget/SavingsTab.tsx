@@ -132,11 +132,10 @@ export function SavingsTab({ year, items, hospitals, hospitalIds, onOpenItem }: 
         </div>
         <div className="budget-card">
           <span className="budget-card__title">{t('budget.save.currentAfter')}</span>
-          <strong className="save-tab__ca" title={fmt.money(summary.current)}>
+          <strong className="save-tab__ca" title={`${fmt.money(summary.current)} → ${fmt.money(summary.after)}`}>
             {t('budget.save.currentAfterValue', { current: fmt.moneyWhole(summary.current), after: fmt.moneyWhole(summary.after) })}
           </strong>
           <span className="budget-muted">{t('budget.save.currentAfterNote')}</span>
-          <span className="sr-only">{fmt.money(summary.current)} → {fmt.money(summary.after)}</span>
         </div>
       </div>
 

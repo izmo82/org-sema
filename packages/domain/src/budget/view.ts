@@ -68,7 +68,10 @@ export interface ViewRow {
 }
 
 /** Aylık tutarlardan seçili hedeflerin payı; her ay `splitByBp`, kuruş tam. */
-function shareOf(monthly: readonly number[], alloc: readonly BudgetAllocation[], chosen: ReadonlySet<Id> | null): number[] {
+function shareOf(monthly: readonly number[], allocIn: readonly BudgetAllocation[], chosen: ReadonlySet<Id> | null): number[] {
+  // Kalan kuruş eşit kesirde dizine göre dağıtılır: sıra hastane kimliğine sabitlenir (sunucu yüklemesi de kimlik sırasıdır),
+  // böylece dizinin geliş sırası sonucu değiştirmez
+  const alloc = [...allocIn].sort((a, b) => (a.hospitalId < b.hospitalId ? -1 : a.hospitalId > b.hospitalId ? 1 : 0));
   const bps = alloc.map((a) => a.bp);
   return monthly.map((m) => {
     const parts = splitByBp(m, bps);

@@ -1,7 +1,7 @@
 import { annual, hospitalFlows, type BudgetItem } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import {
-  allocationList, draftShares, evenShares, flowSummary, previewFlows, searchItems, shareAmounts,
+  allocationList, allocatedTotal, draftShares, evenShares, flowSummary, previewFlows, searchItems, shareAmounts,
 } from './allocationModel.ts';
 
 const flat = (v: number): number[] => Array.from({ length: 12 }, () => v);
@@ -165,5 +165,48 @@ describe('allocationList ve searchItems', () => {
     expect(searchItems(items, 'isik').map((i) => i.id)).toEqual(['c']);
     expect(searchItems(items, 'cikarilan')).toEqual([]);
     expect(searchItems(items, '').map((i) => i.id).sort()).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('pay sırası (sunucu hospital_id sırası)', () => {
+  const monthly = flat(1); // kalan kuruş eşit ağırlıkta: ilk dizine gider, sıra önemli
+  const mk = (allocation: { hospitalId: string; bp: number }[]) => item({ id: 'z', hospitalId: 'a', monthly, allocation });
+
+  it('draftShares giriş sırası ne olursa olsun hastane kimliğine göre sıralı döner', () => {
+    expect(draftShares({ b: '50', c: '25', a: '25' }).shares.map((s) => s.hospitalId)).toEqual(['a', 'b', 'c']);
+  });
+
+  it('editör payları, kayıttan sonra hospitalFlows sonucuyla birebir (eşit ağırlık, ters giriş sırası)', () => {
+    const d = draftShares({ b: '50', a: '50' });
+    const shown = shareAmounts(monthly, d.shares).amounts;
+    // kayıttan sonra sunucu hospital_id sırasıyla yükler
+    const saved = hospitalFlows([mk([...d.shares].sort((x, y) => (x.hospitalId < y.hospitalId ? -1 : 1)))], ['a', 'b'], false);
+    expect(shown.get('b')).toBe(saved.get('b')!.incoming);
+    expect(shown.get('a')).toBe(saved.get('a')!.direct - saved.get('a')!.outgoing);
+  });
+
+  it('hospitalFlows ve önizleme, kayıtlı dizinin sırasından bağımsızdır', () => {
+    const asc = [{ hospitalId: 'a', bp: 5000 }, { hospitalId: 'b', bp: 5000 }];
+    const desc = [...asc].reverse();
+    expect(hospitalFlows([mk(desc)], ['a', 'b'], false)).toEqual(hospitalFlows([mk(asc)], ['a', 'b'], false));
+    const p1 = previewFlows([mk(null as never)], 'z', desc, ['a', 'b']);
+    const p2 = previewFlows([mk(null as never)], 'z', asc, ['a', 'b']);
+    expect(p1.after).toEqual(p2.after);
+    expect(shareAmounts(monthly, desc).amounts).toEqual(shareAmounts(monthly, asc).amounts);
+  });
+});
+
+describe('allocatedTotal', () => {
+  it('dağıtılan, çıkarılmayan kalemlerin yıllık toplamı', () => {
+    const items = [
+      item({ id: 'a', monthly: flat(100), allocation: [{ hospitalId: 'A', bp: 10000 }] }),
+      item({ id: 'b', monthly: flat(50), allocation: [{ hospitalId: 'B', bp: 10000 }], amountSource: 'excluded' }),
+      item({ id: 'c', monthly: flat(70) }),
+    ];
+    expect(allocatedTotal(items, false)).toBe(1200);
+  });
+  it('tasarruf anahtarı açıkken tasarruflu tutar', () => {
+    const items = [item({ monthly: flat(100), allocation: [{ hospitalId: 'A', bp: 10000 }], saving: { mode: 'amount', value: 200 } })];
+    expect(allocatedTotal(items, true)).toBe(1000);
   });
 });

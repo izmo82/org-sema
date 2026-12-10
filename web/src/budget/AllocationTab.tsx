@@ -12,7 +12,7 @@ import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { useSession } from '../session.tsx';
 import { AllocationEditor } from './AllocationEditor.tsx';
-import { allocationList, flowSummary, searchItems } from './allocationModel.ts';
+import { allocatedTotal, allocationList, flowSummary, searchItems } from './allocationModel.ts';
 
 type HospitalRef = Pick<Hospital, 'id' | 'name'>;
 const PICK_LIMIT = 50;
@@ -95,6 +95,7 @@ export function AllocationTab({ year, items, hospitals, hospitalIds, itemId, onO
   const hospitalName = (id: Id) => names.get(id) ?? t('budget.panel.unknownHospital');
   const all = useMemo(() => allocationList(items, []), [items]);
   const list = useMemo(() => allocationList(items, hospitalIds), [items, hospitalIds]);
+  const allocated = useMemo(() => allocatedTotal(items, false), [items]);
   const summary = useMemo(() => flowSummary(items, hospitals), [items, hospitals]);
 
   const open = itemId ? items.find((i) => i.id === itemId) ?? null : null;
@@ -130,6 +131,11 @@ export function AllocationTab({ year, items, hospitals, hospitalIds, itemId, onO
           <section className="alloc-tab__section" aria-labelledby="alloc-summary-title">
             <h3 id="alloc-summary-title" className="budget-panel-section__title">{t('budget.alloc.summary')}</h3>
             <p className="field-hint">{t('budget.alloc.summaryHint')}</p>
+            <p className="alloc-tab__total" role="status">
+              <span className="budget-summary__label">{t('budget.alloc.allocatedTotal')}</span>
+              <strong title={fmt.money(allocated)}>{fmt.money(allocated)}</strong>
+              <span className="budget-muted">{t('budget.alloc.allocatedTotalNote', { n: fmt.count(all.length) })}</span>
+            </p>
             <TableWrap label={t('budget.alloc.summaryLabel')}>
               <table className="table" aria-label={t('budget.alloc.summaryLabel')}>
                 <thead>
@@ -185,7 +191,7 @@ export function AllocationTab({ year, items, hospitals, hospitalIds, itemId, onO
                   </thead>
                   <tbody>
                     {list.map((i) => (
-                      <tr key={i.id} aria-selected={itemId === i.id}>
+                      <tr key={i.id}>
                         <th scope="row" className="budget-table__name">
                           <button type="button" className="pano-link" onClick={() => onOpen(i.id)} aria-label={t('budget.alloc.open', { name: i.name })}>
                             {i.name}
