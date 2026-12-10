@@ -47,6 +47,12 @@ export function useBudgetWrites(year: number) {
     clearSaving: (id: Id) => run(() => api.send('DELETE', `/api/budget/items/${id}/saving`), 'budget.saved'),
     setAmount: (id: Id, choice: AmountChoice, manual?: ManualAmount) =>
       run(() => api.send('PUT', `/api/budget/items/${id}/amount`, amountBody(choice, manual)), 'budget.saved'),
+    /** PUT /api/budget/items/:id/allocation: hastane payları (bp; toplam tam 10000). Sunucu sürüm istemez. */
+    setAllocation: (id: Id, shares: readonly { hospitalId: Id; bp: number }[]) =>
+      run(() => api.send('PUT', `/api/budget/items/${id}/allocation`, { shares }), 'budget.saved'),
+    clearAllocation: (id: Id) => run(() => api.send('DELETE', `/api/budget/items/${id}/allocation`), 'budget.saved'),
+    /** POST /api/budget/:yıl/savings/clear (yalnız yönetici): yılın bütün tasarruf hedefleri. */
+    clearAllSavings: () => run(() => api.send('POST', `/api/budget/${year}/savings/clear`), 'budget.saved'),
     /** PUT /api/budget/:yıl/settings (yalnız yönetici): personel tahmininde kullanılan maaş artışı (yüzde, iki ondalık). */
     setRaisePct: (raisePct: number) => run(() => api.send('PUT', `/api/budget/${year}/settings`, { raisePct }), 'budget.saved'),
     alias: (from: readonly string[], to: string) =>

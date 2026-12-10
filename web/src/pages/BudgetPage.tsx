@@ -1,7 +1,7 @@
 // /butce: bütçe yönetimi iskeleti (Task 8). Başlık satırında yıl ve hastane seçici, altında altı sekme. Sekme, hastane
 // seçimi, süzgeç ve açık kalem URL'dedir (budget/urlState.ts; tutar yok); yıl ekran durumudur (varsayılan 2027).
 // Personel satırı canlı kadrodan istemcide hesaplanır; senaryolar bütçeye yansımaz. Pano budget/Dashboard.tsx; sürüm yoksa
-// Pano yalnız Personel kutusu ve "Bu yıl için bütçe yüklenmedi." boş durumunu gösterir. Diğer sekmeler sonraki görevlerde dolar.
+// Pano yalnız Personel kutusu ve "Bu yıl için bütçe yüklenmedi." boş durumunu gösterir. Dağıtım ve Tasarruf sekmeleri budget/AllocationTab.tsx ve SavingsTab.tsx; yükleme sekmesi sonraki görevde dolar.
 import type { BudgetItem, Hospital, Id } from '@os/domain';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
@@ -9,11 +9,13 @@ import { describeError } from '../api.ts';
 import { Empty, Select, Skeleton } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useBudget, useBudgetYears } from '../budget/data.ts';
+import { AllocationTab } from '../budget/AllocationTab.tsx';
 import { Dashboard, type PersonnelState } from '../budget/Dashboard.tsx';
 import { emptyFilter, type BudgetFilter } from '../budget/filterModel.ts';
 import { HospitalPicker } from '../budget/HospitalPicker.tsx';
 import { ItemsTab } from '../budget/ItemsTab.tsx';
 import { personnelRow } from '../budget/personnel.ts';
+import { SavingsTab } from '../budget/SavingsTab.tsx';
 import { budgetPanelId, budgetTabId, TabBar } from '../budget/TabBar.tsx';
 import { budgetUrl, parseBudgetUrl, stableIds, type BudgetTab, type BudgetUrlState } from '../budget/urlState.ts';
 import { DEFAULT_BUDGET_YEAR } from '../budget/years.ts';
@@ -83,7 +85,7 @@ export function BudgetPage() {
         </div>
       </header>
 
-      <TabBar tab={state.tab} onChange={(tab) => update({ tab }, false)} />
+      <TabBar tab={state.tab} onChange={(tab) => update({ tab, itemId: null }, false)} />
 
       <div id={budgetPanelId} role="tabpanel" aria-labelledby={budgetTabId(state.tab)} className="budget-panel" tabIndex={-1}>
         {budget.error ? (
@@ -114,6 +116,8 @@ export function BudgetPage() {
               onFilter: (filter) => update({ filter }, true),
               onOpen: (itemId) => update({ itemId }, true),
               onAllocate: (itemId) => update({ tab: 'dagitim', itemId, filter: emptyFilter() }, false),
+              // Tasarruf satırı: kalemin tür sekmesinde Task 9 paneli (hedef orada girilir); sekme geçişi geçmişe eklenir
+              onOpenOnKindTab: (item) => update({ tab: item.kind, itemId: item.id, filter: emptyFilter() }, false),
             }}
           />
         )}
@@ -132,6 +136,7 @@ interface ListProps {
   onFilter: (f: BudgetFilter) => void;
   onOpen: (id: Id | null) => void;
   onAllocate: (id: Id) => void;
+  onOpenOnKindTab: (item: BudgetItem) => void;
 }
 
 function TabContent({ tab, hasVersion, kindVersions, personnel, hospitalIds, year, savingsOn, onSavingsOn, onNavigate, list }: {
@@ -165,7 +170,32 @@ function TabContent({ tab, hasVersion, kindVersions, personnel, hospitalIds, yea
   }
   if (tab === 'opex' || tab === 'capex') {
     // tür değişince seçim ve sıralama sıfırlanır (key)
-    return loaded ? <ItemsTab key={tab} kind={tab} hospitalIds={hospitalIds} {...list} /> : <Empty title={t('budget.empty')} />;
+    const { onOpenOnKindTab: _o, ...itemsProps } = list;
+    return loaded ? <ItemsTab key={tab} kind={tab} hospitalIds={hospitalIds} {...itemsProps} /> : <Empty title={t('budget.empty')} />;
   }
-  return <Empty title={loaded ? t('budget.soon') : t('budget.empty')} />;
+  if (!loaded) return <Empty title={t('budget.empty')} />;
+  if (tab === 'dagitim') {
+    return (
+      <AllocationTab
+        year={year}
+        items={list.items}
+        hospitals={list.hospitals}
+        hospitalIds={hospitalIds}
+        itemId={list.itemId}
+        onOpen={list.onOpen}
+      />
+    );
+  }
+  if (tab === 'tasarruf') {
+    return (
+      <SavingsTab
+        year={year}
+        items={list.items}
+        hospitals={list.hospitals}
+        hospitalIds={hospitalIds}
+        onOpenItem={list.onOpenOnKindTab}
+      />
+    );
+  }
+  return <Empty title={t('budget.soon')} />;
 }
