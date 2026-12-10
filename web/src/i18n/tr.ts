@@ -15,6 +15,7 @@ export const tr = {
   'nav.hastaneOzeti': 'Hastane özeti',
   'nav.hastaneler': 'Hastaneler',
   'nav.dagitim': 'Dağıtım',
+  'nav.butce': 'Bütçe',
   'nav.senaryolar': 'Senaryolar',
   'nav.yonetim': 'Yönetim',
   'nav.kullanicilar': 'Kullanıcılar',
@@ -1247,6 +1248,27 @@ export const tr = {
   'importErr.duplicate': 'Aynı değer dosyada birden çok kez geçiyor.',
   'importErr.effortSum': 'Efor toplamı tam %100 olmalı.',
   'importErr.cycle': 'Yönetici bağları döngü oluşturuyor.',
+
+  // Bütçe (2026-12-10)
+  'budget.tabs': 'Bütçe bölümleri',
+  'budget.tab.pano': 'Pano',
+  'budget.tab.opex': 'OPEX',
+  'budget.tab.capex': 'CAPEX',
+  'budget.tab.dagitim': 'Dağıtım',
+  'budget.tab.tasarruf': 'Tasarruf',
+  'budget.tab.yukleme': 'Yükleme ve sürümler',
+  'budget.year': 'Bütçe yılı',
+  'budget.hospitalPicker': 'Hastane seçimi',
+  'budget.hospitalCount': '{n} hastane',
+  'budget.allHospitals': 'Tüm hastaneler',
+  'budget.barHint': 'Bütçe canlı kadroyu kullanır; senaryolar bütçeye yansımaz.',
+  'budget.empty': 'Bu yıl için bütçe yüklenmedi.',
+  'budget.soon': 'Bu bölüm hazırlanıyor.',
+  'budget.unknownVendor': 'Firma belirtilmemiş',
+  'budget.personnel': 'Personel',
+  'budget.personnelNote': 'Personel = bordrolu kadro',
+  'budget.estimated': 'Tahmini: {year} parametreleri + %{pct} artış',
+  'budget.noPersonnel': 'Personel maliyeti hesaplanamadı: bordro parametresi tanımlı değil.',
 } as const;
 
 export type TrKey = keyof typeof tr;

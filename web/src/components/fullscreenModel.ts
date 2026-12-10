@@ -2,7 +2,7 @@
 // tutar ve çalışma ekranındayken `.shell[data-fullscreen="1"]` yazar; gizleme yalnız CSS'tir.
 
 /** Tam ekranın sunulduğu ve uygulandığı ekranlar. */
-export const WORK_SCREENS: readonly string[] = ['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim'];
+export const WORK_SCREENS: readonly string[] = ['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/butce'];
 
 export function isWorkScreen(pathname: string): boolean {
   const p = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;

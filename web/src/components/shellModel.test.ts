@@ -175,3 +175,17 @@ describe('documentTitle', () => {
     expect(documentTitle('/hastane-ozeti', null)).toBe('Hastane özeti · Organizasyon şeması');
   });
 });
+
+// Bütçe yönetimi (2026-12-10, Task 8): yeni ekranın başlığı ve antet ipucu; senaryo açıkken de bütçeye özgü.
+describe('bütçe ekranı', () => {
+  it('belge başlığı ve antet ipucu', () => {
+    expect(documentTitle('/butce', null)).toBe('Bütçe · Organizasyon şeması');
+    expect(documentTitle('/butce/', null)).toBe('Bütçe · Organizasyon şeması');
+    expect(barHint('/butce', null, true)).toBe('Bütçe canlı kadroyu kullanır; senaryolar bütçeye yansımaz.');
+    expect(barHint('/butce', { name: 'A', revision: 1, status: 'draft' }, false)).toBe(t('budget.barHint'));
+  });
+  it('bütçe ekranı bağlam taşımaz (süzgeç diğer ekranlara sızmaz)', () => {
+    expect(carriedSearch('/butce', '/sema', '?senaryo=1')).toBe('');
+    expect(carriedSearch('/sema', '/butce', '?sekme=opex')).toBe('');
+  });
+});

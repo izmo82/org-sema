@@ -10,7 +10,7 @@ import {
 
 describe('tam ekran: çalışma ekranları', () => {
   it('beş çalışma ekranı (sondaki / yok sayılır)', () => {
-    expect(WORK_SCREENS).toEqual(['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim']);
+    expect(WORK_SCREENS).toEqual(['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/butce']);
     for (const p of WORK_SCREENS) expect(isWorkScreen(p)).toBe(true);
     expect(isWorkScreen('/sema/')).toBe(true);
   });

@@ -46,6 +46,12 @@
   --dept-7: #2f6e2a;  --dept-7-tint: #e8efe8;  /* yaprak */
   --dept-8: #4d5f73;  --dept-8-tint: #ebedf0;  /* arduvaz */
 
+  /* Bütçe tür renkleri (kategorik, sabit; tek temalı uygulama, koyu tema yok). Beyazda ve --ground'da ≥4,5:1:
+     personel mavi 6,3:1, OPEX çam yeşili 6,3:1, CAPEX kehribar 6,3:1. Renk yanında ad her zaman yazılı. */
+  --cat-personnel: #1f5fa8;
+  --cat-opex: #0e6e6b;
+  --cat-capex: #8a5300;
+
   /* Yazı */
   --font: 'Archivo Variable', 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --wdth-text: 100%;

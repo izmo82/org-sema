@@ -1,0 +1,44 @@
+// Bütçedeki Personel satırı: bordrolu canlı kadro, istemcide hesaplanır (sunucuya yeni maaş yolu açılmaz). Tutarlar
+// kuruş tamsayı; hiçbiri URL'ye, depoya ya da günlüğe yazılmaz.
+import type { Id, OrgState, RdHeadline } from '@os/domain';
+import { costPeople, rdHeadline, summarize } from '@os/domain';
+import type { ParamsRow } from '../chart/payrollYear.ts';
+
+export interface PersonnelRow {
+  /** Yıllık maliyet (12 ay, kuruş). */
+  annual: number;
+  /** ARGE'ye ayrılan yıllık maliyet (kuruş). */
+  rdAnnual: number;
+  /** Hizmet verilen (efor) hastaneye göre yıllık maliyet; toplamı `annual`. */
+  byHospital: Map<Id, number>;
+  /** Bütçe yılının parametresi yoksa: hangi yılın parametresi ve hangi artışla tahmin edildi. */
+  estimated: { fromYear: number; raisePct: number } | null;
+  /** CEO cümlesi verisi (ARGE payı girilmemişse null). */
+  headline: RdHeadline | null;
+}
+
+/**
+ * Bütçe yılının bordro parametresi varsa artışsız hesaplanır. Yoksa en büyük yılın parametresi `raisePct` (yüzde)
+ * artışıyla kullanılır ve `estimated` dolar. Hiç parametre yoksa null.
+ */
+export function personnelRow(
+  org: OrgState,
+  paramsRows: readonly ParamsRow[],
+  budgetYear: number,
+  raisePct: number,
+): PersonnelRow | null {
+  const exact = paramsRows.find((r) => r.year === budgetYear);
+  const base = exact ?? paramsRows.reduce<ParamsRow | null>((best, r) => (best === null || r.year > best.year ? r : best), null);
+  if (!base) return null;
+  const costs = costPeople(org, base.params, exact ? undefined : raisePct || undefined);
+  const summary = summarize(org, costs);
+  const byHospital = new Map<Id, number>();
+  for (const [id, e] of summary.byEffortHospital) byHospital.set(id, e.annual);
+  return {
+    annual: summary.total.annual,
+    rdAnnual: summary.total.rdAnnual,
+    byHospital,
+    estimated: exact ? null : { fromYear: base.year, raisePct },
+    headline: rdHeadline(summary),
+  };
+}

@@ -33,6 +33,7 @@ export const MAIN_NAV: readonly NavItem[] = [
   { to: '/hastane-ozeti', label: 'nav.hastaneOzeti', icon: 'matrix' },
   { to: '/hastaneler', label: 'nav.hastaneler', icon: 'hospital' },
   { to: '/dagitim', label: 'nav.dagitim', icon: 'distribute' },
+  { to: '/butce', label: 'nav.butce', icon: 'budget' },
   { to: '/senaryolar', label: 'nav.senaryolar', icon: 'scenarios' },
 ];
 

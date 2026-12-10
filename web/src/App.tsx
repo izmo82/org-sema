@@ -30,6 +30,7 @@ const ListPage = page(() => import('./pages/ListPage.tsx'), 'ListPage');
 const HospitalsPage = page(() => import('./pages/HospitalsPage.tsx'), 'HospitalsPage');
 const HospitalSummaryPage = page(() => import('./pages/HospitalSummaryPage.tsx'), 'HospitalSummaryPage');
 const AllocationPage = page(() => import('./pages/AllocationPage.tsx'), 'AllocationPage');
+const BudgetPage = page(() => import('./pages/BudgetPage.tsx'), 'BudgetPage');
 const ScenariosPage = page(() => import('./pages/ScenariosPage.tsx'), 'ScenariosPage');
 const ComparePage = page(() => import('./pages/ComparePage.tsx'), 'ComparePage');
 const UsersPage = page(() => import('./pages/admin/UsersPage.tsx'), 'UsersPage');
@@ -80,6 +81,7 @@ export function App() {
         <Route path="hastane-ozeti" element={<HospitalSummaryPage />} />
         <Route path="hastaneler" element={<HospitalsPage />} />
         <Route path="dagitim" element={<AllocationPage />} />
+        <Route path="butce" element={<BudgetPage />} />
         <Route path="senaryolar" element={<ScenariosPage />} />
         <Route path="senaryolar/karsilastir" element={<ComparePage />} />
         <Route path="yonetim">

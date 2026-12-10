@@ -42,6 +42,8 @@ export function scenarioHintKey(s: ScenarioRef | null) {
  * bağımsız (Parametreler canlıya kaydeder) olduğu için orada ekrana özgü, doğru bir cümle (ya da boş) gösterilir.
  */
 export function barHint(pathname: string, s: ScenarioRef | null, isAdmin: boolean): string {
+  // Bütçe ekranı canlı kadroyu kullanır; senaryo bağlamı yoktur (Task 8)
+  if (/^\/butce\/?$/.test(pathname)) return t('budget.barHint');
   const m = /^\/yonetim(?:\/([^/]+))?\/?$/.exec(pathname);
   if (!m) return t(scenarioHintKey(s));
   switch (m[1]) {
@@ -60,6 +62,7 @@ const TITLE_KEYS: readonly (readonly [RegExp, TrKey])[] = [
   [/^\/hastane-ozeti\/?$/, 'nav.hastaneOzeti'],
   [/^\/hastaneler\/?$/, 'nav.hastaneler'],
   [/^\/dagitim\/?$/, 'nav.dagitim'],
+  [/^\/butce\/?$/, 'nav.butce'],
   [/^\/senaryolar\/?$/, 'nav.senaryolar'],
   [/^\/senaryolar\/karsilastir\/?$/, 'page.karsilastir'],
   [/^\/yonetim\/kullanicilar\/?$/, 'nav.kullanicilar'],

@@ -11,6 +11,7 @@ import './styles/list.css';
 import './styles/hospitals.css';
 import './styles/hospital-summary.css';
 import './styles/allocation.css';
+import './styles/budget.css';
 import './styles/admin.css';
 import './styles/shell.css';
 import './styles/login.css';

@@ -43,6 +43,14 @@ const paths = {
       <path d="M13.5 4.5h2v2M15.5 13.5v2h-2" />
     </>
   ),
+  // Bütçe: banknot (dikdörtgen, ortada sikke, iki yanda işaret)
+  budget: (
+    <>
+      <rect x="2.5" y="5.5" width="15" height="9" rx="1.5" />
+      <circle cx="10" cy="10" r="2.2" />
+      <path d="M5.5 8.2v3.6M14.5 8.2v3.6" />
+    </>
+  ),
   // Senaryolar: üst üste paftalar
   scenarios: (
     <>
