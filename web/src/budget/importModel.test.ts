@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { hasKey } from '../i18n/tr.ts';
 import {
-  answerBodies, canCommit, droppedDecision, groupIssues, hospitalChoice, manualFromForm, nextQuestion, openQuestions, orderDiffPair,
+  answerBodies, canCommit, droppedDecision, groupIssues, hospitalChoice, manualCurrencies, manualFromForm, nextQuestion, openQuestions, orderDiffPair,
   questionList, type BudgetPreview,
 } from './importModel.ts';
 
@@ -21,6 +21,7 @@ function preview(over: Partial<BudgetPreview['questions']> = {}): BudgetPreview 
     warnings: [],
     groups: { added: [], changed: [], removed: [], ambiguous: [] },
     questions: { hospital: [], discrepancy: [], ambiguous: [], ...over },
+    fxCurrencies: [],
     answered: false,
   };
 }
@@ -79,10 +80,17 @@ describe('soru sırası', () => {
 });
 
 describe('hastane sorusu', () => {
-  it('seçili değer: önce cevap, yoksa öneri, yoksa boş', () => {
+  it('seçili değer yalnız cevaptır: öneri cevapsızken seçili görünmez (tek seçimle kabul edilebilsin)', () => {
     expect(hospitalChoice({ prefix: 'A', suggestion: 's', answer: 'a' })).toBe('a');
-    expect(hospitalChoice({ prefix: 'A', suggestion: 's', answer: null })).toBe('s');
+    expect(hospitalChoice({ prefix: 'A', suggestion: 's', answer: null })).toBe('');
     expect(hospitalChoice({ prefix: 'A', suggestion: null, answer: null })).toBe('');
+  });
+});
+
+describe('manualCurrencies', () => {
+  it('TL ve dosyada kuru olan döviz birimleri', () => {
+    expect(manualCurrencies({ ...preview(), fxCurrencies: ['USD', 'EUR'] })).toEqual(['TRY', 'USD', 'EUR']);
+    expect(manualCurrencies(preview())).toEqual(['TRY']);
   });
 });
 
@@ -126,6 +134,9 @@ describe('düşen karar', () => {
     expect(droppedDecision(changed(true), items)).toBe('manual');
     expect(droppedDecision(changed(true), [{ id: 'i1', amountSource: 'excluded' }])).toBe('excluded');
     expect(droppedDecision(changed(true), [{ id: 'i1', amountSource: 'excel' }])).toBe('excel');
+  });
+  it('ilk yükleme (yüklü kalem yok): düşen karar yok', () => {
+    expect(droppedDecision(changed(true), [])).toBeNull();
   });
   it('imza aynıysa, önceki karar hesaplananken ya da kalem bilinmiyorsa düşmez', () => {
     expect(droppedDecision(changed(false), items)).toBeNull();

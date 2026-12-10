@@ -58,6 +58,8 @@ export interface BudgetPreview {
     discrepancy: { ref: string; name: string; hospitalPrefix: string; computed: number; excel: number | null; answer: DiscrepancyAnswer | null }[];
     ambiguous: { ref: string; name: string; candidates: { id: Id; name: string; annual: number }[]; answer: Id | 'new' | null }[];
   };
+  /** Dosyada 12 aylık kuru olan döviz birimleri (TRY hariç; elle tutar formu için). Tutar içermez. */
+  fxCurrencies: Currency[];
   answered: boolean;
 }
 
@@ -452,6 +454,7 @@ export function computePreview(content: BatchContent, ctx: PreviewContext, year:
       discrepancy: discrepancyQs.map(({ diff: _d, order: _o, ...q }) => q),
       ambiguous: ambiguousQs,
     },
+    fxCurrencies: FOREIGN.filter((c) => hasRate(fx, c)),
     answered,
   };
   return { preview, plan: { items, removed: plan.removed.map((x) => x.id), hospitalAnswers } };

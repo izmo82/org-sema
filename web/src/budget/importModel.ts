@@ -40,6 +40,8 @@ export interface BudgetPreview {
     ambiguous: { ref: string; name: string; sheet: string; annual: number }[];
   };
   questions: { hospital: HospitalQuestion[]; discrepancy: DiscrepancyQuestion[]; ambiguous: AmbiguousQuestion[] };
+  /** Dosyada kuru olan döviz birimleri (TRY hariç). */
+  fxCurrencies: Currency[];
   answered: boolean;
 }
 
@@ -92,8 +94,11 @@ export function nextQuestion(p: BudgetPreview): QuestionRef | null {
 /** "Onayla" yalnız bütün sorular cevaplanmışken ve iş sürmüyorken açıktır. */
 export const canCommit = (p: BudgetPreview, busy: boolean): boolean => !busy && openQuestions(p) === 0;
 
-/** Hastane sorusunda açılır listenin değeri: cevap, yoksa öneri, yoksa boş (seçim yapılmadı). */
-export const hospitalChoice = (q: HospitalQuestion): Id | '' => q.answer ?? q.suggestion ?? '';
+/**
+ * Hastane sorusunda açılır listenin değeri: yalnız sunucudaki cevap; cevapsızken boş (yer tutucu). Öneri seçili gösterilmez:
+ * seçili görünse aynı seçeneğe yeniden tıklamak change üretmez ve soru açık kalırdı (öneri etiketle ve "Öneriyi kabul et" ile).
+ */
+export const hospitalChoice = (q: HospitalQuestion): Id | '' => q.answer ?? '';
 
 // --- elle tutar formu ---
 
@@ -112,11 +117,8 @@ export function manualFromForm(input: { currency: Currency; amount: string; mont
   return r.value;
 }
 
-/**
- * Elle tutar için sunulan para birimleri. Önizleme yanıtı kur tablosunu taşımaz; dosyada kuru olmayan birim seçilirse
- * sunucu 400 `budgetNoFx` döner ve bu ekranda Türkçe iletiyle gösterilir.
- */
-export const manualCurrencies = (): readonly Currency[] => CURRENCIES;
+/** Elle tutar için sunulan para birimleri: TL ve dosyada kuru olan döviz birimleri (`fxCurrencies`). */
+export const manualCurrencies = (p: Pick<BudgetPreview, 'fxCurrencies'>): readonly Currency[] => ['TRY', ...p.fxCurrencies.filter((c) => c !== 'TRY')];
 
 // --- cevap gövdeleri (POST .../answers) ---
 

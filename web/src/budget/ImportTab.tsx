@@ -21,7 +21,7 @@ import { PreviewGroups, PreviewSummary } from './ImportPreviewView.tsx';
 import {
   canCommit, nextQuestion, openQuestions, questionList, type BudgetPreview, type CommitResponse, type PreviewResponse, type QuestionRef,
 } from './importModel.ts';
-import { QuestionFlow } from './QuestionCard.tsx';
+import { Q_HEADING_ID, Q_STATUS_ID, QuestionFlow } from './QuestionCard.tsx';
 import { VersionsView } from './VersionsView.tsx';
 
 type Hospital = { id: Id; name: string };
@@ -122,7 +122,11 @@ function Uploader({ year, items, hospitals, versions }: {
     const fd = new FormData();
     fd.append('file', f, f.name);
     try {
-      const r = await api.send<PreviewResponse>('POST', `/api/budget/import/preview?year=${year}&kind=${kind}`, fd);
+      // yüklü kalemler güncel sürümden okunsun (düşen karar önceki karardan türetilir); hata önizlemeyi engellemez
+      const [r] = await Promise.all([
+        api.send<PreviewResponse>('POST', `/api/budget/import/preview?year=${year}&kind=${kind}`, fd),
+        qc.refetchQueries({ queryKey: budgetKeys.year(year), exact: true }).catch(() => undefined),
+      ]);
       if (!mounted.current) { api.sendKeepalive(discardPath(r.batchId)); return; }
       open.current = r.batchId;
       put({ step: 'preview', kind, batchId: r.batchId, preview: r.preview, stale: false, error: null, busy: false, pairs: {} });
@@ -131,7 +135,20 @@ function Uploader({ year, items, hospitals, versions }: {
       file.current = null;
       if (mounted.current) put({ step: 'idle', error: describeError(e) });
     }
-  }, [discard, year]);
+  }, [discard, qc, year]);
+
+  /**
+   * Cevap (ya da hata) sonrası odak: sorular sürüyorsa sıradaki kartın başlığı, bittiyse durum satırı. Odak, kart yeniden
+   * çizildikten sonra (efekt) verilir; çizimden önce verilirse eski kartla birlikte sökülür. Disabled olan denetim odağı bırakır.
+   */
+  const wantFocus = useRef<string | null>(null);
+  const refocus = (p: BudgetPreview | null) => { wantFocus.current = p && openQuestions(p) === 0 ? Q_STATUS_ID : Q_HEADING_ID; };
+  useEffect(() => {
+    const id = wantFocus.current;
+    if (!id) return;
+    wantFocus.current = null;
+    (document.getElementById(id) ?? document.getElementById(Q_STATUS_ID))?.focus();
+  });
 
   const answer = async (body: AnswerBody) => {
     const cur = state.current;
@@ -145,8 +162,9 @@ function Uploader({ year, items, hospitals, versions }: {
       if ('pairs' in body) for (const [ref, id] of Object.entries(body.pairs)) { if (id === null) delete pairs[ref]; else pairs[ref] = id; }
       if (openQuestions(p) > 0) setCursor(null); // cevaptan sonra sıradaki cevapsız soruya geçilir; hepsi bitince bakılan soruda kalınır
       put({ ...cur, preview: p, pairs, busy: false, error: null });
+      refocus(p);
     } catch (e) {
-      if (mounted.current) onError(e);
+      if (mounted.current) { onError(e); refocus(cur.preview); }
     }
   };
 
@@ -227,13 +245,13 @@ function Uploader({ year, items, hospitals, versions }: {
       {p && (w.step === 'preview' || w.step === 'committing') && (
         <div className="budget-preview">
           <PreviewSummary preview={p} />
-          <PreviewGroups preview={p} items={items} hospitals={hospitals} pairs={w.pairs} busy={busy || w.step === 'committing'} onAnswer={(b) => { void answer(b); }} />
+          <PreviewGroups preview={p} items={items} hospitals={hospitals} pairs={w.pairs} busy={busy || w.step === 'committing' || stale} onAnswer={(b) => { void answer(b); }} />
           <QuestionFlow
             preview={p}
             current={current}
             onGo={setCursor}
             hospitals={hospitals}
-            busy={busy || w.step === 'committing'}
+            busy={busy || w.step === 'committing' || stale}
             onAnswer={(b) => { void answer(b); }}
           />
           {busy && <p className="field-hint" role="status">{t('budget.import.busy')}</p>}

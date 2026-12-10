@@ -31,6 +31,7 @@ interface Preview {
     ambiguous: { ref: string; candidates: { id: string; name: string; annual: number }[]; answer: unknown }[];
   };
   answered: boolean;
+  fxCurrencies?: string[];
 }
 
 let db: Db;
@@ -188,6 +189,17 @@ describe('POST /api/budget/import/preview', () => {
     expect(row1).toMatchObject({ status: 'preview', kind: 'opex', year: YEAR, base_version_id: null });
     expect(JSON.stringify(row1.payload)).not.toContain('Fark Küçük');
     expect(await auditRows(db, 'budget.preview')).toHaveLength(1);
+  });
+
+  it('önizleme fxCurrencies: dosyada kullanılabilir kuru olan döviz birimleri (TRY hariç), tutar yok', async () => {
+    await mapAH();
+    const withUsd = await preview(await opex([row('Dolar', 100, { currency: 'USD', tl: null }), row('Lira', 1000)], { usd: 30 }));
+    expect(withUsd.preview.fxCurrencies).toEqual(['USD']);
+    // cevap sonrası yanıt da aynı alanı taşır
+    const again = await answerOk(withUsd.batchId, {});
+    expect(again.fxCurrencies).toEqual(['USD']);
+    const none = await preview(await opex([row('Lira', 1000)]));
+    expect(none.preview.fxCurrencies).toEqual([]);
   });
 
   it('bilinmeyen önek sorulur; cevap sonraki önizlemede sorulmaz', async () => {

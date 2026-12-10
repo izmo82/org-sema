@@ -1600,6 +1600,7 @@ export const tr = {
   'budget.import.q.hospital.title': 'Bu sayfa öneki hangi hastane?',
   'budget.import.q.hospital.body': 'Sayfa öneki "{prefix}" kayıtlı hastanelerle eşleşmedi. Hangi hastaneye ait olduğunu seçin; seçim sonraki yüklemelerde hatırlanır.',
   'budget.import.q.hospital.field': 'Hastane',
+  'budget.import.q.hospital.accept': 'Öneriyi kabul et: {name}',
   'budget.import.q.hospital.choose': 'Hastane seçin…',
   'budget.import.q.hospital.suggested': '{name} (önerilen)',
   'budget.import.q.disc.title': 'Hesaplanan tutar Excel TL tutarından farklı',

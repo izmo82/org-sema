@@ -753,6 +753,9 @@ Task 16 sonunda da doğrulanmamış olanlar:
 
 ## Bilinen sınırlar / ertelenenler
 
+- Bütçe yükleme (Task 12, 2026-12-10): "önceki karar düştü" vurgusu istemcide türetilir (önizleme yanıtında alan yok; yüklü kalemin `amountSource`'u, imza değişen eşleşmiş kalem için). Yükleme başlarken `['budget', yıl]` yeniden çekilir; yine de sunucu alanı (`previousSource`) daha sağlam olurdu.
+- Bütçe yükleme: açık önizlemeyle Yükleme sekmesinden başka sekmeye geçmek onay sormadan önizlemeyi iptal eder (başka ekrana geçişte onay vardır). Aynı anda tek açık önizleme vardır.
+- Bütçe yükleme: atlanan satırlar ve uyarılar kalem adıyla değil sayfa + satır yeriyle gösterilir (ayrıştırıcı atlanan satır için ad vermez).
 - Tam ekran (2026-12-09): Safari, iPad Safari ve Firefox'ta tarayıcının kendi tam ekranı kullanılmaz (Esc'i yutuyorlar);
   orada adres çubuğu görünür kalır, uygulama içi gizleme çalışır. WebKit'te fareyle açılan süzgeç menüsü Esc ile kapanmaz
   (düğme odak almadığı için Esc menüye ulaşmaz; tam ekrandan önce de böyle); tam ekrandayken bu Esc tam ekrandan çıkarır.

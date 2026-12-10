@@ -14,6 +14,10 @@ import {
 type AnswerBody = ReturnType<(typeof answerBodies)[keyof typeof answerBodies]>;
 type Hospital = { id: Id; name: string };
 
+/** Cevaptan sonra odak buraya taşınır: sıradaki kartın başlığı ya da (soru kalmadıysa) durum satırı. */
+export const Q_HEADING_ID = 'budget-q-heading';
+export const Q_STATUS_ID = 'budget-q-status';
+
 const keyOf = (q: QuestionRef) => `${q.kind}:${q.ref}`;
 
 export function QuestionFlow({ preview, current, onGo, hospitals, busy, onAnswer }: {
@@ -38,12 +42,12 @@ export function QuestionFlow({ preview, current, onGo, hospitals, busy, onAnswer
         <h3 id="budget-q-title" className="budget-panel-section__title">{t('budget.import.q.title')}</h3>
         {q && <p className="budget-q__progress" aria-live="polite">{t('budget.import.q.progress', { n: fmt.count(at + 1), total: fmt.count(list.length) })}</p>}
       </div>
-      <p className="field-hint" role="status">{open > 0 ? t('budget.import.q.open', { n: fmt.count(open) }) : t('budget.import.q.allDone')}</p>
+      <p className="field-hint" role="status" id={Q_STATUS_ID} tabIndex={-1}>{open > 0 ? t('budget.import.q.open', { n: fmt.count(open) }) : t('budget.import.q.allDone')}</p>
 
       {q ? (
         <div className="budget-q__card" role="group" aria-label={t('budget.import.q.card')} key={keyOf(q)}>
           {q.kind === 'hospital' && <HospitalCard q={preview.questions.hospital.find((x) => x.prefix === q.ref)!} hospitals={hospitals} busy={busy} onAnswer={onAnswer} />}
-          {q.kind === 'discrepancy' && <DiscrepancyCard q={preview.questions.discrepancy.find((x) => x.ref === q.ref)!} busy={busy} onAnswer={onAnswer} />}
+          {q.kind === 'discrepancy' && <DiscrepancyCard q={preview.questions.discrepancy.find((x) => x.ref === q.ref)!} currencies={manualCurrencies(preview)} busy={busy} onAnswer={onAnswer} />}
           {q.kind === 'ambiguous' && <AmbiguousCard q={preview.questions.ambiguous.find((x) => x.ref === q.ref)!} busy={busy} onAnswer={onAnswer} />}
         </div>
       ) : (
@@ -86,7 +90,7 @@ function HospitalCard({ q, hospitals, busy, onAnswer }: {
   return (
     <div className="budget-form">
       <div className="budget-panel-head">
-        <h4 className="budget-q__title">{t('budget.import.q.hospital.title')}</h4>
+        <h4 className="budget-q__title" id={Q_HEADING_ID} tabIndex={-1}>{t('budget.import.q.hospital.title')}</h4>
         <Status answered={q.answer !== null} />
       </div>
       <p>{t('budget.import.q.hospital.body', { prefix: q.prefix })}</p>
@@ -99,6 +103,13 @@ function HospitalCard({ q, hospitals, busy, onAnswer }: {
           ))}
         </Select>
       </div>
+      {q.suggestion && q.answer === null && (
+        <div className="budget-form__actions">
+          <button type="button" className="button button--secondary" disabled={busy} onClick={() => onAnswer(answerBodies.hospital(q.prefix, q.suggestion!))}>
+            {t('budget.import.q.hospital.accept', { name: hospitals.find((h) => h.id === q.suggestion)?.name ?? '' })}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -113,7 +124,7 @@ const CHOICES: readonly { choice: Choice; label: TrKey }[] = [
   { choice: 'exclude', label: 'budget.import.opt.exclude' },
 ];
 
-function DiscrepancyCard({ q, busy, onAnswer }: { q: DiscrepancyQuestion; busy: boolean; onAnswer: (b: AnswerBody) => void }) {
+function DiscrepancyCard({ q, currencies, busy, onAnswer }: { q: DiscrepancyQuestion; currencies: readonly Currency[]; busy: boolean; onAnswer: (b: AnswerBody) => void }) {
   const uid = useId();
   const [manualOpen, setManualOpen] = useState(q.answer?.choice === 'manual');
   const chosen: Choice | '' = manualOpen ? 'manual' : q.answer?.choice ?? '';
@@ -126,7 +137,7 @@ function DiscrepancyCard({ q, busy, onAnswer }: { q: DiscrepancyQuestion; busy: 
   return (
     <div className="budget-form">
       <div className="budget-panel-head">
-        <h4 className="budget-q__title">{t('budget.import.q.disc.title')}</h4>
+        <h4 className="budget-q__title" id={Q_HEADING_ID} tabIndex={-1}>{t('budget.import.q.disc.title')}</h4>
         <Status answered={q.answer !== null} />
       </div>
       <dl className="budget-facts">
@@ -157,6 +168,7 @@ function DiscrepancyCard({ q, busy, onAnswer }: { q: DiscrepancyQuestion; busy: 
       </fieldset>
       {manualOpen && (
         <ManualForm
+          currencies={currencies}
           initial={q.answer?.choice === 'manual' ? q.answer.manual : null}
           busy={busy}
           onApply={(manual) => onAnswer(answerBodies.discrepancy(q.ref, { choice: 'manual', manual }))}
@@ -166,13 +178,14 @@ function DiscrepancyCard({ q, busy, onAnswer }: { q: DiscrepancyQuestion; busy: 
   );
 }
 
-function ManualForm({ initial, busy, onApply }: {
+function ManualForm({ currencies, initial, busy, onApply }: {
+  currencies: readonly Currency[];
   initial: Extract<DiscrepancyAnswer, { choice: 'manual' }>['manual'] | null;
   busy: boolean;
   onApply: (m: Extract<DiscrepancyAnswer, { choice: 'manual' }>['manual']) => void;
 }) {
   const uid = useId();
-  const [currency, setCurrency] = useState<Currency>(initial?.currency ?? 'TRY');
+  const [currency, setCurrency] = useState<Currency>(initial && currencies.includes(initial.currency) ? initial.currency : 'TRY');
   const [amount, setAmount] = useState(initial ? plainAmount(initial.annualOrig) : '');
   const [month, setMonth] = useState<string>(initial ? String(initial.month) : 'even');
   const [invalid, setInvalid] = useState(false);
@@ -188,7 +201,7 @@ function ManualForm({ initial, busy, onApply }: {
         <div className="field">
           <label htmlFor={`${uid}-cur`}>{t('budget.import.manual.currency')}</label>
           <Select id={`${uid}-cur`} value={currency} disabled={busy} onChange={(e) => setCurrency(e.target.value as Currency)}>
-            {manualCurrencies().map((c) => <option key={c} value={c}>{c === 'TRY' ? 'TL' : c}</option>)}
+            {currencies.map((c) => <option key={c} value={c}>{c === 'TRY' ? 'TL' : c}</option>)}
           </Select>
         </div>
         <div className="field">
@@ -228,7 +241,7 @@ function AmbiguousCard({ q, busy, onAnswer }: { q: AmbiguousQuestion; busy: bool
   return (
     <div className="budget-form">
       <div className="budget-panel-head">
-        <h4 className="budget-q__title">{t('budget.import.q.amb.title')}</h4>
+        <h4 className="budget-q__title" id={Q_HEADING_ID} tabIndex={-1}>{t('budget.import.q.amb.title')}</h4>
         <Status answered={q.answer !== null} />
       </div>
       <p>{t('budget.import.q.amb.body', { name: q.name })}</p>
