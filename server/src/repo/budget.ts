@@ -29,7 +29,10 @@ export interface BudgetItemRow {
   currency: Currency; details: Record<string, string>;
   monthly_orig: number[]; monthly_computed: number[]; excel_monthly_try: number[] | null; monthly_try: number[];
   amount_source: AmountSource; manual: ManualAmount | null; amount_decided_version_id: string | null;
-  signature: string; match_key: string; tip1_override: string | null; tip2_override: string | null; vendor_override: string | null;
+  signature: string; match_key: string;
+  /** Ekleme (kaynak dosya) sırası; yeniden yüklemede birebir ikizlerin eşleşme sırası. */
+  seq?: number;
+  tip1_override: string | null; tip2_override: string | null; vendor_override: string | null;
   allocation: BudgetAllocation[] | null; saving: BudgetSaving | null;
 }
 
@@ -97,7 +100,7 @@ export async function loadBudget(q: Queryable, year: number): Promise<BudgetStat
             i.vendor_source, i.priority, i.run_grow, i.currency, i.details,
             i.monthly_orig::text[] as monthly_orig, i.monthly_computed::text[] as monthly_computed,
             i.excel_monthly_try::text[] as excel_monthly_try, i.monthly_try::text[] as monthly_try,
-            i.amount_source, i.manual, i.amount_decided_version_id, i.signature, i.match_key,
+            i.amount_source, i.manual, i.amount_decided_version_id, i.signature, i.match_key, i.seq::int as seq,
             i.tip1_override, i.tip2_override, i.vendor_override, s.mode as sav_mode, s.value::text as sav_value
        from budget_items i left join budget_savings s on s.item_id = i.id
       where i.year = $1 and i.removed_in_version_id is null

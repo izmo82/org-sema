@@ -61,7 +61,10 @@ type Outcome =
 /**
  * Yeniden yükleme planı. Öncelik: elle eşleme, belirsiz cevabı, otomatik eşleşme.
  * Geçersiz (bilinmeyen ya da alınmış kimlik) elle eşleme/cevap yok sayılır.
- * Otomatik kural (karar 11): tek aday eşleşir; çok adayda en yakın, ikinci en yakından
+ * Otomatik kural (karar 11): tek aday eşleşir; çok adayda önce birebir ikiz (`annual`, `signature`, `descriptor` üçü de
+ * gelenle eşit) varsa soru sorulmaz, ikizlerden `existing` sırasındaki ilk boş olan eşleşir (n gelen ikiz ↔ n mevcut ikiz
+ * sırayla bire bir; `existing` KAYNAK SIRASINDA verilmelidir: ilk yüklemedeki dosya sırası, bkz. `loadBudget`
+ * `order by ... seq`). İkiz yoksa en yakın, ikinci en yakından
  * en az %10 yakınsa (d1·10 ≤ d2·9, d1 < d2) ve sonraki bir gelene kesin daha yakın değilse eşleşir; değilse belirsiz.
  * Belirsiz kalemin adayları yalnız hâlâ eşleşmemiş mevcutlardır; mevcutlar belirsizi bekleyen olarak da `removed` listesinde kalır
  * (çağıran cevap geldikten sonra yeniden planlar).
@@ -117,6 +120,13 @@ export function planReimport(
       if (cands.length === 1) {
         taken.add(cands[0]!.id);
         outcome.set(inc.tempId, { t: 'match', id: cands[0]!.id });
+        return;
+      }
+      // Birebir ikiz (tutar, imza, açıklayıcı alan eşit): soru yok; kaynak sırasındaki ilk boş ikiz eşleşir.
+      const twin = cands.find((e) => e.annual === inc.annual && e.signature === inc.signature && e.descriptor === inc.descriptor);
+      if (twin) {
+        taken.add(twin.id);
+        outcome.set(inc.tempId, { t: 'match', id: twin.id });
         return;
       }
       const ranked = cands

@@ -451,6 +451,26 @@ describe('POST /api/budget/import/:batchId/answers ve commit', () => {
     expect((await items()).filter((i) => i.removed_in_version_id === null).map((i) => i.id)).toEqual([l2!.id]);
   });
 
+  it('aynı dosya yeniden yüklenince birebir aynı satırlar soru çıkarmaz, sırayla eşleşir', async () => {
+    await mapAH();
+    const file = await opex([row('Yenileme Bedeli', 1200), row('Yenileme Bedeli', 1200), row('Lisans', 500), row('Yenileme Bedeli', 1200)]);
+    const b1 = await preview(file);
+    await commitOk(b1.batchId);
+    const before = (await db.query<{ id: string }>('select id from budget_items order by seq')).rows.map((r) => r.id);
+    expect(before).toHaveLength(4);
+    const b2 = await preview(file);
+    expect(b2.preview.questions.ambiguous).toEqual([]);
+    expect(b2.preview.groups.ambiguous).toEqual([]);
+    // Değişmeyen sayısı satır sayısına eşit: ne eklenen, ne değişen, ne kaldırılan var.
+    expect(b2.preview.counts.items).toBe(4);
+    expect(b2.preview.groups.added).toEqual([]);
+    expect(b2.preview.groups.changed).toEqual([]);
+    expect(b2.preview.groups.removed).toEqual([]);
+    await commitOk(b2.batchId);
+    const after = (await db.query<{ id: string }>('select id from budget_items where removed_in_version_id is null order by seq')).rows.map((r) => r.id);
+    expect(after).toEqual(before);
+  });
+
   it('ikinci önizleme sonrası birincinin commit\'i 409 stale', async () => {
     await mapAH();
     const a = await preview(await opex([row('Kalem', 1000)]));

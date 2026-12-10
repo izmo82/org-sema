@@ -172,7 +172,9 @@ export async function loadPreviewContext(q: Queryable, year: number, kind: Budge
     .map((r) => ({ sheetPrefix: r.sheet_prefix, hospitalId: r.hospital_id, subLabel: r.sub_label }));
   const state = await loadBudget(q, year);
   return {
-    hospitals, map, existing: state.items.filter((i) => i.kind === kind), aliases: state.aliases,
+    hospitals, map,
+    // Kaynak sırası: `seq` (onayda dosya sırasıyla eklenir). Birebir ikizler planReimport'ta bu sırayla eşleşir.
+    existing: state.items.filter((i) => i.kind === kind).sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0)), aliases: state.aliases,
     currentVersionId: state.versions[kind]?.id ?? null,
   };
 }

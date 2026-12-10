@@ -74,13 +74,57 @@ describe('planReimport', () => {
     expect(over.ambiguous).toHaveLength(1);
   });
 
-  it('eşit uzaklıkta (sıfır dahil) otomatik eşleşmez', () => {
+  it('eşit uzaklıkta (sıfır dahil) ikiz olmayan adaylar otomatik eşleşmez', () => {
+    // Task 13c: birebir ikizler (imza + açıklayıcı alan da eşit) artık sırayla eşleşir; bu test ikiz olmayanı sınar.
     const p = planReimport(
-      [ex('e1', { annual: 500 }), ex('e2', { annual: 500 })],
-      [inc('t1', { annual: 500 })],
+      [ex('e1', { annual: 500, descriptor: 'd1' }), ex('e2', { annual: 500, descriptor: 'd2' })],
+      [inc('t1', { annual: 500, descriptor: 'd3' })],
       {}, {},
     );
     expect(p.ambiguous).toEqual([{ tempId: 't1', candidates: ['e1', 'e2'] }]);
+  });
+
+  describe('birebir ikizler (Task 13c)', () => {
+    it('iki mevcut ikiz + iki gelen ikiz: soru yok, kaynak sırasıyla 1.↔1., 2.↔2.', () => {
+      const p = planReimport([ex('e1'), ex('e2')], [inc('t1'), inc('t2')], {}, {});
+      expect(p.ambiguous).toEqual([]);
+      expect(p.unchanged).toEqual([{ tempId: 't1', id: 'e1' }, { tempId: 't2', id: 'e2' }]);
+      expect(p.changed).toEqual([]);
+      expect(p.added).toEqual([]);
+      expect(p.removed).toEqual([]);
+    });
+
+    it('üç ikizden ikisi gelirse 2 eşleşme (ilk ikisi) + 1 kaldırılan', () => {
+      const p = planReimport([ex('e1'), ex('e2'), ex('e3')], [inc('t1'), inc('t2')], {}, {});
+      expect(p.ambiguous).toEqual([]);
+      expect(p.unchanged).toEqual([{ tempId: 't1', id: 'e1' }, { tempId: 't2', id: 'e2' }]);
+      expect(p.removed).toEqual([{ id: 'e3', hasEdits: false }]);
+    });
+
+    it('ikizlerden yalnız biri düzenliyken sıra korunur: düzenli olan düzenli kalemle eşleşir', () => {
+      const p = planReimport([ex('e1'), ex('e2', { hasEdits: true })], [inc('t1'), inc('t2')], {}, {});
+      expect(p.ambiguous).toEqual([]);
+      expect(p.unchanged).toEqual([{ tempId: 't1', id: 'e1' }, { tempId: 't2', id: 'e2' }]);
+      expect(p.removed).toEqual([]);
+    });
+
+    it('ikiz mevcut + farklı tutarlı üçüncü aday: gelen ikize ilk boş ikizle eşleşir', () => {
+      const p = planReimport(
+        [ex('e0', { annual: 900_000 }), ex('e1'), ex('e2')],
+        [inc('t1'), inc('t2')],
+        {}, {},
+      );
+      expect(p.ambiguous).toEqual([]);
+      expect(p.unchanged).toEqual([{ tempId: 't1', id: 'e1' }, { tempId: 't2', id: 'e2' }]);
+      expect(p.removed).toEqual([{ id: 'e0', hasEdits: false }]);
+    });
+
+    it('ikiz olmayan eşit uzaklıklı adaylar (farklı imza ya da açıklayıcı alan) hâlâ belirsiz', () => {
+      const sig = planReimport([ex('e1', { signature: 'a' }), ex('e2', { signature: 'b' })], [inc('t1', { signature: 'c' })], {}, {});
+      expect(sig.ambiguous).toEqual([{ tempId: 't1', candidates: ['e1', 'e2'] }]);
+      const desc = planReimport([ex('e1', { descriptor: 'a' }), ex('e2', { descriptor: 'b' })], [inc('t1', { descriptor: 'c' })], {}, {});
+      expect(desc.ambiguous).toEqual([{ tempId: 't1', candidates: ['e1', 'e2'] }]);
+    });
   });
 
   it('aday sonraki bir gelene kesin daha yakınsa bu gelen belirsiz kalır', () => {
