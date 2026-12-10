@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { smallOrg } from '../chart/testFixtures.ts';
 import {
-  ACCENTS, deptFormOf, deptPatch, hospitalFormOf, hospitalSubmit, nextSortOrder, searchPeople, toneImpact, unitFormOf, unitPatch,
+  ACCENTS, deptFormOf, deptPatch, hospitalFormOf, hospitalSubmit, nextSortOrder, rdHolder, searchPeople, toneImpact, unitFormOf, unitPatch,
 } from './orgEntityForm.ts';
 
 describe('deptPatch: departman düzeltmesi (ad, açıklama, aksan, sorumlu)', () => {
@@ -98,5 +98,38 @@ describe('searchPeople: sorumlu kişi arama (canlı, etkin)', () => {
     expect(searchPeople(s.people, 'p10')).toEqual([]);
     expect(searchPeople(s.people, '').length).toBe(9);
     expect(searchPeople(s.people, '', 3).length).toBe(3);
+  });
+});
+
+describe('hospitalSubmit: ARGE hastanesi işareti (isRd)', () => {
+  it('form işareti yalnız açık hastanede taşır (kapalı = alan yok); yeni hastanede kapalı', () => {
+    const s = smallOrg();
+    expect(hospitalFormOf(s.hospitals[0]!)).not.toHaveProperty('isRd');
+    expect(hospitalFormOf({ ...s.hospitals[0]!, isRd: true })).toEqual({ name: s.hospitals[0]!.name, code: s.hospitals[0]!.code, isDistributor: false, isRd: true });
+  });
+  it('yeni hastane: işaret açıksa gövdede isRd true; kapalıysa gövdede yok (sunucu varsayılanı kapalı)', () => {
+    const s = smallOrg();
+    expect(hospitalSubmit({ name: 'Teknopark', code: 'TP', isDistributor: false, isRd: true }, null, s).body)
+      .toEqual({ name: 'Teknopark', code: 'TP', isDistributor: false, sortOrder: 3, isRd: true });
+    expect(hospitalSubmit({ name: 'Teknopark', code: 'TP', isDistributor: false, isRd: false }, null, s).body)
+      .toEqual({ name: 'Teknopark', code: 'TP', isDistributor: false, sortOrder: 3 });
+  });
+  it('düzenleme: işaret değişirse gövdede (açma ve kapama); değişmezse yok', () => {
+    const s = smallOrg();
+    const h = s.hospitals[1]!;
+    expect(hospitalSubmit({ ...hospitalFormOf(h), isRd: true }, h, s).body).toEqual({ isRd: true });
+    expect(hospitalSubmit({ ...hospitalFormOf(h), isRd: false }, h, s).body).toBeNull();
+    const on = { ...h, isRd: true };
+    expect(hospitalSubmit(hospitalFormOf(on), on, s).body).toBeNull();
+    expect(hospitalSubmit({ ...hospitalFormOf(on), isRd: false }, on, s).body).toEqual({ isRd: false });
+  });
+  it('rdHolder: işareti başka hastanede açık olan (açınca orada kalkar); yoksa null', () => {
+    const s = smallOrg();
+    const [a, b] = [s.hospitals[0]!, s.hospitals[1]!];
+    expect(rdHolder(s.hospitals, a.id)).toBeNull();
+    const marked = s.hospitals.map((h) => (h.id === b.id ? { ...h, isRd: true } : h));
+    expect(rdHolder(marked, a.id)?.id).toBe(b.id);
+    expect(rdHolder(marked, b.id)).toBeNull();
+    expect(rdHolder(marked, null)?.id).toBe(b.id);
   });
 });

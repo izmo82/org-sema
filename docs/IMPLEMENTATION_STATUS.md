@@ -1305,3 +1305,26 @@ bölüme sonra eklenir.
   uçlarında da aynı yapıldı). Satır yeni ucu oturumsuz 401 / kullanıcı 403 / CSRF denetimlerine de sokar. Başka eski
   test değişmedi (yeni testler mevcut dosyaların sonuna ayrı `describe` blokları olarak eklendi; `ops.test.ts`'e yalnız bir
   `import` satırı eklendi).
+
+## ARGE payı Teknopark'ta — Task 2 (Hastaneler ekranı, 2026-12-10)
+
+- **Hastane sırası:** yönetici sütun başlığındaki tutamaçtan (≥40 px; yalnız o öğe sütunu sürükler, kişi sürüklemesi
+  dnd-kit'te ayrı kalır) sürükleyip bırakarak ya da sütun menüsünde "Sola taşı" / "Sağa taşı" ile (uçta kapalı, nedeni
+  yazılı; tutamaçta sol/sağ ok da taşır) sütunları yer değiştirir. İyimser sıra + `PUT /api/hospitals/order`; hata olursa
+  sunucudaki sıraya döner ve "Hastane sırası kaydedilemedi: …" bildirimi. Canlıda da senaryoda da (hastane ana verisi,
+  senaryoya işlem eklenmez). Telefonda (≤720) tutamaç gizli, menü girişleri kalır. Kullanıcı rolünde hiçbiri yok.
+- **ARGE hastanesi:** hastane düzeltme/ekleme penceresinde "ARGE hastanesi" anahtarı (başka hastanede açıksa pencere
+  "kaydedince oradaki işaret kalkar" der); sütun başlığında "ARGE" rozeti; "ARGE payı" ipucu ARGE hastanesine göre.
+- **Satır menüsünde "ARGE süresi…":** canlıda yöneticinin kişi satırında yalnız bu girişle menü (hemen yazılır,
+  `PATCH /api/people/:id { rdBp }`); senaryo taslağında mevcut girişlere eklenir (`setRd` işlemi, değişiklik listesinde
+  "ARGE süresi %…"). Doğrulama kişi düzenleme penceresiyle aynı (`rd.invalid`).
+- Canlı ipucu metni (`hospitals.liveHintAdmin`) "Canlı yapı salt okunur" yerine "Canlı yapı. … ARGE süresi ve sütun sırası
+  burada hemen kaydedilir" oldu (artık canlıda iki yazma girişi var).
+- e2e: `e2e/arge-teknopark.spec.ts` (CORE listesinde). `e2e/support/write-controls.ts` yönetici denetim listesine yeni
+  girişler eklendi (kullanıcıya sızma denetimi genişledi; eski beklentiler değişmedi).
+
+### Değişen eski testler
+
+Yok. `orgEntityForm.test.ts` ve `model.test.ts` sonuna yeni `describe`/`it` blokları eklendi; `orgEntityForm.test.ts`
+import satırına `rdHolder` eklendi. Eski beklentiler (ör. `hospitalFormOf(null)` → `{ name, code, isDistributor }`)
+değişmeden geçer: form ve gövde `isRd`'yi yalnız açıkken ya da değiştiyse taşır.

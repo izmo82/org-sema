@@ -1,7 +1,9 @@
 // Departman / birim / hastane düzeltmesi ve hastane ekleme (OrgEntityDialog): saf form modeli (testli).
 // Sunucu sözleşmesi server/src/routes/org.ts: PATCH /api/departments/:id { name, description, accent, headPersonId },
-// PATCH /api/units/:id { name, description, headPersonId }, POST /api/hospitals { code, name, isDistributor, sortOrder },
+// PATCH /api/units/:id { name, description, headPersonId }, POST /api/hospitals { code, name, isDistributor, sortOrder, isRd? },
 // PATCH /api/hospitals/:id (kısmi). Aksan yalnız mevcut palet tonlarından (tokens.css --dept-1…8) ya da otomatik ('').
+// ARGE hastanesi işareti (`isRd`, en çok bir hastanede; sunucu açılınca diğerlerini kapatır): `Hospital.isRd` gibi
+// isteğe bağlıdır; formda ve gövdede yalnız açıkken ya da değiştiyse bulunur (kapalı işaret alan olarak taşınmaz).
 import type { Department, Hospital, Id, OrgState, Person, Unit } from '@os/domain';
 import type { DeptTone } from '../components/Avatar.tsx';
 import { departmentTones, TONE_HEX } from '../chart/tones.ts';
@@ -19,15 +21,22 @@ const norm = (s: string) => s.trim().toLocaleLowerCase('tr');
 
 export interface DeptForm { name: string; description: string; accent: string; headPersonId: string }
 export interface UnitEditForm { name: string; description: string; headPersonId: string }
-export interface HospitalForm { name: string; code: string; isDistributor: boolean }
+export interface HospitalForm { name: string; code: string; isDistributor: boolean; isRd?: boolean }
 
 export type DeptPatch = Partial<{ name: string; description: string; accent: string; headPersonId: Id | null }>;
 export type UnitPatch = Partial<{ name: string; description: string; headPersonId: Id | null }>;
-export type HospitalBody = Partial<{ name: string; code: string; isDistributor: boolean; sortOrder: number }>;
+export type HospitalBody = Partial<{ name: string; code: string; isDistributor: boolean; sortOrder: number; isRd: boolean }>;
 
 export const deptFormOf = (d: Department): DeptForm => ({ name: d.name, description: d.description, accent: d.accent, headPersonId: d.headPersonId ?? '' });
 export const unitFormOf = (u: Unit): UnitEditForm => ({ name: u.name, description: u.description, headPersonId: u.headPersonId ?? '' });
-export const hospitalFormOf = (h: Hospital | null): HospitalForm => ({ name: h?.name ?? '', code: h?.code ?? '', isDistributor: h?.isDistributor ?? false });
+export const hospitalFormOf = (h: Hospital | null): HospitalForm => ({
+  name: h?.name ?? '', code: h?.code ?? '', isDistributor: h?.isDistributor ?? false, ...(h?.isRd === true ? { isRd: true } : {}),
+});
+
+/** ARGE işareti şu an açık olan başka hastane (bu hastanede açılınca oradaki kalkar); yoksa null. */
+export function rdHolder(hospitals: readonly Hospital[], selfId: Id | null): Hospital | null {
+  return hospitals.find((h) => h.isRd === true && h.id !== selfId) ?? null;
+}
 
 function common<F extends { name: string; description: string; headPersonId: string }>(f: F, s: OrgState, errors: FormErrors<F>) {
   const name = f.name.trim();
@@ -87,11 +96,13 @@ export function hospitalSubmit(f: HospitalForm, h: Hospital | null, s: OrgState)
   else if (code.length > CODE_MAX) errors.code = 'entity.err.codeLong';
   else if (s.hospitals.some((x) => x.id !== h?.id && norm(x.code) === norm(code))) errors.code = 'entity.err.codeDup';
   if (Object.keys(errors).length > 0) return { body: null, errors };
-  if (!h) return { body: { name, code, isDistributor: f.isDistributor, sortOrder: nextSortOrder(s.hospitals) }, errors };
+  const rd = f.isRd === true;
+  if (!h) return { body: { name, code, isDistributor: f.isDistributor, sortOrder: nextSortOrder(s.hospitals), ...(rd ? { isRd: true } : {}) }, errors };
   const body: HospitalBody = {};
   if (name !== h.name) body.name = name;
   if (code !== h.code) body.code = code;
   if (f.isDistributor !== h.isDistributor) body.isDistributor = f.isDistributor;
+  if (rd !== (h.isRd === true)) body.isRd = rd;
   return { body: Object.keys(body).length > 0 ? body : null, errors };
 }
 

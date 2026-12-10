@@ -86,7 +86,29 @@
 .hosp-col__menu .menu__trigger--icon .icon { rotate: 90deg; }
 .hosp-col__name-cell { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s-1) var(--s-2); min-width: 0; }
 .hosp-col__name { font-size: var(--fs-lg); font-weight: var(--fw-heading); line-height: var(--lh-snug); overflow-wrap: anywhere; }
-.hosp-col__dist { align-self: center; display: inline-flex; }
+.hosp-col__dist, .hosp-col__rd { align-self: center; display: inline-flex; }
+/* Yöneticide sütun tutamacı (başlık satırının solunda): 40 px dokunma alanı, eksi kenar boşluğuyla başlık yüksekliğini
+   değiştirmez (kullanıcı görünümüyle aynı geometri). Yalnız bu öğe sütunu sürükler; dokunmada kaydırma yerine sürükleme. */
+.hosp-col__title:has(> .hosp-col__grip) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.hosp-col__grip {
+  display: inline-grid;
+  place-items: center;
+  align-self: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: -0.5rem 0 -0.5rem -0.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--ink-3);
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.hosp-col__grip:hover { background: var(--surface-sunken); color: var(--ink); }
+.hosp-col__grip:focus-visible { outline: none; box-shadow: var(--focus-ring); color: var(--ink); }
 .hosp-col__count { color: var(--ink-2); font-size: var(--fs-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hosp-col__figures { display: grid; gap: var(--s-1); margin: 0; }
 /* İki tutar her zaman aynı düzende: genişte etiket solda, tutar sağda; dar başlıkta (kapsayıcı sorgusu) ikisi birlikte
@@ -221,6 +243,21 @@
 /* Üzerinde durulan sütun: geçerliyse bordo çerçeve + kalkık gölge; kaynak sütunun kendisi "Zaten burada" (soluk) */
 .hosp-col[data-drop-over='valid'] { outline-color: var(--bordo); box-shadow: var(--shadow-pop); }
 .hosp-col[data-drop-over='noop'] .hosp-col__body { opacity: 0.45; transition: opacity var(--dur-base) var(--ease-out); }
+/* Sütun sürükleme (tutamaç): sütun işaretçiyi yatayda izler (--col-dx, CSSOM), kalkık gölge; bırakma yeri hedef sütunun
+   o kenarında kalın çizgi (sola sürüklerken sol kenar, sağa sürüklerken sağ kenar). Geçiş yok (azaltılmış harekette de). */
+.hosp-col[data-col-drag] { z-index: 2; translate: var(--col-dx, 0) 0; box-shadow: var(--shadow-pop); outline-color: var(--ink); }
+.hosp-col[data-col-drop]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  border-radius: var(--r-round);
+  background: var(--bordo);
+  pointer-events: none;
+}
+.hosp-col[data-col-drop='before']::after { left: calc(-1 * var(--s-2) - 1.5px); }
+.hosp-col[data-col-drop='after']::after { right: calc(-1 * var(--s-2) - 1.5px); }
 /* Sürüklerken pano tutunmasız kayar (kenar kaydırması), bırakınca yeniden tutunur */
 .hosp-board[data-dragging] { scroll-snap-type: none !important; }
 
@@ -310,6 +347,9 @@
      kenar kaydırması aynen çalışır. Boşalan ray satıra geri verilir. */
   .roster-group__grip { display: none; }
   .roster-group__head:has(> .roster-group__grip) { grid-template-columns: auto minmax(0, 1fr) auto; }
+  /* Sütun tutamacı da gizli (tek sütun ekranda): sütun menüsündeki "Sola taşı" / "Sağa taşı" */
+  .hosp-col__grip { display: none; }
+  .hosp-col__title:has(> .hosp-col__grip) { grid-template-columns: minmax(0, 1fr) auto; }
   .hosp-switch.segmented { width: 100%; }
   .hosp-col__head { padding: var(--s-3); }
   .hosp-col__menu .menu__trigger--icon { width: var(--s-3); }
@@ -323,6 +363,8 @@
 }
 @media (forced-colors: active) {
   .hosp-col[data-drop-over='valid'] { outline-color: Highlight; }
+  .hosp-col[data-col-drag] { outline-color: Highlight; }
+  .hosp-col[data-col-drop]::after { background: Highlight; }
   .roster-row.is-drag-source, .roster-group.is-drag-source > .roster-group__head { outline-color: GrayText; }
   .roster-badge { border-color: CanvasText; }
 }

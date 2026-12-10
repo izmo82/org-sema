@@ -2,8 +2,9 @@
  * Hastane kadro panosu (saf): hastane başına bir sütun. Sütun, o hastanenin kadrosundaki etkin kişilerin personel
  * listesidir (`buildList`, kadro hastanesi filtresiyle; gruplama ve sıralama listeyle aynı: departman sırası,
  * birimsizler önce, birimler ada göre, kişiler soyada göre). Başlık rakamları özetten gelir: kadro maliyeti
- * `byPayrollHospital`, efor payı maliyeti `byEffortHospital` (ikisi de yıllık, 12 ay, kuruş). ARGE payı: kişilerin ARGE
- * maliyetinin efor oranlarıyla bu hastaneye düşen kısmı (`byEffortHospital.rdAnnual`); efor ve maliyetler değişmez.
+ * `byPayrollHospital`, efor payı maliyeti `byEffortHospital` (ikisi de yıllık, 12 ay, kuruş). ARGE payı
+ * (`byEffortHospital.rdAnnual`): ARGE hastanesi işaretliyse kişilerin ARGE maliyetinin tamamı o hastanede, diğerlerinde 0;
+ * işaret yoksa efor oranlarıyla bu hastaneye düşen kısmı (`summarize`). Sütunların sırası hastane sırasıdır.
  */
 import type { CostMap, Hospital, Id, OpResult, OrgState, Person, ScenarioOp, Summary } from '@os/domain';
 import { EMPTY_FILTER } from '../filter.ts';

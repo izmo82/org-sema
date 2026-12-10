@@ -1,16 +1,20 @@
 // Hastane sütunu: başlık (ad, dağıtıcı rozeti, kişi sayısı, iki yıllık tutar) ve kayan gövde (departman → birim grupları).
 // Başlık hep görünür (gövde kendi içinde kayar); sürüklemede kopya ve iniş etiketi başlığın altında kalır. Bırakma hedefi
 // sütunun tamamıdır; üzerinde durulan sütun [data-drop-over] ile işaretlenir (useHospitalDrag DOM'a yazar).
-// ARGE oranı girilmiş kuruluşta üçüncü satır "ARGE payı" (efora göre bölünmüş ARGE maliyeti).
+// ARGE oranı girilmiş kuruluşta üçüncü satır "ARGE payı": ARGE hastanesi işaretliyse kişilerin ARGE maliyetinin tamamı
+// o hastanede (başlıkta "ARGE" rozeti), diğerlerinde 0; işaret yoksa efora göre bölünmüş ARGE maliyeti.
 // Başlıklar panoda aynı yükseklikte (pano ızgarası, alt ızgara: gövdeler aynı çizgiden başlar); dar sütunda iki tutar
 // birlikte alt alta dizilir (kapsayıcı sorgusu, hospitals.css). Yöneticide başlığın sağında hastane işlemleri menüsü
-// (dağıtıcı işareti; onaylı akış allocation/DistributorToggle). Kullanıcı yalnız rozeti görür.
+// (düzelt, "Sola taşı" / "Sağa taşı", dağıtıcı işareti; onaylı akış allocation/DistributorToggle) ve solunda sütun
+// tutamacı (≥40 px; yalnız o sütunu sürükler, kişi sürüklemesine karışmaz; sol/sağ ok da taşır). Telefonda tek sütun
+// ekranda: tutamaç gizli, menü girişleri kalır. Kullanıcı yalnız rozetleri görür.
 import type { Hospital, Id } from '@os/domain';
 import { motion } from 'motion/react';
-import { memo, useEffect, useRef } from 'react';
+import { memo, useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react';
 import { Tag } from '../components/Data.tsx';
 import { CountUp } from '../components/CountUp.tsx';
-import { MenuButton } from '../components/Menu.tsx';
+import { Icon } from '../components/Icon.tsx';
+import { MenuButton, type MenuItem } from '../components/Menu.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import type { BoardColumn, BoardDepartment } from './board.ts';
@@ -19,7 +23,10 @@ import { RosterGroup, type RosterCtx } from './RosterGroup.tsx';
 
 const money = (n: number) => fmt.money(n);
 
-export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onToggle, ctx, dragKey, current, onDistributor, distributorPending = false, onEdit }: {
+export const HospitalColumn = memo(function HospitalColumn({
+  column, isOpen, onToggle, ctx, dragKey, current, onDistributor, distributorPending = false, onEdit, onMoveColumn, canLeft = false, canRight = false,
+  onGripDown, gripHelpId, rdHospitalName = null,
+}: {
   column: BoardColumn;
   isOpen: (hospitalId: Id, groupKey: string) => boolean;
   onToggle: (hospitalId: Id, groupKey: string) => void;
@@ -33,14 +40,56 @@ export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onT
   distributorPending?: boolean;
   /** Yöneticide: hastaneyi düzelt (ad, kısa ad; Task 15b). Menüde dağıtıcı öğesinin önünde. */
   onEdit?: (h: Hospital) => void;
+  /** Yöneticide: sütunu bir adım sola (-1) / sağa (+1) taşı (sıra herkes için kaydedilir). Yoksa giriş ve tutamaç yok. */
+  onMoveColumn?: (h: Hospital, dir: -1 | 1) => void;
+  canLeft?: boolean;
+  canRight?: boolean;
+  /** Tutamaçta basış: sütun sürüklemesini başlatır (useColumnDrag). */
+  onGripDown?: (e: ReactPointerEvent<HTMLButtonElement>, h: Hospital) => void;
+  /** Tutamacın yardım metni (sayfada bir kez). */
+  gripHelpId?: string;
+  /** ARGE hastanesinin adı (işaretli değilse null): ARGE payı ipucu buna göre. */
+  rdHospitalName?: string | null;
 }) {
   const h = column.hospital;
   const headId = `hosp-${h.id}`;
   const toggle = (key: string) => onToggle(h.id, key);
+  const items: MenuItem[] = [
+    ...(onEdit ? [{ key: 'edit', icon: 'edit' as const, label: t('entity.editHospital'), onSelect: () => onEdit(h) }] : []),
+    ...(onMoveColumn ? [
+      { key: 'left', icon: 'arrowLeft' as const, label: t('hospitals.colLeft'), disabled: !canLeft || undefined, note: canLeft ? undefined : t('hospitals.colAtStart'), onSelect: () => { if (canLeft) onMoveColumn(h, -1); } },
+      { key: 'right', icon: 'arrowRight' as const, label: t('hospitals.colRight'), disabled: !canRight || undefined, note: canRight ? undefined : t('hospitals.colAtEnd'), onSelect: () => { if (canRight) onMoveColumn(h, 1); } },
+    ] : []),
+    ...(onDistributor ? [{
+      key: 'distributor',
+      icon: 'distribute' as const,
+      label: t(h.isDistributor ? 'distributor.unmark' : 'distributor.mark'),
+      disabled: distributorPending,
+      onSelect: () => { if (!distributorPending) onDistributor(h); },
+    }] : []),
+  ];
+  const rdHint = h.isRd ? t('rd.hospitalColHintRd') : rdHospitalName ? t('rd.hospitalColHintOther', { name: rdHospitalName }) : t('rd.hospitalColHint');
   return (
     <section className="hosp-col" data-column-id={h.id} data-current={current ? 'true' : undefined} aria-labelledby={headId}>
       <header className="hosp-col__head">
         <div className="hosp-col__title">
+          {onMoveColumn && onGripDown && (
+            <button
+              type="button"
+              className="hosp-col__grip"
+              aria-label={t('hospitals.colDrag', { name: h.name })}
+              aria-describedby={gripHelpId}
+              onPointerDown={(e) => onGripDown(e, h)}
+              onKeyDown={(e) => {
+                const dir = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+                if (!dir) return;
+                e.preventDefault();
+                if (dir < 0 ? canLeft : canRight) onMoveColumn(h, dir);
+              }}
+            >
+              <Icon name="grip" size={16} />
+            </button>
+          )}
           <span className="hosp-col__name-cell">
             <h2 id={headId} className="hosp-col__name">{h.name}</h2>
             {h.isDistributor && (
@@ -49,25 +98,22 @@ export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onT
                 <span className="sr-only">{t('hospitals.distributorHint')}</span>
               </span>
             )}
+            {h.isRd && (
+              <span className="hosp-col__rd" title={t('hospitals.rdHint')}>
+                <Tag>{t('hospitals.rd')}</Tag>
+                <span className="sr-only">{t('hospitals.rdHint')}</span>
+              </span>
+            )}
           </span>
           <span className="hosp-col__count num">{t('hospitals.people', { n: fmt.count(column.headcount) })}</span>
-          {(onDistributor || onEdit) && (
+          {items.length > 0 && (
             <MenuButton
               className="hosp-col__menu"
               variant="icon"
               float
               icon="more"
               label={t('distributor.columnActions', { name: h.name })}
-              items={[
-                ...(onEdit ? [{ key: 'edit', icon: 'edit' as const, label: t('entity.editHospital'), onSelect: () => onEdit(h) }] : []),
-                ...(onDistributor ? [{
-                  key: 'distributor',
-                  icon: 'distribute' as const,
-                  label: t(h.isDistributor ? 'distributor.unmark' : 'distributor.mark'),
-                  disabled: distributorPending,
-                  onSelect: () => { if (!distributorPending) onDistributor(h); },
-                }] : []),
-              ]}
+              items={items}
             />
           )}
         </div>
@@ -82,7 +128,7 @@ export const HospitalColumn = memo(function HospitalColumn({ column, isOpen, onT
           </div>
           {/* ARGE payı: kuruluşta ARGE oranı girilmişse; efor ve iki tutar değişmez */}
           {column.rdShown && (
-            <div className="hosp-fig" title={t('rd.hospitalColHint')}>
+            <div className="hosp-fig" title={rdHint}>
               <dt>{t('rd.hospitalCol')}</dt>
               <dd className="num">{column.effortRdAnnual === null ? t('fmt.empty') : <CountUp value={column.effortRdAnnual} format={money} />}</dd>
             </div>

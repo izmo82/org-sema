@@ -22,10 +22,12 @@ export const ADMIN_BUTTON_KEYS = [
   'personEdit.rowEdit', 'entity.editDept', 'entity.editUnit', 'entity.editHospital',
   'distributor.columnActions', 'distributor.mark', 'distributor.unmark',
   'hospitals.rowActions', 'hospitals.groupActions', 'users.actionsFor',
+  // ARGE payı Teknopark'ta (Task 2): sütun tutamacı, sütun menüsünde taşıma, satır menüsünde ARGE süresi
+  'hospitals.colDrag', 'hospitals.colLeft', 'hospitals.colRight', 'hospitals.rdAction',
   'params.newYear', 'params.firstYear', 'scenario.new', 'users.add',
 ] as const satisfies readonly TrKey[];
 /** Yalnız yöneticide çizilen anahtarlar (role=switch). */
-export const ADMIN_SWITCH_KEYS = ['allocation.distributorSwitch', 'settings.retention.switch'] as const satisfies readonly TrKey[];
+export const ADMIN_SWITCH_KEYS = ['allocation.distributorSwitch', 'settings.retention.switch', 'entity.rd'] as const satisfies readonly TrKey[];
 /** Yalnız yöneticide çizilen metin kutuları: senaryonun ücret artışı (canlıdaki "Artışlı görünüm" kutusu hariç; aşağıda). */
 export const ADMIN_TEXTBOX_KEYS = ['scenario.raise'] as const satisfies readonly TrKey[];
 /** Yalnız yöneticide çizilen bağlantılar. */

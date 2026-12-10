@@ -224,6 +224,14 @@ describe('shortName ve describeOps: değişiklik listesi metni', () => {
     expect(rows[0]!.text).toBe('Ayşe K. · Ücret değişti');
     expect(rows[0]!.text).not.toMatch(/\d/);
   });
+  it('ARGE süresi (setRd): kişi ve yeni yüzde; odak kişi', () => {
+    const rows = describeOps(live, [op('1', { kind: 'setRd', personId: 'p3', rdBp: 4000 }), op('2', { kind: 'setRd', personId: 'p3', rdBp: 1250 }), op('3', { kind: 'setRd', personId: 'p3', rdBp: 0 })]);
+    expect(rows.map((r) => [r.kind, r.text, r.focus])).toEqual([
+      ['setRd', 'Ayşe K. · ARGE süresi %40', 'per:p3'],
+      ['setRd', 'Ayşe K. · ARGE süresi %12,5', 'per:p3'],
+      ['setRd', 'Ayşe K. · ARGE süresi %0', 'per:p3'],
+    ]);
+  });
 });
 
 describe('compareRows: iki taraf, fark ve yön', () => {

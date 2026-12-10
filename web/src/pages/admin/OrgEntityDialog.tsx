@@ -1,17 +1,19 @@
 // Departman / birim / hastane düzeltmesi ve hastane ekleme (yalnız yönetici; canlı ana veri). Alanlar sunucu
 // şemalarıyla aynı (server/src/routes/org.ts): ad, "ne iş yapar" açıklaması, aksan (yalnız palet tonları ya da
-// otomatik), sorumlu kişi (canlıdaki çalışanlar arasında arama); hastanede ad, kısa ad ve (eklemede) dağıtıcı işareti.
+// otomatik), sorumlu kişi (canlıdaki çalışanlar arasında arama); hastanede ad, kısa ad, (eklemede) dağıtıcı işareti ve
+// "ARGE hastanesi" işareti (eklemede ve düzeltmede; en çok bir hastanede: başka hastanede açıksa kayıtta orada kalkar,
+// pencere bunu önceden söyler).
 // Kayıt sonrası canlı yapı yeniden çekilir: şema, liste, hastaneler ve dağıtım yenilemeden günceller.
 import type { Department, Hospital, Id, OrgState, Unit } from '@os/domain';
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useMemo, useState } from 'react';
 import { api, ApiError, describeError } from '../../api.ts';
 import {
-  ACCENTS, deptFormOf, deptPatch, hospitalFormOf, hospitalSubmit, searchPeople, toneImpact, unitFormOf, unitPatch,
+  ACCENTS, deptFormOf, deptPatch, hospitalFormOf, hospitalSubmit, rdHolder, searchPeople, toneImpact, unitFormOf, unitPatch,
   type DeptForm, type HospitalForm, type UnitEditForm,
 } from '../../admin/orgEntityForm.ts';
 import { departmentTones } from '../../chart/tones.ts';
-import { Checkbox, Select } from '../../components/Data.tsx';
+import { Checkbox, Select, Switch } from '../../components/Data.tsx';
 import { Dialog } from '../../components/Dialog.tsx';
 import { Icon } from '../../components/Icon.tsx';
 import { useToast } from '../../components/Toast.tsx';
@@ -65,7 +67,7 @@ export function OrgEntityDialog({ target, live, onClose }: {
   if (key !== formKey) {
     setFormKey(key);
     if (target) {
-      const blank = { name: '', description: '', accent: '', headPersonId: '', code: '', isDistributor: false };
+      const blank = { name: '', description: '', accent: '', headPersonId: '', code: '', isDistributor: false, isRd: false };
       if (dept) setF({ ...blank, ...deptFormOf(dept) });
       else if (unit) setF({ ...blank, ...unitFormOf(unit) });
       else setF({ ...blank, ...hospitalFormOf(hospital) });
@@ -93,6 +95,7 @@ export function OrgEntityDialog({ target, live, onClose }: {
   const tones = useMemo(() => departmentTones(live.departments), [live.departments]);
   const impact = useMemo(() => (dept && f ? toneImpact(live.departments, dept.id, f.accent) : null), [live.departments, dept, f?.accent]);
   const legacyAccent = dept && dept.accent !== '' && !ACCENTS.includes(dept.accent) ? dept.accent : null;
+  const rdOther = target?.kind === 'hospital' ? rdHolder(live.hospitals, hospital?.id ?? null) : null;
 
   const title = dept ? t('entity.deptTitle', { name: dept.name })
     : unit ? t('entity.unitTitle', { name: unit.name })
@@ -189,6 +192,13 @@ export function OrgEntityDialog({ target, live, onClose }: {
                     <p className="field-hint" id={`${uid}-dist`}>{t('entity.distributorHint')}</p>
                   </div>
                 )}
+                <div className="field field--check">
+                  <Switch label={t('entity.rd')} checked={f.isRd === true} onChange={(e) => set('isRd', e.target.checked)} aria-describedby={`${uid}-rd`} />
+                  <p className="field-hint" id={`${uid}-rd`}>{t('entity.rdHint')}</p>
+                  {f.isRd === true && rdOther && (
+                    <p className="entity-impact" role="status"><Icon name="info" size={16} /><span>{t('entity.rdMoves', { name: rdOther.name })}</span></p>
+                  )}
+                </div>
               </>
             ) : (
               <>

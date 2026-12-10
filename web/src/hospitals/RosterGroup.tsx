@@ -1,7 +1,8 @@
 // Hastane sütununda bir birim grubu: başlık (aç/kapa, kişi sayısı, grup maliyeti, işlemler) ve kişi satırları.
 // Senaryo + yönetici (canEdit) iken satır ve birim başlığı sürüklenebilir (dnd-kit; DragBind şemayla ortak), odaklanır
-// (Boşluk kaldırır) ve "Başka hastaneye taşı…" / "Eforu düzenle…" işlemleri olan küçük menü taşır. Salt okunur
-// görünümde (canlı yapı ya da kullanıcı rolü) tutamak, odak durağı ve menü yoktur.
+// (Boşluk kaldırır) ve "Başka hastaneye taşı…" / "Eforu düzenle…" / "ARGE süresi…" işlemleri olan küçük menü taşır.
+// Canlı yapıda yöneticinin kişi satırında yalnız "ARGE süresi…" olan menü vardır (hemen yazılır; `onRd`); tutamak ve
+// odak durağı yoktur. Kullanıcı rolünde (ve kapalı senaryoda) tutamak, odak durağı ve menü yoktur.
 // Maliyeti sıfırla (senaryoda çıkış): bayraklı kişide "Çıkış (senaryo)" rozeti ve özgün tutar notu (maliyet 0); yönetici + açık
 // senaryoda (canEdit) satırda onay kutusu. Kullanıcı rolü rozeti görür, kutu yok.
 // Satırlar Motion `layout="position"`: taşıma sonrası sütundaki kardeşler yeni yerlerine yayla kayar.
@@ -44,6 +45,8 @@ export interface RosterCtx {
   entering: () => boolean;
   onMove: (src: HospitalDrag) => void;
   onEffort: (personId: Id) => void;
+  /** "ARGE süresi…" (yönetici: canlıda hemen yazılır, senaryo taslağında setRd). Yoksa giriş çizilmez. */
+  onRd?: (person: Person) => void;
   /** Bayraklı kişilerin özgün maliyeti ("sıfırlandı" notu); canlıda ve parametre yokken null. */
   zeroed: CostMap | null;
   /** "Maliyeti sıfırla" kutusu; yalnız canEdit iken verilir. */
@@ -195,10 +198,12 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging, enter }: { row: 
   const kept = ctx.kept.has(p.id);
   const zeroedAnnual = p.costZeroed ? ctx.zeroed?.get(p.id)?.annual : undefined;
   const shares = row.served.map((s) => `${s.name} ${fmt.pct(s.bp)}`).join(', ');
-  const items: MenuItem[] = [
+  const rdItem: MenuItem[] = ctx.onRd ? [{ key: 'rd', label: t('hospitals.rdAction'), icon: 'edit', onSelect: () => ctx.onRd!(p) }] : [];
+  const items: MenuItem[] = ctx.canEdit ? [
     moveItem(ctx, { kind: 'person', id: p.id }),
     { key: 'effort', label: t('hospitals.effortAction'), icon: 'sliders', onSelect: () => ctx.onEffort(p.id) },
-  ];
+    ...rdItem,
+  ] : rdItem;
   const label = [t('hospitals.rowLabel', { name: full, title: p.title }), money(row.annual), custom ? t('hospitals.effortShares', { list: shares }) : '', moved ? t('diff.tag.moved') : '', kept ? t('hospitals.effortKept') : '', p.costZeroed ? t('costZero.badge') : '']
     .filter(Boolean).join('. ');
 
@@ -260,7 +265,7 @@ const RosterRow = memo(function RosterRow({ row, ctx, dragging, enter }: { row: 
         {ctx.canEdit && ctx.onCostZero && <CostZeroBox name={full} checked={Boolean(p.costZeroed)} disabled={ctx.costZeroPending?.has(p.id)} onChange={afterDragGuard((on: boolean) => ctx.onCostZero!(p, on))} />}
         {kept && <p id={explainId} className="roster-row__explain" hidden={!explain}>{t('opWarn.effortKept')}</p>}
       </div>
-      {ctx.canEdit && (
+      {items.length > 0 && (
         <MenuButton variant="icon" float align="end" label={t('hospitals.rowActions', { name: full })} items={items} className="roster-row__menu" />
       )}
     </motion.li>
