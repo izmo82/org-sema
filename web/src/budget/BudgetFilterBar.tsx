@@ -167,7 +167,9 @@ export function BudgetFilterBar({ rows, filter, onChange, shown, withRunGrow }: 
     ...filter, flags: filter.flags.includes(flag) ? filter.flags.filter((x) => x !== flag) : [...filter.flags, flag],
   });
   const chips: Chip[] = [];
-  for (const key of facets) {
+  // etiketli satır kalmasa da seçili alt birim etiketi kaldırılabilsin
+  const chipKeys: FacetKey[] = !hasSub && filter.subLabel.length > 0 ? [...facets, 'subLabel'] : facets;
+  for (const key of chipKeys) {
     for (const v of filter[key] as string[]) chips.push({ key: `${key}:${v}`, label: `${t(FACET_LABEL[key])}: ${v}`, remove: () => toggleValue(key, v) });
   }
   for (const flag of filter.flags) chips.push({ key: `flag:${flag}`, label: t(FLAG_LABEL[flag]), remove: () => toggleFlag(flag) });

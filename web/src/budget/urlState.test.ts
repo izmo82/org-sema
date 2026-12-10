@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyFilter } from './filterModel.ts';
-import { BUDGET_TABS, budgetUrl, parseBudgetUrl } from './urlState.ts';
+import { BUDGET_TABS, budgetUrl, parseBudgetUrl, stableIds } from './urlState.ts';
 
 describe('bütçe URL durumu', () => {
   it('varsayılan durum boş adres üretir ve boş adres varsayılanı verir', () => {
@@ -83,5 +83,18 @@ describe('KUH alt etiketi süzgeci', () => {
     expect(new URLSearchParams(url).getAll('alt')).toEqual(['KUH Hastane', 'KUH Eğitim']);
     expect(parseBudgetUrl(url)).toEqual(state);
     expect(budgetUrl({ tab: 'opex', hospitalIds: [], filter: { ...emptyFilter(), subLabel: [''] } })).toBe('?sekme=opex');
+  });
+});
+
+describe('stableIds', () => {
+  it('içerik aynıysa önceki diziyi (aynı başvuru) döner; değişince yenisini', () => {
+    const prev = parseBudgetUrl('?hastane=a&hastane=b').hospitalIds;
+    // yalnız q değişti: URL yeniden ayrıştırılır, dizi yeni ama içerik aynı
+    const next = parseBudgetUrl('?hastane=a&hastane=b&q=x').hospitalIds;
+    expect(next).not.toBe(prev);
+    expect(stableIds(prev, next)).toBe(prev);
+    const changed = parseBudgetUrl('?hastane=a').hospitalIds;
+    expect(stableIds(prev, changed)).toBe(changed);
+    expect(stableIds(prev, ['b', 'a'])).toEqual(['b', 'a']);
   });
 });

@@ -64,3 +64,8 @@ export function parseBudgetUrl(search: string): BudgetUrlState {
     itemId: p.get('kalem') || null,
   };
 }
+
+/** Aynı sırayla aynı kimlikler ise önceki diziyi döner (başvuru sabit kalır); URL her yeniden ayrıştırıldığında yeni dizi üretir. */
+export function stableIds<T>(prev: readonly T[], next: readonly T[]): readonly T[] {
+  return prev.length === next.length && prev.every((v, i) => v === next[i]) ? prev : next;
+}

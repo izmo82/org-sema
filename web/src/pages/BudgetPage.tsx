@@ -3,7 +3,7 @@
 // Personel satırı canlı kadrodan istemcide hesaplanır; senaryolar bütçeye yansımaz. Sekme içerikleri sonraki görevlerde
 // dolar; şimdilik sürüm yoksa "Bu yıl için bütçe yüklenmedi." boş durumu, varsa "hazırlanıyor" yer tutucusu görünür.
 import type { BudgetItem, Hospital, Id } from '@os/domain';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { describeError } from '../api.ts';
 import { Empty, Select, Skeleton } from '../components/Data.tsx';
@@ -14,7 +14,7 @@ import { HospitalPicker } from '../budget/HospitalPicker.tsx';
 import { ItemsTab } from '../budget/ItemsTab.tsx';
 import { personnelRow, type PersonnelRow } from '../budget/personnel.ts';
 import { budgetPanelId, budgetTabId, TabBar } from '../budget/TabBar.tsx';
-import { budgetUrl, parseBudgetUrl, type BudgetTab, type BudgetUrlState } from '../budget/urlState.ts';
+import { budgetUrl, parseBudgetUrl, stableIds, type BudgetTab, type BudgetUrlState } from '../budget/urlState.ts';
 import { DEFAULT_BUDGET_YEAR } from '../budget/years.ts';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
@@ -44,10 +44,14 @@ export function BudgetPage() {
   );
   const hospitals = useMemo(() => org.data?.hospitals ?? [], [org.data]);
   // Kararlı dizi: her çizimde yeni dizi olursa liste satırları (ItemsTab) her tuş vuruşunda yeniden hesaplanır
+  // Arama her tuşta URL'yi yazar ve parseBudgetUrl yeni dizi üretir: içerik aynıysa başvuru sabit tutulur (stableIds)
+  const idsRef = useRef<readonly string[]>([]);
+  idsRef.current = stableIds(idsRef.current, state.hospitalIds);
+  const stableHospitalIds = idsRef.current;
   const chosen = useMemo(() => {
     const known = new Set(hospitals.map((h) => h.id));
-    return state.hospitalIds.filter((id) => known.has(id));
-  }, [hospitals, state.hospitalIds]);
+    return stableHospitalIds.filter((id) => known.has(id));
+  }, [hospitals, stableHospitalIds]);
   const hasVersion = budget.data !== undefined && (budget.data.versions.opex !== null || budget.data.versions.capex !== null);
 
   return (
