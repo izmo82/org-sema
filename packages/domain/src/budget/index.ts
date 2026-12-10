@@ -8,3 +8,6 @@ export type { BudgetItem, BudgetAllocation, BudgetSaving, ViewRow, HospitalFlow 
 export { savingMonthly, viewRows, hospitalFlows } from './view.ts';
 export type { Dashboard, DashRow } from './aggregate.ts';
 export { dashboard } from './aggregate.ts';
+export type { Existing, Incoming, ReimportPlan } from './match.ts';
+export { normName, matchKey, planReimport, keepDecision } from './match.ts';
+export { resolveVendor, vendorFromOpex } from './vendors.ts';
