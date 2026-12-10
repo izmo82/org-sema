@@ -83,6 +83,21 @@
 - [ ] **Step 4: Yeşil** (birim + ilgili e2e iki projede).
 - [ ] **Step 5: Commit** `feat(hastaneler): sütun sırası sürükle-bırak, ARGE hastanesi işareti, satır menüsünde ARGE süresi`
 
+### Task 2b: Toplam kuralı (hastaneler + ARGE = %100) ve birleşik düzenleyici
+
+Spec: "Değişiklik (kullanıcı, 2026-12-10)" bölümü (Kural A, Kural B, tek düzenleyici, girişler, mevcut veri).
+
+**Files:**
+- Modify: `packages/domain/src/validate.ts`, `rollup.ts` (`effortSplit` Kural B), `allocation.ts` (`isUndistributable`: efor boş ve rdBp 10000 dağılamayan değil), `ops.ts` (`setEffort` `rdBp?`; `effortSum` kuralı A), `types.ts`; `packages/domain/src/fixtures.ts` ve sunucu seed'i (ARGE'li örnek kişiler kurala uyar)
+- Create: `server/migrations/016_effort_plus_rd.sql` (mevcut veriyi ölçekler)
+- Modify: `server/src/routes/people.ts` (PATCH ve POST Kural A; kayıtlı değerle birlikte denetim), `server/src/excel/parse.ts`/`validate.ts` (Kural A; ARGE sütunu yoksa kayıtlı ARGE), onay yolu, efor metni üreten yerler ("ARGE %x" eki)
+- Modify (web): `web/src/hospitals/EffortEditor.tsx` + `effortInput.ts` (ARGE satırı, toplam, Eşit böl), `RosterGroup.tsx`/`HospitalsPage.tsx` ("ARGE süresi…" yerine "Efor ve ARGE…"; Task 2'nin ayrı ARGE penceresi birleşik düzenleyiciye döner), `PersonEditDialog.tsx` (alan kalır + "Efor ve ARGE'yi birlikte düzenle"), işe giriş penceresi (Kural A), `i18n/tr.ts`
+- Test: domain (Kural A/B, ölçekleme mantığı saf fonksiyon olarak), API (PATCH/POST/Excel/senaryo onayında `effortSum`), web birim (`effortInput`), e2e `arge-teknopark.spec.ts` güncellenir
+
+- [ ] Kırmızı testler: AH 3000 + KUH 3000 + rd 4000, yıllık 100_000_000, ARGE hastanesi TP → TP 40_000_000, AH 30_000_000, KUH 30_000_000; ARGE hastanesi yokken aynı kişi → AH 50_000_000, KUH 50_000_000; rd 10000 efor boş → TP tam tutar; PATCH {rdBp:4000} tek başına (efor 10000) → 400 `effortSum`; PATCH {effort:[AH 6000], rdBp:4000} → 200; işe giriş efor 10000 + rd 4000 → 400; Excel 14 sütunlu dosyada efor 60 + ARGE 40 geçerli, 100 + 40 satır hatası; 13 sütunlu eski dosya (ARGE yok, kayıtlı rd 0) bugünkü gibi; senaryo `setEffort {effort, rdBp}` toplamı denetler; migration ölçekleme: efor AH 5000/KUH 5000, rd 4000 → AH 3000/KUH 3000; efor tek hastane 10000, rd 10000 → efor boş; düzenleyici: ARGE 40 + AH 60 → Kaydet açık, ARGE 40 + AH 100 → kapalı "Toplam %140".
+- [ ] Kırmızı gör → uygula → yeşil (`lockf ... pnpm -s test`, typecheck, ilgili e2e iki projede).
+- [ ] Commit `feat(arge): hastane eforu + ARGE = %100; birleşik efor ve ARGE düzenleyici`
+
 ### Task 3: Liste'de efor, Hastane özeti'nde ARGE sütunu, belgeler
 
 **Files:**
@@ -90,7 +105,7 @@
 - Test: `web/src/hospitals/effortGrid.test.ts`, e2e
 
 **Interfaces:**
-- Consumes: Task 1 `PATCH /api/people/:id {effort}`, `setEffort` işlemi; Task 2'deki `EffortEditor` (değişmeden yeniden kullanılır).
+- Consumes: Task 2b birleşik düzenleyici (`EffortEditor` ARGE satırıyla), `PATCH /api/people/:id {effort, rdBp}`, `setEffort {effort, rdBp}`. Ayrıca `web/src/hospitals/overview.ts` ARGE parçasını çift uyguluyor/düşürüyor (Task 1 bulgusu): düzelt, testle.
 
 - [ ] **Step 1: Kırmızı testler.** Liste (yönetici, canlı): kişi satırında "{ad}: eforu düzenle" düğmesi → düzenleyici → %60/%40 → Kaydet → Liste ve Hastane özeti yeni eforu gösterir; toplam %100 değilken Kaydet kapalı. Senaryo taslağında aynı düğme `setEffort` işlemi ekler. Kullanıcı rolünde düğme yok. Efor tablosu: ARGE'li kişinin satırında "ARGE" sütununda "%40", ARGE hastanesi sütununda o kişinin ARGE tutarı; ARGE'siz kişide boş. `arge.spec.ts` 3. test yeni kurala göre: ARGE girince ARGE hastanesi sütunu artar, diğerleri o kadar azalır, genel toplam aynı.
 - [ ] **Step 2: Kırmızı gör.**

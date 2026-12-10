@@ -11,6 +11,32 @@ yüzdelerindeki kişi detayına ARGE'yi de ekle." Onaylanan örnek: yıllık 1 M
 CEO sunumunda hastane başına BT maliyeti sorulduğunda ARGE'ye giden zaman hastanelere yük olarak görünmemeli; o pay
 Teknopark'ın (ARGE şirketi) maliyetidir. ARGE ve efor bilgisi kolay girilebilmeli (kullanıcı ARGE alanını bulamadı).
 
+## Değişiklik (kullanıcı, 2026-12-10): "hastaneler toplamı ve arge efor toplamının 100 olması lazım"
+
+Bu bölüm aşağıdaki kararlardan önce gelir; çeliştiği yerde bu geçerlidir.
+
+- **Kural A (toplam):** her etkin kişide Σ hastane eforu (bp) + `rdBp` = 10000. Örnek: AH 3000, KUH 3000, ARGE 4000.
+  `rdBp` 10000 iken efor listesi boş olabilir; aksi halde en az bir hastane eforu vardır. Bu kural her yazma yolunda
+  denetlenir: canlı kişi düzenleme, işe giriş, Excel içe aktarma (ARGE sütunu yoksa kişinin kayıtlı ARGE'si sayılır),
+  senaryo işlemleri ve onay.
+- **Kural B (bölme):** ARGE hastanesi varsa `splitByBp(yıllık, [rdBp, ...efor bp])`; ARGE parçası ARGE hastanesine,
+  efor ARGE hastanesini de içeriyorsa parçalar orada toplanır. ARGE hastanesi yoksa yıllık tutar yalnız efor
+  ağırlıklarıyla bölünür (bugünkü davranış; efor toplamı 10000'den az olsa da tam tutar dağılır).
+- **Tek düzenleyici:** efor düzenleyiciye "ARGE" satırı eklenir (kaydırıcı + yüzde, hastane satırlarıyla aynı);
+  toplam göstergesi hastaneler + ARGE'yi sayar, %100 değilse Kaydet kapalı, asla sessizce düzeltilmez. "Eşit böl"
+  yalnız hastane satırlarını ARGE'den kalan paya eşit böler. Kaydet tek yazım yapar: canlıda
+  `PATCH /api/people/:id { effort, rdBp }`, senaryoda tek `setEffort` işlemi (`rdBp` alanı eklenir; `setRd` işlemi
+  yalnız ARGE değişip toplam yine 10000 olduğunda geçerlidir, yani pratikte efor da değişiyorsa `setEffort` kullanılır).
+- **Girişler:** Hastane kadroları satır menüsünde "Efor ve ARGE…" (canlıda yalnız yöneticiye bu giriş; senaryo
+  taslağında mevcut efor girişinin yerine aynı birleşik düzenleyici). Liste'de "{ad}: efor ve ARGE'yi düzenle".
+  Hastane özeti efor tablosunda ARGE sütunu ve satır düzenlemesi aynı kuralla. Kişi düzenleme penceresindeki
+  "ARGE süresi (%)" alanı kalır; kaydetmede toplam bozulursa sunucu `effortSum` ile reddeder ve pencere yanındaki
+  "Efor ve ARGE'yi birlikte düzenle" düğmesi birleşik düzenleyiciyi açar.
+- **Mevcut veri:** ARGE'si > 0 olup eforu 10000 olan kişilerde migration eforları `10000 − rdBp`'ye orantılı ölçekler
+  (en büyük kalan; sıfır paylar atılır; `rdBp` 10000 ise efor silinir). Geliştirme verisinde bu tek kişidir.
+- Gösterim: efor dağılımı metinlerinde (Liste sütunu, kart, Excel "Efor Dağılımı") ARGE payı da yazılır, ör.
+  "AH %30, KUH %30, ARGE %40".
+
 ## Kararlar
 
 1. **ARGE hastanesi.** Hastaneye yeni işaret `isRd` ("ARGE maliyeti bu hastaneye yazılır"). En çok bir hastanede açık
