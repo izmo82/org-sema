@@ -1189,8 +1189,11 @@ Hiçbir eski testin doğrulaması değiştirilmedi ya da zayıflatılmadı.
   kaldırılınca hastane toplamları önceki değerlere birebir döndü.
 - Aynı OPEX dosyası yeniden: ilk denemede 10 anlamsız "belirsiz eşleşme" sorusu (dosyada 5 çift birebir aynı satır) →
   Task 13c düzeltmesi (ikizler kaynak sırasıyla eşleşir). Sonra 0 yeni / 0 değişen / 0 kaldırılan / 0 soru, toplam aynı.
-- Açık soru kullanıcıda: "Koç Verify Informatica Lisans" dosyada EUR 21.385 × Kasım kuru = ₺1.503.091,77 (Excel TL ile
-  aynı, soru çıkmaz); karar notundaki 660.000 TL komşu "Komtaş Danışmanlık" satırının tutarı.
+- "Koç Verify Informatica Lisans": dosyada EUR 21.385 × Kasım kuru = ₺1.503.091,77 (Excel TL ile aynı, soru çıkmaz).
+  Kullanıcı kararı (2026-12-10): 660.000 TL, Kasım. Kalem panelindeki "Tutar kararını değiştir" → "Elle tutar" ile
+  verildi; OPEX ₺896.539.077,63. Aynı dosya yeniden önizlendi: karar korundu (imza aynı), soru yok.
+- Son inceleme düzeltmelerinden sonra (6b46792): CAPEX yeniden önizleme 0 soru / 0 yeni / 0 değişen, toplam aynı;
+  "Kayıtlı eşlemeli sayfalar" satırı ve "Değiştir" görünür; Pano OPEX 896,5 Mn, CAPEX 532,3 Mn, Personel 307,1 Mn.
 
 **ENVANTER (2026-12-10, canlı, iki rol):**
 - Ana menü sırası: Şema > Liste > Hastane özeti > Hastaneler > Dağıtım > Bütçe > Senaryolar; yönetim girişleri aynı
