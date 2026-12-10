@@ -204,3 +204,20 @@ describe('vendorCounts', () => {
     expect(vendorCounts([A, B, C, X, cap])).toEqual([{ value: 'Microsoft', n: 1 }, { value: 'Turkcell', n: 2 }]);
   });
 });
+
+describe('KUH alt etiketi', () => {
+  const k1 = item({ id: 'k1', subLabel: 'KUH Hastane' });
+  const k2 = item({ id: 'k2', subLabel: 'KUH Eğitim' });
+  const n = item({ id: 'n', subLabel: null });
+  const rows = rowsOf([k1, k2, n]);
+  it('subLabel süzgeci kategori içi birleşir, etiketsiz kalem elenir', () => {
+    expect(ids(rows.filter((r) => matchItem(f({ subLabel: ['KUH Eğitim'] }), r)))).toEqual(['k2']);
+    expect(ids(rows.filter((r) => matchItem(f({ subLabel: ['KUH Eğitim', 'KUH Hastane'] }), r))).sort()).toEqual(['k1', 'k2']);
+  });
+  it('facet seçenekleri etiketsizi saymaz ve süzgeçle kesişir', () => {
+    expect(facetOptions(rows, 'subLabel')).toEqual([{ value: 'KUH Eğitim', n: 1 }, { value: 'KUH Hastane', n: 1 }]);
+  });
+  it('etkin süzgeç sayısına girer', () => {
+    expect(activeFilterCount(f({ subLabel: ['KUH Hastane'] }))).toBe(1);
+  });
+});

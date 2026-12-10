@@ -52,3 +52,35 @@ export function amountBody(choice: AmountChoice, manual?: ManualAmount): { choic
 export function savingBody(v: SavingValue): SavingValue {
   return { mode: v.mode, value: v.value };
 }
+
+export interface DecisionTrace {
+  key: 'budget.decision.importAt' | 'budget.decision.import' | 'budget.decision.later' | 'budget.decision.auto';
+  version: { label: string; committedAt: string } | null;
+}
+
+/**
+ * Kararın izi (planlama kararı 13): içe aktarmada verildiyse verildiği sürümün etiketi ve tarihi (sürüm listede yoksa
+ * yalnız "içe aktarmada"); izi yoksa kaynak hesaplananken "otomatik", diğer kaynaklarda panelden sonradan verilmiştir.
+ */
+export function decisionTrace(
+  i: Pick<BudgetItem, 'amountSource' | 'decidedVersionId'>,
+  versions: readonly { id: string; label: string; committedAt: string }[],
+): DecisionTrace {
+  if (i.decidedVersionId !== null) {
+    const v = versions.find((x) => x.id === i.decidedVersionId);
+    return v ? { key: 'budget.decision.importAt', version: { label: v.label, committedAt: v.committedAt } } : { key: 'budget.decision.import', version: null };
+  }
+  return { key: i.amountSource === 'computed' ? 'budget.decision.auto' : 'budget.decision.later', version: null };
+}
+
+/**
+ * Seçilen karar geçerli kararla aynıysa uygulanacak bir şey yok. Elle: yalnız girilen değerler kayıtlı elle tutardan
+ * farklıysa uygulanır (`next` null = girdi geçersiz, uygulanabilir sayılır ki hata görünsün).
+ */
+export function isNoopDecision(
+  i: Pick<BudgetItem, 'amountSource' | 'manual'>, choice: AmountChoice, next: ManualAmount | null,
+): boolean {
+  if (choice !== 'manual') return choice === i.amountSource;
+  if (i.amountSource !== 'manual' || i.manual === null || next === null) return false;
+  return i.manual.currency === next.currency && i.manual.annualOrig === next.annualOrig && i.manual.month === next.month;
+}

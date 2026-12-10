@@ -14,17 +14,19 @@ export interface BudgetFilter {
   priority: string[];
   currency: Currency[];
   runGrow: string[];
+  /** KUH alt birim etiketi (KUH Hastane / KUH Eğitim). */
+  subLabel: string[];
   flags: BudgetFlag[];
   q: string;
 }
 
 export function emptyFilter(): BudgetFilter {
-  return { tip1: [], tip2: [], vendor: [], priority: [], currency: [], runGrow: [], flags: [], q: '' };
+  return { tip1: [], tip2: [], vendor: [], priority: [], currency: [], runGrow: [], subLabel: [], flags: [], q: '' };
 }
 
 /** Çok değerli kategoriler (değer sayılan facet alanları). */
-export type FacetKey = 'tip1' | 'tip2' | 'vendor' | 'priority' | 'currency' | 'runGrow';
-export const FACET_KEYS: readonly FacetKey[] = ['tip1', 'tip2', 'vendor', 'priority', 'currency', 'runGrow'];
+export type FacetKey = 'tip1' | 'tip2' | 'vendor' | 'priority' | 'currency' | 'runGrow' | 'subLabel';
+export const FACET_KEYS: readonly FacetKey[] = ['tip1', 'tip2', 'vendor', 'priority', 'currency', 'runGrow', 'subLabel'];
 
 /** Etkin süzgeç öğesi sayısı: seçili değerler + bayraklar + (varsa) arama. */
 export function activeFilterCount(f: BudgetFilter): number {
@@ -56,12 +58,33 @@ export function listRows(items: readonly BudgetItem[], kind: BudgetKind, hospita
 /** Ürün alanı: ayrıntı anahtarı katlanınca "urun" içerenler ("Ürün", "Ürün/Hizmet Adı" …). */
 const PRODUCT_KEY = 'urun';
 
-/** Arama samanlığı: kalem adı + firma + ürün ayrıntıları (Türkçe katlanmış). */
+const haystacks = new WeakMap<BudgetItem, string>();
+const productKeys = new Map<string, boolean>();
+/** Ayrıntı anahtarı ürün alanı mı (anahtar başına bir kez katlanır; anahtarlar Excel başlıklarıdır, azdır). */
+const isProductKey = (k: string): boolean => {
+  let v = productKeys.get(k);
+  if (v === undefined) { v = foldTr(k).includes(PRODUCT_KEY); productKeys.set(k, v); }
+  return v;
+};
+
+/** Arama samanlığı: kalem adı + firma + ürün ayrıntıları (Türkçe katlanmış). Kalem başına bir kez hesaplanır. */
 function haystack(item: BudgetItem): string {
-  const product = Object.entries(item.details)
-    .filter(([k]) => foldTr(k).includes(PRODUCT_KEY))
-    .map(([, v]) => v);
-  return foldTr([item.name, item.vendor ?? '', ...product].join(' '));
+  let h = haystacks.get(item);
+  if (h === undefined) {
+    const product = Object.entries(item.details)
+      .filter(([k]) => isProductKey(k))
+      .map(([, v]) => v);
+    h = foldTr([item.name, item.vendor ?? '', ...product].join(' '));
+    haystacks.set(item, h);
+  }
+  return h;
+}
+
+/** Sorgu katlaması (tek girişli önbellek): satır başına yeniden katlanmaz. */
+let lastQ = { raw: '', folded: '' };
+function foldQuery(raw: string): string {
+  if (lastQ.raw !== raw) lastQ = { raw, folded: foldTr(raw) };
+  return lastQ.folded;
 }
 
 /** Süzgeç kategorisi değerleri satırın değerlerinden biriyle eşleşiyor mu (boş kategori her şeyi alır). */
@@ -87,7 +110,7 @@ function matchRest(f: BudgetFilter, row: ViewRow): boolean {
   if (f.flags.includes('allocated') && !it.allocation) return false;
   if (f.flags.includes('saving') && !it.saving) return false;
   if (f.flags.includes('noVendor') && it.vendor !== null) return false;
-  const q = foldTr(f.q);
+  const q = f.q === '' ? '' : foldQuery(f.q);
   if (q !== '') {
     const h = haystack(it);
     if (!q.split(' ').every((w) => h.includes(w))) return false;

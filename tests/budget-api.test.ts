@@ -412,6 +412,38 @@ describe('eşanlam ve ayar', () => {
     expect((await itemOf('Kalem A')).vendor).toBe('Başka');
   });
 
+  it('birleştirilmiş firma yeniden adlandırılınca zincir çöker: bütün kalemler yeni ada geçer', async () => {
+    await seedBudget();
+    const alias = (from: string[], to: string) => call('PUT', `/api/budget/${YEAR}/vendors/alias`, { from, to });
+    expect((await alias(['Acme', 'Acme İletişim A.Ş.'], 'Telco')).statusCode).toBe(200);
+    expect((await itemOf('Kalem A')).vendor).toBe('Telco');
+    // "Telco" ham ad değil, birleştirme hedefi: yeniden adlandırma yine de her şeyi taşır
+    const r = await alias(['Telco'], 'Telco A.Ş.');
+    expect(r.statusCode).toBe(200);
+    expect((await state()).items.every((i) => i.vendor === 'Telco A.Ş.')).toBe(true);
+    expect((await itemOf('Kalem A')).vendorSource).toBe('Acme');
+    const rows = (await db.query<{ from_norm: string; to_name: string }>(
+      'select from_norm, to_name from budget_vendor_aliases where year = $1 order by from_norm', [YEAR])).rows;
+    expect(rows).toEqual([
+      { from_norm: 'acme', to_name: 'Telco A.Ş.' },
+      { from_norm: 'acme iletisim a.s.', to_name: 'Telco A.Ş.' },
+      { from_norm: 'telco', to_name: 'Telco A.Ş.' },
+    ]);
+    // yazılan satır sayısı: 1 yeni + 2 zincir
+    expect((await auditRows(db, 'budget.vendor.alias')).at(-1)!.detail).toEqual({ count: 3 });
+  });
+
+  it('zincirde ikinci tur: eski hedefi gösteren eşanlamlar da en yeni ada gider', async () => {
+    await seedBudget();
+    const alias = (from: string[], to: string) => call('PUT', `/api/budget/${YEAR}/vendors/alias`, { from, to });
+    await alias(['Acme'], 'Telco');
+    await alias(['Telco'], 'Telco A.Ş.');
+    await alias(['Telco A.Ş.'], 'Telco Grup');
+    expect((await itemOf('Kalem A')).vendor).toBe('Telco Grup');
+    const targets = (await db.query<{ to_name: string }>('select distinct to_name from budget_vendor_aliases where year = $1', [YEAR])).rows;
+    expect(targets).toEqual([{ to_name: 'Telco Grup' }]);
+  });
+
   it('ayar: raisePct iki ondalık, -100..999,99', async () => {
     for (const v of [1000, -101, 1.234, 'x']) expect((await call('PUT', `/api/budget/${YEAR}/settings`, { raisePct: v })).statusCode, String(v)).toBe(400);
     const r = await call('PUT', `/api/budget/${YEAR}/settings`, { raisePct: 7.25 });

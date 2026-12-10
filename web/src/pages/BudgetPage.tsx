@@ -42,9 +42,12 @@ export function BudgetPage() {
     () => (org.data && paramsRows.data ? personnelRow(org.data, paramsRows.data, year, raisePct) : null),
     [org.data, paramsRows.data, year, raisePct],
   );
-  const hospitals = org.data?.hospitals ?? [];
-  const known = new Set(hospitals.map((h) => h.id));
-  const chosen = state.hospitalIds.filter((id) => known.has(id));
+  const hospitals = useMemo(() => org.data?.hospitals ?? [], [org.data]);
+  // Kararlı dizi: her çizimde yeni dizi olursa liste satırları (ItemsTab) her tuş vuruşunda yeniden hesaplanır
+  const chosen = useMemo(() => {
+    const known = new Set(hospitals.map((h) => h.id));
+    return state.hospitalIds.filter((id) => known.has(id));
+  }, [hospitals, state.hospitalIds]);
   const hasVersion = budget.data !== undefined && (budget.data.versions.opex !== null || budget.data.versions.capex !== null);
 
   return (

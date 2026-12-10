@@ -3,7 +3,7 @@
 // FilterBar.tsx'e dokunulmaz: aynı CSS sınıfları (list.css: filter-menu, filter-options, filter-q, filter-chip) ve ortak
 // <Checkbox>; açılır liste davranışı HospitalPicker ile aynı (Esc kapatıp odağı düğmeye döndürür, dışarı basmak kapatır).
 // Seçenek adetleri diğer süzgeçlere göre sayılır (bir seçeneğe basınca kaç kalem kalacağı görünür). Telefonda satırlar sarar.
-import { useEffect, useId, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent, type ReactNode } from 'react';
 import type { ViewRow } from '@os/domain';
 import { Checkbox } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
@@ -16,7 +16,7 @@ import {
 
 const FACET_LABEL: Record<FacetKey, TrKey> = {
   tip1: 'budget.col.tip1', tip2: 'budget.col.tip2', vendor: 'budget.col.vendor', priority: 'budget.col.priority',
-  currency: 'budget.col.currency', runGrow: 'budget.col.runGrow',
+  currency: 'budget.col.currency', runGrow: 'budget.col.runGrow', subLabel: 'budget.col.subLabel',
 };
 const FLAGS: readonly BudgetFlag[] = ['allocated', 'saving', 'noVendor', 'excluded'];
 const FLAG_LABEL: Record<BudgetFlag, TrKey> = {
@@ -79,6 +79,24 @@ function FilterMenu({ label, count, onClear, children }: { label: string; count:
   );
 }
 
+/** Bir kategorinin seçenekleri: yalnız açılır liste açıkken çizilir; sayım ertelenmiş süzgece göre bir kez hesaplanır. */
+function FacetList({ rows, facet, filter, selected, onToggle }: { rows: readonly ViewRow[]; facet: FacetKey; filter: BudgetFilter; selected: readonly string[]; onToggle: (v: string) => void }) {
+  const options = useMemo(() => facetOptions(rows, facet, filter), [rows, facet, filter]);
+  return (
+    <ul className="filter-options">
+      {options.map((o) => (
+        <li key={o.value}>
+          <Checkbox
+            checked={selected.includes(o.value)}
+            onChange={() => onToggle(o.value)}
+            label={<span className="filter-options__label"><span>{o.value}</span><span className="filter-options__n">{fmt.count(o.n)}</span></span>}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function QueryField({ value, onChange }: { value: string; onChange: (q: string) => void }) {
   const id = useId();
   // Yazılan metin yerelde; URL dışarıdan değişince (geri/ileri, etiket kaldırma) alan güncellenir
@@ -128,7 +146,18 @@ export function BudgetFilterBar({ rows, filter, onChange, shown, withRunGrow }: 
   /** OPEX'te Run/Grow süzgeci var; CAPEX'te yok. */
   withRunGrow: boolean;
 }) {
-  const facets: FacetKey[] = ['tip1', 'tip2', 'vendor', 'priority', 'currency', ...(withRunGrow ? ['runGrow' as const] : [])];
+  // Sayımlar ertelenmiş süzgece göre (yazarken alan takılmaz) ve yalnız [satırlar, süzgeç] değişince hesaplanır
+  const counted = useDeferredValue(filter);
+  const hasSub = useMemo(() => rows.some((r) => r.item.subLabel !== null), [rows]);
+  const facets: FacetKey[] = ['tip1', 'tip2', 'vendor', 'priority', 'currency', ...(withRunGrow ? ['runGrow' as const] : []), ...(hasSub ? ['subLabel' as const] : [])];
+  const flagCounts = useMemo(() => {
+    const out = {} as Record<BudgetFlag, number>;
+    for (const flag of FLAGS) {
+      const next: BudgetFilter = { ...counted, flags: [...counted.flags.filter((x) => x !== flag), flag] };
+      out[flag] = rows.filter((r) => matchItem(next, r)).length;
+    }
+    return out;
+  }, [rows, counted]);
   const active = activeFilterCount(filter) > 0;
   const toggleValue = (key: FacetKey, v: string) => {
     const cur = filter[key] as string[];
@@ -137,11 +166,6 @@ export function BudgetFilterBar({ rows, filter, onChange, shown, withRunGrow }: 
   const toggleFlag = (flag: BudgetFlag) => onChange({
     ...filter, flags: filter.flags.includes(flag) ? filter.flags.filter((x) => x !== flag) : [...filter.flags, flag],
   });
-  const flagCount = (flag: BudgetFlag): number => {
-    const next: BudgetFilter = { ...filter, flags: [...filter.flags.filter((x) => x !== flag), flag] };
-    return rows.filter((r) => matchItem(next, r)).length;
-  };
-
   const chips: Chip[] = [];
   for (const key of facets) {
     for (const v of filter[key] as string[]) chips.push({ key: `${key}:${v}`, label: `${t(FACET_LABEL[key])}: ${v}`, remove: () => toggleValue(key, v) });
@@ -154,17 +178,7 @@ export function BudgetFilterBar({ rows, filter, onChange, shown, withRunGrow }: 
         <QueryField value={filter.q} onChange={(q) => onChange({ ...filter, q })} />
         {facets.map((key) => (
           <FilterMenu key={key} label={t(FACET_LABEL[key])} count={filter[key].length} onClear={() => onChange({ ...filter, [key]: [] })}>
-            <ul className="filter-options">
-              {facetOptions(rows, key, filter).map((o) => (
-                <li key={o.value}>
-                  <Checkbox
-                    checked={(filter[key] as string[]).includes(o.value)}
-                    onChange={() => toggleValue(key, o.value)}
-                    label={<span className="filter-options__label"><span>{o.value}</span><span className="filter-options__n">{fmt.count(o.n)}</span></span>}
-                  />
-                </li>
-              ))}
-            </ul>
+            <FacetList rows={rows} facet={key} filter={counted} selected={filter[key] as string[]} onToggle={(v) => toggleValue(key, v)} />
           </FilterMenu>
         ))}
         {FLAGS.map((flag) => (
@@ -176,8 +190,8 @@ export function BudgetFilterBar({ rows, filter, onChange, shown, withRunGrow }: 
             onClick={() => toggleFlag(flag)}
           >
             {t(FLAG_LABEL[flag])}
-            <span className="filter-options__n" aria-hidden="true">{fmt.count(flagCount(flag))}</span>
-            <span className="sr-only">{`, ${t('budget.flag.count', { n: fmt.count(flagCount(flag)) })}`}</span>
+            <span className="filter-options__n" aria-hidden="true">{fmt.count(flagCounts[flag])}</span>
+            <span className="sr-only">{`, ${t('budget.flag.count', { n: fmt.count(flagCounts[flag]) })}`}</span>
           </button>
         ))}
         {active && (

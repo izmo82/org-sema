@@ -10,7 +10,8 @@ import { Icon } from '../components/Icon.tsx';
 import { fmt } from '../format.ts';
 import { t, type TrKey } from '../i18n/tr.ts';
 import { ItemBadges } from './ItemTable.tsx';
-import { decisionNote, parseManualInput, parseSavingInput, type AmountChoice } from './itemModel.ts';
+import { useBudgetVersions } from './data.ts';
+import { decisionTrace, isNoopDecision, parseManualInput, parseSavingInput, type AmountChoice } from './itemModel.ts';
 import { useBudgetWrites } from './useBudgetWrites.ts';
 
 const CURRENCIES: readonly Currency[] = ['TRY', 'USD', 'EUR', 'GBP'];
@@ -171,12 +172,27 @@ function Decision({ item, year, admin }: { item: BudgetItem; year: number; admin
   const uid = useId();
   const w = useBudgetWrites(year);
   const excluded = item.amountSource === 'excluded';
-  const [choice, setChoice] = useState<AmountChoice>(item.amountSource === 'excluded' ? 'computed' : item.amountSource);
+  const current: AmountChoice = item.amountSource === 'excluded' ? 'computed' : item.amountSource;
+  const [choice, setChoice] = useState<AmountChoice>(current);
   const [cur, setCur] = useState<Currency>(item.manual?.currency ?? item.currency);
   const [amount, setAmount] = useState(item.manual ? centsText(item.manual.annualOrig) : '');
   const [month, setMonth] = useState(item.manual ? String(item.manual.month) : 'even');
   const [error, setError] = useState<TrKey | null>(null);
-  const note = decisionNote(item);
+  // Yazmadan sonra (ya da kalem değişince) seçim geçerli karara döner: "Toplama geri al"dan sonra eski seçim yeniden çıkarmasın
+  const manualSig = item.manual ? `${item.manual.currency}|${item.manual.annualOrig}|${item.manual.month}` : '';
+  useEffect(() => {
+    setChoice(current);
+    setCur(item.manual?.currency ?? item.currency);
+    setAmount(item.manual ? centsText(item.manual.annualOrig) : '');
+    setMonth(item.manual ? String(item.manual.month) : 'even');
+    setError(null);
+    // yalnız kayıtlı karar değişince (arka plan yenilemesi yazılanı silmesin)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id, item.amountSource, manualSig, item.currency]);
+  const versions = useBudgetVersions(year);
+  const trace = decisionTrace(item, versions.data ?? []);
+  const parsedManual = choice === 'manual' ? parseManualInput(cur, amount, month) : null;
+  const noop = isNoopDecision(item, choice, parsedManual && parsedManual.ok ? parsedManual.value : null);
   const apply = () => {
     setError(null);
     if (choice === 'manual') {
@@ -192,7 +208,9 @@ function Decision({ item, year, admin }: { item: BudgetItem; year: number; admin
     <div className="budget-decision">
       <dl className="budget-facts">
         <Fact label={t('budget.panel.decision')}>{t(`budget.source.${item.amountSource}`)}</Fact>
-        {note && <Fact label={t('budget.panel.decisionTrace')}>{t(note)}</Fact>}
+        <Fact label={t('budget.panel.decisionTrace')}>
+          {trace.version ? t(trace.key, { label: trace.version.label, date: fmt.date(trace.version.committedAt) }) : t(trace.key)}
+        </Fact>
         {item.manual && (
           <Fact label={t('budget.source.manual')}>
             {t('budget.panel.manualLine', {
@@ -246,7 +264,7 @@ function Decision({ item, year, admin }: { item: BudgetItem; year: number; admin
           {error && <p className="field-error" role="alert">{t(error)}</p>}
           <ErrorLine message={w.error} />
           <div className="budget-form__actions">
-            <button type="button" className="button button--primary button--sm" disabled={w.busy} onClick={apply}>{t('budget.panel.apply')}</button>
+            <button type="button" className="button button--primary button--sm" disabled={w.busy || noop} onClick={apply}>{t('budget.panel.apply')}</button>
           </div>
         </div>
       )}

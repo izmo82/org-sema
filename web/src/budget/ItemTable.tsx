@@ -133,7 +133,7 @@ export function ItemTable({ rows, kind, hospitalName, selected, onToggle, onTogg
                 <td>{i.currency}</td>
                 <td className="num">
                   {excluded ? dash : <span title={fmt.money(sum)}>{fmt.moneyWhole(sum)}</span>}
-                  {r.incoming && r.shareBp !== null && <span className="budget-sub">{t('budget.share', { pct: fmt.pct(r.shareBp) })}</span>}
+                  {r.shareBp !== null && (r.incoming || r.shareBp < 10000) && <span className="budget-sub">{t('budget.share', { pct: fmt.pct(r.shareBp) })}</span>}
                 </td>
                 <td><ItemBadges row={r} /></td>
               </tr>

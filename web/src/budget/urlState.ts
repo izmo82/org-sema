@@ -18,7 +18,7 @@ const FLAGS: readonly BudgetFlag[] = ['allocated', 'saving', 'noVendor', 'exclud
 
 /** Çok değerli dize anahtarları (süzgeç alanı → URL anahtarı). */
 const LIST_KEYS = [
-  ['tip1', 'tip1'], ['tip2', 'tip2'], ['vendor', 'firma'], ['priority', 'oncelik'], ['runGrow', 'rg'],
+  ['tip1', 'tip1'], ['tip2', 'tip2'], ['vendor', 'firma'], ['priority', 'oncelik'], ['runGrow', 'rg'], ['subLabel', 'alt'],
 ] as const;
 
 const uniq = <T>(xs: readonly T[]): T[] => [...new Set(xs)];
@@ -29,7 +29,7 @@ function appendAll(p: URLSearchParams, key: string, values: readonly string[]): 
 
 /**
  * Durumdan arama dizesi ('?…' ya da boşsa ''). Boş değerler yazılmaz; varsayılan sekme (pano) yazılmaz. Anahtarlar:
- * sekme, hastane, tip1, tip2, firma, oncelik, para, rg, bayrak, q, kalem.
+ * sekme, hastane, tip1, tip2, firma, oncelik, para, rg, alt, bayrak, q, kalem.
  */
 export function budgetUrl(state: { tab: BudgetTab; hospitalIds: readonly Id[]; filter?: BudgetFilter; itemId?: Id | null }): string {
   const p = new URLSearchParams();

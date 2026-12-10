@@ -440,8 +440,18 @@ export async function budgetRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
       await c.query(
         `insert into budget_vendor_aliases(year, from_norm, to_name) select $1, unnest($2::text[]), $3
          on conflict (year, from_norm) do update set to_name = excluded.to_name`, [year, froms, body.to]);
-      await audit(c, { actorId: actor.id, action: 'budget.vendor.alias', resourceType: 'budget_year', resourceId: String(year), detail: { count: froms.length } });
-      return { count: froms.length };
+      // Zincir çökertme: hedefi bu adlardan biri olan eski eşanlamlar da yeni hedefe gider (resolveVendor tek aramada kalır).
+      // Etkin ad bir birleştirme hedefi olabilir (ham ad değil); yeniden adlandırma o zaman da her şeyi taşır.
+      const fromSet = new Set(froms);
+      const existing = (await c.query<{ from_norm: string; to_name: string }>(
+        'select from_norm, to_name from budget_vendor_aliases where year = $1', [year])).rows;
+      const stale = existing.filter((a) => !fromSet.has(a.from_norm) && fromSet.has(normName(a.to_name))).map((a) => a.from_norm);
+      if (stale.length > 0) {
+        await c.query('update budget_vendor_aliases set to_name = $3 where year = $1 and from_norm = any($2::text[])', [year, stale, body.to]);
+      }
+      const count = froms.length + stale.length;
+      await audit(c, { actorId: actor.id, action: 'budget.vendor.alias', resourceType: 'budget_year', resourceId: String(year), detail: { count } });
+      return { count };
     });
   });
 

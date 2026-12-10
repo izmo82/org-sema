@@ -75,3 +75,13 @@ describe('bütçe URL durumu', () => {
     for (const k of keys) expect(['sekme', 'hastane', 'kalem', 'q', 'tip1', 'tip2', 'firma', 'oncelik', 'para', 'rg', 'bayrak']).toContain(k);
   });
 });
+
+describe('KUH alt etiketi süzgeci', () => {
+  it('alt anahtarı gidiş-dönüş yapar; boş değer yazılmaz', () => {
+    const state = { tab: 'opex' as const, hospitalIds: [], filter: { ...emptyFilter(), subLabel: ['KUH Hastane', 'KUH Eğitim'] }, itemId: null };
+    const url = budgetUrl(state);
+    expect(new URLSearchParams(url).getAll('alt')).toEqual(['KUH Hastane', 'KUH Eğitim']);
+    expect(parseBudgetUrl(url)).toEqual(state);
+    expect(budgetUrl({ tab: 'opex', hospitalIds: [], filter: { ...emptyFilter(), subLabel: [''] } })).toBe('?sekme=opex');
+  });
+});

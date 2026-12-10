@@ -1,6 +1,6 @@
 import type { BudgetItem } from '@os/domain';
 import { describe, expect, it } from 'vitest';
-import { amountBody, decisionNote, parseManualInput, parseSavingInput, savingBody } from './itemModel.ts';
+import { amountBody, decisionNote, decisionTrace, isNoopDecision, parseManualInput, parseSavingInput, savingBody } from './itemModel.ts';
 
 const base = { amountSource: 'computed', decidedVersionId: null } as Pick<BudgetItem, 'amountSource' | 'decidedVersionId'>;
 
@@ -61,5 +61,37 @@ describe('gövdeler', () => {
   });
   it('savingBody', () => {
     expect(savingBody({ mode: 'percent', value: 500 })).toEqual({ mode: 'percent', value: 500 });
+  });
+});
+
+describe('decisionTrace', () => {
+  const versions = [{ id: 'v1', label: '2027 OPEX v2', committedAt: '2026-12-01T10:00:00Z' }];
+  it('karar içe aktarmada verildi: sürüm etiketi ve tarih', () => {
+    expect(decisionTrace({ amountSource: 'excel', decidedVersionId: 'v1' }, versions)).toEqual({
+      key: 'budget.decision.importAt', version: { label: '2027 OPEX v2', committedAt: '2026-12-01T10:00:00Z' },
+    });
+  });
+  it('sürüm listede yoksa etiketsiz içe aktarma metni', () => {
+    expect(decisionTrace({ amountSource: 'excel', decidedVersionId: 'v9' }, versions)).toEqual({ key: 'budget.decision.import', version: null });
+  });
+  it('izi yok: hesaplanan otomatik; diğer kaynaklar sonradan elle', () => {
+    expect(decisionTrace({ amountSource: 'computed', decidedVersionId: null }, versions)).toEqual({ key: 'budget.decision.auto', version: null });
+    expect(decisionTrace({ amountSource: 'manual', decidedVersionId: null }, versions)).toEqual({ key: 'budget.decision.later', version: null });
+    expect(decisionTrace({ amountSource: 'excel', decidedVersionId: null }, versions)).toEqual({ key: 'budget.decision.later', version: null });
+  });
+});
+
+describe('isNoopDecision', () => {
+  const m = { currency: 'USD' as const, annualOrig: 100, month: 'even' as const };
+  it('seçim geçerli kararla aynıysa (elle hariç) uygulanacak bir şey yok', () => {
+    expect(isNoopDecision({ amountSource: 'computed', manual: null }, 'computed', null)).toBe(true);
+    expect(isNoopDecision({ amountSource: 'computed', manual: null }, 'excel', null)).toBe(false);
+    expect(isNoopDecision({ amountSource: 'computed', manual: null }, 'exclude', null)).toBe(false);
+  });
+  it('elle: yalnız değerler değişince uygulanır', () => {
+    expect(isNoopDecision({ amountSource: 'manual', manual: m }, 'manual', { ...m })).toBe(true);
+    expect(isNoopDecision({ amountSource: 'manual', manual: m }, 'manual', { ...m, annualOrig: 101 })).toBe(false);
+    expect(isNoopDecision({ amountSource: 'manual', manual: m }, 'manual', null)).toBe(false);
+    expect(isNoopDecision({ amountSource: 'computed', manual: null }, 'manual', m)).toBe(false);
   });
 });
