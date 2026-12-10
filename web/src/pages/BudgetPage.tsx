@@ -2,13 +2,16 @@
 // seçimi, süzgeç ve açık kalem URL'dedir (budget/urlState.ts; tutar yok); yıl ekran durumudur (varsayılan 2027).
 // Personel satırı canlı kadrodan istemcide hesaplanır; senaryolar bütçeye yansımaz. Sekme içerikleri sonraki görevlerde
 // dolar; şimdilik sürüm yoksa "Bu yıl için bütçe yüklenmedi." boş durumu, varsa "hazırlanıyor" yer tutucusu görünür.
+import type { BudgetItem, Hospital, Id } from '@os/domain';
 import { useCallback, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { describeError } from '../api.ts';
 import { Empty, Select, Skeleton } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { useBudget, useBudgetYears } from '../budget/data.ts';
+import { emptyFilter, type BudgetFilter } from '../budget/filterModel.ts';
 import { HospitalPicker } from '../budget/HospitalPicker.tsx';
+import { ItemsTab } from '../budget/ItemsTab.tsx';
 import { personnelRow, type PersonnelRow } from '../budget/personnel.ts';
 import { budgetPanelId, budgetTabId, TabBar } from '../budget/TabBar.tsx';
 import { budgetUrl, parseBudgetUrl, type BudgetTab, type BudgetUrlState } from '../budget/urlState.ts';
@@ -72,19 +75,49 @@ export function BudgetPage() {
         ) : budget.isPending || org.isPending || paramsRows.isPending ? (
           <Skeleton rows={4} />
         ) : (
-          <TabContent tab={state.tab} hasVersion={hasVersion} kindVersions={budget.data.versions} personnel={personnel} hospitalIds={chosen} />
+          <TabContent
+            tab={state.tab}
+            hasVersion={hasVersion}
+            kindVersions={budget.data.versions}
+            personnel={personnel}
+            hospitalIds={chosen}
+            list={{
+              year,
+              items: budget.data.items,
+              hospitals,
+              filter: state.filter,
+              itemId: state.itemId,
+              // süzgeç ve açık kalem geçmişe eklenmez (geri düğmesi önceki sekmeye döner); dağıtıma geçiş eklenir
+              onFilter: (filter) => update({ filter }, true),
+              onOpen: (itemId) => update({ itemId }, true),
+              onAllocate: (itemId) => update({ tab: 'dagitim', itemId, filter: emptyFilter() }, false),
+            }}
+          />
         )}
       </div>
     </div>
   );
 }
 
-function TabContent({ tab, hasVersion, kindVersions, personnel, hospitalIds }: {
+/** OPEX/CAPEX sekmesinin ihtiyaç duyduğu veri ve yazıcılar (URL durumu BudgetPage'de). */
+interface ListProps {
+  year: number;
+  items: BudgetItem[];
+  hospitals: readonly Pick<Hospital, 'id' | 'name'>[];
+  filter: BudgetFilter;
+  itemId: Id | null;
+  onFilter: (f: BudgetFilter) => void;
+  onOpen: (id: Id | null) => void;
+  onAllocate: (id: Id) => void;
+}
+
+function TabContent({ tab, hasVersion, kindVersions, personnel, hospitalIds, list }: {
   tab: BudgetTab;
   hasVersion: boolean;
   kindVersions: { opex: unknown; capex: unknown };
   personnel: PersonnelRow | null;
   hospitalIds: readonly string[];
+  list: ListProps;
 }) {
   // OPEX ve CAPEX kendi sürümüne bakar; diğer sekmeler iki türden biri varsa dolu sayılır
   const loaded = tab === 'opex' ? kindVersions.opex !== null : tab === 'capex' ? kindVersions.capex !== null : hasVersion;
@@ -96,6 +129,10 @@ function TabContent({ tab, hasVersion, kindVersions, personnel, hospitalIds }: {
         {hasVersion && <Empty title={t('budget.soon')} compact />}
       </div>
     );
+  }
+  if (tab === 'opex' || tab === 'capex') {
+    // tür değişince seçim ve sıralama sıfırlanır (key)
+    return loaded ? <ItemsTab key={tab} kind={tab} hospitalIds={hospitalIds} {...list} /> : <Empty title={t('budget.empty')} />;
   }
   return <Empty title={loaded ? t('budget.soon') : t('budget.empty')} />;
 }
