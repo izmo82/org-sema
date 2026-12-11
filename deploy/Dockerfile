@@ -55,8 +55,10 @@ COPY server/package.json server/
 COPY server/src server/src
 COPY server/migrations server/migrations
 COPY --from=web-build /app/web/dist web/dist
-# Dosyalar root'a ait ve yalnız okunur; süreç `node` (uid 1000) kullanıcısıyla çalışır. Kalıcı yerel disk yok:
-# fotoğraflar Azure Blob'da (PHOTO_STORE=azure), veri PostgreSQL'de.
+# Dosyalar root'a ait ve yalnız okunur; süreç `node` (uid 1000) kullanıcısıyla çalışır. Veri PostgreSQL'de. Fotoğraflar:
+# Azure'da Blob (PHOTO_STORE=azure); tek sunucu kurulumunda kalıcı birim /data (PHOTO_STORE=local, DATA_DIR=/data,
+# `-v org-sema-veri:/data`; docs/runbooks/sunucu-kurulumu.md). Klasör node kullanıcısına ait açılır (adlı birim sahipliği alır).
+RUN mkdir -p /data && chown node:node /data && chmod 700 /data
 USER node
 EXPOSE 4380
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \

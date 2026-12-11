@@ -1,4 +1,5 @@
-// Yerel dosya deposu: yalnız geliştirme ve test. Üretimde başlatılamaz (kapsayıcı diski kalıcı değil, yedeklenmez).
+// Yerel dosya deposu: geliştirme ve test. Üretimde yalnız DATA_DIR mutlak yol olarak açıkça verilmişse (kalıcı disk/birim; Azure
+// dışı tek sunucu kurulumu); aksi hâlde başlatılamaz (kapsayıcı diski kalıcı değil, yedeklenmez).
 import { mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import type { Config } from '../config.ts';
@@ -7,8 +8,10 @@ import { checkKey, type BlobStore } from './blob.ts';
 export class LocalBlobStore implements BlobStore {
   readonly root: string;
 
-  constructor(root: string, env: Config['env']) {
-    if (env === 'production') throw new Error('Yerel fotoğraf deposu üretimde kullanılamaz (PHOTO_STORE=azure)');
+  constructor(root: string, env: Config['env'], o: { persistent?: boolean } = {}) {
+    if (env === 'production' && !o.persistent) {
+      throw new Error('Yerel fotoğraf deposu üretimde yalnız kalıcı DATA_DIR (mutlak yol) ile kullanılabilir; ya da PHOTO_STORE=azure');
+    }
     this.root = resolve(root);
   }
 

@@ -1,0 +1,62 @@
+# Organizasyon şeması: tek sunucu kurulumu (Azure dışı). PostgreSQL + uygulama, kalıcı iki birim.
+# Kılavuz: docs/runbooks/sunucu-kurulumu.md. Değerler deploy/canli.env dosyasından (örnek: deploy/canli.env.example).
+#
+#   docker compose -f deploy/docker-compose.yml --env-file deploy/canli.env up -d --build
+#
+# Veritabanı yalnız iç ağda; dışarıya açılan tek kapı uygulamanın 127.0.0.1:${APP_PORT} adresi (önüne HTTPS ters vekil konur).
+name: org-sema
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: org_sema
+      POSTGRES_USER: org_sema_admin
+      POSTGRES_PASSWORD: ${DB_ADMIN_PASSWORD:?DB_ADMIN_PASSWORD gerekli}
+    volumes:
+      - org-sema-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U org_sema_admin -d org_sema"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Tek seferlik: migration'lar + en az yetkili uygulama girişi (org_sema_app). Her sürüm güncellemesinde `up` bunu yeniden çalıştırır.
+  migrate:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    image: org-sema:canli
+    command: ["node", "server/src/migrate.ts"]
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://org_sema_admin:${DB_ADMIN_PASSWORD}@db:5432/org_sema
+      APP_DB_PASSWORD: ${DB_APP_PASSWORD:?DB_APP_PASSWORD gerekli}
+    depends_on:
+      db: { condition: service_healthy }
+    restart: "no"
+
+  app:
+    image: org-sema:canli
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://org_sema_app:${DB_APP_PASSWORD}@db:5432/org_sema
+      PAY_ENC_KEY: ${PAY_ENC_KEY:?PAY_ENC_KEY gerekli}
+      ENTRA_TENANT_ID: ${ENTRA_TENANT_ID:?ENTRA_TENANT_ID gerekli}
+      ENTRA_CLIENT_ID: ${ENTRA_CLIENT_ID:?ENTRA_CLIENT_ID gerekli}
+      ENTRA_CLIENT_SECRET: ${ENTRA_CLIENT_SECRET:?ENTRA_CLIENT_SECRET gerekli}
+      PUBLIC_URL: ${PUBLIC_URL:?PUBLIC_URL gerekli}
+      COOKIE_SECURE: ${COOKIE_SECURE:-1}
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+      PHOTO_STORE: local
+      DATA_DIR: /data
+    volumes:
+      - org-sema-veri:/data
+    ports:
+      - "127.0.0.1:${APP_PORT:-4380}:4380"
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  org-sema-db:
+  org-sema-veri:

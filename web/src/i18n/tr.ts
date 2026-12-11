@@ -1008,6 +1008,7 @@ export const tr = {
   'backup.restore.file': 'Dosya: {file}',
   'backup.restore.createdAt': 'Yedeğin alındığı an: {date}',
   'backup.restore.missingPhotos': 'Yedek alınırken {n} kişinin fotoğraf dosyası zaten yoktu; bu kişiler fotoğrafsız gelir.',
+  'backup.restore.keyConverted': 'Bu yedek geliştirme ortamında alınmış. Geri yüklerken ücretler bu sunucunun şifreleme anahtarıyla yeniden şifrelenir; değerler değişmez.',
   'backup.restore.button': 'Geri yükle',
   'backup.restore.busy': 'Geri yükleniyor…',
   'backup.restore.confirmTitle': 'Yedek geri yüklensin mi?',

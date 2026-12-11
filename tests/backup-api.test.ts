@@ -186,18 +186,50 @@ describe('hatalı dosya', () => {
     flipped[flipped.length - 5]! ^= 0xff;
     expect((await upload('/api/backup/restore', flipped)).json().error).toBe('backupInvalid');
 
-    const other = await makeApp({ db, config: { dataDir: data.dir, payEncKey: Buffer.alloc(32, 7) } });
-    try {
-      const a2 = await other.loginAs('admin');
-      const m = multipart('file', 'y', 'application/octet-stream', file);
-      const r = await other.app.inject({ method: 'POST', url: '/api/backup/restore', headers: { ...a2.headers, ...m.headers }, payload: m.payload });
-      expect(r.statusCode).toBe(400);
-      expect(r.json().error).toBe('backupKeyMismatch');
-    } finally {
-      await closeApp(other, { keepDb: true });
-    }
+    // Ne bu sunucunun ne geliştirme ortamının anahtarı: açılamaz.
+    const { sealBackup } = await import('../server/src/backup/format.ts');
+    const foreign = sealBackup(Buffer.alloc(32, 9), openBackup(t.config.payEncKey, file));
+    const r = await upload('/api/backup/restore', foreign);
+    expect(r.statusCode).toBe(400);
+    expect(r.json().error).toBe('backupKeyMismatch');
     expect((await snapshot()).tables).toEqual(before.tables);
     expect(await auditRows(db, 'backup.restore')).toHaveLength(0);
+  });
+
+  it('geliştirme anahtarıyla alınmış yedek canlı anahtarlı sunucuya geri yüklenir: ücretler ve senaryo ücretleri aynı', async () => {
+    const org = await getOrg(t.app, admin);
+    const p0 = org.people[0]!;
+    const sc = await t.app.inject({ method: 'POST', url: '/api/scenarios', headers: admin.headers, payload: { name: 'Ücret senaryosu', raisePct: 0, paramsYear: 2026 } });
+    const s = sc.json() as { id: string; revision: number };
+    const op = await t.app.inject({ method: 'POST', url: `/api/scenarios/${s.id}/ops`, headers: admin.headers,
+      payload: { body: { kind: 'setPay', personId: p0.id, payType: p0.payType, payAmount: p0.payAmount + 12345 }, revision: s.revision } });
+    expect(op.statusCode, op.body).toBe(201);
+    const scenarioBefore = (await t.app.inject({ method: 'GET', url: `/api/scenarios/${s.id}`, headers: { cookie: admin.cookie } })).json();
+    expect(t.config.payEncKey.equals((await import('../server/src/config.ts')).DEV_ONLY_PAY_ENC_KEY)).toBe(true);
+    const devFile = (await get('/api/backup/download')).rawPayload;
+
+    const live = await makeApp({ db, config: { dataDir: data.dir, payEncKey: Buffer.alloc(32, 7) } });
+    try {
+      const a2 = await live.loginAs('admin');
+      const send = (url: string) => {
+        const m = multipart('file', 'y', 'application/octet-stream', devFile);
+        return live.app.inject({ method: 'POST', url, headers: { ...a2.headers, ...m.headers }, payload: m.payload });
+      };
+      const pv = await send('/api/backup/preview');
+      expect(pv.statusCode, pv.body).toBe(200);
+      expect(pv.json().keyConverted).toBe(true);
+      expect((await send('/api/backup/restore')).statusCode).toBe(200);
+      // Canlı anahtarla okunur; değerler aynı.
+      expect((await getOrg(live.app, a2)).people).toEqual(org.people);
+      const scenarioAfter = (await live.app.inject({ method: 'GET', url: `/api/scenarios/${s.id}`, headers: { cookie: a2.cookie } })).json();
+      expect(scenarioAfter.ops).toEqual(scenarioBefore.ops);
+      // Geliştirme anahtarıyla artık çözülmez (gerçekten yeniden şifrelendi).
+      expect((await getOrg(t.app, admin).catch(() => null))).toBeNull();
+      const back = await dumpAll(db, blobs());
+      expect(back.tables.people!.json).not.toBe(openBackup(t.config.payEncKey, devFile).tables.people!.json);
+    } finally {
+      await closeApp(live, { keepDb: true });
+    }
   });
 
   it('5 MB üstü dosya kabul edilir (genel yükleme sınırı yedeğe uygulanmaz): bozuk içerik 400, 413 değil', async () => {

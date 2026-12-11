@@ -14,7 +14,7 @@ import { fmt } from '../../format.ts';
 import { t } from '../../i18n/tr.ts';
 
 interface Summary { counts: BackupCounts; preRestore: { createdAt: string } | null }
-interface Preview { createdAt: string; counts: BackupCounts; missingPhotos: number }
+interface Preview { createdAt: string; counts: BackupCounts; missingPhotos: number; keyConverted: boolean }
 const KEY = ['backup', 'summary'] as const;
 
 export function BackupPage() {
@@ -160,6 +160,7 @@ function RestoreCard({ counts }: { counts: BackupCounts }) {
         <div className="backup-preview">
           <p className="backup-preview__meta">{t('backup.restore.file', { file: file.name })}</p>
           <p className="backup-preview__meta">{t('backup.restore.createdAt', { date: fmt.dateTime(preview.createdAt) })}</p>
+          {preview.keyConverted && <p className="settings-card__note"><Icon name="info" size={16} />{t('backup.restore.keyConverted')}</p>}
           {preview.missingPhotos > 0 && <p className="settings-card__note"><Icon name="info" size={16} />{t('backup.restore.missingPhotos', { n: fmt.count(preview.missingPhotos) })}</p>}
           <CountTable now={counts} backup={preview.counts} caption={t('backup.restore.title')} />
         </div>

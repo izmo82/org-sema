@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { z } from 'zod';
+import { DEV_ONLY_PAY_ENC_KEY } from '../config.ts';
 import { decryptBytes, encryptBytes } from '../crypto.ts';
 import { AppError } from '../errors.ts';
 
@@ -77,6 +78,18 @@ function split(buf: Buffer): { header: BackupHeader; body: Buffer } {
 /** Yalnız düz başlık (şifre çözülmez). */
 export function readBackupHeader(buf: Buffer): BackupHeader {
   return split(buf).header;
+}
+
+/**
+ * Geri yükleme için açar: yedek bu sunucunun anahtarıyla alınmışsa olduğu gibi; geliştirme ortamının (herkesçe bilinen) anahtarıyla
+ * alınmışsa o anahtarla açar ve `sourceKey` olarak onu döndürür (çağıran ücretleri sunucu anahtarıyla yeniden şifreler). Başka
+ * anahtar 400 backupKeyMismatch.
+ */
+export function openBackupForServer(serverKey: Buffer, buf: Buffer): { payload: BackupPayload; sourceKey: Buffer } {
+  const { header } = split(buf);
+  if (header.fp === keyFingerprint(serverKey)) return { payload: openBackup(serverKey, buf), sourceKey: serverKey };
+  if (header.fp === keyFingerprint(DEV_ONLY_PAY_ENC_KEY)) return { payload: openBackup(DEV_ONLY_PAY_ENC_KEY, buf), sourceKey: DEV_ONLY_PAY_ENC_KEY };
+  throw new AppError(400, 'backupKeyMismatch');
 }
 
 /** Dosyayı açar: biçim bozuksa 400 backupInvalid, başka anahtarla alınmışsa 400 backupKeyMismatch. */

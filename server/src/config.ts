@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { z } from 'zod';
 
 export interface Config {
@@ -20,6 +20,11 @@ export interface Config {
   /** PHOTO_STORE=azure: hesap adresi (https://<hesap>.blob.core.windows.net) ve özel kapsayıcı adı. */
   azureBlob: { accountUrl: string; container: string } | null;
   dataDir: string;
+  /**
+   * DATA_DIR açıkça mutlak yol olarak verildi mi. Üretimde yerel fotoğraf deposu yalnız bu durumda açılır (kalıcı disk/birim
+   * bağlandığı varsayılır; Azure dışı tek sunucu kurulumu). Azure kurulumu PHOTO_STORE=azure kullanır.
+   */
+  dataDirPersistent: boolean;
   trustProxyHops: number;
   /** Derlenmiş web klasörü (WEB_DIST_DIR); verilirse API onu da sunar (kapsayıcı). Yoksa null: yalnız /api. */
   webDistDir: string | null;
@@ -114,6 +119,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     photoStore,
     azureBlob,
     dataDir: resolve(repoRoot, env.DATA_DIR?.trim() || 'data'),
+    dataDirPersistent: Boolean(env.DATA_DIR?.trim()) && isAbsolute(env.DATA_DIR!.trim()),
     trustProxyHops,
     webDistDir: env.WEB_DIST_DIR?.trim() ? resolve(repoRoot, env.WEB_DIST_DIR.trim()) : null,
     frontDoorId: fd ? fd.data : null,

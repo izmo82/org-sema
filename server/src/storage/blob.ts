@@ -18,7 +18,7 @@ export function checkKey(key: string): string {
 /** Kişi fotoğrafının anahtarı. */
 export const photoKey = (personId: string): string => checkKey(`${personId}.webp`);
 
-/** Yapılandırmaya göre depo: yerel (`dataDir/photos`, üretimde yasak) ya da Azure Blob (özel kapsayıcı). */
+/** Yapılandırmaya göre depo: yerel (`dataDir/photos`; üretimde yalnız kalıcı DATA_DIR ile) ya da Azure Blob (özel kapsayıcı). */
 export async function createBlobStore(config: Config): Promise<BlobStore> {
   if (config.photoStore === 'azure') {
     if (!config.azureBlob) throw new Error('PHOTO_STORE=azure için AZURE_STORAGE_ACCOUNT_URL gerekli');
@@ -27,7 +27,7 @@ export async function createBlobStore(config: Config): Promise<BlobStore> {
   }
   const { LocalBlobStore } = await import('./local.ts');
   const { join } = await import('node:path');
-  return new LocalBlobStore(join(config.dataDir, 'photos'), config.env);
+  return new LocalBlobStore(join(config.dataDir, 'photos'), config.env, { persistent: config.dataDirPersistent });
 }
 
 /**

@@ -1514,3 +1514,32 @@ içeride bir backup restore alanı ekle." Ekran: Yönetim › Yedekleme (`/yonet
 ### Bilinen sınırlar
 - Yedek bellekte kurulur (bugün ~1,7 MB; 512 MB yükleme sınırı). Çok büyürse akışlı biçime geçilmeli.
 - Anahtar (`PAY_ENC_KEY`) kaybolursa yedek açılamaz: anahtar yedekten ayrı ve güvenli saklanmalı.
+
+## Canlıya hazırlık: tek sunucu kurulumu (2026-12-11)
+
+Kullanıcı kararı: canlı ortam Azure değil, başka bir sunucu; veri canlıda kullanıcının kendisi tarafından, geliştirmede alınan
+yedekten yüklenecek. Geliştirme verisi temizlendi.
+
+Ne değişti:
+- **Geliştirme yedeği canlıda açılır:** `openBackupForServer` (format.ts) yedeği sunucunun anahtarıyla, olmazsa geliştirme
+  anahtarıyla açar; ikincisinde `rekeyPayload` (backup.ts) ücretleri (`people.pay_amount_enc`), senaryo ücret işlemlerini
+  (`payAmountEnc`) ve içe aktarma önizlemelerini (`payload.enc`) sunucu anahtarına çevirir. Başka anahtar yine 400
+  `backupKeyMismatch`. Önizleme `keyConverted` döner, ekran bir not gösterir; denetim kaydına `keyConverted` yazılır.
+- **Üretimde yerel fotoğraf deposu** yalnız `DATA_DIR` mutlak yol olarak açıkça verildiğinde (`dataDirPersistent`); aksi hâlde
+  eskisi gibi başlatılmaz. Azure kurulumu değişmedi (`PHOTO_STORE=azure`).
+- İmajda `/data` (node kullanıcısına ait, 700). `deploy/docker-compose.yml` (PostgreSQL 16 + migrate + uygulama, iki kalıcı birim),
+  `deploy/canli.env.example`, `docs/runbooks/sunucu-kurulumu.md`. `deploy/canli.env` `.gitignore`'da.
+
+Kanıt:
+- `tests/backup-api.test.ts` +1: geliştirme anahtarıyla alınan yedek (setPay işlemli senaryo dahil) başka anahtarlı sunucuya
+  yüklenir; kişiler ve senaryo işlemleri aynı, eski anahtarla artık çözülmez. Eski "yanlış anahtar" testi aynı amaçla üçüncü bir
+  anahtarla yazıldı (eski hâli geliştirme anahtarlı yedeği yabancı anahtarlı sunucuya yüklüyordu; bu artık bilinçli olarak
+  kabul edilen durum). `server/src/config.test.ts` +1 (`dataDirPersistent`, yerel depo üretim kuralı).
+- Gerçek yedek dosyası rastgele bir "canlı" anahtarla geçici veritabanına yüklendi: 125 ücretin 125'i aynı, 114 fotoğraf.
+- Üretim imajı + `docker compose up`: migrate (16 migration, `org_sema_app` açıldı), ilk yönetici, `/api/health` 200, giriş
+  ekranı CSP/HSTS ile 200, `/data` node kullanıcısıyla yazılabilir. Gerçek Entra ve gerçek sunucuda denenmedi.
+
+### Bilinen sınırlar
+- Geliştirme anahtarı herkesçe bilinir (koddadır); geliştirme yedeği bu yüzden gizli değildir. Taşındıktan sonra o dosya
+  silinmeli; canlıda alınan yedekler canlı anahtarla şifrelidir.
+- Tek sunucu kurulumunda yedek otomatik değil: Yönetim › Yedekleme'den elle (kılavuz §7).

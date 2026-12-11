@@ -80,4 +80,12 @@ describe('loadConfig', () => {
       expect(() => loadConfig({ DATABASE_URL: u })).not.toThrow();
     }
   });
+  it('DATA_DIR yalnız mutlak yol olarak açıkça verilirse kalıcı sayılır (üretimde yerel fotoğraf deposu bununla açılır)', async () => {
+    expect(loadConfig({}).dataDirPersistent).toBe(false);
+    expect(loadConfig({ DATA_DIR: 'data' }).dataDirPersistent).toBe(false);
+    expect(loadConfig({ DATA_DIR: '/srv/org-sema' }).dataDirPersistent).toBe(true);
+    const { LocalBlobStore } = await import('./storage/local.ts');
+    expect(() => new LocalBlobStore('/srv/org-sema/photos', 'production')).toThrow(/kalıcı DATA_DIR/);
+    expect(() => new LocalBlobStore('/srv/org-sema/photos', 'production', { persistent: true })).not.toThrow();
+  });
 });

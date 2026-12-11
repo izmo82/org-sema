@@ -9,6 +9,7 @@
 // - `sessions`, `oidc_flows`, `schema_migrations` yedeğe girmez, dokunulmaz.
 // - Uygulama rolünün yetkileri yeter (TRUNCATE ve setval gerekmez): silme DELETE, dizi ilerletme nextval ile.
 import type pg from 'pg';
+import { decryptBytes, decryptPay, encryptBytes, encryptPay } from '../crypto.ts';
 import { withTx, type Db, type Queryable } from '../db.ts';
 import { AppError } from '../errors.ts';
 import { photoKey, type BlobStore } from '../storage/blob.ts';
@@ -200,6 +201,36 @@ async function restoreAudit(c: pg.PoolClient, t: TableInfo, b: BackupTable): Pro
 }
 
 export interface RestoreResult extends BackupCounts {}
+
+/**
+ * Yedekteki anahtarla şifreli alanları `from` anahtarından `to` anahtarına çevirir (ör. geliştirme ortamının yedeği canlıya):
+ * `people.pay_amount_enc`, senaryo işlemlerindeki `payAmountEnc`, içe aktarma önizlemelerindeki `payload.enc`. Yalnız bu
+ * belirteçler metin içinde değiştirilir; tablo JSON'unun geri kalanı bayt bayt aynı kalır. Değerler günlüğe yazılmaz.
+ */
+export function rekeyPayload(p: BackupPayload, from: Buffer, to: Buffer): { pays: number; ops: number; previews: number } {
+  const n = { pays: 0, ops: 0, previews: 0 };
+  if (from.equals(to)) return n;
+  const bad = () => new AppError(400, 'backupInvalid');
+  const edit = (table: string, re: RegExp, fn: (token: string) => string, count: (k: number) => void) => {
+    const t = p.tables[table];
+    if (!t) return;
+    let k = 0;
+    t.json = t.json.replace(re, (_m, pre: string, token: string, post: string) => {
+      k += 1;
+      try { return pre + fn(token) + post; } catch { throw bad(); }
+    });
+    count(k);
+  };
+  const payHex = (hex: string) => encryptPay(to, decryptPay(from, Buffer.from(hex, 'hex'))).toString('hex');
+  const payB64 = (b64: string) => encryptPay(to, decryptPay(from, Buffer.from(b64, 'base64'))).toString('base64');
+  const bytesB64 = (b64: string) => encryptBytes(to, decryptBytes(from, Buffer.from(b64, 'base64'))).toString('base64');
+  edit('people', /("pay_amount_enc"\s*:\s*"\\\\x)([0-9a-f]+)(")/g, payHex, (k) => { n.pays = k; });
+  edit('scenario_ops', /("payAmountEnc"\s*:\s*")([A-Za-z0-9+/=]+)(")/g, payB64, (k) => { n.ops = k; });
+  for (const t of ['import_batches', 'budget_import_batches']) {
+    edit(t, /("enc"\s*:\s*")([A-Za-z0-9+/=]+)(")/g, bytesB64, (k) => { n.previews += k; });
+  }
+  return n;
+}
 
 /**
  * Yedeği geri yükler (çağıran yetkiyi ve uyumluluğu denetlemiş olmalı). `actorId`: denetim kaydının sahibi; geri

@@ -2,8 +2,8 @@
 // Yalnız admin. Dosya içeriği ve tutarlar günlüğe yazılmaz; denetim kaydında yalnız sayılar var.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { audit } from '../audit.ts';
-import { countsOf, currentCounts, dumpAll, checkCompatible, PRE_RESTORE_KEY, restoreAll } from '../backup/backup.ts';
-import { BACKUP_CONTENT_TYPE, BACKUP_EXT, openBackup, readBackupHeader, sealBackup } from '../backup/format.ts';
+import { countsOf, currentCounts, dumpAll, checkCompatible, PRE_RESTORE_KEY, rekeyPayload, restoreAll } from '../backup/backup.ts';
+import { BACKUP_CONTENT_TYPE, BACKUP_EXT, openBackupForServer, readBackupHeader, sealBackup } from '../backup/format.ts';
 import { AppError, notFound } from '../errors.ts';
 import { BACKUP_UPLOAD_LIMIT } from '../security.ts';
 import { requireAdmin, type AppCtx } from './context.ts';
@@ -22,6 +22,14 @@ function sendBackup(reply: FastifyReply, filename: string, buf: Buffer) {
     .header('cache-control', 'no-store')
     .header('x-content-type-options', 'nosniff')
     .send(buf);
+}
+
+/** Yükleneni açar; başka (geliştirme) anahtarıyla alınmışsa şifreli alanlar bu sunucunun anahtarına çevrilir. */
+async function openUpload(req: FastifyRequest, key: Buffer) {
+  const { payload, sourceKey } = openBackupForServer(key, await readUpload(req));
+  const keyConverted = !sourceKey.equals(key);
+  if (keyConverted) rekeyPayload(payload, sourceKey, key);
+  return { payload, keyConverted };
 }
 
 async function readUpload(req: FastifyRequest): Promise<Buffer> {
@@ -67,20 +75,20 @@ export async function backupRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
   /** Dosyayı açıp denetler, hiçbir şey yazmaz. */
   app.post('/api/backup/preview', async (req) => {
     requireAdmin(req);
-    const payload = openBackup(key, await readUpload(req));
+    const { payload, keyConverted } = await openUpload(req, key);
     await checkCompatible(ctx.db, payload);
-    return { createdAt: payload.createdAt, counts: countsOf(payload), missingPhotos: payload.missingPhotos.length };
+    return { createdAt: payload.createdAt, counts: countsOf(payload), missingPhotos: payload.missingPhotos.length, keyConverted };
   });
 
   app.post('/api/backup/restore', async (req) => {
     const actor = requireAdmin(req);
-    const payload = openBackup(key, await readUpload(req));
+    const { payload, keyConverted } = await openUpload(req, key);
     await checkCompatible(ctx.db, payload);
     // Önce güncel verinin tam yedeği depoya: geri yükleme sonrası bile eski hâle dönülebilsin.
     const before = await dumpAll(ctx.db, ctx.blobs);
     await ctx.blobs.put(PRE_RESTORE_KEY, sealBackup(key, before), BACKUP_CONTENT_TYPE);
     const counts = await restoreAll(ctx.db, ctx.blobs, payload, actor.id, (c, actorId, n) =>
-      audit(c, { actorId, action: 'backup.restore', detail: { backupCreatedAt: payload.createdAt, people: n.tables.people ?? 0, photos: n.photos } }));
+      audit(c, { actorId, action: 'backup.restore', detail: { backupCreatedAt: payload.createdAt, people: n.tables.people ?? 0, photos: n.photos, keyConverted } }));
     return { createdAt: payload.createdAt, counts };
   });
 }
