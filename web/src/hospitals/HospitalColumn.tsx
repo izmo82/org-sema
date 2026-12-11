@@ -1,7 +1,8 @@
 // Hastane sütunu: başlık (ad, dağıtıcı rozeti, kişi sayısı, iki yıllık tutar) ve kayan gövde (departman → birim grupları).
 // Başlık hep görünür (gövde kendi içinde kayar); sürüklemede kopya ve iniş etiketi başlığın altında kalır. Bırakma hedefi
 // sütunun tamamıdır; üzerinde durulan sütun [data-drop-over] ile işaretlenir (useHospitalDrag DOM'a yazar).
-// ARGE oranı girilmiş kuruluşta üçüncü satır "ARGE payı": ARGE hastanesi işaretliyse kişilerin ARGE maliyetinin tamamı
+// Efor payı ARGE payını içermez (ARGE ayrı satırda; 2026-12-11). Senaryoda maliyeti sıfırlanan kişi varsa son satır
+// "Sıfırlanan maliyet" eksi ve kırmızı (efor bölüşümüyle bu hastaneye düşen özgün tutar). ARGE oranı girilmiş kuruluşta üçüncü satır "ARGE payı": ARGE hastanesi işaretliyse kişilerin ARGE maliyetinin tamamı
 // o hastanede (başlıkta "ARGE" rozeti), diğerlerinde 0; işaret yoksa efora göre bölünmüş ARGE maliyeti.
 // Başlıklar panoda aynı yükseklikte (pano ızgarası, alt ızgara: gövdeler aynı çizgiden başlar); dar sütunda iki tutar
 // birlikte alt alta dizilir (kapsayıcı sorgusu, hospitals.css). Yöneticide başlığın sağında hastane işlemleri menüsü
@@ -131,6 +132,13 @@ export const HospitalColumn = memo(function HospitalColumn({
             <div className="hosp-fig" title={rdHint}>
               <dt>{t('rd.hospitalCol')}</dt>
               <dd className="num">{column.effortRdAnnual === null ? t('fmt.empty') : <CountUp value={column.effortRdAnnual} format={money} />}</dd>
+            </div>
+          )}
+          {/* Sıfırlanan maliyet (senaryoda çıkış): eksi ve kırmızı; yukarıdaki tutarlara dahil değil */}
+          {column.zeroedAnnual !== null && (
+            <div className="hosp-fig hosp-fig--zeroed" title={t('hospitals.zeroedHint')}>
+              <dt>{t('costZero.row')}</dt>
+              <dd className="num">{column.zeroedAnnual === 0 ? t('fmt.empty') : fmt.money(-column.zeroedAnnual)}</dd>
             </div>
           )}
         </dl>

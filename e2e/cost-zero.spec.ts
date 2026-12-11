@@ -145,11 +145,27 @@ test.describe('maliyeti sıfırla, yönetici', () => {
     await expect(r1.locator('.costzero-badge')).toHaveText('Çıkış (senaryo)');
     await expect(boxOf(r1, p)).toBeChecked();
     await expect(changesCount(page)).toHaveText(/\(1\)/);
+    // Sütun başlıklarında "Sıfırlanan maliyet" satırı (kullanıcı 2026-12-11): her sütunda, en az birinde eksi tutar, kırmızı
+    const zFigs = page.locator('.hosp-col .hosp-fig--zeroed');
+    await expect(zFigs).toHaveCount(o.hospitals.length);
+    await expect(zFigs.first().locator('dt')).toHaveText('Sıfırlanan maliyet');
+    const zNeg = zFigs.locator('dd').filter({ hasText: /^[-−]/ });
+    await expect(zNeg.first()).toBeVisible();
+    const colors = await zNeg.first().evaluate((dd) => {
+      const probe = document.createElement('span');
+      probe.style.color = 'var(--danger)';
+      document.body.append(probe);
+      const danger = getComputedStyle(probe).color;
+      probe.remove();
+      return { dd: getComputedStyle(dd).color, danger };
+    });
+    expect(colors.dd).toBe(colors.danger);
 
     // Kaldır → rozet gider, değişiklik listesi boş ("geri alındı" satırı doğmaz), özette satır yok
     await boxOf(r1, p).uncheck();
     await expect(r1.locator('.costzero-badge')).toHaveCount(0);
     await expect(changesCount(page)).toHaveText(/\(0\)/);
+    await expect(page.locator('.hosp-col .hosp-fig--zeroed'), 'kimse sıfırlanmadıysa satır yok').toHaveCount(0);
     await openChanges(page, info);
     await expect(page.getByText('Henüz değişiklik yok.')).toBeVisible();
     await expect(page.getByText('geri alındı', { exact: false })).toHaveCount(0);

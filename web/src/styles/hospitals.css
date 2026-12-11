@@ -116,6 +116,7 @@
 .hosp-fig { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 var(--s-3); }
 .hosp-fig dt { font-size: var(--fs-xs); color: var(--ink-2); line-height: var(--lh-snug); }
 .hosp-fig dd { margin: 0; text-align: right; font-size: var(--fs-md); font-weight: var(--fw-label); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hosp-fig--zeroed dt, .hosp-fig--zeroed dd { color: var(--danger); } /* sıfırlanan maliyet: eksi, kırmızı */
 @container (max-width: 22rem) {
   .hosp-fig { grid-template-columns: minmax(0, 1fr); }
   .hosp-fig dd { justify-self: end; }

@@ -2,9 +2,12 @@
  * Hastane kadro panosu (saf): hastane başına bir sütun. Sütun, o hastanenin kadrosundaki etkin kişilerin personel
  * listesidir (`buildList`, kadro hastanesi filtresiyle; gruplama ve sıralama listeyle aynı: departman sırası,
  * birimsizler önce, birimler ada göre, kişiler soyada göre). Başlık rakamları özetten gelir: kadro maliyeti
- * `byPayrollHospital`, efor payı maliyeti `byEffortHospital` (ikisi de yıllık, 12 ay, kuruş). ARGE payı
+ * `byPayrollHospital`, efor payı maliyeti `byEffortHospital` eksi ARGE payı (ikisi de yıllık, 12 ay, kuruş): ARGE payı ayrı
+ * satırda gösterildiği için efor payına sayılmaz; efor payı + ARGE payı = `byEffortHospital` (kullanıcı, 2026-12-11). ARGE payı
  * (`byEffortHospital.rdAnnual`): ARGE hastanesi işaretliyse kişilerin ARGE maliyetinin tamamı o hastanede, diğerlerinde 0;
- * işaret yoksa efor oranlarıyla bu hastaneye düşen kısmı (`summarize`). Sütunların sırası hastane sırasıdır.
+ * işaret yoksa efor oranlarıyla bu hastaneye düşen kısmı (`summarize`). Sıfırlanan maliyet (senaryoda çıkış):
+ * `summarize.zeroedByHospital` (özgün tutar efor bölüşümüyle; toplamlara girmez); kimse sıfırlanmadıysa null.
+ * Sütunların sırası hastane sırasıdır.
  */
 import type { CostMap, Hospital, Id, OpResult, OrgState, Person, ScenarioOp, Summary } from '@os/domain';
 import { EMPTY_FILTER } from '../filter.ts';
@@ -21,6 +24,8 @@ export interface BoardColumn {
   effortAnnual: number | null;
   /** ARGE payı (kuruş, 12 ay); parametre yoksa null. */
   effortRdAnnual: number | null;
+  /** Sıfırlanan maliyet (kuruş, 12 ay; bu hastaneye düşen kısım, 0 olabilir); sıfırlanan kişi ya da parametre yoksa null (satır çizilmez). */
+  zeroedAnnual: number | null;
   /** Kuruluşta ARGE oranı girilmiş etkin kişi var mı: yoksa başlıkta ARGE satırı çizilmez (önceki görünüm). */
   rdShown: boolean;
   departments: BoardDepartment[];
@@ -51,8 +56,9 @@ export function buildBoard(s: OrgState, costs: CostMap | null, summary: Summary 
       hospital: h,
       headcount: list.total.count,
       payrollAnnual: summary?.byPayrollHospital.get(h.id)?.annual ?? (summary ? 0 : null),
-      effortAnnual: summary?.byEffortHospital.get(h.id)?.annual ?? (summary ? 0 : null),
+      effortAnnual: summary ? (summary.byEffortHospital.get(h.id)?.annual ?? 0) - (summary.byEffortHospital.get(h.id)?.rdAnnual ?? 0) : null,
       effortRdAnnual: summary?.byEffortHospital.get(h.id)?.rdAnnual ?? (summary ? 0 : null),
+      zeroedAnnual: summary && summary.zeroedCount > 0 ? summary.zeroedByHospital.get(h.id) ?? 0 : null,
       rdShown,
       departments,
     };
