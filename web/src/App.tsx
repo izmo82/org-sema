@@ -7,7 +7,7 @@ import { Navigate, Route, Routes } from 'react-router';
 import { Shell } from './components/Shell.tsx';
 import { t } from './i18n/tr.ts';
 import { LoginPage } from './pages/LoginPage.tsx';
-import { AdminOnly, NotFound } from './pages/Placeholder.tsx';
+import { AdminOnly, AllDepartmentsOnly, NotFound } from './pages/Placeholder.tsx';
 import { RequireSession, useSession } from './session.tsx';
 
 /**
@@ -82,7 +82,7 @@ export function App() {
         <Route path="hastane-ozeti" element={<HospitalSummaryPage />} />
         <Route path="hastaneler" element={<HospitalsPage />} />
         <Route path="dagitim" element={<AllocationPage />} />
-        <Route path="butce" element={<BudgetPage />} />
+        <Route path="butce" element={<AllDepartmentsOnly><BudgetPage /></AllDepartmentsOnly>} />
         <Route path="senaryolar" element={<ScenariosPage />} />
         <Route path="senaryolar/karsilastir" element={<ComparePage />} />
         <Route path="yonetim">

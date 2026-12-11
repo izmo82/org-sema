@@ -8,6 +8,7 @@ import { withTx } from '../db.ts';
 import { AppError, notFound } from '../errors.ts';
 import { bumpVersion, loadLive, lockOrg, persistStateDiff } from '../repo/org.ts';
 import { bumpRevision, getScenario, listOps, listScenarios, lockDraft, paramsYearExists, sealOpBody } from '../repo/scenarios.ts';
+import { scopeScenario } from '../scope.ts';
 import { idParams, idSchema, nameText } from './common.ts';
 import { requireAdmin, requireUser, type AppCtx } from './context.ts';
 
@@ -61,8 +62,15 @@ export async function scenarioRoutes(app: FastifyInstance, ctx: AppCtx): Promise
   };
 
   app.get('/api/scenarios', async (req) => {
-    requireUser(req);
-    return listScenarios(ctx.db);
+    const u = requireUser(req);
+    const list = await listScenarios(ctx.db);
+    if (u.scope.all) return list;
+    // Kapsamlı kullanıcı: değişiklik sayısı yalnız kendi departmanlarına dokunan işlemler.
+    const scope = u.scope;
+    const live = await loadLive(ctx.db, ctx.config.payEncKey);
+    return Promise.all(list.map(async (s) => ({
+      ...s, opCount: scopeScenario(live, await listOps(ctx.db, s.id, ctx.config.payEncKey), s.status === 'approved', scope).ops.length,
+    })));
   });
 
   app.post('/api/scenarios', async (req, reply) => {
@@ -82,10 +90,15 @@ export async function scenarioRoutes(app: FastifyInstance, ctx: AppCtx): Promise
   });
 
   app.get('/api/scenarios/:id', async (req) => {
-    requireUser(req);
+    const u = requireUser(req);
     const { id } = idParams.parse(req.params);
     const m = await meta(id);
-    return { ...m, ops: await listOps(ctx.db, id, ctx.config.payEncKey) };
+    const ops = await listOps(ctx.db, id, ctx.config.payEncKey);
+    if (u.scope.all) return { ...m, ops };
+    // Kapsamlı kullanıcı: senaryo tam canlı üzerinde hesaplanır, yalnız kendi departmanlarının payı gönderilir
+    // (`scoped`; tarayıcı işlemleri yeniden uygulamaz).
+    const r = scopeScenario(await loadLive(ctx.db, ctx.config.payEncKey), ops, m.status === 'approved', u.scope);
+    return { ...m, ops: r.ops, scoped: r.scoped };
   });
 
   app.patch('/api/scenarios/:id', async (req) => {

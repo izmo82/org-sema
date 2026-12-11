@@ -20,3 +20,10 @@ export function requireAdmin(req: FastifyRequest): AuthUser {
   if (u.role !== 'admin') throw forbidden();
   return u;
 }
+
+/** Tüm departmanları gören oturumlu kullanıcı (yönetici ya da kapsamı "tüm departmanlar" olan). Değilse 403. */
+export function requireAllDepartments(req: FastifyRequest): AuthUser {
+  const u = requireUser(req);
+  if (!u.scope.all) throw forbidden();
+  return u;
+}

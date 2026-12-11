@@ -82,7 +82,7 @@ function ReadyState({ scopeText, people }: { scopeText: string; people: number |
 }
 
 function AllocationScreen() {
-  const { isAdmin } = useSession();
+  const { isAdmin, allDepartments } = useSession();
   const toast = useToast();
   const sc = useScenario();
   const reduce = useReducedMotion() ?? false;
@@ -180,7 +180,7 @@ function AllocationScreen() {
   }, [sourceId, scope, scenario, exp.disabled, exp.differs, toast]);
 
   const menuItems: MenuItem[] = [
-    ...(ran ? [{ key: 'export', label: exportLabel, note: exportNotes || undefined, disabled: exp.disabled, icon: 'download' as const, onSelect: () => { if (!exporting) void runExport(); } }] : []),
+    ...(ran && allDepartments ? [{ key: 'export', label: exportLabel, note: exportNotes || undefined, disabled: exp.disabled, icon: 'download' as const, onSelect: () => { if (!exporting) void runExport(); } }] : []),
     ...phoneCmds.items,
   ];
   const noCosts = state !== undefined && costs === null;
@@ -210,10 +210,10 @@ function AllocationScreen() {
       {state && source && (
         <>
           <BarScope>{t('allocation.barScope', { source: source.name, n: fmt.count(view?.people.inScope ?? 0) })}</BarScope>
-          {(ran || menuItems.length > 0) && (
+          {((ran && allDepartments) || menuItems.length > 0) && (
             <BarActions>
               <span className="list-actions">
-                {ran && (
+                {ran && allDepartments && (
                   <button
                     type="button"
                     className="button button--secondary button--sm phone-fold"
@@ -227,7 +227,7 @@ function AllocationScreen() {
                     {exportLabel}
                   </button>
                 )}
-                {ran && !showNote && exportNotes && <span id={noteId} className="sr-only">{exportNotes}</span>}
+                {ran && allDepartments && !showNote && exportNotes && <span id={noteId} className="sr-only">{exportNotes}</span>}
                 {menuItems.length > 0 && <MenuButton className="phone-only" align="start" label={t('list.actions')} items={menuItems} />}
               </span>
             </BarActions>
@@ -259,7 +259,7 @@ function AllocationScreen() {
             runNote={noCosts ? t('allocation.noCosts') : null}
             distributor={isAdmin ? { request: distributor.request, pending: distributor.pendingId === source.id } : null}
           />
-          {ran && showNote && (
+          {ran && allDepartments && showNote && (
             <p id={noteId} className={exp.disabled ? 'list-export-note alloc-export-note is-disabled' : 'list-export-note alloc-export-note'}>
               <Icon name="download" size={16} />
               <span>{exportNotes}</span>

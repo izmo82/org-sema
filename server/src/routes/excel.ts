@@ -18,7 +18,7 @@ import { listParams } from '../repo/params.ts';
 import { getScenario, listOps } from '../repo/scenarios.ts';
 import { IMPORT_BODY_LIMIT } from '../security.ts';
 import { idSchema } from './common.ts';
-import { requireAdmin, requireUser, type AppCtx } from './context.ts';
+import { requireAdmin, requireAllDepartments, type AppCtx } from './context.ts';
 
 /** Yanıtta en çok bu kadar hata satırı döner (toplam sayı özette; hepsi "Hata raporunu indir" ile Excel olarak alınır). */
 const MAX_ERRORS = 500;
@@ -188,7 +188,7 @@ export async function excelRoutes(app: FastifyInstance, ctx: AppCtx): Promise<vo
   });
 
   app.get('/api/excel/staff', async (req, reply) => {
-    const actor = requireUser(req);
+    const actor = requireAllDepartments(req);
     const q = staffQuery.parse(req.query);
     const src = await costSource(q.scenarioId);
     const costs = costPeople(src.state, src.params, src.info.raisePct);
@@ -199,7 +199,7 @@ export async function excelRoutes(app: FastifyInstance, ctx: AppCtx): Promise<vo
   });
 
   app.get('/api/excel/allocation', async (req, reply) => {
-    const actor = requireUser(req);
+    const actor = requireAllDepartments(req);
     const q = allocationQuery.parse(req.query);
     const src = await costSource(q.scenarioId);
     if (!src.state.hospitals.some((h) => h.id === q.hospitalId)) throw notFound();

@@ -1543,3 +1543,69 @@ Kanıt:
 - Geliştirme anahtarı herkesçe bilinir (koddadır); geliştirme yedeği bu yüzden gizli değildir. Taşındıktan sonra o dosya
   silinmeli; canlıda alınan yedekler canlı anahtarla şifrelidir.
 - Tek sunucu kurulumunda yedek otomatik değil: Yönetim › Yedekleme'den elle (kılavuz §7).
+
+## Departman yetkisi (2026-12-11)
+
+Kullanıcı isteği: kullanıcı yetkisinde departman bazlı ayrım; seçenekler tek departman, birden çok departman, tüm
+departmanlar; yönetici ilk departman eklendikten sonra sınırlayabilir. Kararlar (kullanıcı): yalnız `user` rolüne uygulanır
+(yönetici her zaman tümü); ortak ekranlarda kendi payı; Bütçe ve Excel dışa aktarmaları yalnız tümünü görene; mevcut ve
+yeni kullanıcılar varsayılan "Tüm departmanlar". Tasarım: `docs/superpowers/specs/2026-12-11-departman-yetkisi-design.md`.
+
+### Ne yapıldı
+
+- Veri: `017_user_departments.sql` (`users.all_departments` varsayılan true + `user_departments`; departman silinince
+  satır düşer). Yedek tabloyu ve sütunu kendiliğinden içerir; sütunsuz eski yedek varsayılanı (tümü) alır.
+- Sunucu: oturum her istekte kapsamı okur (değişiklik açık oturumda bir sonraki istekte geçerli). `/api/org` kapsama
+  süzülür (`server/src/scope.ts`); diğer departmanların kişi, ücret ve maliyeti tarayıcıya hiç gitmez. Senaryo ayrıntısı
+  sunucuda tam canlıya uygulanıp süzülür (`scoped`), yalnız kapsama dokunan işlemler gönderilir; liste `opCount`'u da öyle.
+  Bütçe GET uçları ve Excel personel/dağıtım dışa aktarması kapsamlı kullanıcıya 403; kapsam dışı fotoğraf 404.
+  `POST/PATCH /api/users` isteğe bağlı `departments: 'all' | uuid[]` (boş dizi ve bilinmeyen departman 400), denetim
+  kaydına önce/sonra yazılır.
+- Web: Kullanıcılar ekranına "Departmanlar" sütunu (telefonda satır içinde "Departmanlar: …"); satır menüsünde
+  "Departman yetkisi" (yalnız kullanıcı rolündeki satırlarda) → "Tüm departmanlar" / "Seçili departmanlar" + onay
+  kutuları; yeni kullanıcı formunda aynı seçim (varsayılan tümü; yönetici rolünde gizli). Departman yokken "Seçili"
+  kapalı ve nedeni yazılı. Kapsamlı kullanıcıda: rayda Bütçe yok, `/butce` adresinde açıklayıcı durum, Liste ve Dağıtım'da
+  Excel'e aktar düğmesi yok, üst çubukta "Departmanlar: …". Senaryo ekranları sunucunun süzdüğü sonucu kullanır
+  (işlemleri yeniden uygulamaz); onay özeti hesaplanmaz (kapsamlı kullanıcı onaylayamaz).
+
+### Önce / sonra işlev envanteri
+
+Yönetici ve "Tüm departmanlar" kullanıcısı için hiçbir ekran, giriş, düğme ya da veri değişmedi (tam e2e takımı aşağıda).
+Kullanıcılar ekranında mevcut her şey yerinde: Ad, E-posta, Rol, Durum, Son giriş sütunları ve sıralamaları; Yönetici yap /
+Kullanıcı yap, Pasifleştir / Etkinleştir menü girişleri, son yönetici koruması, Kullanıcı ekle formu (e-posta, ad, rol).
+Yeni: Departmanlar sütunu, "Departman yetkisi" menü girişi, formdaki departman seçimi. Kapsamlı kullanıcıda Bütçe ve Excel
+dışa aktarmalarının gizlenmesi kullanıcının kararıdır (bütçe departmana bölünmez).
+
+### Kanıt
+
+- Birim: `server/src/scope.test.ts` 11, `tests/department-scope-api.test.ts` 13 (ayrıca kısıtlı `org_sema_rw` rolüyle),
+  `web/src/admin/deptScopeModel.test.ts` 4, `web/src/scenario/data.test.ts` +2, `web/src/components/nav.test.ts` +1.
+  `web/src/admin/auditModel.test.ts` +1 (denetimde "Departman yetkisi: N departman / tüm departmanlar"; kimlik gösterilmez).
+  Tam takım 1709 / 1709 (bu dal öncesi 1701); tür denetimi temiz.
+- Tam e2e takımı: 555 geçti / 178 atlandı / 1 kararsız (WebKit 768 `move-dialog` arama seçeneği "stabil değil";
+  departman koduna dokunmuyor, ayrı koşuda 3/3 geçti).
+- e2e: `e2e/department-scope.spec.ts` (yönetici ekrandan tek departmana sınırlar → kullanıcı yalnız onu görür, Bütçe ve
+  Excel yok, `/butce` açıklama, API 403 → birden çok departman → tümüne dönüş; yeni kullanıcı formu). Chromium 1280 /
+  768 / 375 ve WebKit 1280 / 768'de geçti; Firefox bu makinede açılamıyor (bilinen).
+- Gerçek yürüyüş (tarayıcı, sentetik örnek veriyle ayrı veritabanında; yerel `org_sema` boş bırakıldı): boş veritabanında
+  formun "Seçili" seçeneği kapalı ve açıklamalı; yönetici iki departman seçip kaydetti, sütun adları gösterdi; kullanıcı
+  oturumunda Şema 2 departman / 53 kişi, Hastane özeti 4 hastane / 53 kişi, Dağıtım kapsamında yalnız iki departman,
+  Liste'de Excel yok, `/butce` açıklama, senaryo listesinde 2 işlemli taslak "1 değişiklik", senaryo görünümünde yalnız
+  kendi payının farkı.
+
+### Dalda değişen eski testler (neden)
+
+- `tests/auth.test.ts` (3 yer): `/api/auth/me` yanıtı tam biçimle karşılaştırılıyor; yanıta `scope` alanı eklendi
+  (`{ all: true }`). Başka değişiklik yok.
+- `web/src/admin/tableRoles.test.ts`: kullanıcı tablosundaki sütun başlığı sayısı 6 → 7 (yeni "Departmanlar" sütunu).
+- `web/src/components/shellModel.test.ts`: Kullanıcılar ekranı üst notu "kullanıcı her şeyi görür" artık doğru değil;
+  metin "kullanıcı yetkili olduğu departmanları görür" oldu.
+
+### Bilinen sınırlar
+
+- Dar pencerede (~800 px) kullanıcı tablosu eskisinden biraz daha fazla yatay kayar (tablo zaten 44rem en az genişlikte);
+  satır menüsü sağa yapışık kalır, hiçbir işlem gizlenmez. 1280'de tümü sığar; ≤720'de satırlar yığılır.
+- Kapsamlı kullanıcının değişiklik listesi, kapsam dışındaki bir yöneticiye ya da birime işaret eden işlemde adı
+  "bilinmeyen" metniyle gösterir (veri sızdırmamak için ad gönderilmez).
+- Hastaneler herkese görünür (departmana bağlı değil); kapsamlı kullanıcı yalnız kendi departmanlarının kişilerini ve
+  maliyet payını görür.

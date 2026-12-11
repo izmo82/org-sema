@@ -114,3 +114,17 @@ describe('süzgeç sorgusu', () => {
       .toBe('?actorId=system&action=params.update&from=2026-01-01&to=2026-01-31&cursor=42');
   });
 });
+
+describe('denetim: departman yetkisi (2026-12-11)', () => {
+  it('kullanıcı ekleme/güncellemede kapsam okunur yazılır (kimlik gösterilmez)', () => {
+    const u = `${t('audit.resource.user')} · a@b.c`;
+    expect(auditSource({ action: 'user.update', resourceType: 'user', resourceId: 'u', detail: { email: 'a@b.c', before: { departments: 'all' }, after: { departments: ['d1', 'd2'] } } }))
+      .toBe(`${u} · Departman yetkisi: 2 departman`);
+    expect(auditSource({ action: 'user.update', resourceType: 'user', resourceId: 'u', detail: { email: 'a@b.c', before: { departments: ['d1'] }, after: { departments: 'all' } } }))
+      .toBe(`${u} · Departman yetkisi: tüm departmanlar`);
+    expect(auditSource({ action: 'user.create', resourceType: 'user', resourceId: 'u', detail: { email: 'a@b.c', role: 'user', departments: ['d1'] } }))
+      .toBe(`${u} · Departman yetkisi: 1 departman`);
+    // Rol değişikliğinde kapsam yoksa eskisi gibi
+    expect(auditSource({ action: 'user.update', resourceType: 'user', resourceId: 'u', detail: { email: 'a@b.c', before: { role: 'user' }, after: { role: 'admin' } } })).toBe(u);
+  });
+});

@@ -1,5 +1,6 @@
 // /yonetim/kullanicilar (yalnız yönetici; App.tsx korur): kullanıcı listesi, ekleme (e-posta, ad, rol), rol değiştirme,
-// pasifleştirme/etkinleştirme. Yöneticilik kaldırma ve pasifleştirme onay ister; sunucunun 409 "son yönetici" yanıtı
+// pasifleştirme/etkinleştirme, departman yetkisi (tüm / seçili departmanlar; yalnız kullanıcı rolünde uygulanır).
+// Yöneticilik kaldırma ve pasifleştirme onay ister; sunucunun 409 "son yönetici" yanıtı
 // onay kutusunda Türkçe açıklanır. Her hata Türkçe (describeError → tr.ts err.*); ham kod gösterilmez.
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useId, useMemo, useState, type FormEvent } from 'react';
@@ -12,6 +13,9 @@ import { BarActions, BarScope } from '../../components/Shell.tsx';
 import type { SortState } from '../../components/sort.ts';
 import { useToast } from '../../components/Toast.tsx';
 import { auditTime } from '../../admin/auditModel.ts';
+import { DeptScopeField } from '../../admin/DeptScopeField.tsx';
+import { deptLabel, fromDepartments, toDepartments, type Departments, type DeptOption } from '../../admin/deptScopeModel.ts';
+import { useLiveOrg } from '../../scenario/data.ts';
 import { t } from '../../i18n/tr.ts';
 import { ME_KEY, useSession, type Role } from '../../session.tsx';
 
@@ -24,6 +28,8 @@ export interface UserRow {
   pending: boolean;
   createdAt: string;
   lastLoginAt: string | null;
+  /** Departman yetkisi (yalnız kullanıcı rolünde uygulanır). Sunucu her zaman gönderir; yoksa tüm departmanlar sayılır. */
+  departments?: Departments;
 }
 
 export const USERS_KEY = ['users'] as const;
@@ -43,6 +49,10 @@ export function UsersPage() {
   const qc = useQueryClient();
   const toast = useToast();
   const users = useQuery({ queryKey: USERS_KEY, queryFn: () => api.get<UserRow[]>('/api/users') });
+  // Departman adları canlı yapıdan (yönetici her zaman tüm departmanları görür).
+  const org = useLiveOrg();
+  const deptOptions: DeptOption[] = useMemo(() => (org.data?.departments ?? []).map((d) => ({ id: d.id, name: d.name })), [org.data]);
+  const [editingDeps, setEditingDeps] = useState<UserRow | null>(null);
   const [sort, setSort] = useState<SortState | null>({ key: 'name', dir: 'asc' });
   const [adding, setAdding] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
@@ -68,12 +78,13 @@ export function UsersPage() {
   }, [items, sort]);
 
   /** PATCH; başarıda liste (ve kendi rolü değiştiyse oturum) yenilenir. Hata çağırana döner. */
-  const patch = async (u: UserRow, body: { role?: Role; active?: boolean }) => {
+  const patch = async (u: UserRow, body: { role?: Role; active?: boolean; departments?: Departments }) => {
     const after = await api.send<UserRow>('PATCH', `/api/users/${encodeURIComponent(u.id)}`, body);
     qc.setQueryData<UserRow[]>(USERS_KEY, (old) => old?.map((x) => (x.id === after.id ? after : x)));
     void qc.invalidateQueries({ queryKey: USERS_KEY });
     const name = nameOf(after);
-    if (body.role) toast.show(t(body.role === 'admin' ? 'users.updated.admin' : 'users.updated.user', { name }), 'success');
+    if (body.departments !== undefined) toast.show(t('users.updated.deps', { name }), 'success');
+    else if (body.role) toast.show(t(body.role === 'admin' ? 'users.updated.admin' : 'users.updated.user', { name }), 'success');
     else toast.show(t(after.active ? 'users.updated.active' : 'users.updated.inactive', { name }), 'success');
     if (u.id === me?.id) void qc.invalidateQueries({ queryKey: ME_KEY });
   };
@@ -112,6 +123,8 @@ export function UsersPage() {
     u.active
       ? { key: 'active', label: t('users.deactivate'), icon: 'close', onSelect: () => openConfirm({ kind: 'deactivate', user: u }) }
       : { key: 'active', label: t('users.activate'), icon: 'check', onSelect: () => { void direct(u, { active: true }); } },
+    // Departman yetkisi yalnız kullanıcı rolünde uygulanır (yönetici her zaman tümünü görür).
+    ...(u.role === 'user' ? [{ key: 'deps', label: t('users.editDeps'), icon: 'filter' as const, onSelect: () => setEditingDeps(u) }] : []),
   ];
 
   const self = confirm?.user.id === me?.id;
@@ -141,12 +154,20 @@ export function UsersPage() {
         <Empty title={t('users.emptyTitle')} />
       ) : (
         <TableWrap label={t('users.tableLabel')} stickyEnd>
-          <UsersTable rows={rows} sort={sort} onSort={setSort} meId={me?.id} menuFor={menuFor} />
+          <UsersTable rows={rows} sort={sort} onSort={setSort} meId={me?.id} menuFor={menuFor} deptOptions={deptOptions} />
         </TableWrap>
       )}
 
+      <DeptDialog
+        user={editingDeps}
+        options={deptOptions}
+        onClose={() => setEditingDeps(null)}
+        onSave={async (deps) => { await patch(editingDeps!, { departments: deps }); setEditingDeps(null); }}
+      />
+
       <AddUserDialog
         open={adding}
+        deptOptions={deptOptions}
         onClose={() => setAdding(false)}
         onAdded={(u) => {
           qc.setQueryData<UserRow[]>(USERS_KEY, (old) => (old ? [...old, u] : old));
@@ -195,11 +216,13 @@ export function UsersPage() {
   );
 }
 
-function AddUserDialog({ open, onClose, onAdded }: { open: boolean; onClose: () => void; onAdded: (u: UserRow) => void }) {
+function AddUserDialog({ open, onClose, onAdded, deptOptions }: { open: boolean; onClose: () => void; onAdded: (u: UserRow) => void; deptOptions: readonly DeptOption[] }) {
   const id = useId();
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('user');
+  const [depMode, setDepMode] = useState<'all' | 'some'>('all');
+  const [depSel, setDepSel] = useState<string[]>([]);
   const [tried, setTried] = useState(false);
   const [emailErr, setEmailErr] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -208,11 +231,14 @@ function AddUserDialog({ open, onClose, onAdded }: { open: boolean; onClose: () 
   if (open !== wasOpen) {
     setWasOpen(open);
     if (open) {
-      setEmail(''); setName(''); setRole('user'); setTried(false); setEmailErr(null); setErr(null);
+      setEmail(''); setName(''); setRole('user'); setDepMode('all'); setDepSel([]); setTried(false); setEmailErr(null); setErr(null);
     }
   }
   const invalid = !EMAIL.test(email.trim());
   const shownEmailErr = emailErr ?? (tried && invalid ? t('users.err.email') : null);
+  // Yönetici için kapsam uygulanmaz: her zaman tüm departmanlar gönderilir.
+  const departments = role === 'admin' ? 'all' : toDepartments(depMode, depSel);
+  const depErr = tried && departments === null ? t('users.deps.pickOne') : null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -223,9 +249,10 @@ function AddUserDialog({ open, onClose, onAdded }: { open: boolean; onClose: () 
       document.getElementById(`${id}-email`)?.focus();
       return;
     }
+    if (departments === null) return;
     setBusy(true);
     try {
-      const u = await api.send<UserRow>('POST', '/api/users', { email: email.trim(), displayName: name.trim(), role });
+      const u = await api.send<UserRow>('POST', '/api/users', { email: email.trim(), displayName: name.trim(), role, departments });
       onAdded(u);
     } catch (x) {
       if (x instanceof ApiError && x.code === 'duplicateEmail') {
@@ -284,6 +311,9 @@ function AddUserDialog({ open, onClose, onAdded }: { open: boolean; onClose: () 
           </Select>
           <p id={`${id}-role-hint`} className="field-hint">{t(role === 'admin' ? 'users.role.adminNote' : 'users.role.userNote')}</p>
         </div>
+        {role === 'user' && (
+          <DeptScopeField id={`${id}-deps`} mode={depMode} selected={depSel} options={deptOptions} onMode={setDepMode} onSelected={setDepSel} error={depErr} />
+        )}
         {err && (
           <div className="notice notice--danger" role="alert"><Icon name="alert" className="notice__icon" /><p>{err}</p></div>
         )}
@@ -296,8 +326,9 @@ function AddUserDialog({ open, onClose, onAdded }: { open: boolean; onClose: () 
  * Kullanıcı tablosu. Açık ARIA rolleri (table/rowgroup/row/columnheader/rowheader/cell): telefonda satırlar yığılırken
  * (CSS display) tarayıcı tablo anlamını düşürse de ekran okuyucu tabloyu, başlıkları ve sıralamayı (aria-sort) duyar.
  */
-export function UsersTable({ rows, sort, onSort, meId, menuFor }: {
+export function UsersTable({ rows, sort, onSort, meId, menuFor, deptOptions = [] }: {
   rows: readonly UserRow[]; sort: SortState | null; onSort: (s: SortState) => void; meId: string | undefined; menuFor: (u: UserRow) => MenuItem[];
+  deptOptions?: readonly DeptOption[];
 }) {
   return (
     <table className="table users-table" role="table" aria-label={t('users.tableLabel')}>
@@ -306,6 +337,7 @@ export function UsersTable({ rows, sort, onSort, meId, menuFor }: {
           <SortHeader label={t('users.col.name')} sortKey="name" sort={sort} onSort={onSort} />
           <SortHeader label={t('users.col.email')} sortKey="email" sort={sort} onSort={onSort} />
           <SortHeader label={t('users.col.role')} sortKey="role" sort={sort} onSort={onSort} />
+          <th scope="col" role="columnheader" className="users-table__deps-head">{t('users.col.departments')}</th>
           <SortHeader label={t('users.col.status')} sortKey="status" sort={sort} onSort={onSort} />
           <SortHeader label={t('users.col.lastLogin')} sortKey="lastLogin" sort={sort} onSort={onSort} first="desc" />
           <th scope="col" role="columnheader"><span className="sr-only">{t('users.col.actions')}</span></th>
@@ -324,6 +356,10 @@ export function UsersTable({ rows, sort, onSort, meId, menuFor }: {
               </th>
               <td role="cell" className="users-table__email"><EmailText email={u.email} /></td>
               <td role="cell" className="users-table__role">{u.role === 'admin' ? t('session.role.admin') : t('session.role.user')}</td>
+              <td role="cell" className="users-table__deps">
+                <span className="users-table__deps-label">{t('users.col.departments')}: </span>
+                {deptLabel(u.role, u.departments ?? 'all', deptOptions)}
+              </td>
               <td role="cell" className="users-table__status">
                 <span className={`user-status user-status--${st}`} title={st === 'pending' ? t('users.pendingHint') : undefined}>
                   {t(`users.status.${st}`)}
@@ -342,5 +378,59 @@ export function UsersTable({ rows, sort, onSort, meId, menuFor }: {
         })}
       </tbody>
     </table>
+  );
+}
+
+/** Departman yetkisi düzenleme: tüm departmanlar ya da seçili departmanlar (tek ya da birden çok). */
+function DeptDialog({ user, options, onClose, onSave }: {
+  user: UserRow | null; options: readonly DeptOption[]; onClose: () => void; onSave: (d: Departments) => Promise<void>;
+}) {
+  const id = useId();
+  const [mode, setMode] = useState<'all' | 'some'>('all');
+  const [selected, setSelected] = useState<string[]>([]);
+  const [tried, setTried] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [forId, setForId] = useState<string | null>(null);
+  if ((user?.id ?? null) !== forId) {
+    setForId(user?.id ?? null);
+    if (user) {
+      const s = fromDepartments(user.departments ?? 'all', options);
+      setMode(s.mode); setSelected(s.selected); setTried(false); setErr(null);
+    }
+  }
+  const value = toDepartments(mode, selected);
+  const pickErr = tried && value === null ? t('users.deps.pickOne') : null;
+  const save = async (e: FormEvent) => {
+    e.preventDefault();
+    setTried(true);
+    setErr(null);
+    if (value === null) return;
+    setBusy(true);
+    try {
+      await onSave(value);
+    } catch (x) {
+      setErr(describeError(x));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog
+      open={user !== null}
+      onClose={() => { if (!busy) onClose(); }}
+      title={user ? t('users.depsTitle', { name: nameOf(user) }) : ''}
+      actions={(
+        <>
+          <button type="button" className="button button--ghost" onClick={onClose} disabled={busy}>{t('action.cancel')}</button>
+          <button type="submit" form={`${id}-form`} className="button button--primary" disabled={busy}>{busy ? t('users.saving') : t('users.depsSave')}</button>
+        </>
+      )}
+    >
+      <form id={`${id}-form`} className="form" noValidate onSubmit={(e) => { void save(e); }}>
+        <DeptScopeField id={`${id}-deps`} mode={mode} selected={selected} options={options} onMode={setMode} onSelected={setSelected} error={pickErr} />
+        {err && <div className="notice notice--danger" role="alert"><Icon name="alert" className="notice__icon" /><p>{err}</p></div>}
+      </form>
+    </Dialog>
   );
 }

@@ -24,7 +24,12 @@ export interface ScenarioMeta {
   approvedAt: string | null;
 }
 export interface ScenarioListItem extends ScenarioMeta { opCount: number }
-export interface ScenarioDetail extends ScenarioMeta { ops: ScenarioOp[] }
+/**
+ * Departmanlarla sınırlı kullanıcıya sunucu senaryoyu tam canlı üzerinde hesaplayıp süzülmüş sonucu gönderir
+ * (server/src/scope.ts scopeScenario): tarayıcı işlemleri yeniden uygulamaz.
+ */
+export interface ScopedScenario { state: OrgState; results: OpResult[] }
+export interface ScenarioDetail extends ScenarioMeta { ops: ScenarioOp[]; scoped?: ScopedScenario }
 
 export const keys = {
   org: ['org'] as const,
@@ -87,10 +92,10 @@ export function liveSide(live: OrgState, rows: readonly ParamsRow[] | undefined,
 export function scenarioSide(
   live: OrgState,
   rows: readonly ParamsRow[] | undefined,
-  meta: Pick<ScenarioMeta, 'paramsYear' | 'raisePct'> & { status?: ScenarioStatus },
+  meta: Pick<ScenarioMeta, 'paramsYear' | 'raisePct'> & { status?: ScenarioStatus; scoped?: ScopedScenario },
   ops: ScenarioOp[],
 ): Side {
-  const { state, results } = meta.status === 'approved' ? { state: live, results: [] } : applyOps(live, ops);
+  const { state, results } = meta.scoped ?? (meta.status === 'approved' ? { state: live, results: [] } : applyOps(live, ops));
   return withCosts(state, results, paramsForYear(rows, meta.paramsYear), meta.paramsYear, meta.raisePct);
 }
 
@@ -114,9 +119,11 @@ export interface ApproveSummary {
 export function approveSummary(
   live: OrgState,
   rows: readonly ParamsRow[] | undefined,
-  meta: Pick<ScenarioMeta, 'paramsYear' | 'raisePct'> & { status?: ScenarioStatus },
+  meta: Pick<ScenarioMeta, 'paramsYear' | 'raisePct'> & { status?: ScenarioStatus; scoped?: ScopedScenario },
   ops: ScenarioOp[],
 ): ApproveSummary | null {
+  // Departmanlarla sınırlı kullanıcı (yönetici değil) onaylayamaz; kısmi veriyle onay özeti hesaplanmaz.
+  if (meta.scoped) return null;
   const before = liveSide(live, rows).summary;
   // Onay bayraklı kişileri removePerson gibi çıkarır (sunucu finalizeForApproval ile aynı).
   const after = liveSide(finalizeForApproval(applyOps(live, ops).state), rows).summary;

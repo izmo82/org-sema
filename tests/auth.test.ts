@@ -45,7 +45,7 @@ describe('oturum: /api/auth/me', () => {
     const s = await t.loginAs('admin', { displayName: 'Ayşe Yönetici' });
     const r = await me(s.cookie);
     expect(r.statusCode).toBe(200);
-    expect(r.json()).toEqual({ user: { id: s.userId, email: s.email, displayName: 'Ayşe Yönetici', role: 'admin' }, csrf: s.csrf });
+    expect(r.json()).toEqual({ user: { id: s.userId, email: s.email, displayName: 'Ayşe Yönetici', role: 'admin', scope: { all: true } }, csrf: s.csrf });
   });
 });
 
@@ -107,7 +107,7 @@ describe('geliştirme girişi: POST /api/auth/dev-login', () => {
     const r = await devLogin(u.email.toUpperCase());
     expect(r.statusCode).toBe(200);
     const body = r.json();
-    expect(body.user).toEqual({ id: u.id, email: u.email, displayName: 'Ali Kullanıcı', role: 'user' });
+    expect(body.user).toEqual({ id: u.id, email: u.email, displayName: 'Ali Kullanıcı', role: 'user', scope: { all: true } });
     expect(typeof body.csrf).toBe('string');
     const line = setCookieLine(r, 'os_session')!;
     expect(line).toMatch(/HttpOnly/i);
@@ -342,7 +342,7 @@ describe('Entra ID girişi (sahte OIDC; gerçek Entra değil)', () => {
     expect(token).toBeTruthy();
     expect(setCookieLine(cb, 'os_oidc')).toMatch(/Max-Age=0|Expires=Thu, 01 Jan 1970/);
     const m = await me(`os_session=${token}`);
-    expect(m.json().user).toEqual({ id: u.id, email: u.email, displayName: 'Ali', role: 'admin' });
+    expect(m.json().user).toEqual({ id: u.id, email: u.email, displayName: 'Ali', role: 'admin', scope: { all: true } });
     const a = await auditRows('auth.login');
     expect(a).toHaveLength(1);
     expect(a[0]!.actor_id).toBe(u.id);

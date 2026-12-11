@@ -16,7 +16,7 @@ import { hasZipMagic } from '../excel/zip.ts';
 import { currentFx, hospitalMap, loadBudget, lockBudget, toBigint, toBigintArray, toBudgetItem } from '../repo/budget.ts';
 import { BUDGET_IMPORT_LIMIT } from '../security.ts';
 import { idParams, idSchema, shortText } from './common.ts';
-import { requireAdmin, requireUser, type AppCtx } from './context.ts';
+import { requireAdmin, requireAllDepartments, type AppCtx } from './context.ts';
 
 const kindSchema = z.enum(['opex', 'capex']);
 const previewQuery = z.strictObject({ year: z.coerce.number().int().min(2000).max(2100), kind: kindSchema.optional() });
@@ -268,7 +268,7 @@ export async function budgetRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
   // --- okuma ---
 
   app.get('/api/budget/:year', async (req) => {
-    requireUser(req);
+    requireAllDepartments(req);
     const { year } = yearParams.parse(req.params);
     const [s, map] = await Promise.all([loadBudget(ctx.db, year), hospitalMap(ctx.db)]);
     return {
@@ -278,7 +278,7 @@ export async function budgetRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
   });
 
   app.get('/api/budget/:year/versions', async (req) => {
-    requireUser(req);
+    requireAllDepartments(req);
     const { year } = yearParams.parse(req.params);
     const rows = (await ctx.db.query<{ id: string; kind: BudgetKind; label: string; committed_at: Date; is_current: boolean; total: string | null }>(
       `select id, kind, label, committed_at, is_current, summary->>'total' as total
@@ -290,7 +290,7 @@ export async function budgetRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
   });
 
   app.get('/api/budget/versions/:a/diff/:b', async (req) => {
-    requireUser(req);
+    requireAllDepartments(req);
     const { a, b } = versionDiffParams.parse(req.params);
     const rows = (await ctx.db.query<{ id: string; year: number; kind: BudgetKind; total: string | null; snapshot: SnapItem[] }>(
       `select id, year, kind, summary->>'total' as total, snapshot from budget_versions where id = any($1::uuid[])`, [[a, b]])).rows;

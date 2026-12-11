@@ -112,7 +112,7 @@ function ServedCell({ row, editLabel, onEdit }: { row: ListRow; editLabel?: stri
 }
 
 function ListScreen() {
-  const { isAdmin } = useSession();
+  const { isAdmin, allDepartments } = useSession();
   const toast = useToast();
   const sc = useScenario();
   // Telefonda senaryodayken katlanan "Yeni senaryo" ve ücret artışı İşlemler menüsünde (şemanın Düzenle sırasıyla)
@@ -204,7 +204,9 @@ function ListScreen() {
   }, [scope.disabled, scope.allStaffToast, scenario, toast]);
 
   // Telefonda (≤720) görünür eylem en çok iki: "Filtre" (sayfada) ve bu menü; genişte düğmeler ayrı
-  const bar = listBarCommands(activeTotal, liveEdits.enabled);
+  const barBase = listBarCommands(activeTotal, liveEdits.enabled);
+  // Excel dışa aktarma yalnız tüm departmanları görenlere (sunucu da 403; departman yetkisi 2026-12-11)
+  const bar = { ...barBase, exportFile: barBase.exportFile && allDepartments };
   // boş durum (fix round 2 Z6): kişi yoksa ya da filtre yokken satır yoksa "Henüz kişi yok" + yerinde girişler
   const empty = list ? listEmptyState({ activeTotal, shown: list.total.count, filtered, isAdmin, canHire: liveEdits.enabled }) : null;
   const emptyView = empty && (
@@ -328,7 +330,7 @@ function ListScreen() {
       ) : (
         <>
           <FilterBar state={state} filter={filter} onChange={setFilter} resultCount={matching} />
-          {showExportNote && (
+          {showExportNote && bar.exportFile && (
             <p id={exportNoteId} className={scope.disabled ? 'list-export-note is-disabled' : 'list-export-note'}>
               <Icon name="download" size={16} />
               <span>{exportNotes}</span>

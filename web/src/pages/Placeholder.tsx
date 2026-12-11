@@ -51,3 +51,19 @@ export function AdminOnly({ children }: { children: ReactNode }) {
     </div>
   );
 }
+
+/** Yalnız tüm departmanları gören kullanıcıya açık ekran (Bütçe): departmanlarla sınırlı kullanıcı bu durumu görür (sunucu da 403). */
+export function AllDepartmentsOnly({ children }: { children: ReactNode }) {
+  const { allDepartments } = useSession();
+  if (allDepartments) return children;
+  return (
+    <div className="page">
+      <PageHeader title={t('page.allDepartmentsOnly')} />
+      <p className="page-lead">{t('page.allDepartmentsOnlyBody')}</p>
+      <Link to="/sema" className="button button--secondary">
+        <Icon name="arrowLeft" size={18} />
+        {t('page.backToChart')}
+      </Link>
+    </div>
+  );
+}

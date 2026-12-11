@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { t, type TrKey } from '../i18n/tr.ts';
 import { prefersReducedMotion } from '../motion.ts';
+import { useLiveOrg } from '../scenario/data.ts';
 import { useLogout, useSession } from '../session.tsx';
 import { Avatar } from './Avatar.tsx';
 import { Icon, type IconName } from './Icon.tsx';
@@ -25,7 +26,7 @@ import {
   type ScenarioRef, type SlotCounts, type SlotName,
 } from './shellModel.ts';
 
-interface NavItem { to: string; label: TrKey; icon: IconName; adminOnly?: boolean }
+interface NavItem { to: string; label: TrKey; icon: IconName; adminOnly?: boolean; allDepartmentsOnly?: boolean }
 
 export const MAIN_NAV: readonly NavItem[] = [
   { to: '/sema', label: 'nav.sema', icon: 'chart' },
@@ -33,7 +34,8 @@ export const MAIN_NAV: readonly NavItem[] = [
   { to: '/hastane-ozeti', label: 'nav.hastaneOzeti', icon: 'matrix' },
   { to: '/hastaneler', label: 'nav.hastaneler', icon: 'hospital' },
   { to: '/dagitim', label: 'nav.dagitim', icon: 'distribute' },
-  { to: '/butce', label: 'nav.butce', icon: 'budget' },
+  // Bütçe departmana bölünmez: yalnız tüm departmanları görenler (departman yetkisi, 2026-12-11)
+  { to: '/butce', label: 'nav.butce', icon: 'budget', allDepartmentsOnly: true },
   { to: '/senaryolar', label: 'nav.senaryolar', icon: 'scenarios' },
 ];
 
@@ -45,6 +47,11 @@ export const MANAGE_NAV: readonly NavItem[] = [
   { to: '/yonetim/ayarlar', label: 'nav.ayarlar', icon: 'settings', adminOnly: true },
   { to: '/yonetim/yedekleme', label: 'nav.yedekleme', icon: 'backup', adminOnly: true },
 ];
+
+/** Kullanıcının rayda gördüğü ana girişler: departmanlarla sınırlı kullanıcıda Bütçe yok. */
+export function mainNav(allDepartments: boolean): readonly NavItem[] {
+  return allDepartments ? MAIN_NAV : MAIN_NAV.filter((i) => !i.allDepartmentsOnly);
+}
 
 /** Rolün rayda gördüğü yönetim girişleri. */
 export function manageNav(isAdmin: boolean): readonly NavItem[] {
@@ -203,15 +210,23 @@ function useGuardedLogout() {
 
 /** Oturum hücresi: rol (salt okunur notu); telefonda ayrıca baş harf rozeti ve çıkış (ray altı orada yok). */
 function SessionCell() {
-  const { user, isAdmin } = useSession();
+  const { user, isAdmin, allDepartments } = useSession();
   const logout = useGuardedLogout();
+  // Departmanlarla sınırlı kullanıcı: gördüğü departmanlar (süzülmüş yapıdaki departmanlar = kapsamı)
+  const org = useLiveOrg();
   if (!user) return null;
   const name = user.displayName.trim() || user.email;
+  const deptNames = allDepartments ? null : (org.data?.departments ?? []).map((d) => d.name).sort(new Intl.Collator('tr').compare);
   return (
     <TitleCell label={t('session.user')} className="title-cell--session">
       <span className="session-role">
         <span className="session-role__name">{isAdmin ? t('session.role.admin') : t('session.role.user')}</span>
         {!isAdmin && <span className="role-note">{t('scenarioBar.readOnly')}</span>}
+        {deptNames && (
+          <span className="role-note role-note--scope" title={deptNames.join(', ')}>
+            {deptNames.length === 0 ? t('session.scope.none') : t('session.scope.some', { names: deptNames.join(', ') })}
+          </span>
+        )}
       </span>
       <span className="session-phone">
         <span title={name}>
@@ -505,7 +520,7 @@ export function Shell({ children }: { children?: ReactNode }) {
     },
   }));
   const scenario = currentScenario(stack);
-  const { isAdmin } = useSession();
+  const { isAdmin, allDepartments } = useSession();
   const { pathname } = useLocation();
   const hint = barHint(pathname, scenario, isAdmin);
   const fs = useFullscreen(pathname);
@@ -531,7 +546,7 @@ export function Shell({ children }: { children?: ReactNode }) {
             </svg>
           </div>
           <ul className="rail__list">
-            {MAIN_NAV.map((i) => <RailLink key={i.to} item={i} />)}
+            {mainNav(allDepartments).map((i) => <RailLink key={i.to} item={i} />)}
           </ul>
           <p className="rail__group">{t('nav.yonetim')}</p>
           <ul className="rail__list rail__list--manage" aria-label={t('nav.yonetim')}>

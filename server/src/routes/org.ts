@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { AppError, notFound } from '../errors.ts';
 import { loadLive } from '../repo/org.ts';
+import { scopeOrg } from '../scope.ts';
 import { checkHead, fieldDiff, idParams, liveWrite, longText, nameText } from './common.ts';
 import { requireAdmin, requireUser, type AppCtx } from './context.ts';
 
@@ -60,8 +61,9 @@ function keepSingleRd(after: OrgState, h: Hospital): string[] {
 
 export async function orgRoutes(app: FastifyInstance, ctx: AppCtx): Promise<void> {
   app.get('/api/org', async (req) => {
-    requireUser(req);
-    return loadLive(ctx.db, ctx.config.payEncKey);
+    const u = requireUser(req);
+    // Kapsamlı kullanıcıya yalnız kendi departmanları (diğerlerinin kişi ve ücreti gönderilmez).
+    return scopeOrg(await loadLive(ctx.db, ctx.config.payEncKey), u.scope);
   });
 
   app.post('/api/hospitals', async (req, reply) => {

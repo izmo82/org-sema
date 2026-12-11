@@ -267,7 +267,7 @@
   }
   .table.users-table tbody tr {
     grid-template-columns: auto auto minmax(0, 1fr) auto;
-    grid-template-areas: 'name name name act' 'email email email act' 'role status . act' 'when when when act';
+    grid-template-areas: 'name name name act' 'email email email act' 'role status . act' 'deps deps deps act' 'when when when act';
   }
   .users-table tbody th { grid-area: name; }
   .table.table.users-table td.users-table__email { grid-area: email; font-size: var(--fs-sm); }
@@ -276,6 +276,10 @@
   .users-table__status { grid-area: status; align-self: center; }
   .table.table.users-table td.users-table__when { grid-area: when; font-size: var(--fs-sm); }
   .users-table__when-label { display: inline; }
+  .table.table.users-table td.users-table__deps { grid-area: deps; font-size: var(--fs-sm); max-width: none; white-space: normal; }
+  .users-table__deps-label { display: inline; }
+  /* sıralanmayan başlık telefonda üst satırda yer kaplamasın; değerin adı hücrede yazılı */
+  .table.table.users-table thead th.users-table__deps-head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .table.table.users-table td.users-table__actions { grid-area: act; align-self: center; width: auto; }
   .table.audit-table tbody tr {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -546,3 +550,11 @@
 .backup-table tr[data-changed] td:last-child { font-weight: var(--fw-heading); }
 .backup-preview { margin-top: var(--s-4); }
 .backup-preview__meta { color: var(--ink-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
+
+/* Departman yetkisi seçimi (Kullanıcılar ekranı) */
+.dept-scope { margin: 0; padding: 0; border: 0; min-width: 0; display: grid; gap: var(--s-2); }
+.dept-scope__list { display: grid; gap: 0; max-height: 16rem; overflow-y: auto; padding-inline: var(--s-1); }
+.segmented__item.is-disabled { opacity: 0.55; cursor: default; }
+.users-table__deps { color: var(--ink-2); max-width: 16rem; overflow-wrap: normal; white-space: normal; hyphens: none; }
+.table.users-table td.users-table__deps { white-space: normal; }
+.users-table__deps-label { display: none; }

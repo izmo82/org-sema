@@ -13,6 +13,8 @@ export interface AuthUser {
   email: string;
   displayName: string;
   role: Role;
+  /** Departman kapsamı (sunucu: server/src/scope.ts). Yönetici her zaman tümü. */
+  scope?: { all: true } | { all: false; departmentIds: string[] };
 }
 
 export interface MeResponse {
@@ -23,12 +25,14 @@ export interface MeResponse {
 export interface Session {
   user: AuthUser | null;
   isAdmin: boolean;
+  /** Tüm departmanları görüyor mu (yönetici ya da kapsamı tüm departmanlar). Bütçe ve Excel dışa aktarmaları buna bağlı. */
+  allDepartments: boolean;
   csrf: string;
 }
 
 export const ME_KEY = ['auth', 'me'] as const;
 
-const SessionContext = createContext<Session>({ user: null, isAdmin: false, csrf: '' });
+const SessionContext = createContext<Session>({ user: null, isAdmin: false, allDepartments: true, csrf: '' });
 
 /** Oturum yoklaması. 401 → null (hata değil). */
 export function useMe() {
@@ -70,7 +74,7 @@ export function RequireSession({ children, loading, failed }: { children: ReactN
   if (!data) return <Navigate to={LOGIN_PATH} replace state={{ from: location.pathname }} />;
   // Alt bileşenlerin ilk etkilerindeki yazma istekleri belirteci hazır bulsun diye çizimde ayarlanır (eşgüçlü).
   setCsrf(data.csrf);
-  const value: Session = { user: data.user, isAdmin: data.user.role === 'admin', csrf: data.csrf };
+  const value: Session = { user: data.user, isAdmin: data.user.role === 'admin', allDepartments: data.user.scope?.all !== false, csrf: data.csrf };
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;
 }
 

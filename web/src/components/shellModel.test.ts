@@ -134,7 +134,8 @@ describe('antet ipucu yönetim ekranlarında ekrana uygun (canlıya kaydeden ekr
     expect(barHint('/yonetim/parametreler', null, false)).toBe('Maliyetler her yılın kendi parametreleriyle hesaplanır.');
   });
   it('Kullanıcılar, Denetim, Ayarlar: ekrana özgü; İçe aktar ve yalnız-yönetici durumu boş (hücre yapısı korunur)', () => {
-    expect(barHint('/yonetim/kullanicilar', null, true)).toBe('Yönetici değiştirir; kullanıcı her şeyi görür, hiçbir şeyi değiştiremez.');
+    // Metin güncellendi (departman yetkisi, 2026-12-11): kullanıcı artık her şeyi değil, yetkili olduğu departmanları görür.
+    expect(barHint('/yonetim/kullanicilar', null, true)).toBe('Yönetici değiştirir; kullanıcı yetkili olduğu departmanları görür, hiçbir şeyi değiştiremez.');
     // tur 2 S1: antet ipucu sayfa girişini (users.lead) tekrar etmez
     expect(t('users.lead')).not.toContain(barHint('/yonetim/kullanicilar', null, true).replace(/\.$/, ''));
     expect(barHint('/yonetim/kullanicilar', null, true)).not.toMatch(/Microsoft/);

@@ -39,7 +39,8 @@ describe('Kullanıcı tablosu: açık ARIA rolleri', () => {
     rows, sort: { key: 'name', dir: 'asc' }, onSort: () => {}, meId: '1', menuFor: () => [],
   }));
   it('table/rowgroup/row/columnheader/rowheader/cell; ad hücresi satır başlığı', () => {
-    expect(expectRoles(html, 2)).toBe(6);
+    // 7 sütun başlığı: departman yetkisiyle (2026-12-11) "Departmanlar" sütunu eklendi (önceki 6 sütun aynen duruyor).
+    expect(expectRoles(html, 2)).toBe(7);
   });
   it('sıralama düğmeleri kalır, aria-sort sütun başlığında (columnheader)', () => {
     const ths = [...html.matchAll(/<th(\s[^>]*)>(.*?)<\/th>/g)].map((m) => ({ attrs: m[1] ?? '', body: m[2] ?? '' })).filter((m) => m.attrs.includes('role="columnheader"'));

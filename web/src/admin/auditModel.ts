@@ -134,7 +134,11 @@ function detailSummary(action: string, raw: unknown, resourceId: string | null):
     case 'user.create':
     case 'user.update': {
       const e = str(d.email);
-      return e ? [e] : [];
+      // Departman yetkisi (2026-12-11): kimlikler değil, yalnız "tümü" ya da sayı
+      const deps = action === 'user.create' ? d.departments : after.departments;
+      const scope = deps === 'all' ? t('audit.detail.depsAll')
+        : Array.isArray(deps) ? t('audit.detail.depsSome', { n: count.format(deps.length) }) : null;
+      return [...(e ? [e] : []), ...(scope ? [scope] : [])];
     }
     case 'params.update': {
       const y = num(d.year) ?? (resourceId && /^\d{4}$/.test(resourceId) ? Number(resourceId) : null);

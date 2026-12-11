@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { MAIN_NAV, MANAGE_NAV, manageNav } from './Shell.tsx';
+import { MAIN_NAV, MANAGE_NAV, mainNav, manageNav } from './Shell.tsx';
 
 const app = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
 
@@ -30,5 +30,12 @@ describe('ray: role göre yönetim girişleri', () => {
   it('ray simgeleri birbirinden farklı', () => {
     const icons = [...MAIN_NAV, ...MANAGE_NAV].map((i) => i.icon);
     expect(new Set(icons).size).toBe(icons.length);
+  });
+});
+
+describe('mainNav: departman yetkisi (2026-12-11)', () => {
+  it('tüm departmanları gören her girişi görür; sınırlı kullanıcıda yalnız Bütçe yok', () => {
+    expect(mainNav(true)).toEqual(MAIN_NAV);
+    expect(mainNav(false).map((i) => i.to)).toEqual(['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/senaryolar']);
   });
 });

@@ -2,6 +2,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { Id } from '@os/domain';
 import type { Queryable } from '../db.ts';
+import { ALL, type Scope } from '../scope.ts';
 
 export const COOKIE = 'os_session';
 /** Mutlak ömür. */
@@ -18,6 +19,8 @@ export interface AuthUser {
   email: string;
   displayName: string;
   role: Role;
+  /** Departman kapsamı: yönetici her zaman tüm departmanlar; kullanıcı tek, birden çok ya da tüm departmanlar. */
+  scope: Scope;
 }
 
 export interface AuthContext {
@@ -60,6 +63,8 @@ interface Row {
   display_name: string;
   role: Role;
   active: boolean;
+  all_departments: boolean;
+  department_ids: string[];
 }
 
 /**
@@ -70,7 +75,8 @@ export async function loadSession(db: Queryable, token: string, now = new Date()
   if (token.length === 0 || token.length > 200) return null;
   const tokenHash = hashToken(token);
   const { rows } = await db.query<Row>(
-    `select s.csrf, s.last_seen_at, s.expires_at, u.id, u.email, u.display_name, u.role, u.active
+    `select s.csrf, s.last_seen_at, s.expires_at, u.id, u.email, u.display_name, u.role, u.active, u.all_departments,
+            coalesce((select array_agg(ud.department_id::text order by ud.department_id) from user_departments ud where ud.user_id = u.id), '{}') department_ids
        from sessions s join users u on u.id = s.user_id
       where s.token_hash = $1`,
     [tokenHash],
@@ -85,7 +91,8 @@ export async function loadSession(db: Queryable, token: string, now = new Date()
   if (idleMs >= TOUCH_SECONDS * 1000) {
     await db.query('update sessions set last_seen_at = $2 where token_hash = $1', [tokenHash, now]);
   }
-  return { csrf: r.csrf, tokenHash, user: { id: r.id, email: r.email, displayName: r.display_name, role: r.role } };
+  const scope: Scope = r.role === 'admin' || r.all_departments ? ALL : { all: false, departmentIds: r.department_ids };
+  return { csrf: r.csrf, tokenHash, user: { id: r.id, email: r.email, displayName: r.display_name, role: r.role, scope } };
 }
 
 export async function deleteSession(db: Queryable, tokenHash: string): Promise<void> {

@@ -161,3 +161,18 @@ describe('scenarioSide / approveSummary: maliyeti sıfırla', () => {
     expect(liveSide(live, undefined).zeroed).toBeNull();
   });
 });
+
+describe('scenarioSide / approveSummary: departmanlarla sınırlı kullanıcı (sunucunun süzdüğü sonuç, 2026-12-11)', () => {
+  it('sunucu `scoped` gönderdiyse işlemler yeniden uygulanmaz; durum ve sonuçlar sunucudan', () => {
+    const live = largeOrg();
+    const scopedState: OrgState = { ...live, people: live.people.slice(0, 2) };
+    const op: ScenarioOp = { id: 'o1', createdAt: '', createdBy: '', body: { kind: 'setPay', personId: 'yok', payType: 'net', payAmount: 1 } };
+    const side = scenarioSide(live, rows, { paramsYear: 2026, raisePct: 0, status: 'draft', scoped: { state: scopedState, results: [] } }, [op]);
+    expect(side.state).toBe(scopedState);
+    expect(side.results).toEqual([]);
+  });
+  it('sınırlı kullanıcı onaylayamaz: onay özeti hesaplanmaz', () => {
+    const live = largeOrg();
+    expect(approveSummary(live, rows, { paramsYear: 2026, raisePct: 0, status: 'draft', scoped: { state: live, results: [] } }, [])).toBeNull();
+  });
+});

@@ -163,10 +163,12 @@ export async function peopleRoutes(app: FastifyInstance, ctx: AppCtx): Promise<v
   });
 
   app.get('/api/people/:id/photo', async (req, reply) => {
-    requireUser(req);
+    const u = requireUser(req);
     const { id } = idParams.parse(req.params);
-    const row = (await ctx.db.query<{ has_photo: boolean }>('select has_photo from people where id = $1', [id])).rows[0];
+    const row = (await ctx.db.query<{ has_photo: boolean; department_id: string }>('select has_photo, department_id from people where id = $1', [id])).rows[0];
     if (!row?.has_photo) throw notFound();
+    // Kapsam dışındaki kişinin fotoğrafı yokmuş gibi (varlığı da belli edilmez).
+    if (!u.scope.all && !u.scope.departmentIds.includes(row.department_id)) throw notFound();
     const buf = await ctx.blobs.get(photoKey(id));
     if (!buf) throw notFound();
     return reply.header('cache-control', 'private, no-store').type(PHOTO_CONTENT_TYPE).send(buf);
