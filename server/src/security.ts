@@ -14,6 +14,9 @@ export const IMPORT_BODY_LIMIT = 5 * 1024 * 1024;
 /** Bütçe Excel'i (OPEX/CAPEX) yükleme sınırı: 16 MB (planlama kararı 3; gerçek dosyalar ~4,5 MB). */
 export const BUDGET_IMPORT_LIMIT = 16 * 1024 * 1024;
 
+/** Yedek dosyası yükleme (geri yükleme) sınırı: 512 MB (fotoğraflar dahil tüm veri). */
+export const BACKUP_UPLOAD_LIMIT = 512 * 1024 * 1024;
+
 export const RATE_LIMIT_GLOBAL = { max: 300, timeWindow: '1 minute' } as const;
 /** `/api/auth/*` uçları (oturum okuma `/api/auth/me` hariç) IP başına ortak kova. */
 export const RATE_LIMIT_AUTH = { max: 20, timeWindow: '1 minute' } as const;

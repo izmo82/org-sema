@@ -202,6 +202,14 @@ const paths = {
       <circle cx="6.5" cy="14" r="1.2" />
     </>
   ),
+  // Yedekleme: veritabanı silindiri
+  backup: (
+    <>
+      <ellipse cx="10" cy="4.5" rx="6" ry="2" />
+      <path d="M4 4.5v11c0 1.1 2.7 2 6 2s6-.9 6-2v-11" />
+      <path d="M4 10c0 1.1 2.7 2 6 2s6-.9 6-2" />
+    </>
+  ),
   // Sil: çöp kutusu
   trash: (
     <>

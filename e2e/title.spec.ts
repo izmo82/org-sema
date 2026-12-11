@@ -20,6 +20,7 @@ const ADMIN_ROUTES: [string, string][] = [
   ['/yonetim/ice-aktar', 'İçe aktar'],
   ['/yonetim/denetim', 'Denetim'],
   ['/yonetim/ayarlar', 'Ayarlar'],
+  ['/yonetim/yedekleme', 'Yedekleme'],
 ];
 
 test.describe('belge başlığı ekrana göre (F-B3)', () => {

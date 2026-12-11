@@ -51,6 +51,7 @@ export function barHint(pathname: string, s: ScenarioRef | null, isAdmin: boolea
     case 'kullanicilar': return isAdmin ? t('manageHint.users') : '';
     case 'denetim': return isAdmin ? t('manageHint.audit') : '';
     case 'ayarlar': return isAdmin ? t('manageHint.settings') : '';
+    case 'yedekleme': return isAdmin ? t('manageHint.backup') : '';
     default: return '';
   }
 }
@@ -70,6 +71,7 @@ const TITLE_KEYS: readonly (readonly [RegExp, TrKey])[] = [
   [/^\/yonetim\/ice-aktar\/?$/, 'nav.iceAktar'],
   [/^\/yonetim\/denetim\/?$/, 'nav.denetim'],
   [/^\/yonetim\/ayarlar\/?$/, 'nav.ayarlar'],
+  [/^\/yonetim\/yedekleme\/?$/, 'nav.yedekleme'],
 ];
 
 /**

@@ -13,6 +13,7 @@ const countFmt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 0 });
 const pctFmt = new Intl.NumberFormat('tr-TR', { style: 'percent', maximumFractionDigits: 2 });
 const rdPctFmt = new Intl.NumberFormat('tr-TR', { style: 'percent', maximumFractionDigits: 1 });
 const fteFmt = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 2 });
+const dateTimeFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Istanbul' });
 const dateFmt = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})/;
@@ -59,6 +60,11 @@ export const fmt = {
   date(iso: string): string {
     const p = parseDay(iso);
     return p ? dateFmt.format(new Date(Date.UTC(p.y, p.m - 1, p.d))) : EMPTY;
+  },
+  /** Tam ISO an → "11 Aralık 2026 14:30" (İstanbul saati). */
+  dateTime(iso: string): string {
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? EMPTY : dateTimeFmt.format(d);
   },
   /** Kıdem: ('2019-03-01', 2026-12-07) → "7 yıl 9 ay". Ay, başlangıç gününe gelince dolar. */
   tenure(iso: string, now: Date = new Date()): string {

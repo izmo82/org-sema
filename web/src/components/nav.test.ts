@@ -8,9 +8,10 @@ import { MAIN_NAV, MANAGE_NAV, manageNav } from './Shell.tsx';
 const app = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 'utf8');
 
 describe('ray: role göre yönetim girişleri', () => {
-  it('yönetici beş yönetim girişinin hepsini görür (Ayarlar dahil)', () => {
+  it('yönetici altı yönetim girişinin hepsini görür (Ayarlar ve Yedekleme dahil)', () => {
+    // Yedekleme eklendi (kullanıcı isteği, 2026-12-11; en sona): mevcut girişlerin sırası ve varlığı aynı.
     expect(manageNav(true).map((i) => i.to)).toEqual([
-      '/yonetim/kullanicilar', '/yonetim/parametreler', '/yonetim/ice-aktar', '/yonetim/denetim', '/yonetim/ayarlar',
+      '/yonetim/kullanicilar', '/yonetim/parametreler', '/yonetim/ice-aktar', '/yonetim/denetim', '/yonetim/ayarlar', '/yonetim/yedekleme',
     ]);
   });
   it('kullanıcı yalnız Parametreler\'i görür; ana girişler iki rolde aynı', () => {

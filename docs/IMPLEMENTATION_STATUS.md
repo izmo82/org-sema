@@ -1478,3 +1478,39 @@ eskisiyle birebir: `rdSplit.test`, `overview.test` ilk testleri, `hospital-summa
 - M1 düzeltildi: Hastane kadroları efor rozeti ARGE payını da yazar ("ARGE %40"); e2e `arge-teknopark` canlı testinde doğrulanır (bu düzeltmede kırmızı adım çalıştırılmadı).
 - Gerçek veri: kullanıcının "Efor ve ARGE" dosyası canlıya yazıldı (78 kişi, `PATCH /api/people/:id {effort, rdBp}`, denetimde `person.update`); Teknopark ARGE hastanesi işaretlendi ve KUH ile BAH arasına alındı. Hastane özeti genel toplamı önce/sonra aynı (307,1 Mn ₺); ARGE payı 124,9 Mn ₺ Teknopark'ta. 12 ekran iki rolde hatasız açıldı. ARGE hastanesi işaretsizken gerçek veride yürünmedi (birim + e2e).
 - Ertelenen küçük bulgular: Liste'nin "hizmet verdiği hastane" süzgeci ARGE hastanesini saymaz; migration öncesi kaydedilmiş taslak senaryolardaki eski efor işlemleri onayda `effortSum` verebilir; dar Liste satırında ARGE iki kez görünür; yöneticide Liste'nin hastaneler hücresine tıklamak satır seçmek yerine düzenleyiciyi açar; sütun tutamacı Enter/Boşluk ile çalışmaz (ok tuşları ve sütun menüsü çalışır); kişi penceresinde Vazgeç gömülü düzenleyicide kaydedilmiş ARGE değişikliğini geri almaz; `rdChange` artık kullanılmıyor; "ARGE" kodlu bir hastane Excel efor metninde belirsiz olur; ölçeklenen eforlarda hastane tutarları ~%0,01 kayabilir. Şema kişi kartının efor listesi ARGE'yi yazmaz.
+
+## Yedekleme ve geri yükleme (2026-12-11)
+
+Kullanıcı isteği: "içerdeki verinin yedeğini al, fotoğraflarla beraber … dataları hiç bir şey kaybolmadan geri getir. Bunun için
+içeride bir backup restore alanı ekle." Ekran: Yönetim › Yedekleme (`/yonetim/yedekleme`, yalnız yönetici; raydaki en son giriş).
+
+### Biçim ve kurallar
+- Dosya `.osyedek`: düz başlık (`ORGSEMA-YEDEK` + sürüm, anahtar parmak izi, tarih) + gzip'li JSON yükün AES-256-GCM şifresi,
+  anahtar `PAY_ENC_KEY`. Ücretler zaten bu anahtarla şifreli olduğundan yedek yalnız aynı anahtarlı sunucuda açılır; farklı
+  anahtar `backupKeyMismatch`, bozuk/kırpılmış dosya `backupInvalid` (GCM etiketi), daha yeni sürümün yedeği `backupNewer`.
+- İçerik: `sessions`, `oidc_flows`, `schema_migrations` dışındaki tüm tablolar (şemadan okunur; yeni tablo/sütun kendiliğinden
+  girer) PostgreSQL `json_agg` metniyle (sayı, tarih, bytea kayıpsız) + `has_photo` işaretli kişilerin fotoğrafları.
+- Geri yükleme tek transaction: iş tabloları değiştirilir; `users` birleşir (yedekte olmayan hesap kalır; aynı e-posta/Entra
+  kimliği farklı kimlikle varsa güncel kayıt yer açar); `audit_log` birleşir (silinmez; kimlik çakışıp içerik farklıysa yeni
+  kimlikle eklenir). Diziler `nextval` ile ilerletilir; uygulama rolünün (org_sema_rw) yetkileri yeter (TRUNCATE/setval yok).
+- Geri yüklemeden hemen önce güncel verinin tam yedeği depoya (`geri-yukleme-oncesi.osyedek`) yazılır; ekrandan indirilir.
+- Önizleme (`/api/backup/preview`) hiçbir şey yazmaz; karşılaştırma tablosu (şu an / yedekte) onaydan önce görünür.
+- Denetim: `backup.export`, `backup.restore` (yalnız kişi/fotoğraf sayısı).
+
+### Kanıt
+- `tests/backup-api.test.ts` (7): yetki, gidiş-dönüş (her tablo + fotoğraf + ücret birebir), sonradan eklenen fotoğrafın
+  silinmesi, boş kuruluma geri yükleme (aynı e-postalı yeni yönetici, çakışan denetim kimlikleri), bozuk/başka anahtar/yeni
+  sürüm, 8 MB dosya. `TEST_APP_ROLE=org_sema_rw` ile de geçer.
+- `e2e/backup.spec.ts`: indir → boz → dosyayı seç → karşılaştırma → onay → veri geri; otomatik yedek indirilir; bozuk dosya
+  hatası; kullanıcı rolü. chromium 1280/768/375, webkit 1280/768.
+- Gerçek veri: canlı `org_sema` yedeği boş veritabanına (`org_sema_e2e`) geri yüklendi: 22 tablo, 3.875 satır, 114 fotoğraf,
+  125 şifreli ücret birebir aynı.
+
+### Dalda değişen eski testler (neden)
+- `web/src/components/nav.test.ts`: yönetici yönetim girişleri listesine en sona `/yonetim/yedekleme` eklendi (mevcut sıra aynı).
+- `tests/authz.test.ts` rota envanterine 5 yeni uç; `e2e/a11y.spec.ts` ve `e2e/title.spec.ts` yönetici ekran listelerine
+  yeni ekran eklendi; `shellModel.test.ts` yeni başlık ve ipucu satırları. Eski beklentilerin hiçbiri değişmedi.
+
+### Bilinen sınırlar
+- Yedek bellekte kurulur (bugün ~1,7 MB; 512 MB yükleme sınırı). Çok büyürse akışlı biçime geçilmeli.
+- Anahtar (`PAY_ENC_KEY`) kaybolursa yedek açılamaz: anahtar yedekten ayrı ve güvenli saklanmalı.

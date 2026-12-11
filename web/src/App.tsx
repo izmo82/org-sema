@@ -1,5 +1,5 @@
 // Rotalar. /giris oturumsuz; diğerleri kabuk içinde ve oturum ister. Henüz yapılmamış ekranlar şimdilik yer tutucu.
-// Sunucunun yalnız yöneticiye açtığı ekranlar (kullanıcılar, içe aktarma, denetim, ayarlar) <AdminOnly> içinde:
+// Sunucunun yalnız yöneticiye açtığı ekranlar (kullanıcılar, içe aktarma, denetim, ayarlar, yedekleme) <AdminOnly> içinde:
 // kullanıcı rolü doğrudan adreste "yalnız yöneticilere açık" durumunu görür (rayda bu girişler yoktur).
 // Parametreler her iki role açık (kullanıcı salt okunur görür).
 import { lazy, Suspense, type ComponentType } from 'react';
@@ -38,6 +38,7 @@ const ParamsPage = page(() => import('./pages/admin/ParamsPage.tsx'), 'ParamsPag
 const ImportPage = page(() => import('./pages/admin/ImportPage.tsx'), 'ImportPage');
 const AuditPage = page(() => import('./pages/admin/AuditPage.tsx'), 'AuditPage');
 const SettingsPage = page(() => import('./pages/admin/SettingsPage.tsx'), 'SettingsPage');
+const BackupPage = page(() => import('./pages/admin/BackupPage.tsx'), 'BackupPage');
 
 function Boot({ page = false }: { page?: boolean }) {
   return (
@@ -91,6 +92,7 @@ export function App() {
           <Route path="ice-aktar" element={<AdminOnly><ImportPage /></AdminOnly>} />
           <Route path="denetim" element={<AdminOnly><AuditPage /></AdminOnly>} />
           <Route path="ayarlar" element={<AdminOnly><SettingsPage /></AdminOnly>} />
+          <Route path="yedekleme" element={<AdminOnly><BackupPage /></AdminOnly>} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Route>

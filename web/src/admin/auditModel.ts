@@ -12,6 +12,8 @@ export const ACTION_KEYS: Readonly<Record<string, TrKey>> = {
   'user.update': 'audit.action.user.update',
   'params.update': 'audit.action.params.update',
   'settings.update': 'audit.action.settings.update',
+  'backup.export': 'audit.action.backup.export',
+  'backup.restore': 'audit.action.backup.restore',
   'privacy.retention': 'audit.action.privacy.retention',
   'privacy.subject_export': 'audit.action.privacy.subject_export',
   'scenario.create': 'audit.action.scenario.create',
@@ -144,6 +146,12 @@ function detailSummary(action: string, raw: unknown, resourceId: string | null):
       if (d.key !== 'retention') return [];
       const days = num(after.leaverPurgeDays);
       return [t('audit.detail.retention'), days === null ? t('audit.detail.retentionOff') : t('audit.detail.days', { n: count.format(days) })];
+    }
+    case 'backup.export':
+    case 'backup.restore': {
+      const n = num(d.people);
+      const ph = num(d.photos);
+      return n === null ? [] : [t('audit.detail.backup', { n: count.format(n), photos: count.format(ph ?? 0) })];
     }
     case 'privacy.retention': {
       const n = num(d.count);

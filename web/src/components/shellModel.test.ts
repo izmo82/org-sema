@@ -140,6 +140,8 @@ describe('antet ipucu yönetim ekranlarında ekrana uygun (canlıya kaydeden ekr
     expect(barHint('/yonetim/kullanicilar', null, true)).not.toMatch(/Microsoft/);
     expect(barHint('/yonetim/denetim', null, true)).toBe('Kayıtlar salt okunur; ücret ve maliyet değeri içermez.');
     expect(barHint('/yonetim/ayarlar', null, true)).toBe('Saklama işi uygulama açılışında ve günde bir kez çalışır.');
+    expect(barHint('/yonetim/yedekleme', null, true)).toBe('Yedek dosyası şifrelidir; yalnız bu sunucunun anahtarıyla açılır.');
+    expect(barHint('/yonetim/yedekleme', null, false)).toBe('');
     expect(barHint('/yonetim/ice-aktar', null, true)).toBe('');
     expect(barHint('/yonetim/kullanicilar', null, false)).toBe('');
     expect(barHint('/yonetim/denetim/', null, true)).toBe('Kayıtlar salt okunur; ücret ve maliyet değeri içermez.');
@@ -168,6 +170,7 @@ describe('documentTitle', () => {
     expect(documentTitle('/liste/', null)).toBe('Liste · Organizasyon şeması');
     expect(documentTitle('/senaryolar/karsilastir', null)).toBe('Senaryo karşılaştırma · Organizasyon şeması');
     expect(documentTitle('/yonetim/ice-aktar', null)).toBe('İçe aktar · Organizasyon şeması');
+    expect(documentTitle('/yonetim/yedekleme', null)).toBe('Yedekleme · Organizasyon şeması');
     expect(documentTitle('/yok', null)).toBe('Sayfa bulunamadı · Organizasyon şeması');
     expect(documentTitle('/hastaneler', { name: 'Plan A', revision: 3 })).toBe('Hastaneler · Senaryo: Plan A · Organizasyon şeması');
   });

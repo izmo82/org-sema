@@ -37,7 +37,7 @@ test.afterAll(async ({}, info) => {
 });
 
 const LIVE = ['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/butce', '/senaryolar', '/senaryolar/karsilastir', '/yonetim/parametreler', '/olmayan-sayfa'];
-const ADMIN = ['/yonetim/kullanicilar', '/yonetim/ice-aktar', '/yonetim/denetim', '/yonetim/ayarlar'];
+const ADMIN = ['/yonetim/kullanicilar', '/yonetim/ice-aktar', '/yonetim/denetim', '/yonetim/ayarlar', '/yonetim/yedekleme'];
 
 test.describe('erişilebilirlik (axe)', () => {
   seedOnce('large');

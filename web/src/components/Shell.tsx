@@ -43,6 +43,7 @@ export const MANAGE_NAV: readonly NavItem[] = [
   { to: '/yonetim/ice-aktar', label: 'nav.iceAktar', icon: 'import', adminOnly: true },
   { to: '/yonetim/denetim', label: 'nav.denetim', icon: 'audit', adminOnly: true },
   { to: '/yonetim/ayarlar', label: 'nav.ayarlar', icon: 'settings', adminOnly: true },
+  { to: '/yonetim/yedekleme', label: 'nav.yedekleme', icon: 'backup', adminOnly: true },
 ];
 
 /** Rolün rayda gördüğü yönetim girişleri. */

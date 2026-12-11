@@ -535,3 +535,14 @@
 @media (forced-colors: active) {
   .leave-confirm__list > li::before, .import-figure__label::before { forced-color-adjust: none; background: CanvasText; }
 }
+
+/* Yedekleme (/yonetim/yedekleme): ayar kartları alt alta; sayı tablosu dar ekranda da sığar. */
+.backup-cards { display: grid; gap: var(--s-5); max-width: 760px; }
+.backup-table { width: 100%; max-width: 520px; margin-top: var(--s-4); border-collapse: collapse; font-size: var(--fs-sm); }
+.backup-table th, .backup-table td { padding: var(--s-1) var(--s-2); border-bottom: 1px solid var(--line); text-align: left; }
+.backup-table thead th { color: var(--ink-2); font-weight: var(--fw-medium, 500); }
+.backup-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.backup-table tbody th { font-weight: normal; }
+.backup-table tr[data-changed] td:last-child { font-weight: var(--fw-heading); }
+.backup-preview { margin-top: var(--s-4); }
+.backup-preview__meta { color: var(--ink-2); font-size: var(--fs-sm); overflow-wrap: anywhere; }
