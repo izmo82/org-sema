@@ -7,7 +7,8 @@
 //     Excel'in sütunlarıyla aynı), son sütun toplam, altta toplamlar satırı. Dağıtımı olmayan gruplar gösterilmez,
 //     sayısı `hiddenGroups`'ta.
 // Para kuruş tamsayı; hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz.
-import { allocate, inAllocationScope, isUndistributable, rdHospitalId, splitByBp, type CostMap, type Hospital, type Id, type OrgState, type Unit } from '@os/domain';
+import { allocateMany, allocationTargets, inAllocationScope, isUndistributable, rdHospitalId, splitByBp, type CostMap, type Hospital, type Id, type OrgState, type Unit } from '@os/domain';
+import { t } from '../i18n/tr.ts';
 
 export interface AllocationScope { departmentId: Id | null; unitId: Id | null }
 
@@ -20,8 +21,11 @@ export interface MatrixDepartment { departmentId: Id; name: string; byTarget: nu
 export interface Flow { hospital: Hospital; annual: number; shareBp: number; offsetBp: number }
 
 export interface AllocationView {
+  /** İlk kaynak (hastane sırasıyla); tek kaynakta kaynağın kendisi. */
   source: Hospital;
-  /** Matris sütunları: kaynak dışındaki bütün hastaneler, hastane sırasıyla. */
+  /** Seçili kaynaklar, hastane sırasıyla (çoklu kaynak, 2026-12-14). */
+  sources: Hospital[];
+  /** Matris sütunları: tek kaynakta kaynak dışındaki bütün hastaneler, çok kaynakta bütün hastaneler; hastane sırasıyla. */
   targets: Hospital[];
   total: number;
   retained: number;
@@ -47,12 +51,17 @@ function toFilter(scope: AllocationScope): { departmentId?: Id; unitId?: Id } | 
   return { ...(scope.departmentId !== null ? { departmentId: scope.departmentId } : {}), ...(scope.unitId !== null ? { unitId: scope.unitId } : {}) };
 }
 
-export function buildAllocationView(s: OrgState, costs: CostMap, sourceId: Id, scope: AllocationScope): AllocationView | null {
-  const source = s.hospitals.find((h) => h.id === sourceId);
-  if (!source) return null;
+/**
+ * Kaynak bir kimlik ya da kimlik listesi (çoklu kaynak): kaynaklar ayrı hesaplanıp toplanır, aralarındaki paylar
+ * dağıtılan sayılır (`allocateMany`). Hiç geçerli kaynak yoksa null.
+ */
+export function buildAllocationView(s: OrgState, costs: CostMap, sourceIds: Id | readonly Id[], scope: AllocationScope): AllocationView | null {
   const filter = toFilter(scope);
-  const a = allocate(s, costs, sourceId, filter);
-  const targets = s.hospitals.filter((h) => h.id !== sourceId);
+  const a = allocateMany(s, costs, typeof sourceIds === 'string' ? [sourceIds] : sourceIds, filter);
+  const sources = a.sourceHospitalIds.map((id) => s.hospitals.find((h) => h.id === id)!);
+  const source = sources[0];
+  if (!source) return null;
+  const targets = allocationTargets(s, a.sourceHospitalIds);
   const col = new Map(targets.map((h, i) => [h.id, i]));
   const zeros = () => targets.map(() => 0);
 
@@ -104,10 +113,11 @@ export function buildAllocationView(s: OrgState, costs: CostMap, sourceId: Id, s
   let undistCount = 0;
   const groups = new Set<string>();
   const rdH = rdHospitalId(s);
+  const sourceSet = new Set(a.sourceHospitalIds);
   for (const p of s.people) {
-    if (!inAllocationScope(p, costs, sourceId, filter)) continue;
+    if (!sourceSet.has(p.payrollHospitalId) || !inAllocationScope(p, costs, p.payrollHospitalId, filter)) continue;
     inScopeCount += 1;
-    if (isUndistributable(p, sourceId, rdH)) undistCount += 1;
+    if (isUndistributable(p, p.payrollHospitalId, rdH)) undistCount += 1;
     groups.add(groupKey(p.departmentId, p.unitId));
   }
   let hiddenGroups = 0;
@@ -115,6 +125,7 @@ export function buildAllocationView(s: OrgState, costs: CostMap, sourceId: Id, s
 
   return {
     source,
+    sources,
     targets,
     total: a.total,
     retained: a.retained,
@@ -149,4 +160,18 @@ export function sourceOptions(s: OrgState): { hospital: Hospital; headcount: num
 /** Birim seçici: departman seçiliyse yalnız onun birimleri; durum sırasıyla. */
 export function unitOptions(s: OrgState, departmentId: Id | null): Unit[] {
   return departmentId === null ? s.units : s.units.filter((u) => u.departmentId === departmentId);
+}
+
+/** Varsayılan kaynaklar (2026-12-14): bütün dağıtıcılar; dağıtıcı yoksa ilk hastane. */
+export function defaultSources(options: readonly { hospital: Hospital }[]): Id[] {
+  const dist = options.filter((o) => o.hospital.isDistributor).map((o) => o.hospital.id);
+  if (dist.length > 0) return dist;
+  return options[0] ? [options[0].hospital.id] : [];
+}
+
+/** Kaynakların kısa adı: üçe kadar adlar ("A, B ve C"), fazlası "N hastane". */
+export function sourcesLabel(names: readonly string[]): string {
+  if (names.length > 3) return t('allocation.sourcesMany', { n: String(names.length) });
+  if (names.length <= 1) return names[0] ?? '';
+  return t('allocation.sourcesJoin', { list: names.slice(0, -1).join(', '), last: names.at(-1)! });
 }

@@ -503,6 +503,32 @@ describe('GET /api/excel/allocation', () => {
     expect((await get(`${base}&unitId=7c1d2e3f-0000-4000-8000-000000000999`)).statusCode).toBe(404);
     expect((await get(`${base}&unitId=abc`)).statusCode).toBe(400);
   });
+  it('çoklu kaynak (2026-12-14): hospitalId tekrarlanır; sütunlar bütün hastaneler; toplamlar kaynakların toplamı', async () => {
+    await post(`/api/excel/import/${(await previewOk()).batchId}/commit`);
+    const org: OrgState = await getOrg(t.app, admin);
+    const gm = org.hospitals.find((h) => h.code === 'GM')!;
+    const mrk = org.hospitals.find((h) => h.code === 'MRK')!;
+    /** "Kaynak toplam" vb. özet satırının tutarı. */
+    const figures = async (url: string) => {
+      const r = await get(url);
+      expect(r.statusCode, r.body).toBe(200);
+      const rows = sheetRows(await readBook(r.rawPayload), 'Dağıtım');
+      const fig = (k: string) => rows.find((x) => x[0] === k)![2] as number;
+      const head = rows.find((x) => x[0] === 'Departman' && x[1] === 'Birim')!;
+      return { total: fig('Kaynak toplam'), retained: fig('Kaynakta kalan'), head, source: rows.find((x) => typeof x[0] === 'string' && (x[0] as string).startsWith('Kaynak hastane'))! };
+    };
+    const a = await figures(`/api/excel/allocation?hospitalId=${gm.id}`);
+    const b = await figures(`/api/excel/allocation?hospitalId=${mrk.id}`);
+    const both = await figures(`/api/excel/allocation?hospitalId=${gm.id}&hospitalId=${mrk.id}`);
+    expect(both.total).toBeCloseTo(a.total + b.total, 2);
+    expect(both.retained).toBeCloseTo(a.retained + b.retained, 2);
+    expect(both.head.slice(2, -1)).toEqual(org.hospitals.map((h) => h.name));
+    expect(a.head.slice(2, -1)).toEqual(org.hospitals.filter((h) => h.id !== gm.id).map((h) => h.name));
+    expect(both.source[0]).toBe('Kaynak hastaneler');
+    expect(String(both.source[1])).toContain(gm.name);
+    expect(String(both.source[1])).toContain(mrk.name);
+    expect((await get(`/api/excel/allocation?hospitalId=${gm.id}&hospitalId=7c1d2e3f-0000-4000-8000-000000000999`)).statusCode).toBe(404);
+  });
 });
 
 describe('GET /api/excel/import/:batchId/errors (F-C1)', () => {

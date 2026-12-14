@@ -1,7 +1,7 @@
 import type { AnnualCost } from '@os/cost';
 import { allocate, inAllocationScope, isUndistributable, type CostMap, type OrgState, type Person } from '@os/domain';
 import { describe, expect, it } from 'vitest';
-import { buildAllocationView, sanitizeScope, sourceOptions, unitOptions } from './model.ts';
+import { buildAllocationView, defaultSources, sanitizeScope, sourceOptions, sourcesLabel, unitOptions } from './model.ts';
 
 const ac = (annual: number): AnnualCost => ({ months: null, annual, monthlyAvg: Math.round(annual / 12) });
 
@@ -210,5 +210,47 @@ describe('buildAllocationView: maliyeti sıfırlanan kişi (senaryoda çıkış)
     expect(v.total).toBe(base.total - 250);
     expect(v.retained).toBe(base.retained);
     expect(v.distributed).toBe(base.distributed);
+  });
+});
+
+describe('çoklu kaynak (2026-12-14)', () => {
+  const { s, costs } = org();
+
+  it('iki kaynak: tutarlar kaynakların toplamı; sütunlar bütün hastaneler; aralarındaki pay dağıtılan', () => {
+    const a = buildAllocationView(s, costs, 'A', ALL)!;
+    const b = buildAllocationView(s, costs, 'B', ALL)!;
+    const v = buildAllocationView(s, costs, ['A', 'B'], ALL)!;
+    expect(v.sources.map((h) => h.id)).toEqual(['B', 'A']); // hastane sırası
+    expect(v.source.id).toBe('B');
+    expect(v.targets.map((h) => h.id)).toEqual(['B', 'A', 'C', 'D', 'E']);
+    expect(v.total).toBe(a.total + b.total);
+    expect(v.retained).toBe(a.retained + b.retained);
+    expect(v.undistributable).toBe(a.undistributable + b.undistributable);
+    expect(v.distributed).toBe(a.distributed + b.distributed);
+    expect(v.total).toBe(v.retained + v.undistributable + v.distributed);
+    // r (kadro B) eforunun yarısı A'da: A sütununda görünür
+    expect(v.columnTotals[1]).toBe(b.columnTotals[b.targets.findIndex((h) => h.id === 'A')]);
+    expect(v.people.inScope).toBe(a.people.inScope + b.people.inScope);
+    expect(v.flows.reduce((n, f) => n + f.shareBp, 0) + v.shares.retained + v.shares.undistributable).toBe(10000);
+  });
+
+  it('tek elemanlı liste tek kimlikle aynı; boş ya da bilinmeyen liste null', () => {
+    expect(buildAllocationView(s, costs, ['A'], ALL)).toEqual(buildAllocationView(s, costs, 'A', ALL));
+    expect(buildAllocationView(s, costs, [], ALL)).toBeNull();
+    expect(buildAllocationView(s, costs, ['Z'], ALL)).toBeNull();
+  });
+
+  it('varsayılan seçim: bütün dağıtıcılar; dağıtıcı yoksa ilk hastane; hastane yoksa boş', () => {
+    expect(defaultSources(sourceOptions(s))).toEqual(['A', 'D']);
+    const none = { ...s, hospitals: s.hospitals.map((h) => ({ ...h, isDistributor: false })) };
+    expect(defaultSources(sourceOptions(none))).toEqual(['B']);
+    expect(defaultSources([])).toEqual([]);
+  });
+
+  it('kaynak adı: üçe kadar adlar, fazlası sayı', () => {
+    expect(sourcesLabel(['Genel'])).toBe('Genel');
+    expect(sourcesLabel(['Genel', 'Batı'])).toBe('Genel ve Batı');
+    expect(sourcesLabel(['Genel', 'Batı', 'Doğu'])).toBe('Genel, Batı ve Doğu');
+    expect(sourcesLabel(['a', 'b', 'c', 'd'])).toBe('4 hastane');
   });
 });

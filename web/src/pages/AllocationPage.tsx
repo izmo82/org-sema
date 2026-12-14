@@ -1,9 +1,11 @@
-// /dagitim: maliyet dağıtıcı. Kaynak hastane (dağıtıcılar önce), kapsam (departman/birim) ve tek tık "Dağıt":
-// kaynağın kadrosundaki kişilerin yıllık maliyeti (12 ay) eforlarına göre hizmet verdikleri hastanelere bölünür.
+// /dagitim: maliyet dağıtıcı. Kaynak hastaneler (birden çok; varsayılan bütün dağıtıcılar) ve kapsam (departman/birim):
+// kaynakların kadrosundaki kişilerin yıllık maliyeti (12 ay) eforlarına göre hizmet verdikleri hastanelere bölünür.
+// Çok kaynakta kaynaklar ayrı hesaplanıp toplanır, aralarındaki paylar dağıtılan sayılır (2026-12-14). "Dağıt" düğmesi
+// yok: seçim, kapsam ya da senaryo değişince sonuç kendiliğinden güncellenir; özet kısa gecikmeyle ekran okuyucuya söylenir.
 // Hesap istemcide alan modelinin `allocate`'iyle, ekranın gösterdiği tarafta yapılır (canlı, canlıda artışlı görünüm ya
 // da açık senaryo — senaryonun ücret artışı dahil); "Excel'e aktar" aynı kapsamı sunucudan ister (/api/excel/allocation:
-// kaynak, departman, birim, senaryo). Sunucunun hesaplayamadığı tek fark canlı artışlı görünümdür: etiket, görünür not
-// ve bildirim söyler (Task 12 deseni). Sonuç ilk "Dağıt"ta hareketle açılır; sonra kaynak/kapsam/senaryo değişince
+// kaynaklar, departman, birim, senaryo). Sunucunun hesaplayamadığı tek fark canlı artışlı görünümdür: etiket, görünür not
+// ve bildirim söyler (Task 12 deseni). Sonuç ilk görünüşte hareketle açılır; sonra kaynak/kapsam/senaryo değişince
 // sakin güncellenir (yeniden oynamaz). Dağıtıcı işareti (yönetici) canlı ana veridir: onayla kaydedilir.
 // Tutarlar kuruş tamsayıdan fmt ile; hiçbir tutar URL'ye, depoya ya da günlüğe yazılmaz (URL'de yalnız kimlikler).
 import type { Id } from '@os/domain';
@@ -31,7 +33,7 @@ import { AllocationSetup } from '../allocation/AllocationSetup.tsx';
 import { useDistributorToggle } from '../allocation/DistributorToggle.tsx';
 import { allocationExport, allocationExportQuery } from '../allocation/exportScope.ts';
 import { exportNoteVisible } from '../exportDisclosure.ts';
-import { ALL_SCOPE, buildAllocationView, sanitizeScope, sourceOptions, type AllocationScope, type AllocationView } from '../allocation/model.ts';
+import { ALL_SCOPE, buildAllocationView, defaultSources, sanitizeScope, sourceOptions, sourcesLabel, type AllocationScope, type AllocationView } from '../allocation/model.ts';
 import { closedNotice } from '../scenario/closedNotice.ts';
 
 export function AllocationPage() {
@@ -43,10 +45,10 @@ export function AllocationPage() {
 }
 
 /**
- * Sonuç: "Dağıt" başına bir kez açılır (anahtar = çalıştırma sayacı). Açılış yalnız bu çalıştırmanın ilk verisiyle:
- * rakamlar hemen sayar, şeritler ve matris satırları görünür alana girince (whileInView, bir kez) büyür/belirir.
- * Sonra kaynak/kapsam/senaryo değişince açılış biter: yeni değerlere sakin geçilir, hiçbir şey yeniden oynamaz
- * (henüz görünmemiş şerit/satır o an yerine oturur). Azaltılmış harekette hiç açılış yok.
+ * Sonuç: ilk görünüşte bir kez açılır. Açılış yalnız ilk veriyle: rakamlar hemen sayar, şeritler ve matris satırları
+ * görünür alana girince (whileInView, bir kez) büyür/belirir. Sonra kaynak/kapsam/senaryo değişince açılış biter: yeni
+ * değerlere sakin geçilir, hiçbir şey yeniden oynamaz (henüz görünmemiş şerit/satır o an yerine oturur). Azaltılmış
+ * harekette hiç açılış yok.
  */
 function AllocationResult({ view, tones, reduce }: { view: AllocationView; tones: ReadonlyMap<string, number>; reduce: boolean }) {
   const [reveal, setReveal] = useState(!reduce);
@@ -62,25 +64,6 @@ function AllocationResult({ view, tones, reduce }: { view: AllocationView; tones
   );
 }
 
-/** "Dağıt"tan önce: seçili kaynak ve kapsamla davet eden boş durum; yanında sonucun soluk taslağı. */
-function ReadyState({ scopeText, people }: { scopeText: string; people: number | null }) {
-  return (
-    <div className="alloc-ready">
-      <div className="alloc-ready__text">
-        <p className="alloc-ready__title">{t('allocation.readyTitle')}</p>
-        {people !== null && <p>{t('allocation.readyBody', { scope: scopeText, n: fmt.count(people) })}</p>}
-        <p className="alloc-ready__action"><Icon name="distribute" size={16} />{t('allocation.readyAction')}</p>
-      </div>
-      <div className="alloc-ready__ghost" aria-hidden="true">
-        <span className="alloc-ready__bar alloc-ready__bar--source" />
-        <span className="alloc-ready__bar alloc-ready__bar--a" />
-        <span className="alloc-ready__bar alloc-ready__bar--b" />
-        <span className="alloc-ready__bar alloc-ready__bar--c" />
-      </div>
-    </div>
-  );
-}
-
 function AllocationScreen() {
   const { isAdmin, allDepartments } = useSession();
   const toast = useToast();
@@ -89,11 +72,9 @@ function AllocationScreen() {
   const phoneCmds = useScenarioPhoneCommands();
   const distributor = useDistributorToggle();
   const liveRef = useRef<HTMLParagraphElement>(null);
-  const resultRef = useRef<HTMLDivElement>(null);
   const noteId = useId();
-  const [rawSource, setSource] = useState<Id | null>(null);
+  const [rawSelected, setSelected] = useState<Id[] | null>(null);
   const [rawScope, setScope] = useState<AllocationScope>(ALL_SCOPE);
-  const [run, setRun] = useState(0);
   const [exporting, setExporting] = useState(false);
 
   const { live, paramsRows, scenario, shown, liveRaise } = sc;
@@ -102,7 +83,7 @@ function AllocationScreen() {
   const picked = useMemo(() => (paramsRows ? pickPayrollParams(paramsRows) : null), [paramsRows]);
   const scenarioParams = scenario ? paramsForYear(paramsRows, scenario.paramsYear) : null;
   const tones = useMemo(() => (state ? departmentTones(state.departments) : new Map<string, number>()), [state]);
-  // Kaynak sırası oturum boyunca sabit (ilk yüklemedeki dağıtıcılar önce): işaret değişince seçili kart yer değiştirmez
+  // Kaynak sırası oturum boyunca sabit (ilk yüklemedeki dağıtıcılar önce): işaret değişince kartlar yer değiştirmez
   const order = useRef<Id[] | null>(null);
   const options = useMemo(() => {
     if (!state) return [];
@@ -111,42 +92,52 @@ function AllocationScreen() {
     const at = new Map((order.current ?? []).map((id, i) => [id, i]));
     return [...list].sort((a, b) => (at.get(a.hospital.id) ?? Infinity) - (at.get(b.hospital.id) ?? Infinity));
   }, [state]);
-  // Varsayılan kaynak ilk yüklemede sabitlenir (ilk dağıtıcı); sonra işaret değişse de seçim kendiliğinden kaymaz
-  if (rawSource === null && options[0]) setSource(options[0].hospital.id);
-  const sourceId = rawSource !== null && state?.hospitals.some((h) => h.id === rawSource) ? rawSource : options[0]?.hospital.id ?? null;
+  // Varsayılan seçim ilk yüklemede sabitlenir (bütün dağıtıcılar; yoksa ilk hastane); sonra işaret değişse de seçim
+  // kendiliğinden kaymaz
+  if (rawSelected === null && options.length > 0) setSelected(defaultSources(options));
+  const selectedIds = useMemo(
+    () => (rawSelected ?? []).filter((id) => state?.hospitals.some((h) => h.id === id)),
+    [rawSelected, state],
+  );
+  const selected = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const toggle = useCallback((id: Id) => {
+    setSelected((cur) => {
+      const list = cur ?? [];
+      return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
+    });
+  }, []);
   const scope = useMemo(() => (state ? sanitizeScope(state, rawScope) : ALL_SCOPE), [state, rawScope]);
   const view = useMemo(
-    () => (state && costs && sourceId ? buildAllocationView(state, costs, sourceId, scope) : null),
-    [state, costs, sourceId, scope],
+    () => (state && costs && selectedIds.length > 0 ? buildAllocationView(state, costs, selectedIds, scope) : null),
+    [state, costs, selectedIds, scope],
   );
-  const ran = run > 0 && view !== null;
-  const source = state?.hospitals.find((h) => h.id === sourceId) ?? null;
-  const scopeName = scope.unitId !== null
-    ? state?.units.find((u) => u.id === scope.unitId)?.name ?? ''
-    : scope.departmentId !== null ? state?.departments.find((d) => d.id === scope.departmentId)?.name ?? '' : t('allocation.scopeAll');
-  const scopeText = source ? t('allocation.scopeLabel', { source: source.name, scope: scopeName }) : '';
+  // Üst çubukta kısa ad (dar ekranda çubuk kırılmasın): tek kaynakta adı, çokta "N hastane"; adların tamamı akış panelinde
+  const sourceNames = useMemo(
+    () => (view && view.sources.length > 1 ? t('allocation.sourcesMany', { n: fmt.count(view.sources.length) }) : sourcesLabel(view?.sources.map((h) => h.name) ?? [])),
+    [view],
+  );
 
-  const announce = useCallback((msg: string) => {
-    const el = liveRef.current;
-    if (!el) return;
-    el.textContent = '';
-    requestAnimationFrame(() => { el.textContent = msg; });
-  }, []);
-
-  const onRun = () => {
-    setRun((n) => n + 1);
-    if (view) {
-      announce(t('allocation.announce', {
-        total: fmt.money(view.total), distributed: fmt.money(view.distributed), retained: fmt.money(view.retained), undistributable: fmt.money(view.undistributable),
-      }));
-    }
-  };
-  // Sonuç ekranın altında kalıyorsa (telefon, kısa ekran) görünür alana getirilir
+  // Sonuç her değişiklikte kendiliğinden güncellenir; ekran okuyucuya özet, art arda seçimlerde tek kez (kısa gecikme)
+  // (ilk hesap sayfanın kendisidir, söylenmez)
+  const firstShown = useRef(true);
   useEffect(() => {
-    if (run === 0) return;
-    const el = resultRef.current;
-    if (el && el.getBoundingClientRect().top > window.innerHeight * 0.7) el.scrollIntoView({ block: 'start', behavior: reduce ? 'instant' : 'smooth' });
-  }, [run, reduce]);
+    if (!view) return;
+    if (firstShown.current) {
+      firstShown.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const el = liveRef.current;
+      if (!el) return;
+      el.textContent = '';
+      requestAnimationFrame(() => {
+        el.textContent = t('allocation.announce', {
+          total: fmt.money(view.total), distributed: fmt.money(view.distributed), retained: fmt.money(view.retained), undistributable: fmt.money(view.undistributable),
+        });
+      });
+    }, 700);
+    return () => window.clearTimeout(timer);
+  }, [view]);
 
   const exp = allocationExport({ liveRaise: !scenario && liveRaise.on && liveRaise.pct !== 0, scenario: scenario?.status ?? 'none' });
   const exportNotes = exp.notes.map((k) => t(k)).join(' ');
@@ -154,14 +145,14 @@ function AllocationScreen() {
   const showNote = exportNoteVisible({ differs: exp.differs, disabled: exp.disabled });
   const exportLabel = exporting ? t('list.exporting') : t(exp.label);
   const runExport = useCallback(async () => {
-    if (!sourceId) return;
+    if (selectedIds.length === 0) return;
     if (exp.disabled) {
       toast.show(t('list.exportArchived'), 'error');
       return;
     }
     setExporting(true);
     try {
-      const { blob, filename } = await api.download(`/api/excel/allocation?${allocationExportQuery(sourceId, scope, scenario?.id ?? null)}`);
+      const { blob, filename } = await api.download(`/api/excel/allocation?${allocationExportQuery(selectedIds, scope, scenario?.id ?? null)}`);
       const name = filename ?? 'dagitim.xlsx';
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -177,10 +168,10 @@ function AllocationScreen() {
     } finally {
       setExporting(false);
     }
-  }, [sourceId, scope, scenario, exp.disabled, exp.differs, toast]);
+  }, [selectedIds, scope, scenario, exp.disabled, exp.differs, toast]);
 
   const menuItems: MenuItem[] = [
-    ...(ran && allDepartments ? [{ key: 'export', label: exportLabel, note: exportNotes || undefined, disabled: exp.disabled, icon: 'download' as const, onSelect: () => { if (!exporting) void runExport(); } }] : []),
+    ...(view && allDepartments ? [{ key: 'export', label: exportLabel, note: exportNotes || undefined, disabled: exp.disabled, icon: 'download' as const, onSelect: () => { if (!exporting) void runExport(); } }] : []),
     ...phoneCmds.items,
   ];
   const noCosts = state !== undefined && costs === null;
@@ -207,13 +198,13 @@ function AllocationScreen() {
       )}
       {scenario && <ScenarioMode name={scenario.name} revision={scenario.revision} status={scenario.status} />}
 
-      {state && source && (
+      {state && options.length > 0 && (
         <>
-          <BarScope>{t('allocation.barScope', { source: source.name, n: fmt.count(view?.people.inScope ?? 0) })}</BarScope>
-          {((ran && allDepartments) || menuItems.length > 0) && (
+          <BarScope>{view ? t('allocation.barScope', { source: sourceNames, n: fmt.count(view.people.inScope) }) : t('allocation.sources')}</BarScope>
+          {((view && allDepartments) || menuItems.length > 0) && (
             <BarActions>
               <span className="list-actions">
-                {ran && allDepartments && (
+                {view && allDepartments && (
                   <button
                     type="button"
                     className="button button--secondary button--sm phone-fold"
@@ -227,7 +218,7 @@ function AllocationScreen() {
                     {exportLabel}
                   </button>
                 )}
-                {ran && allDepartments && !showNote && exportNotes && <span id={noteId} className="sr-only">{exportNotes}</span>}
+                {view && allDepartments && !showNote && exportNotes && <span id={noteId} className="sr-only">{exportNotes}</span>}
                 {menuItems.length > 0 && <MenuButton className="phone-only" align="start" label={t('list.actions')} items={menuItems} />}
               </span>
             </BarActions>
@@ -242,35 +233,32 @@ function AllocationScreen() {
         </div>
       ) : loading || !state ? (
         <Skeleton rows={6} />
-      ) : !source ? (
+      ) : options.length === 0 ? (
         <Empty title={t('list.noPeopleTitle')}><p>{t('list.noPeopleBody')}</p></Empty>
       ) : (
         <>
           <AllocationSetup
-            compact={ran}
             options={options}
             state={state}
-            sourceId={source.id}
+            selected={selected}
             scope={scope}
-            onSource={setSource}
+            onToggle={toggle}
             onScope={setScope}
-            onRun={onRun}
-            runDisabled={noCosts}
-            runNote={noCosts ? t('allocation.noCosts') : null}
-            distributor={isAdmin ? { request: distributor.request, pending: distributor.pendingId === source.id } : null}
+            note={noCosts ? t('allocation.noCosts') : null}
+            distributor={isAdmin ? { request: distributor.request, pendingId: distributor.pendingId } : null}
           />
-          {ran && allDepartments && showNote && (
+          {view && allDepartments && showNote && (
             <p id={noteId} className={exp.disabled ? 'list-export-note alloc-export-note is-disabled' : 'list-export-note alloc-export-note'}>
               <Icon name="download" size={16} />
               <span>{exportNotes}</span>
             </p>
           )}
-          <div ref={resultRef} className="alloc-result-anchor">
-            {ran && view ? (
-              <AllocationResult key={run} view={view} tones={tones} reduce={reduce} />
-            ) : (
-              <ReadyState scopeText={scopeText} people={view ? view.people.inScope : null} />
-            )}
+          <div className="alloc-result-anchor">
+            {view ? (
+              <AllocationResult view={view} tones={tones} reduce={reduce} />
+            ) : selectedIds.length === 0 ? (
+              <Empty title={t('allocation.noSourceTitle')}><p>{t('allocation.noSourceBody')}</p></Empty>
+            ) : null}
           </div>
         </>
       )}

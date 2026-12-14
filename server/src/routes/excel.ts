@@ -1,6 +1,6 @@
 // Excel: şablon, içe aktarma (önizleme → onay/vazgeç), personel ve dağıtım dışa aktarma.
 // İçe aktarma yalnız admin; dışa aktarma her rol (user maaş dahil her şeyi görür). Gövde ve tutarlar günlüğe yazılmaz.
-import { allocate, applyOps, costPeople, type OrgState } from '@os/domain';
+import { allocateMany, applyOps, costPeople, type OrgState } from '@os/domain';
 import type { PayrollParams } from '@os/cost';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
@@ -28,7 +28,11 @@ const batchParams = z.strictObject({ batchId: idSchema });
 const emptyBody = z.union([z.undefined(), z.null(), z.strictObject({})]);
 const staffQuery = z.strictObject({ scenarioId: idSchema.optional() });
 /** Dağıtım kapsamı ekranla aynı: departman ve/veya birim (birim verilen departmana ait olmalı, yoksa 404). */
-const allocationQuery = z.strictObject({ hospitalId: idSchema, departmentId: idSchema.optional(), unitId: idSchema.optional(), scenarioId: idSchema.optional() });
+// hospitalId tekrarlanabilir (çoklu kaynak, 2026-12-14): tek değer de dizi de kabul; en çok 200 kaynak
+const allocationQuery = z.strictObject({
+  hospitalId: z.union([idSchema, z.array(idSchema).min(1).max(200)]).transform((v) => (Array.isArray(v) ? v : [v])),
+  departmentId: idSchema.optional(), unitId: idSchema.optional(), scenarioId: idSchema.optional(),
+});
 
 const isUniqueViolation = (e: unknown) => (e as { code?: unknown }).code === '23505';
 
@@ -202,14 +206,14 @@ export async function excelRoutes(app: FastifyInstance, ctx: AppCtx): Promise<vo
     const actor = requireAllDepartments(req);
     const q = allocationQuery.parse(req.query);
     const src = await costSource(q.scenarioId);
-    if (!src.state.hospitals.some((h) => h.id === q.hospitalId)) throw notFound();
+    if (!q.hospitalId.every((id) => src.state.hospitals.some((h) => h.id === id))) throw notFound();
     const dept = q.departmentId === undefined ? null : src.state.departments.find((d) => d.id === q.departmentId);
     if (dept === undefined) throw notFound();
     const unit = q.unitId === undefined ? null : src.state.units.find((u) => u.id === q.unitId);
     if (unit === undefined || (unit && dept && unit.departmentId !== dept.id)) throw notFound();
     const filter = dept || unit ? { ...(dept ? { departmentId: dept.id } : {}), ...(unit ? { unitId: unit.id } : {}) } : undefined;
     const costs = costPeople(src.state, src.params, src.info.raisePct);
-    const a = allocate(src.state, costs, q.hospitalId, filter);
+    const a = allocateMany(src.state, costs, q.hospitalId, filter);
     const date = today();
     const { buf, rows } = await allocationWorkbook(src.state, a, { ...src.info, date }, { departmentName: dept?.name ?? null, unitName: unit?.name ?? null });
     await audit(ctx.db, { actorId: actor.id, action: 'excel.export', resourceType: 'excel', detail: { kind: 'allocation', rows } });

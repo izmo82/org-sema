@@ -8,6 +8,9 @@ describe('allocationExportQuery: dosya ekranla aynı kapsamı ister (yalnız kim
   it('boş kapsam ve canlı: yalnız kaynak', () => {
     expect(allocationExportQuery('h1', { departmentId: null, unitId: null }, null)).toBe('hospitalId=h1');
   });
+  it('çoklu kaynak (2026-12-14): hospitalId her kaynak için tekrarlanır', () => {
+    expect(allocationExportQuery(['h1', 'h2'], { departmentId: 'd1', unitId: null }, null)).toBe('hospitalId=h1&hospitalId=h2&departmentId=d1');
+  });
 });
 
 describe('allocationExport: ekran dosyadan farklıysa görünür söylenir (Task 12 deseni)', () => {

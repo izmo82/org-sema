@@ -1,5 +1,5 @@
 import type { PayrollParams } from '@os/cost';
-import { applyOps, costPeople, summarize, zeroedCosts, type OpResult, type ScenarioOp } from '@os/domain';
+import { allocate, applyOps, costPeople, summarize, zeroedCosts, type OpResult, type ScenarioOp } from '@os/domain';
 import { describe, expect, it } from 'vitest';
 import { smallOrg } from '../chart/testFixtures.ts';
 import { buildBoard, customEffort, effortKeptPeople, groupsOpenByDefault, OPEN_LIMIT } from './board.ts';
@@ -84,6 +84,27 @@ describe('buildBoard', () => {
     expect(b[0]!.zeroedAnnual).toBe(sum.zeroedTotal);
     expect(b[0]!.zeroedAnnual!).toBeGreaterThan(0);
     expect(b[1]!.zeroedAnnual).toBe(0);
+  });
+  it('fatura tutarları (2026-12-14): dağıtıcı yoksa ikisi de null (satır çizilmez)', () => {
+    expect(board.map((c) => [c.billableAnnual, c.incomingAnnual])).toEqual([[null, null], [null, null]]);
+  });
+  it('fatura edilebilir: yalnız dağıtıcıda, tek kaynak dağıtılanı; gelecek: kendisi dışında dağıtıcı varsa, dağıtıcılardan düşen', () => {
+    // h2 dağıtıcı; p8 (h2 kadrosu) eforunun %60'ı h1'de → h2 bunu h1'e fatura eder
+    const s5 = { ...s, hospitals: s.hospitals.map((h) => ({ ...h, isDistributor: h.id === 'h2' })) };
+    const b = buildBoard(s5, costs, summarize(s5, costs));
+    const out = allocate(s5, costs, 'h2').rows.reduce((n, r) => n + r.annual, 0);
+    expect(out).toBeGreaterThan(0);
+    expect(b[1]!.billableAnnual).toBe(out);
+    expect(b[0]!.billableAnnual).toBeNull();
+    expect(b[0]!.incomingAnnual).toBe(out);
+    expect(b[1]!.incomingAnnual).toBeNull(); // h2'ye fatura kesebilecek başka dağıtıcı yok
+    // ikisi de dağıtıcı: her biri hem keser hem alır
+    const s6 = { ...s, hospitals: s.hospitals.map((h) => ({ ...h, isDistributor: true })) };
+    const b6 = buildBoard(s6, costs, summarize(s6, costs));
+    expect(b6[0]!.incomingAnnual).toBe(b6[1]!.billableAnnual);
+    expect(b6[1]!.incomingAnnual).toBe(b6[0]!.billableAnnual);
+    // maliyet yokken null
+    expect(buildBoard(s5, null, null).map((c) => [c.billableAnnual, c.incomingAnnual])).toEqual([[null, null], [null, null]]);
   });
   it('maliyet yoksa rakamlar null', () => {
     const b = buildBoard(s, null, null);

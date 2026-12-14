@@ -7,9 +7,12 @@
  * (`byEffortHospital.rdAnnual`): ARGE hastanesi işaretliyse kişilerin ARGE maliyetinin tamamı o hastanede, diğerlerinde 0;
  * işaret yoksa efor oranlarıyla bu hastaneye düşen kısmı (`summarize`). Sıfırlanan maliyet (senaryoda çıkış):
  * `summarize.zeroedByHospital` (özgün tutar efor bölüşümüyle; toplamlara girmez); kimse sıfırlanmadıysa null.
+ * Fatura tutarları (2026-12-14, `invoiceTotals`): dağıtıcıda "Fatura edilebilir" (kadrosunun diğer hastanelere düşen
+ * maliyeti, Dağıtım ekranındaki "Dağıtılan"), kendisi dışında dağıtıcı varsa "Gelecek fatura" (dağıtıcılardan bu
+ * hastaneye düşen toplam). Gösterilen taraftan (canlı ya da senaryo) hesaplanır: her değişiklikle anında güncellenir.
  * Sütunların sırası hastane sırasıdır.
  */
-import type { CostMap, Hospital, Id, OpResult, OrgState, Person, ScenarioOp, Summary } from '@os/domain';
+import { invoiceTotals, type CostMap, type Hospital, type Id, type OpResult, type OrgState, type Person, type ScenarioOp, type Summary } from '@os/domain';
 import { EMPTY_FILTER } from '../filter.ts';
 import type { TrKey } from '../i18n/tr.ts';
 import { buildList, type ListGroup } from '../listModel.ts';
@@ -26,6 +29,10 @@ export interface BoardColumn {
   effortRdAnnual: number | null;
   /** Sıfırlanan maliyet (kuruş, 12 ay; bu hastaneye düşen kısım, 0 olabilir); sıfırlanan kişi ya da parametre yoksa null (satır çizilmez). */
   zeroedAnnual: number | null;
+  /** Fatura edilebilir tutar (kuruş, 12 ay): yalnız dağıtıcıda; dağıtıcı değilse ya da parametre yoksa null (satır çizilmez). */
+  billableAnnual: number | null;
+  /** Gelecek fatura tutarı (kuruş, 12 ay; 0 olabilir): kendisi dışında dağıtıcı yoksa ya da parametre yoksa null. */
+  incomingAnnual: number | null;
   /** Kuruluşta ARGE oranı girilmiş etkin kişi var mı: yoksa başlıkta ARGE satırı çizilmez (önceki görünüm). */
   rdShown: boolean;
   departments: BoardDepartment[];
@@ -40,6 +47,8 @@ export const groupsOpenByDefault = (headcount: number) => headcount <= OPEN_LIMI
 
 export function buildBoard(s: OrgState, costs: CostMap | null, summary: Summary | null): BoardColumn[] {
   const rdShown = s.people.some((p) => p.active && p.rdBp > 0);
+  const invoices = costs ? invoiceTotals(s, costs) : null;
+  const distributors = s.hospitals.filter((h) => h.isDistributor).length;
   return s.hospitals.map((h) => {
     const list = buildList(s, costs, { ...EMPTY_FILTER, hospitalIds: [h.id] }, null);
     const departments: BoardDepartment[] = [];
@@ -59,6 +68,8 @@ export function buildBoard(s: OrgState, costs: CostMap | null, summary: Summary 
       effortAnnual: summary ? (summary.byEffortHospital.get(h.id)?.annual ?? 0) - (summary.byEffortHospital.get(h.id)?.rdAnnual ?? 0) : null,
       effortRdAnnual: summary?.byEffortHospital.get(h.id)?.rdAnnual ?? (summary ? 0 : null),
       zeroedAnnual: summary && summary.zeroedCount > 0 ? summary.zeroedByHospital.get(h.id) ?? 0 : null,
+      billableAnnual: invoices && h.isDistributor ? invoices.billable.get(h.id) ?? 0 : null,
+      incomingAnnual: invoices && distributors - (h.isDistributor ? 1 : 0) > 0 ? invoices.incoming.get(h.id) ?? 0 : null,
       rdShown,
       departments,
     };

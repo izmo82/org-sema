@@ -13,7 +13,7 @@ import { Icon } from '../components/Icon.tsx';
 import { fmt } from '../format.ts';
 import { t } from '../i18n/tr.ts';
 import { springs } from '../motion.ts';
-import type { AllocationView } from './model.ts';
+import { sourcesLabel, type AllocationView } from './model.ts';
 
 const money = (n: number) => fmt.money(n);
 const pos = (offsetBp: number, shareBp: number) => ({ '--x': `${offsetBp / 100}%`, '--w': `${shareBp / 100}%` }) as CSSProperties;
@@ -63,7 +63,7 @@ export function AllocationFlow({ view, reveal }: {
         {...(reveal ? { initial: 'hidden', whileInView: 'shown', viewport: { once: true, amount: 0.3 }, onViewportEnter: () => setSeen(true) } : {})}
       >
         <div className="alloc-flow__row alloc-flow__row--source">
-          <span className="alloc-flow__name">{t('allocation.flowSource', { name: view.source.name })}</span>
+          <span className="alloc-flow__name">{t('allocation.flowSource', { name: sourcesLabel(view.sources.map((h) => h.name)) })}</span>
           <motion.span className="alloc-flow__bar" aria-hidden="true" {...(reveal ? { variants: barVariants } : settled)}>
             {list.map((s) => (
               <span key={s.key} className={`alloc-flow__seg alloc-flow__seg--${s.kind}`} data-on={hl === s.key ? '' : undefined} style={pos(s.offsetBp, s.shareBp)} />

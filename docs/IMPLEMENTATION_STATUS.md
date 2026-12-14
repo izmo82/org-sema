@@ -1609,3 +1609,57 @@ dışa aktarmalarının gizlenmesi kullanıcının kararıdır (bütçe departma
   "bilinmeyen" metniyle gösterir (veri sızdırmamak için ad gönderilmez).
 - Hastaneler herkese görünür (departmana bağlı değil); kapsamlı kullanıcı yalnız kendi departmanlarının kişilerini ve
   maliyet payını görür.
+
+## Fatura tutarları ve çoklu kaynaklı dağıtım (2026-12-14)
+
+Kullanıcı isteği: Hastaneler ekranında hastane adının altındaki finansal özete iki başlık: dağıtıcıda "Fatura edilebilir
+tutar", dağıtıcılardan gelecek tutar için "Gelecek fatura tutarı"; değişikliklerle anında değişsin. Dağıtım ekranında birden
+çok hastane seçilebilsin, her seferinde "Dağıt"a basmadan seçtikçe sonuç gelsin. Kararlar (kullanıcı): seçili kaynaklar
+arasındaki paylar "dağıtılan" sayılır; varsayılan seçim bütün dağıtıcılar. Tasarım:
+`docs/superpowers/specs/2026-12-14-fatura-tutarlari-coklu-dagitim-design.md`.
+
+### Ne yapıldı
+
+- Alan paketi (`packages/domain/src/allocation.ts`): `allocateMany` (kaynak başına `allocate`, satırlar birleşir; tek
+  kaynakta `allocate` ile birebir), `allocationTargets` (tek kaynakta kaynak dışındakiler, çokta hepsi), `invoiceTotals`
+  (dağıtıcı başına fatura edilebilir, hastane başına gelecek).
+- Hastaneler: sütun başlığına "Fatura edilebilir tutar (12 ay)" (yalnız dağıtıcıda) ve "Gelecek fatura tutarı (12 ay)"
+  (kendisi dışında dağıtıcı varsa). Gösterilen taraftan hesaplanır; senaryodaki her değişiklikte sayarak güncellenir.
+- Dağıtım: kaynak kartları onay kutulu (birden çok), varsayılan bütün dağıtıcılar; "Dağıt" düğmesi, ikinci (şerit)
+  düzen ve "Dağıtıma hazır" durumu kalktı: sonuç hep görünür ve seçim/kapsam/senaryo ile kendiliğinden güncellenir.
+  Yöneticide her kartta dağıtıcı anahtarı. Hiç kaynak yoksa açıklama. Excel `/api/excel/allocation` `hospitalId`'yi
+  tekrarlı kabul eder (en çok 200), başlıkta "Kaynak hastaneler".
+
+### Önce / sonra işlev envanteri
+
+| Önce | Sonra |
+|---|---|
+| Kaynak seçimi (tek; ≤6 kart, fazlasında seçim kutusu; şeritte bölümlü seçim) | Kartlar onay kutulu; bir ya da çok kaynak; her sayıda hastanede kart (dokunuş aynı: 1) |
+| Varsayılan kaynak: ilk dağıtıcı | Bütün dağıtıcılar (tek dağıtıcılı kuruluşta aynı sonuç) |
+| Departman / Birim kapsamı | Aynı (aynı kurallar) |
+| "Dağıt" (1 dokunuş) → sonuç | Kullanıcı isteğiyle kaldırıldı: sonuç dokunmadan gelir (0 dokunuş) |
+| Yöneticide seçili kaynağın dağıtıcı anahtarı / şeritte düğme (1 dokunuş + onay) | Her kartta anahtar (1 dokunuş + onay; seçili olmayan hastanede önceki 2 dokunuştan az) |
+| Üst rakamlar, akış şeritleri, matris, gizli grup notu | Aynı; çok kaynakta toplamlar ve bütün hastane sütunları |
+| Excel'e aktar (antet; telefonda İşlemler), not ve artışsız etiket kuralları | Aynı; çok kaynak dosyada da |
+| Canlı bölge dört rakamı okur (Dağıt'ta) | Her değişiklikte 0,7 s sonra okur |
+| Hastaneler başlığı: kadro maliyeti, efor payı, ARGE payı, sıfırlanan maliyet | Aynı + iki fatura satırı |
+
+### Kanıt
+
+- Birim: `packages/domain/src/allocation.test.ts` +7, `tests/excel-api.test.ts` +1 (çoklu kaynak dosyası),
+  `web/src/allocation/model.test.ts` +4, `web/src/allocation/exportScope.test.ts` +1, `web/src/hospitals/board.test.ts` +2.
+  Tam takım 1724 / 1724 (bu dal öncesi 1709); tür denetimi temiz.
+- e2e: `e2e/allocation.spec.ts` +2 (varsayılan bütün dağıtıcılar, "Dağıt" yok, iki kaynak = toplamları, sütunlar, boş
+  seçim; Hastaneler'de fatura edilebilir = Dağıtılan, Σ gelecek = Σ kesilen, dağıtıcı işaretiyle satırların anında gelmesi).
+- Gerçek yürüyüş (tarayıcı, sentetik örnek veriyle ayrı veritabanında; yerel `org_sema` dokunulmadı): Hastaneler'de
+  Genel Müdürlük "Fatura edilebilir" ₺30.416.588,54, Merkez "Gelecek fatura" ₺9.444.897,31; senaryoda %10 artışla
+  sayfa yenilenmeden ₺33.603.007,31 / ₺10.413.281,25. Dağıtım'da Genel Müdürlük seçili açıldı; Merkez eklenince sonuç
+  kendiliğinden "2 hastane · 118 kişi", matriste dört hastane sütunu. Telefonda (375) kullanıcı rolünde kartlar 2 sütun,
+  rozet var, anahtar yok.
+
+### Dalda değişen eski testler (neden)
+
+- `e2e/allocation.spec.ts`, `e2e/a11y.spec.ts`, `e2e/csp.spec.ts`, `e2e/inventory.spec.ts`: "Genel Müdürlük kartına bas →
+  Dağıt" adımı, kullanıcı isteğiyle kalkan "Dağıt" düğmesine ve radyo kartlarına bağlıydı; yerine ortak yardımcı
+  `onlySources(['Genel Müdürlük'])` (yalnız o kart işaretli). Doğrulanan şeyler (toplamlar, Excel, axe, CSP) değişmedi.
+  `csp.spec.ts`'te test işlevi `info` parametresini alır (yardımcı dokunmatik projede dokunur).

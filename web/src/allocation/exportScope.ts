@@ -6,8 +6,10 @@ import { exportDisclosure, type ExportSide } from '../exportDisclosure.ts';
 import type { TrKey } from '../i18n/tr.ts';
 import type { AllocationScope } from './model.ts';
 
-export function allocationExportQuery(sourceId: string, scope: AllocationScope, scenarioId: string | null): string {
-  const q = new URLSearchParams({ hospitalId: sourceId });
+/** Kaynak bir kimlik ya da liste (çoklu kaynak, 2026-12-14: hospitalId tekrarlanır). */
+export function allocationExportQuery(sourceIds: string | readonly string[], scope: AllocationScope, scenarioId: string | null): string {
+  const q = new URLSearchParams();
+  for (const id of typeof sourceIds === 'string' ? [sourceIds] : sourceIds) q.append('hospitalId', id);
   if (scope.departmentId !== null) q.set('departmentId', scope.departmentId);
   if (scope.unitId !== null) q.set('unitId', scope.unitId);
   if (scenarioId !== null) q.set('scenarioId', scenarioId);

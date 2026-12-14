@@ -2,6 +2,7 @@
 // CSP, FRONT_DOOR_ID yok, geliştirme girişi yok). Giriş sahte Entra ile (login.microsoftonline.com isteği yardımcı
 // sunucuya yönlendirilir). Her ekranda ve etkileşimde CSP ihlali 0 (securitypolicyviolation olayı + konsol), yakalanmamış
 // hata 0; HTML'de CSP başlığı, API yanıtlarında no-store.
+import { onlySources } from './support/allocation.ts';
 import type { Page } from '@playwright/test';
 import { seed } from './support/db.ts';
 import { OIDC_HELPER_PORT, PROD_BASE } from './support/env.ts';
@@ -56,7 +57,7 @@ test.describe('üretim paketi: CSP', () => {
     expect(dev.status()).toBe(404);
   });
 
-  test('yönetici: her ekran ve etkileşimde CSP ihlali 0', async ({ page }) => {
+  test('yönetici: her ekran ve etkileşimde CSP ihlali 0', async ({ page }, info) => {
     const violations = await watch(page);
     await entraLogin(page, 'admin');
     const seen: Record<string, string[]> = {};
@@ -80,13 +81,8 @@ test.describe('üretim paketi: CSP', () => {
     await page.waitForTimeout(500);
     await page.goto('/dagitim');
     await page.locator('.alloc-setup').first().waitFor();
-    const card = page.locator('.alloc-card', { hasText: 'Genel Müdürlük' });
-    if (await card.isVisible()) await card.click();
-    else {
-      const sel = page.getByLabel('Kaynak hastane');
-      await sel.selectOption((await sel.locator('option', { hasText: 'Genel Müdürlük' }).getAttribute('value'))!);
-    }
-    await page.getByRole('button', { name: 'Dağıt', exact: true }).click();
+    // 2026-12-14: kaynaklar onay kutulu kartlar, "Dağıt" yok (sonuç seçimle gelir)
+    await onlySources(page, info, ['Genel Müdürlük']);
     await expect(page.getByRole('table', { name: /^Dağıtım matrisi/ })).toBeVisible();
     const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /^Excel'e aktar/ }).first().click()]);
     expect(dl.suggestedFilename()).toMatch(/\.xlsx$/);

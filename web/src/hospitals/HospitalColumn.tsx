@@ -1,6 +1,8 @@
 // Hastane sütunu: başlık (ad, dağıtıcı rozeti, kişi sayısı, iki yıllık tutar) ve kayan gövde (departman → birim grupları).
 // Başlık hep görünür (gövde kendi içinde kayar); sürüklemede kopya ve iniş etiketi başlığın altında kalır. Bırakma hedefi
 // sütunun tamamıdır; üzerinde durulan sütun [data-drop-over] ile işaretlenir (useHospitalDrag DOM'a yazar).
+// Dağıtıcı hastanede "Fatura edilebilir tutar", kendisi dışında dağıtıcı varsa "Gelecek fatura tutarı" (2026-12-14;
+// board.ts invoiceTotals): senaryodaki her değişiklikle anında yeniden hesaplanır.
 // Efor payı ARGE payını içermez (ARGE ayrı satırda; 2026-12-11). Senaryoda maliyeti sıfırlanan kişi varsa son satır
 // "Sıfırlanan maliyet" eksi ve kırmızı (efor bölüşümüyle bu hastaneye düşen özgün tutar). ARGE oranı girilmiş kuruluşta üçüncü satır "ARGE payı": ARGE hastanesi işaretliyse kişilerin ARGE maliyetinin tamamı
 // o hastanede (başlıkta "ARGE" rozeti), diğerlerinde 0; işaret yoksa efora göre bölünmüş ARGE maliyeti.
@@ -132,6 +134,19 @@ export const HospitalColumn = memo(function HospitalColumn({
             <div className="hosp-fig" title={rdHint}>
               <dt>{t('rd.hospitalCol')}</dt>
               <dd className="num">{column.effortRdAnnual === null ? t('fmt.empty') : <CountUp value={column.effortRdAnnual} format={money} />}</dd>
+            </div>
+          )}
+          {/* Fatura tutarları (2026-12-14): dağıtıcıda kesilecek, diğer dağıtıcılar varsa gelecek fatura; değişiklikle anında */}
+          {column.billableAnnual !== null && (
+            <div className="hosp-fig hosp-fig--invoice" title={t('hospitals.billableHint')}>
+              <dt>{t('hospitals.billable')}</dt>
+              <dd className="num"><CountUp value={column.billableAnnual} format={money} /></dd>
+            </div>
+          )}
+          {column.incomingAnnual !== null && (
+            <div className="hosp-fig hosp-fig--invoice" title={t('hospitals.incomingHint')}>
+              <dt>{t('hospitals.incoming')}</dt>
+              <dd className="num">{column.incomingAnnual === 0 ? t('fmt.empty') : <CountUp value={column.incomingAnnual} format={money} />}</dd>
             </div>
           )}
           {/* Sıfırlanan maliyet (senaryoda çıkış): eksi ve kırmızı; yukarıdaki tutarlara dahil değil */}

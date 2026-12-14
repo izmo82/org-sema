@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AnnualCost } from '@os/cost';
-import { allocate, inAllocationScope, isUndistributable } from './allocation.ts';
+import { allocate, allocateMany, allocationTargets, inAllocationScope, invoiceTotals, isUndistributable } from './allocation.ts';
 import type { CostMap } from './costs.ts';
 import { makePerson } from './fixtures.ts';
 import type { OrgState, Person } from './types.ts';
@@ -135,5 +135,89 @@ describe('dağıtım kapsamı ve dağıtılamayan kuralı (ekranın kişi sayıl
     const costs = costsOf({ a: 0, b: 200 });
     expect(s.people.filter((p) => inAllocationScope(p, costs, 'A')).map((p) => p.id)).toEqual(['b']);
     expect(allocate(s, costs, 'A')).toMatchObject({ total: 200, undistributable: 200 });
+  });
+});
+
+describe('allocateMany (çoklu kaynak)', () => {
+  const people = () => [
+    split('a', [['A', 5000], ['B', 3000], ['C', 2000]]),
+    split('b', [['B', 6000], ['A', 4000]], { payrollHospitalId: 'B' }),
+    split('c', [['C', 10000]], { payrollHospitalId: 'C' }),
+  ];
+  const c = costsOf({ a: 100_000, b: 50_000, c: 7_000 });
+
+  it('tek kaynak: allocate ile aynı', () => {
+    const s = org(people());
+    const one = allocate(s, c, 'A');
+    const many = allocateMany(s, c, ['A']);
+    expect(many).toEqual({ sourceHospitalIds: ['A'], total: one.total, retained: one.retained, undistributable: one.undistributable, rows: one.rows });
+  });
+
+  it('iki kaynak: kaynaklar ayrı hesaplanıp toplanır; aralarındaki pay dağıtılan sayılır', () => {
+    const s = org(people());
+    const r = allocateMany(s, c, ['B', 'A']);
+    expect(r.sourceHospitalIds).toEqual(['A', 'B']); // hastane sırası
+    expect(r.total).toBe(150_000);
+    expect(r.retained).toBe(50_000 + 30_000);
+    expect(r.undistributable).toBe(0);
+    expect(r.rows).toEqual([
+      { departmentId: 'bt', unitId: null, targetHospitalId: 'A', annual: 20_000 },
+      { departmentId: 'bt', unitId: null, targetHospitalId: 'B', annual: 30_000 },
+      { departmentId: 'bt', unitId: null, targetHospitalId: 'C', annual: 20_000 },
+    ]);
+    expect(r.total).toBe(r.retained + r.undistributable + r.rows.reduce((x, y) => x + y.annual, 0));
+  });
+
+  it('bilinmeyen ve yinelenen kimlikler düşer; boş liste boş sonuç', () => {
+    const s = org(people());
+    expect(allocateMany(s, c, ['A', 'A', 'Z']).sourceHospitalIds).toEqual(['A']);
+    expect(allocateMany(s, c, [])).toEqual({ sourceHospitalIds: [], total: 0, retained: 0, undistributable: 0, rows: [] });
+  });
+
+  it('filtre her kaynağa uygulanır', () => {
+    const s = org([...people(), split('d', [['A', 5000], ['C', 5000]], { departmentId: 'ik' })]);
+    const r = allocateMany(s, costsOf({ a: 100_000, b: 50_000, c: 7_000, d: 1_000 }), ['A', 'B'], { departmentId: 'ik' });
+    expect(r.total).toBe(1_000);
+    expect(r.rows).toEqual([{ departmentId: 'ik', unitId: null, targetHospitalId: 'C', annual: 500 }]);
+  });
+});
+
+describe('allocationTargets', () => {
+  it('tek kaynakta kaynak dışındakiler, çok kaynakta bütün hastaneler (hastane sırasıyla)', () => {
+    const s = org([]);
+    expect(allocationTargets(s, ['B']).map((h) => h.id)).toEqual(['A', 'C']);
+    expect(allocationTargets(s, ['C', 'A']).map((h) => h.id)).toEqual(['A', 'B', 'C']);
+    expect(allocationTargets(s, []).map((h) => h.id)).toEqual(['A', 'B', 'C']);
+  });
+});
+
+describe('invoiceTotals (fatura tutarları)', () => {
+  it('dağıtıcının fatura edilebilir tutarı = tek kaynak dağıtılan; gelen = dağıtıcılardan düşen pay', () => {
+    const s = org([
+      split('a', [['A', 5000], ['B', 3000], ['C', 2000]]),
+      split('b', [['B', 6000], ['A', 4000]], { payrollHospitalId: 'B' }), // B dağıtıcı değil: fatura kesmez
+    ]);
+    const c = costsOf({ a: 100_000, b: 50_000 });
+    const r = invoiceTotals(s, c);
+    expect([...r.billable]).toEqual([['A', 50_000]]);
+    expect(r.incoming.get('A') ?? 0).toBe(0);
+    expect(r.incoming.get('B')).toBe(30_000);
+    expect(r.incoming.get('C')).toBe(20_000);
+  });
+
+  it('dağıtıcı başka dağıtıcıdan pay alabilir; dağıtıcı yoksa boş', () => {
+    const base = org([
+      split('a', [['A', 5000], ['B', 5000]]),
+      split('b', [['B', 5000], ['A', 5000]], { payrollHospitalId: 'B' }),
+    ]);
+    const s = { ...base, hospitals: base.hospitals.map((h) => ({ ...h, isDistributor: h.id !== 'C' })) };
+    const r = invoiceTotals(s, costsOf({ a: 1_000, b: 3_000 }));
+    expect(r.billable.get('A')).toBe(500);
+    expect(r.billable.get('B')).toBe(1_500);
+    expect(r.incoming.get('A')).toBe(1_500);
+    expect(r.incoming.get('B')).toBe(500);
+    const none = invoiceTotals({ ...s, hospitals: s.hospitals.map((h) => ({ ...h, isDistributor: false })) }, costsOf({ a: 1_000 }));
+    expect(none.billable.size).toBe(0);
+    expect(none.incoming.size).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 // Güvenli Excel dışa aktarma: personel listesi ve maliyet dağıtım matrisi.
 // Her metin hücresi `safeCell`'den geçer (formül enjeksiyonu); hiçbir hücreye formül yazılmaz. Para ₺ (kuruş / 100).
-import type { Allocation, CostMap, OrgState } from '@os/domain';
+import { allocationTargets, type CostMap, type MultiAllocation, type OrgState } from '@os/domain';
 import ExcelJS from 'exceljs';
 import { PAY_TYPE_LABELS } from './parse.ts';
 
@@ -104,18 +104,19 @@ export async function staffWorkbook(s: OrgState, costs: CostMap, ctx: ExportCont
 
 /** Dağıtım matrisi: satır departman/birim, sütun hedef hastane, son sütun toplam; altta kaynak özeti. */
 export async function allocationWorkbook(
-  s: OrgState, a: Allocation, ctx: ExportContext, filter: { departmentName: string | null; unitName?: string | null },
+  s: OrgState, a: MultiAllocation, ctx: ExportContext, filter: { departmentName: string | null; unitName?: string | null },
 ): Promise<{ buf: Buffer; rows: number }> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Organizasyon Şeması';
   const ws = wb.addWorksheet('Dağıtım');
-  const source = s.hospitals.find((h) => h.id === a.sourceHospitalId)!;
-  const targets = s.hospitals.filter((h) => h.id !== a.sourceHospitalId);
+  // Çoklu kaynak (2026-12-14): başlıkta bütün kaynaklar; sütunlar tek kaynakta kaynak dışındakiler, aksi hâlde hepsi
+  const sources = a.sourceHospitalIds.map((id) => s.hospitals.find((h) => h.id === id)!);
+  const targets = allocationTargets(s, a.sourceHospitalIds);
   const dept = new Map(s.departments.map((d) => [d.id, d.name]));
   const unit = new Map(s.units.map((u) => [u.id, u.name]));
 
   for (const [k, v] of [
-    ['Kaynak hastane', `${source.name} (${source.code})`], ['Departman', filter.departmentName ?? 'Tümü'], ['Birim', filter.unitName ?? 'Tümü'],
+    [sources.length === 1 ? 'Kaynak hastane' : 'Kaynak hastaneler', sources.map((h) => `${h.name} (${h.code})`).join(', ')], ['Departman', filter.departmentName ?? 'Tümü'], ['Birim', filter.unitName ?? 'Tümü'],
   ] as const) {
     const r = ws.addRow([safeCell(k), safeCell(v)]);
     r.getCell(1).font = { bold: true };

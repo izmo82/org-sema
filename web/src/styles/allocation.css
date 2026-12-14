@@ -1,8 +1,8 @@
 /* Maliyet dağıtıcı (pages/AllocationPage.tsx, allocation/*). Belge: docs/DESIGN.md "Maliyet dağıtıcı".
-   Girdiler bir yüzeyde (kaynak kartları, kapsam, Dağıt; ilk Dağıt'tan sonra tek satırlık şerit), sonuç altında: üst
-   rakamlar, akış şeritleri, matris.
+   Girdiler bir yüzeyde (kaynak kartları, birden çok seçilir; kapsam), sonuç hep altında ve seçimle kendiliğinden
+   güncellenir (2026-12-14; "Dağıt" düğmesi yok): üst rakamlar, akış şeritleri, matris.
    Renk mürekkep tonlarıdır: hedef payı en koyu mürekkep, kaynakta kalan çizgi grisi, dağıtılamayan açık tarama; rengin yanında
-   ad her zaman yazılı. Bordo yalnız birincil eylem (Dağıt) ve odakta. Konumlar CSSOM özel özellikleriyle (--x, --w). */
+   ad her zaman yazılı. Bordo yalnız odakta. Konumlar CSSOM özel özellikleriyle (--x, --w). */
 
 .page--allocation { display: grid; align-content: start; gap: var(--s-4); }
 .alloc-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-3) var(--s-5); }
@@ -44,104 +44,76 @@
 }
 .alloc-setup__hint { margin-top: var(--s-2); max-width: 44rem; color: var(--ink-2); font-size: var(--fs-sm); line-height: var(--lh-snug); }
 
-/* Kaynak kartları: radyo düğmesi kartın tamamını kaplar (görünmez, odaklanır); seçim mürekkep kenar */
-.alloc-source__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: var(--s-2); }
+/* Kaynak kartları: onay kutusu kartın seçim alanını kaplar (görünmez, odaklanır); seçim mürekkep kenar ve işaret.
+   Yöneticide dağıtıcı anahtarı kartın altında, seçim alanının dışında (biri ötekini tetiklemez). */
+.alloc-source__cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); gap: var(--s-2); }
 .alloc-card {
+  display: grid;
+  grid-template-rows: 1fr auto;
+  min-width: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-surface);
+  background: var(--surface);
+  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
+}
+.alloc-card:hover { border-color: var(--ink-2); }
+.alloc-card__pick {
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
   justify-items: start;
   gap: var(--s-1);
-  min-height: 4.25rem;
-  padding: var(--s-3);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-surface);
-  background: var(--surface);
+  padding: var(--s-3) 2.25rem var(--s-3) var(--s-3);
+  border-radius: inherit;
   cursor: pointer;
-  transition: border-color var(--dur-fast) var(--ease-out), box-shadow var(--dur-fast) var(--ease-out), background-color var(--dur-fast) var(--ease-out);
 }
-.alloc-card:hover { border-color: var(--ink-2); background: var(--ground); }
-.alloc-card input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
-.alloc-card:has(input:focus-visible) { box-shadow: var(--focus-ring); }
-.alloc-card.is-on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); background: var(--surface); }
-.alloc-card.is-on:has(input:focus-visible) { box-shadow: inset 0 0 0 1px var(--ink), var(--focus-ring); }
+.alloc-card__pick:hover { background: var(--ground); }
+.alloc-card__pick > input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.alloc-card:has(.alloc-card__pick > input:focus-visible) { box-shadow: var(--focus-ring); }
+.alloc-card.is-on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.alloc-card.is-on:has(.alloc-card__pick > input:focus-visible) { box-shadow: inset 0 0 0 1px var(--ink), var(--focus-ring); }
+.alloc-card__check {
+  position: absolute;
+  top: var(--s-3);
+  right: var(--s-3);
+  width: 1.125rem;
+  height: 1.125rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 4px;
+  background: var(--surface);
+}
+.alloc-card.is-on .alloc-card__check { border-color: var(--ink); background: var(--ink); }
+.alloc-card.is-on .alloc-card__check::after {
+  content: '';
+  position: absolute;
+  left: 0.32rem;
+  top: 0.1rem;
+  width: 0.3rem;
+  height: 0.6rem;
+  border: solid var(--surface);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
 .alloc-card__name { font-weight: var(--fw-heading); line-height: var(--lh-snug); overflow-wrap: anywhere; }
 .alloc-card__meta { color: var(--ink-2); font-size: var(--fs-sm); }
-.alloc-source > .select { width: min(100%, 26rem); }
+.alloc-card__dist { display: flex; padding: var(--s-2) var(--s-3); border-top: 1px solid var(--line); font-size: var(--fs-sm); }
 
-.alloc-dist { margin-top: var(--s-3); padding-top: var(--s-2); border-top: 1px solid var(--line); }
-.alloc-dist .alloc-setup__hint { margin-top: 0; }
-
-/* Kapsam ve Dağıt */
-.alloc-scope { display: grid; align-content: start; gap: var(--s-4); min-width: 0; }
-.alloc-scope__fields { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+/* Kapsam */
+.alloc-scope__fields { display: flex; flex-wrap: wrap; align-content: start; gap: var(--s-3); }
 .alloc-scope__fields > legend { flex-basis: 100%; }
 .alloc-field { display: grid; gap: var(--s-1); flex: 1 1 13rem; min-width: 0; }
 .alloc-field__label { color: var(--ink-2); font-size: var(--fs-xs); font-weight: var(--fw-label); font-stretch: var(--wdth-label); }
 .alloc-field .select { min-width: 0; width: 100%; }
-.alloc-run { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-4); }
-.alloc-run__button { min-height: 2.75rem; padding-inline: var(--s-5); font-size: var(--fs-md); }
-.alloc-run__button[aria-disabled='true'] { opacity: 0.55; cursor: not-allowed; }
-.alloc-run__hint { flex: 1 1 14rem; margin-top: 0; }
-
-/* Şerit (ilk Dağıt'tan sonra): aynı denetimler tek satırda, etiket denetimin solunda; dar ekranda sarar */
-.alloc-setup.alloc-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-2) var(--s-4);
-  padding: var(--s-3) var(--s-4);
-}
-.alloc-strip__source { display: flex; align-items: center; gap: var(--s-1); min-width: 0; max-width: 100%; }
-.alloc-strip__fieldset { display: flex; min-width: 0; }
-.alloc-strip .alloc-field { display: flex; flex: 0 1 auto; min-width: 0; }
-.alloc-strip .alloc-field .select { width: 10.5rem; min-width: 8rem; }
-.alloc-strip .alloc-field select { font-size: var(--fs-sm); }
-.alloc-strip__scope { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
-.alloc-strip__seg .segmented__item { gap: var(--s-2); padding-inline: var(--s-3); }
-.alloc-strip__name { white-space: nowrap; }
-.alloc-strip__seg .segmented__item.is-on .tag { background: transparent; color: inherit; box-shadow: inset 0 0 0 1px currentColor; }
-/* Dağıtıcı düğmesi (yönetici): basılıyken mürekkep dolgu (bölümlü seçimin seçili hâli gibi), değilken ince çerçeve */
-.alloc-strip__dist { flex: none; width: 2.5rem; height: 2.5rem; border: 1px solid var(--line-strong); color: var(--ink-2); }
-.alloc-strip__dist[aria-pressed='true'] { background: var(--ink); border-color: var(--ink); color: var(--surface); }
-.alloc-strip__dist[aria-pressed='true']:hover { background: var(--ink); color: var(--surface); }
-.alloc-strip__dist[aria-disabled='true'] { opacity: 0.55; cursor: progress; }
-.alloc-strip__dist:focus-visible { box-shadow: var(--focus-ring); }
-.alloc-strip__run { display: flex; align-items: center; gap: var(--s-3); margin-left: auto; }
-.alloc-strip__run .alloc-run__button { min-height: 2.5rem; }
-.alloc-strip__note { margin-top: 0; max-width: 18rem; }
+.alloc-setup__note { grid-column: 1 / -1; margin-top: 0; color: var(--ink); }
 
 @media (min-width: 1025px) {
-  .alloc-setup:not(.alloc-strip) { grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem); }
-  .alloc-scope { padding-left: var(--s-6); border-left: 1px solid var(--line); }
+  .alloc-setup { grid-template-columns: minmax(0, 1fr) minmax(17rem, 22rem); }
+  .alloc-scope__fields { padding-left: var(--s-6); border-left: 1px solid var(--line); }
 }
 
 .alloc-export-note { margin: 0; }
 .alloc-export-note.is-disabled { color: var(--ink-3); }
-
-/* --- Boş durum (Dağıt'tan önce): davet + sonucun soluk taslağı --- */
-.alloc-ready {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-items: center;
-  gap: var(--s-5);
-  padding: var(--s-5);
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--r-surface);
-}
-.alloc-ready__text { display: grid; gap: var(--s-2); max-width: 36rem; color: var(--ink-2); }
-.alloc-ready__title { color: var(--ink); font-size: var(--fs-xl); font-weight: var(--fw-heading); letter-spacing: var(--track-heading); }
-.alloc-ready__action { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--ink); font-weight: var(--fw-medium); }
-.alloc-ready__ghost { position: relative; display: grid; gap: var(--s-3); padding: var(--s-2) 0; }
-.alloc-ready__bar { display: block; height: 0.75rem; border-radius: 2px; background: var(--surface-sunken); }
-.alloc-ready__bar--source { height: 1.25rem; background: var(--grid); }
-.alloc-ready__bar--a { width: 46%; }
-.alloc-ready__bar--b { width: 28%; margin-left: 46%; }
-.alloc-ready__bar--c { width: 14%; margin-left: 74%; }
-@media (min-width: 721px) {
-  .alloc-ready { grid-template-columns: minmax(0, 1fr) minmax(14rem, 22rem); }
-}
 
 /* --- Sonuç --- */
 .alloc-result-anchor { scroll-margin-top: calc(var(--sticky-top) + var(--s-3)); }
@@ -330,21 +302,7 @@
   .page--allocation { gap: var(--s-3); }
   .alloc-setup { padding: var(--s-3) var(--s-4); }
   .alloc-source__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .alloc-card { min-height: 0; }
-  .alloc-run__button { width: 100%; justify-content: center; }
-  .alloc-setup.alloc-strip { gap: var(--s-2); padding: var(--s-3); }
-  .alloc-strip__source { width: 100%; align-items: flex-start; }
-  .alloc-strip__fieldset { flex: 1 1 auto; }
-  .alloc-strip__fieldset .segmented { width: 100%; }
-  /* Dar hücrede ad ve Dağıtıcı rozeti alt alta (kesilmez) */
-  .alloc-strip__seg .segmented__item { flex-wrap: wrap; gap: 2px var(--s-2); min-width: 0; padding: var(--s-1) var(--s-2); }
-  .alloc-strip__name { white-space: normal; overflow-wrap: anywhere; }
-  .alloc-strip__scope { width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s-2); }
-  .alloc-strip .alloc-field { display: grid; }
-  .alloc-strip .alloc-field .select { width: 100%; min-width: 0; }
-  .alloc-strip__run { width: 100%; margin-left: 0; flex-wrap: wrap; }
-  .alloc-run__hint { flex-basis: 100%; }
-  .alloc-ready { padding: var(--s-4); }
+  .alloc-scope__fields .alloc-field { flex-basis: 9rem; }
   .alloc-panel { padding: var(--s-3) var(--s-4) var(--s-4); }
   .alloc-figures__main { grid-template-columns: minmax(0, 1fr); }
   .alloc-figures__main .alloc-fig + .alloc-fig { border-left: 0; border-top: 1px solid var(--line); }

@@ -3,6 +3,7 @@
 // ve adımın gördüğü şey doğrulanır. Yalnız ENVANTER=1 ile: `ENVANTER=1 pnpm e2e --project 'envanter-*'` (1280 fare,
 // 768 dokunmatik, 375 dokunmatik). Büyük (200 kişi) ve küçük (8 kişi) tohum; yönetici ve kullanıcı rolü.
 // Adım listesi (madde → dosya) task-17-evidence/envanter-<proje>.json dosyasına yazılır.
+import { onlySources } from './support/allocation.ts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Locator, Page, TestInfo } from '@playwright/test';
@@ -400,13 +401,8 @@ test.describe('envanter, büyük tohum (200 kişi), yönetici', () => {
     await page.goto('/dagitim');
     await page.locator('.alloc-setup').first().waitFor();
     await shot(page, info, '21-dagitim-kurulum', 'Dağıtıcı (Genel Müdürlük) maliyet dağıtımı: kaynak seçimi', 'dağıtım kurulumu');
-    const cardSel = page.locator('.alloc-card', { hasText: 'Genel Müdürlük' });
-    if (await cardSel.isVisible()) await press(page, info, cardSel);
-    else {
-      const sel = page.getByLabel('Kaynak hastane');
-      await sel.selectOption((await sel.locator('option', { hasText: 'Genel Müdürlük' }).getAttribute('value'))!);
-    }
-    await press(page, info, page.getByRole('button', { name: 'Dağıt', exact: true }));
+    // 2026-12-14: kaynaklar onay kutulu kartlar, "Dağıt" yok (sonuç seçimle gelir)
+    await onlySources(page, info, ['Genel Müdürlük']);
     await expect(page.getByRole('table', { name: /^Dağıtım matrisi/ })).toBeVisible();
     await shot(page, info, '22-dagitim-sonuc-tek-tik', 'Tek tıkla dağıtım sonucu (hastane başına)', 'Dağıtım matrisi tablosu');
   });

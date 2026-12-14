@@ -16,8 +16,8 @@ export { summarize, hospitalOrder, effortSplit, rdAnnualOf, rdHospitalId } from 
 export { rdHeadline } from './rd.ts';
 export type { RdHeadline } from './rd.ts';
 export type { Rollup, Summary } from './rollup.ts';
-export { allocate, inAllocationScope, isUndistributable } from './allocation.ts';
-export type { Allocation, AllocationRow } from './allocation.ts';
+export { allocate, allocateMany, allocationTargets, inAllocationScope, invoiceTotals, isUndistributable } from './allocation.ts';
+export type { Allocation, AllocationRow, MultiAllocation } from './allocation.ts';
 export { diffSummaries } from './diff.ts';
 export type { Delta, SummaryDiff } from './diff.ts';
 export * from './budget/index.ts';

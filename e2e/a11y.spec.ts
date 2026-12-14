@@ -1,6 +1,7 @@
 // Erişilebilirlik (axe-core, WCAG 2.0/2.1/2.2 A ve AA kuralları): her ekranda "serious" ve "critical" ihlal sayısı 0.
 // Yönetici ve kullanıcı rolüyle; canlı ve senaryo kipinde; açık bilgi kartı, iletişim kutusu ve dağıtım sonucu dahil.
 // Özet (kural kimliği, etki, düğüm sayısı; tutar yok) task-17-evidence/a11y-<proje>.json dosyasına yazılır.
+import { onlySources } from './support/allocation.ts';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
@@ -86,13 +87,8 @@ test.describe('erişilebilirlik (axe)', () => {
       await page.keyboard.press('Escape');
       await page.goto('/dagitim');
       await page.locator('.alloc-setup').first().waitFor();
-      const card = page.locator('.alloc-card', { hasText: 'Genel Müdürlük' });
-      if (await card.isVisible()) await press(page, info, card);
-      else {
-        const sel = page.getByLabel('Kaynak hastane');
-        await sel.selectOption((await sel.locator('option', { hasText: 'Genel Müdürlük' }).getAttribute('value'))!);
-      }
-      await press(page, info, page.getByRole('button', { name: 'Dağıt', exact: true }));
+      // 2026-12-14: kaynaklar onay kutulu kartlar, "Dağıt" yok (sonuç seçimle gelir)
+      await onlySources(page, info, ['Genel Müdürlük']);
       await expect(page.getByRole('table', { name: /^Dağıtım matrisi/ })).toBeVisible();
       await audit(page, info, '/dagitim sonuç');
     });

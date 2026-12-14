@@ -84,3 +84,80 @@ export function allocate(
   );
   return { sourceHospitalId, total, retained, undistributable, rows };
 }
+
+/** Birden çok kaynaklı dağıtım: kaynaklar hastane sırasıyla; satırlar (departman, birim, hedef) başına toplanmış. */
+export interface MultiAllocation {
+  sourceHospitalIds: Id[];
+  total: number;
+  retained: number;
+  undistributable: number;
+  rows: AllocationRow[];
+}
+
+/**
+ * Çoklu kaynak (2026-12-14): her kaynak `allocate` ile ayrı hesaplanır ve toplanır. Seçili kaynaklar arasındaki paylar
+ * da dağıtılan sayılır (A'nın B'ye payı B satırında: A, B'ye fatura keser). Bilinmeyen ve yinelenen kimlikler düşer.
+ * Tek kaynakta sonuç `allocate` ile birebir aynıdır.
+ */
+export function allocateMany(s: OrgState, costs: CostMap, sourceHospitalIds: readonly Id[], filter?: AllocationFilter): MultiAllocation {
+  const known = new Set(s.hospitals.map((h) => h.id));
+  const ids = [...new Set(sourceHospitalIds)].filter((id) => known.has(id));
+  const hOrd = hospitalOrder(s);
+  ids.sort((a, b) => hOrd(a) - hOrd(b));
+  if (ids.length === 1) {
+    const a = allocate(s, costs, ids[0]!, filter);
+    return { sourceHospitalIds: ids, total: a.total, retained: a.retained, undistributable: a.undistributable, rows: a.rows };
+  }
+  const dOrd = new Map(s.departments.map((d, i) => [d.id, i]));
+  const uOrd = new Map(s.units.map((u, i) => [u.id, i]));
+  let total = 0;
+  let retained = 0;
+  let undistributable = 0;
+  const agg = new Map<string, AllocationRow>();
+  for (const id of ids) {
+    const a = allocate(s, costs, id, filter);
+    total += a.total;
+    retained += a.retained;
+    undistributable += a.undistributable;
+    for (const r of a.rows) {
+      const key = `${r.departmentId}\u0000${r.unitId ?? ''}\u0000${r.targetHospitalId}`;
+      const row = agg.get(key);
+      if (row) row.annual += r.annual;
+      else agg.set(key, { ...r });
+    }
+  }
+  const rows = [...agg.values()].sort(
+    (a, b) =>
+      (dOrd.get(a.departmentId) ?? Infinity) - (dOrd.get(b.departmentId) ?? Infinity) ||
+      (a.unitId === null ? -1 : (uOrd.get(a.unitId) ?? Infinity)) - (b.unitId === null ? -1 : (uOrd.get(b.unitId) ?? Infinity)) ||
+      hOrd(a.targetHospitalId) - hOrd(b.targetHospitalId),
+  );
+  return { sourceHospitalIds: ids, total, retained, undistributable, rows };
+}
+
+/** Dağıtım matrisinin hedef sütunları: tek kaynakta kaynak dışındaki hastaneler, aksi hâlde bütün hastaneler (durum sırasıyla). */
+export function allocationTargets(s: OrgState, sourceHospitalIds: readonly Id[]): OrgState['hospitals'] {
+  const ids = new Set(sourceHospitalIds);
+  if (ids.size !== 1) return s.hospitals;
+  return s.hospitals.filter((h) => !ids.has(h.id));
+}
+
+/**
+ * Fatura tutarları (Hastaneler ekranı, 2026-12-14): her dağıtıcı hastane tek kaynak olarak dağıtılır (filtresiz).
+ * `billable`: dağıtıcının diğer hastanelere düşen toplamı (= Dağıtım ekranında "Dağıtılan"); yalnız dağıtıcılar.
+ * `incoming`: dağıtıcılardan hastaneye düşen tutarların toplamı (dağıtıcı başka dağıtıcıdan pay alabilir).
+ */
+export function invoiceTotals(s: OrgState, costs: CostMap): { billable: Map<Id, number>; incoming: Map<Id, number> } {
+  const billable = new Map<Id, number>();
+  const incoming = new Map<Id, number>();
+  for (const h of s.hospitals) {
+    if (!h.isDistributor) continue;
+    let sum = 0;
+    for (const r of allocate(s, costs, h.id).rows) {
+      sum += r.annual;
+      incoming.set(r.targetHospitalId, (incoming.get(r.targetHospitalId) ?? 0) + r.annual);
+    }
+    billable.set(h.id, sum);
+  }
+  return { billable, incoming };
+}
