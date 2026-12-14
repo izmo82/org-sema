@@ -9,6 +9,7 @@ import './styles/chart.css';
 import './styles/scenario.css';
 import './styles/list.css';
 import './styles/hospitals.css';
+import './styles/exits.css';
 import './styles/hospital-summary.css';
 import './styles/allocation.css';
 import './styles/budget.css';

@@ -1,0 +1,139 @@
+/* Çıkışı planlananlar özeti (/cikislar, 2026-12-14). Yüzeyler Dağıtım rakamlarıyla aynı dil. */
+.exits-page { display: grid; gap: var(--s-4); }
+.exits-page .page-head { margin-bottom: 0; }
+.exits-page__lead { margin: 0; color: var(--ink-2); font-size: var(--fs-sm); line-height: var(--lh-snug); }
+
+.exits-summary { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-3); }
+.exits-figures,
+.exits-breakdown {
+  margin: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-surface);
+  box-shadow: var(--shadow-1);
+}
+.exits-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.exits-fig { display: grid; align-content: start; gap: var(--s-1); min-width: 0; padding: var(--s-4) var(--s-5); }
+.exits-fig + .exits-fig { border-left: 1px solid var(--line); }
+.exits-fig dt { color: var(--ink-2); font-size: var(--fs-sm); font-weight: var(--fw-label); font-stretch: var(--wdth-label); }
+.exits-fig dd { margin: 0; }
+.exits-fig dd.num {
+  font-size: var(--fs-2xl);
+  font-weight: var(--fw-heading);
+  letter-spacing: var(--track-heading);
+  line-height: var(--lh-tight);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+.exits-fig--total dd.num { font-weight: var(--fw-display); }
+.exits-fig__hint { color: var(--ink-2); font-size: var(--fs-sm); line-height: var(--lh-snug); }
+
+.exits-breakdown { display: grid; align-content: start; gap: var(--s-2); min-width: 0; padding: var(--s-4) var(--s-5); }
+.exits-breakdown__title { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-heading); line-height: var(--lh-snug); }
+.exits-breakdown__note { margin: 0; color: var(--ink-3); font-size: var(--fs-xs); line-height: var(--lh-snug); }
+.exits-rows { display: grid; margin: 0; padding: 0; list-style: none; }
+.exits-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-4);
+  padding: var(--s-2) 0;
+  border-top: 1px solid var(--line);
+}
+.exits-row:first-child { border-top: 0; }
+.exits-row__name { min-width: 0; overflow-wrap: anywhere; font-weight: var(--fw-label); }
+.exits-row__count { color: var(--ink-2); font-size: var(--fs-sm); white-space: nowrap; }
+.exits-row__amount { font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; text-align: right; }
+.exits-row__pick {
+  justify-self: start;
+  margin: calc(-1 * var(--s-1)) calc(-1 * var(--s-2));
+  padding: var(--s-1) var(--s-2);
+  min-height: 2.75rem;
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: var(--fw-label);
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.exits-row__pick:hover { background: var(--ground); }
+.exits-row.is-on .exits-row__pick { background: var(--ink); color: var(--surface); text-decoration: none; }
+
+.exits-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); }
+.exits-filter__label { color: var(--ink-2); font-size: var(--fs-sm); font-weight: var(--fw-label); }
+.exits-filter .select { min-width: min(100%, 20rem); }
+
+.exits-group { display: grid; gap: var(--s-3); margin-top: var(--s-2); }
+.exits-group__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3); margin: 0; font-size: var(--fs-md); font-weight: var(--fw-heading); }
+.exits-group__meta { color: var(--ink-2); font-size: var(--fs-sm); font-weight: var(--fw-text); }
+
+.exits-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.exit-card {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--s-3) var(--s-4);
+  min-width: 0;
+  padding: var(--s-4);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--r-surface);
+  box-shadow: var(--shadow-1);
+}
+/* Fotoğraf kartın yüzü: rozetten büyük (baş harf rozeti de aynı ölçüde) */
+.exit-card .avatar { width: 4.5rem; height: 4.5rem; font-size: var(--fs-2xl); }
+.exit-card .avatar--photo { object-fit: cover; }
+.exit-card__body { display: grid; gap: 0.125rem; min-width: 0; }
+.exit-card__name { margin: 0; font-size: var(--fs-md); font-weight: var(--fw-heading); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+.exit-card__title { margin: 0; font-size: var(--fs-sm); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+.exit-card__meta { margin: 0; color: var(--ink-2); font-size: var(--fs-sm); line-height: var(--lh-snug); overflow-wrap: anywhere; }
+.exit-card__amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--s-2);
+  margin: var(--s-2) 0 0;
+  padding-top: var(--s-2);
+  border-top: 1px dashed var(--line-strong);
+}
+.exit-card__amount-label { color: var(--ink-2); font-size: var(--fs-xs); }
+.exit-card__amount .num { font-weight: var(--fw-heading); font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.exit-card__scenarios { display: flex; flex-wrap: wrap; gap: var(--s-1); margin: var(--s-2) 0 0; }
+.exit-card__scenario {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0 var(--s-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-round);
+  color: var(--ink);
+  font-size: var(--fs-xs);
+  font-weight: var(--fw-label);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.exit-card__scenario:hover { background: var(--ground); }
+
+@media (min-width: 1025px) {
+  .exits-summary { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .exits-figures { grid-column: 1 / -1; }
+}
+@media (max-width: 720px) {
+  .exits-figures { grid-template-columns: minmax(0, 1fr); }
+  .exits-fig + .exits-fig { border-left: 0; border-top: 1px solid var(--line); }
+  .exits-fig { padding: var(--s-3) var(--s-4); }
+  .exits-breakdown { padding: var(--s-3) var(--s-4); }
+  .exit-card .avatar { width: 3.75rem; height: 3.75rem; font-size: var(--fs-xl); }
+}

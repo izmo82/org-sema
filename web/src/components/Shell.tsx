@@ -37,6 +37,8 @@ export const MAIN_NAV: readonly NavItem[] = [
   // Bütçe departmana bölünmez: yalnız tüm departmanları görenler (departman yetkisi, 2026-12-11)
   { to: '/butce', label: 'nav.butce', icon: 'budget', allDepartmentsOnly: true },
   { to: '/senaryolar', label: 'nav.senaryolar', icon: 'scenarios' },
+  // Çıkışı planlananlar özeti (kullanıcı isteği, 2026-12-14; Senaryolar'ın altı, iki rol)
+  { to: '/cikislar', label: 'nav.cikislar', icon: 'exits' },
 ];
 
 export const MANAGE_NAV: readonly NavItem[] = [

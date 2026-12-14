@@ -37,7 +37,7 @@ test.afterAll(async ({}, info) => {
   writeFileSync(file, JSON.stringify([...keep, ...findings], null, 2));
 });
 
-const LIVE = ['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/butce', '/senaryolar', '/senaryolar/karsilastir', '/yonetim/parametreler', '/olmayan-sayfa'];
+const LIVE = ['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/butce', '/senaryolar', '/senaryolar/karsilastir', '/cikislar', '/yonetim/parametreler', '/olmayan-sayfa'];
 const ADMIN = ['/yonetim/kullanicilar', '/yonetim/ice-aktar', '/yonetim/denetim', '/yonetim/ayarlar', '/yonetim/yedekleme'];
 
 test.describe('erişilebilirlik (axe)', () => {

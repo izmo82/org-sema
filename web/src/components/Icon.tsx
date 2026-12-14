@@ -98,6 +98,14 @@ const paths = {
       <path d="M7 6.5h6M7 9.5h6M7 12.5h3.5" />
     </>
   ),
+  // Çıkışlar: kişi + dışarı ok
+  exits: (
+    <>
+      <circle cx="7" cy="6" r="2.5" />
+      <path d="M2.5 16.5c0-3 2-5 4.5-5s4.5 2 4.5 5" />
+      <path d="M13 10.5h5M16 8.5l2 2-2 2" />
+    </>
+  ),
   logout: (
     <>
       <path d="M8 3.5H4v13h4" />

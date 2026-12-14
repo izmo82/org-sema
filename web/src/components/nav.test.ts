@@ -16,8 +16,9 @@ describe('ray: role göre yönetim girişleri', () => {
   });
   it('kullanıcı yalnız Parametreler\'i görür; ana girişler iki rolde aynı', () => {
     expect(manageNav(false).map((i) => i.to)).toEqual(['/yonetim/parametreler']);
-    // Hastane özeti eklendi (kullanıcı isteği, 2026-12-09); Bütçe eklendi (2026-12-10, Dağıtım'ın hemen altı); mevcut girişlerin sırası ve varlığı aynı.
-    expect(MAIN_NAV.map((i) => i.to)).toEqual(['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/butce', '/senaryolar']);
+    // Hastane özeti eklendi (kullanıcı isteği, 2026-12-09); Bütçe eklendi (2026-12-10, Dağıtım'ın hemen altı); Çıkışlar eklendi
+    // (2026-12-14, en sona); mevcut girişlerin sırası ve varlığı aynı.
+    expect(MAIN_NAV.map((i) => i.to)).toEqual(['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/butce', '/senaryolar', '/cikislar']);
   });
   it('her yönetim girişinin rotası var; yalnız-yönetici girişlerin rotası <AdminOnly> ile korunur, diğerleri korunmaz', () => {
     for (const i of MANAGE_NAV) {
@@ -36,6 +37,7 @@ describe('ray: role göre yönetim girişleri', () => {
 describe('mainNav: departman yetkisi (2026-12-11)', () => {
   it('tüm departmanları gören her girişi görür; sınırlı kullanıcıda yalnız Bütçe yok', () => {
     expect(mainNav(true)).toEqual(MAIN_NAV);
-    expect(mainNav(false).map((i) => i.to)).toEqual(['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/senaryolar']);
+    // Çıkışlar (2026-12-14) sınırlı kullanıcıda da var (sunucu taslağı süzer)
+    expect(mainNav(false).map((i) => i.to)).toEqual(['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/senaryolar', '/cikislar']);
   });
 });

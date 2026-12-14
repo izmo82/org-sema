@@ -1665,3 +1665,45 @@ arasındaki paylar "dağıtılan" sayılır; varsayılan seçim bütün dağıt�
   Dağıt" adımı, kullanıcı isteğiyle kalkan "Dağıt" düğmesine ve radyo kartlarına bağlıydı; yerine ortak yardımcı
   `onlySources(['Genel Müdürlük'])` (yalnız o kart işaretli). Doğrulanan şeyler (toplamlar, Excel, axe, CSP) değişmedi.
   `csp.spec.ts`'te test işlevi `info` parametresini alır (yardımcı dokunmatik projede dokunur).
+
+## Çıkışı planlananlar özeti (2026-12-14)
+
+Kullanıcı isteği: çıkışı planlanan çalışanlar için resimli bir özet sayfası. Kararlar (kullanıcı): bütün açık taslaklar tek
+sayfada (tek taslağa daraltılabilir); çıkış = yalnız "Maliyeti sıfırla (çıkış)" işareti. Tasarım:
+`docs/superpowers/specs/2026-12-14-cikis-ozeti-design.md`.
+
+### Ne yapıldı
+
+- `/cikislar` ("Çıkışlar", rayda Senaryolar'ın altında; iki rol, departman yetkisinde de; salt okunur). Taslak ayrıntıları
+  istemcide canlıya uygulanır (`scenarioSide`), `web/src/exits/model.ts` `buildExitView` kişileri toplar.
+- Üstte kişi sayısı, yıllık maliyet (12 ay), taslak sayısı; kadro hastanesine ve senaryoya göre dağılım (senaryo adına basınca
+  daralır). "Senaryo" seçimi. Kişiler departman gruplarında kart olarak: fotoğraf (yoksa baş harf rozeti), ad, görev,
+  birim, kadro hastanesi, yıllık maliyet, çıktığı taslaklar (her biri o taslağı Hastaneler'de açar).
+- Tutar: bütün taslaklarda kişinin bugünkü (canlı, artışsız) maliyeti, kişi bir kez sayılır; tek taslakta senaryonun bordro
+  yılı ve ücret artışıyla.
+
+### Önce / sonra işlev envanteri
+
+Yalnız ekleme: yeni ekran, yeni ray girişi ("Çıkışlar", en sonda; diğer girişlerin yeri ve sırası aynı). Çıkış işaretleme
+Hastaneler / Hastane özeti'nde olduğu gibi kaldı.
+
+### Kanıt
+
+- Birim: `web/src/exits/model.test.ts` 7. Tam takım 1731 / 1731; tür denetimi temiz.
+- e2e: `e2e/exits.spec.ts` 2 test (boş durum; iki taslakta kişi bir kez; bağlantılar; seçimle ve satırla daraltma; toplam =
+  kart tutarları; Hastaneler'e geçiş; kullanıcı rolü rayda görür, yazma denetimi yok). Chromium 1280 / 768 / 375 ve
+  WebKit 1280 / 768'de geçti. `a11y.spec.ts` sayfa listesine `/cikislar` eklendi; a11y, başlık, tablet sığma, tam ekran ve
+  rol testleri Chromium 1280 ve 375'te geçti.
+- Gerçek yürüyüş (sentetik örnek veriyle ayrı veritabanında): iki taslak, 5 kişi (biri iki taslakta, bir kez sayıldı),
+  hastane ve senaryo dağılımı; "Birleşme planı" seçilince %10 artışlı tutarlar ve satır vurgusu; telefonda (375) yatay
+  taşma yok, kartlar tek sütun.
+
+### Dalda değişen eski testler (neden)
+
+- `web/src/components/nav.test.ts`: ray girişleri listesine `/cikislar` eklendi (yeni giriş; mevcutların sırası aynı).
+- `e2e/a11y.spec.ts`: denetlenen sayfalara `/cikislar` eklendi (yalnız ekleme). `e2e/playwright.config.ts`: CORE'a
+  `exits.spec.ts` eklendi.
+
+### Bilinen sınırlar
+
+- Örnek veride fotoğraf yok (baş harf rozeti); fotoğraflı kişide şemadaki fotoğraf bileşeni (`PersonAvatar`) kullanılır.

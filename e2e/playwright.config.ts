@@ -50,7 +50,7 @@ if (process.env.E2E_DB_READY !== '1') {
 const common = { locale: 'tr-TR', timezoneId: 'Europe/Istanbul', baseURL: BASE, deviceScaleFactor: 1 } as const;
 
 /** Her tarayıcı projesinde koşan çekirdek: şema, senaryo (fare/dokunma + klavye), hastaneler, roller. */
-const CORE = ['chart.spec.ts', 'fullscreen.spec.ts', 'scenario.spec.ts', 'hospitals.spec.ts', 'roles.spec.ts', 'quiet-focus.spec.ts', 'move-dialog.spec.ts', 'drop-reveal.spec.ts', 'tablet-fit.spec.ts', 'toast-layer.spec.ts', 'live-edits.spec.ts', 'hospital-summary.spec.ts', 'arge.spec.ts', 'budget.spec.ts', 'cost-zero.spec.ts', 'arge-teknopark.spec.ts', 'backup.spec.ts', 'department-scope.spec.ts'];
+const CORE = ['chart.spec.ts', 'fullscreen.spec.ts', 'scenario.spec.ts', 'hospitals.spec.ts', 'roles.spec.ts', 'quiet-focus.spec.ts', 'move-dialog.spec.ts', 'drop-reveal.spec.ts', 'tablet-fit.spec.ts', 'toast-layer.spec.ts', 'live-edits.spec.ts', 'hospital-summary.spec.ts', 'arge.spec.ts', 'budget.spec.ts', 'cost-zero.spec.ts', 'arge-teknopark.spec.ts', 'backup.spec.ts', 'department-scope.spec.ts', 'exits.spec.ts'];
 /**
  * Dağıtım (Excel indirme) ve içe aktarma (dosya yükleme) tarayıcıdan bağımsız sunucu yollarını sınar: masaüstü Chromium,
  * WebKit ve Firefox 1280. Dokunmatik projelerde koşmaz (aynı akış; düzen 15b yürüyüşlerinde 768/375'te görüldü).

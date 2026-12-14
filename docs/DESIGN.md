@@ -900,3 +900,13 @@ Seçim bordo zemin + beyaz; imleç bordo; ince kaydırma çubuğu (`#b9bdc4`); b
 - Satır içi `<script>`/`<style>` ya da CDN ekleme (CSP: yalnız 'self'); stil dosyada, dinamik değer CSSOM ile.
 - Büyük harf etiket, başlık üstü etiket, 01/02/03 numaralandırma, gradyan metin, renkli kalın sol kenar kullanma.
 - Maaş/maliyet değerini URL'ye, localStorage/sessionStorage/IndexedDB'ye, `console`'a ya da hata iletisine yazma.
+
+### Çıkışı planlananlar (2026-12-14)
+
+Ekran `web/src/pages/ExitsPage.tsx`, stiller `web/src/styles/exits.css`, saf model `web/src/exits/model.ts` (birim testli).
+Rayda "Çıkışlar" (Senaryolar'ın altı). Üstte üç hücreli rakam yüzeyi (Dağıtım rakamlarıyla aynı dil): "Çıkışı planlanan",
+"Yıllık maliyet (12 ay)" (altında tutarın dayanağı: canlı ya da senaryonun artışı), "Taslak senaryo"; altında iki liste
+yüzeyi ("Kadro hastanesine göre", "Senaryoya göre"; senaryo adı düğme, basılıyken mürekkep dolgu, `aria-pressed`). ≥1025'te
+iki liste yan yana. "Senaryo" seçimi. Kişiler departman başlığı (`<Tag>` + kişi · tutar) altında kart ızgarasında
+(`auto-fill minmax(17rem, 1fr)`): solda 4,5 rem fotoğraf ya da baş harf rozeti (departman rengi; telefonda 3,75 rem), sağda
+ad, görev, birim, "Kadro: …", kesik çizgiyle ayrık yıllık maliyet ve çıktığı taslakların hap bağlantıları.
