@@ -21,6 +21,8 @@ export interface Summary {
   byEffortHospital: Map<Id, { annual: number; rdAnnual: number }>;
   /** Maliyeti sıfırlanan kişilerin özgün tutarı, efor payıyla hastaneye bölünmüş (toplamlara dahil değil). */
   zeroedByHospital: Map<Id, number>;
+  /** Maliyeti sıfırlanan kişilerin özgün tutarı, kadro hastanesine göre (tamamı kadro hastanesinde; Hastaneler başlığı, 2026-12-14). */
+  zeroedByPayrollHospital: Map<Id, number>;
   zeroedTotal: number;
   /** Maliyeti sıfırlanan (senaryoda çıkış) etkin kişi sayısı; kişi sayımlarına dahil kalırlar, ARGE paylarına değil. */
   zeroedCount: number;
@@ -136,6 +138,7 @@ export function summarize(s: OrgState, costs: CostMap, zeroed?: CostMap): Summar
   }
 
   const zeroedByHospital = new Map<Id, number>();
+  const zeroedByPayrollHospital = new Map<Id, number>();
   let zeroedTotal = 0;
   let zeroedCount = 0;
   if (zeroed) {
@@ -144,6 +147,7 @@ export function summarize(s: OrgState, costs: CostMap, zeroed?: CostMap): Summar
       if (!p.active || !p.costZeroed || !z) continue;
       zeroedTotal += z.annual;
       zeroedCount += 1;
+      zeroedByPayrollHospital.set(p.payrollHospitalId, (zeroedByPayrollHospital.get(p.payrollHospitalId) ?? 0) + z.annual);
       for (const part of effortSplit(s, p, z.annual)) zeroedByHospital.set(part.hospitalId, (zeroedByHospital.get(part.hospitalId) ?? 0) + part.annual);
     }
   }
@@ -155,6 +159,7 @@ export function summarize(s: OrgState, costs: CostMap, zeroed?: CostMap): Summar
     byPayrollHospital: new Map(s.hospitals.map((h) => [h.id, group((p) => p.payrollHospitalId === h.id)])),
     byEffortHospital,
     zeroedByHospital,
+    zeroedByPayrollHospital,
     zeroedTotal,
     zeroedCount,
   };

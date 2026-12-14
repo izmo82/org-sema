@@ -86,6 +86,19 @@ describe('summarize sıfırlanan', () => {
     expect(s.total.rdAnnual).toBe(0);
   });
 
+  it('kadro hastanesine göre (2026-12-14): eforu %60 h1 / %40 h2 olan h2 kadrolu kişinin tamamı h2; kalan kadro = önceki − sıfırlanan', () => {
+    const { state } = run([zero('p8')]);
+    const zeroed = zeroedCosts(state, P);
+    const orig = zeroed.get('p8')!.annual;
+    const s = summarize(state, costPeople(state, P), zeroed);
+    expect(s.zeroedByPayrollHospital.get('h2')).toBe(orig);
+    expect(s.zeroedByPayrollHospital.get('h1') ?? 0).toBe(0);
+    const before = summarize(makeOrg(), costPeople(makeOrg(), P));
+    expect(s.byPayrollHospital.get('h2')!.annual).toBe(before.byPayrollHospital.get('h2')!.annual - orig);
+    expect(s.byPayrollHospital.get('h1')!.annual).toBe(before.byPayrollHospital.get('h1')!.annual);
+    expect(summarize(makeOrg(), costPeople(makeOrg(), P), new Map()).zeroedByPayrollHospital.size).toBe(0);
+  });
+
   it('ARGE payı da 0: rdBp > 0 olan bayraklı kişi kişi-yıl, pay ve ARGE maliyetinden düşer', () => {
     const base = structuredClone(makeOrg()) as OrgState;
     for (const id of ['p3', 'p8']) base.people.find((p) => p.id === id)!.rdBp = 5000;

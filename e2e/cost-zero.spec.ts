@@ -160,12 +160,25 @@ test.describe('maliyeti sıfırla, yönetici', () => {
       return { dd: getComputedStyle(dd).color, danger };
     });
     expect(colors.dd).toBe(colors.danger);
+    // Kadro hastanesinde (kullanıcı 2026-12-14): eksi yalnız kişinin kadro hastanesi sütununda; orada önceki − sıfırlanan = kalan.
+    // Efor payı maliyeti satırı yok (kullanıcı 2026-12-14: kafa karıştırıyor).
+    const fig = (id: string, label: string) => col(page, id).locator('.hosp-fig').filter({ has: page.locator('dt', { hasText: new RegExp(`^${label}$`) }) }).locator('dd');
+    for (const h of o.hospitals) {
+      if (h.id === own.id) await expect(fig(h.id, 'Sıfırlanan maliyet')).toHaveText(/^[-−]/);
+      else await expect(fig(h.id, 'Sıfırlanan maliyet'), `${h.name}: kadrosunda çıkış yok`).not.toHaveText(/^[-−]/);
+    }
+    const full = async (l: Locator) => kurus(await l.locator('.sr-only').textContent());
+    const zeroedAmt = kurus(await fig(own.id, 'Sıfırlanan maliyet').textContent());
+    expect(zeroedAmt).toBeGreaterThan(0);
+    await expect.poll(async () => (await full(fig(own.id, 'Kadro maliyeti \\(12 ay\\)'))) - zeroedAmt).toBe(await full(fig(own.id, 'Kalan kadro maliyeti \\(12 ay\\)')));
+    await expect(page.locator('.hosp-col .hosp-fig dt', { hasText: 'Efor payı' })).toHaveCount(0);
 
     // Kaldır → rozet gider, değişiklik listesi boş ("geri alındı" satırı doğmaz), özette satır yok
     await boxOf(r1, p).uncheck();
     await expect(r1.locator('.costzero-badge')).toHaveCount(0);
     await expect(changesCount(page)).toHaveText(/\(0\)/);
     await expect(page.locator('.hosp-col .hosp-fig--zeroed'), 'kimse sıfırlanmadıysa satır yok').toHaveCount(0);
+    await expect(page.locator('.hosp-col .hosp-fig--net'), 'kimse sıfırlanmadıysa kalan satırı yok').toHaveCount(0);
     await openChanges(page, info);
     await expect(page.getByText('Henüz değişiklik yok.')).toBeVisible();
     await expect(page.getByText('geri alındı', { exact: false })).toHaveCount(0);

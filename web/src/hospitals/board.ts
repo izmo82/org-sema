@@ -1,12 +1,13 @@
 /**
  * Hastane kadro panosu (saf): hastane başına bir sütun. Sütun, o hastanenin kadrosundaki etkin kişilerin personel
  * listesidir (`buildList`, kadro hastanesi filtresiyle; gruplama ve sıralama listeyle aynı: departman sırası,
- * birimsizler önce, birimler ada göre, kişiler soyada göre). Başlık rakamları özetten gelir: kadro maliyeti
- * `byPayrollHospital`, efor payı maliyeti `byEffortHospital` eksi ARGE payı (ikisi de yıllık, 12 ay, kuruş): ARGE payı ayrı
- * satırda gösterildiği için efor payına sayılmaz; efor payı + ARGE payı = `byEffortHospital` (kullanıcı, 2026-12-11). ARGE payı
+ * birimsizler önce, birimler ada göre, kişiler soyada göre). Başlık rakamları özetten gelir (yıllık, 12 ay, kuruş): kadro
+ * maliyeti `byPayrollHospital`. Efor payı maliyeti başlıkta yok (kullanıcı 2026-12-14: kafa karıştırıyor). ARGE payı
  * (`byEffortHospital.rdAnnual`): ARGE hastanesi işaretliyse kişilerin ARGE maliyetinin tamamı o hastanede, diğerlerinde 0;
- * işaret yoksa efor oranlarıyla bu hastaneye düşen kısmı (`summarize`). Sıfırlanan maliyet (senaryoda çıkış):
- * `summarize.zeroedByHospital` (özgün tutar efor bölüşümüyle; toplamlara girmez); kimse sıfırlanmadıysa null.
+ * işaret yoksa efor oranlarıyla bu hastaneye düşen kısmı (`summarize`). Sıfırlanan maliyet (senaryoda çıkış, 2026-12-14):
+ * kişinin özgün tutarının tamamı kadro hastanesinde (`summarize.zeroedByPayrollHospital`); başlıkta önceki kadro maliyeti,
+ * eksi sıfırlanan, kalan kadro maliyeti (= `byPayrollHospital`, sıfırlanan 0 sayılır). Kimse sıfırlanmadıysa ikisi null.
+ * Dağıtılan giderler (fatura tutarları) sıfırlanan kişiyi zaten 0 maliyetle sayar: net tutar, ayrı eksi satır yok (kullanıcı).
  * Fatura tutarları (2026-12-14, `invoiceTotals`): dağıtıcıda "Fatura edilebilir" (kadrosunun diğer hastanelere düşen
  * maliyeti, Dağıtım ekranındaki "Dağıtılan"), kendisi dışında dağıtıcı varsa "Gelecek fatura" (dağıtıcılardan bu
  * hastaneye düşen toplam). Gösterilen taraftan (canlı ya da senaryo) hesaplanır: her değişiklikle anında güncellenir.
@@ -22,12 +23,13 @@ export interface BoardDepartment { departmentId: Id; name: string; count: number
 export interface BoardColumn {
   hospital: Hospital;
   headcount: number;
-  /** Parametre yoksa null. */
+  /** Kadro maliyeti; senaryoda sıfırlanan varsa kalan (sıfırlanan düşülmüş). Parametre yoksa null. */
   payrollAnnual: number | null;
-  effortAnnual: number | null;
+  /** Sıfırlanan varken önceki kadro maliyeti (kalan + sıfırlanan); kimse sıfırlanmadıysa ya da parametre yoksa null. */
+  payrollBeforeAnnual: number | null;
   /** ARGE payı (kuruş, 12 ay); parametre yoksa null. */
   effortRdAnnual: number | null;
-  /** Sıfırlanan maliyet (kuruş, 12 ay; bu hastaneye düşen kısım, 0 olabilir); sıfırlanan kişi ya da parametre yoksa null (satır çizilmez). */
+  /** Sıfırlanan maliyet (kuruş, 12 ay; bu hastanenin kadrosundaki sıfırlananlar, 0 olabilir); sıfırlanan kişi ya da parametre yoksa null (satır çizilmez). */
   zeroedAnnual: number | null;
   /** Fatura edilebilir tutar (kuruş, 12 ay): yalnız dağıtıcıda; dağıtıcı değilse ya da parametre yoksa null (satır çizilmez). */
   billableAnnual: number | null;
@@ -61,13 +63,15 @@ export function buildBoard(s: OrgState, costs: CostMap | null, summary: Summary 
       d.groups.push(g);
       d.count += g.rows.length;
     }
+    const payrollAnnual = summary?.byPayrollHospital.get(h.id)?.annual ?? (summary ? 0 : null);
+    const zeroedAnnual = summary && summary.zeroedCount > 0 ? summary.zeroedByPayrollHospital.get(h.id) ?? 0 : null;
     return {
       hospital: h,
       headcount: list.total.count,
-      payrollAnnual: summary?.byPayrollHospital.get(h.id)?.annual ?? (summary ? 0 : null),
-      effortAnnual: summary ? (summary.byEffortHospital.get(h.id)?.annual ?? 0) - (summary.byEffortHospital.get(h.id)?.rdAnnual ?? 0) : null,
+      payrollAnnual,
+      payrollBeforeAnnual: payrollAnnual !== null && zeroedAnnual !== null ? payrollAnnual + zeroedAnnual : null,
       effortRdAnnual: summary?.byEffortHospital.get(h.id)?.rdAnnual ?? (summary ? 0 : null),
-      zeroedAnnual: summary && summary.zeroedCount > 0 ? summary.zeroedByHospital.get(h.id) ?? 0 : null,
+      zeroedAnnual,
       billableAnnual: invoices && h.isDistributor ? invoices.billable.get(h.id) ?? 0 : null,
       incomingAnnual: invoices && distributors - (h.isDistributor ? 1 : 0) > 0 ? invoices.incoming.get(h.id) ?? 0 : null,
       rdShown,

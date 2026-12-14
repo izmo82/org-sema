@@ -3,8 +3,10 @@
 // sütunun tamamıdır; üzerinde durulan sütun [data-drop-over] ile işaretlenir (useHospitalDrag DOM'a yazar).
 // Dağıtıcı hastanede "Fatura edilebilir tutar", kendisi dışında dağıtıcı varsa "Gelecek fatura tutarı" (2026-12-14;
 // board.ts invoiceTotals): senaryodaki her değişiklikle anında yeniden hesaplanır.
-// Efor payı ARGE payını içermez (ARGE ayrı satırda; 2026-12-11). Senaryoda maliyeti sıfırlanan kişi varsa son satır
-// "Sıfırlanan maliyet" eksi ve kırmızı (efor bölüşümüyle bu hastaneye düşen özgün tutar). ARGE oranı girilmiş kuruluşta üçüncü satır "ARGE payı": ARGE hastanesi işaretliyse kişilerin ARGE maliyetinin tamamı
+// Efor payı maliyeti satırı yok (kullanıcı 2026-12-14: kafa karıştırıyor). Senaryoda maliyeti sıfırlanan kişi varsa
+// (2026-12-14) kadro maliyeti üç satır: önceki "Kadro maliyeti", kırmızı eksi "Sıfırlanan maliyet" (bu hastanenin kadrosundaki
+// çıkışların tamamı) ve "Kalan kadro maliyeti"; fatura tutarları zaten net (ayrı eksi satır yok, kullanıcı).
+// ARGE oranı girilmiş kuruluşta "ARGE payı" satırı: ARGE hastanesi işaretliyse kişilerin ARGE maliyetinin tamamı
 // o hastanede (başlıkta "ARGE" rozeti), diğerlerinde 0; işaret yoksa efora göre bölünmüş ARGE maliyeti.
 // Başlıklar panoda aynı yükseklikte (pano ızgarası, alt ızgara: gövdeler aynı çizgiden başlar); dar sütunda iki tutar
 // birlikte alt alta dizilir (kapsayıcı sorgusu, hospitals.css). Yöneticide başlığın sağında hastane işlemleri menüsü
@@ -121,15 +123,29 @@ export const HospitalColumn = memo(function HospitalColumn({
           )}
         </div>
         <dl className="hosp-col__figures">
-          <div className="hosp-fig" title={t('hospitals.payrollCostHint')}>
-            <dt>{t('hospitals.payrollCost')}</dt>
-            <dd className="num">{column.payrollAnnual === null ? t('fmt.empty') : <CountUp value={column.payrollAnnual} format={money} />}</dd>
-          </div>
-          <div className="hosp-fig" title={t('hospitals.effortCostHint')}>
-            <dt>{t('hospitals.effortCost')}</dt>
-            <dd className="num">{column.effortAnnual === null ? t('fmt.empty') : <CountUp value={column.effortAnnual} format={money} />}</dd>
-          </div>
-          {/* ARGE payı: kuruluşta ARGE oranı girilmişse; efor ve iki tutar değişmez */}
+          {column.zeroedAnnual === null ? (
+            <div className="hosp-fig" title={t('hospitals.payrollCostHint')}>
+              <dt>{t('hospitals.payrollCost')}</dt>
+              <dd className="num">{column.payrollAnnual === null ? t('fmt.empty') : <CountUp value={column.payrollAnnual} format={money} />}</dd>
+            </div>
+          ) : (
+            <>
+              {/* Senaryoda çıkış (2026-12-14): önceki kadro maliyeti − sıfırlanan (eksi, kırmızı) = kalan kadro maliyeti */}
+              <div className="hosp-fig" title={t('hospitals.payrollBeforeHint')}>
+                <dt>{t('hospitals.payrollCost')}</dt>
+                <dd className="num">{column.payrollBeforeAnnual === null ? t('fmt.empty') : <CountUp value={column.payrollBeforeAnnual} format={money} />}</dd>
+              </div>
+              <div className="hosp-fig hosp-fig--zeroed" title={t('hospitals.zeroedHint')}>
+                <dt>{t('costZero.row')}</dt>
+                <dd className="num">{column.zeroedAnnual === 0 ? t('fmt.empty') : fmt.money(-column.zeroedAnnual)}</dd>
+              </div>
+              <div className="hosp-fig hosp-fig--net" title={t('hospitals.payrollNetHint')}>
+                <dt>{t('hospitals.payrollNet')}</dt>
+                <dd className="num">{column.payrollAnnual === null ? t('fmt.empty') : <CountUp value={column.payrollAnnual} format={money} />}</dd>
+              </div>
+            </>
+          )}
+          {/* ARGE payı: kuruluşta ARGE oranı girilmişse */}
           {column.rdShown && (
             <div className="hosp-fig" title={rdHint}>
               <dt>{t('rd.hospitalCol')}</dt>
@@ -147,13 +163,6 @@ export const HospitalColumn = memo(function HospitalColumn({
             <div className="hosp-fig hosp-fig--invoice" title={t('hospitals.incomingHint')}>
               <dt>{t('hospitals.incoming')}</dt>
               <dd className="num">{column.incomingAnnual === 0 ? t('fmt.empty') : <CountUp value={column.incomingAnnual} format={money} />}</dd>
-            </div>
-          )}
-          {/* Sıfırlanan maliyet (senaryoda çıkış): eksi ve kırmızı; yukarıdaki tutarlara dahil değil */}
-          {column.zeroedAnnual !== null && (
-            <div className="hosp-fig hosp-fig--zeroed" title={t('hospitals.zeroedHint')}>
-              <dt>{t('costZero.row')}</dt>
-              <dd className="num">{column.zeroedAnnual === 0 ? t('fmt.empty') : fmt.money(-column.zeroedAnnual)}</dd>
             </div>
           )}
         </dl>

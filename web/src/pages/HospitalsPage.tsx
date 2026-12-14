@@ -1,5 +1,5 @@
 // /hastaneler: hastane kadroları. Hastane başına bir sütun (kadro hastanesine göre etkin kişiler; departman → birim
-// grupları), başlıkta kişi sayısı, "Kadro maliyeti (12 ay)" ve "Efor payı maliyeti (12 ay)". Canlı yapı ya da açık senaryo
+// grupları), başlıkta kişi sayısı, "Kadro maliyeti (12 ay)" (senaryoda çıkış varsa önceki, sıfırlanan ve kalan). Canlı yapı ya da açık senaryo
 // (`?senaryo=<id>`). Yazma yalnız senaryo taslağında ve yöneticide (canEdit): kişi satırı ya da birim başlığı başka
 // sütuna sürüklenir (setPayrollHospital), "Başka hastaneye taşı…" seçicisi aynı işi sürüklemesiz yapar, "Efor ve ARGE…"
 // (Task 2b, Kural A: hastaneler + ARGE = %100) tek setEffort { effort, rdBp? } işlemi gönderir. Canlıda iki rol de tam

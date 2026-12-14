@@ -161,7 +161,7 @@ Doğrulanmayan / sınırlar:
 ## Hastane kadroları (Task 13, 2026-12-08)
 
 `/hastaneler`: hastane başına sütun (kadro hastanesine göre etkin kişiler), başlıkta kişi sayısı, "Kadro maliyeti
-(12 ay)" ve "Efor payı maliyeti (12 ay)". Senaryo + yönetici: kişi satırı ya da birim grubu başka sütuna sürüklenir
+(12 ay)" ("Efor payı maliyeti" 2026-12-14'te kullanıcı isteğiyle kaldırıldı; bkz. "Hastaneler: sıfırlanan maliyet kadroda"). Senaryo + yönetici: kişi satırı ya da birim grubu başka sütuna sürüklenir
 (`setPayrollHospital`), "Başka hastaneye taşı…" seçicisi aynısını sürüklemesiz yapar, "Eforu düzenle…" tek `setEffort`
 gönderir. Canlıda ve kullanıcı rolünde salt okunur. Tasarım: docs/DESIGN.md "Hastane kadroları (Task 13)".
 
@@ -1707,3 +1707,47 @@ Hastaneler / Hastane özeti'nde olduğu gibi kaldı.
 ### Bilinen sınırlar
 
 - Örnek veride fotoğraf yok (baş harf rozeti); fotoğraflı kişide şemadaki fotoğraf bileşeni (`PersonAvatar`) kullanılır.
+
+## Hastaneler: sıfırlanan maliyet kadroda, efor payı satırı kaldırıldı (2026-12-14)
+
+Kullanıcı: "Hastaneler ekranındaki sıfırlanan maliyeti paylaştırma ilgili hastanede eksi olarak göster, toplam tutarlardan
+düş, dağıtılan giderlerden de otomatik olarak düş. Efor payı maliyetini kaldır kafa karıştırıyor." Seçimler: eksi tutar
+kadro hastanesinde (Önerilen); dağıtılan giderlerde yalnız net tutar.
+
+### Ne yapıldı
+- `summarize` yeni alan `zeroedByPayrollHospital`: sıfırlanan kişinin özgün tutarının tamamı kadro hastanesinde
+  (efor bölüşümlü `zeroedByHospital` Hastane özeti matrisinde aynen kullanılmaya devam eder).
+- Hastaneler sütun başlığı: senaryoda çıkış varsa "Kadro maliyeti (12 ay)" önceki tutar, kırmızı "Sıfırlanan maliyet"
+  eksi (kadrosunda çıkış yoksa "—"), "Kalan kadro maliyeti (12 ay)" = önceki − sıfırlanan (= `byPayrollHospital`, Hastane
+  özeti satır toplamıyla aynı). Çıkış yoksa başlık eskisi gibi tek "Kadro maliyeti".
+- Dağıtılan giderler: "Fatura edilebilir" ve "Gelecek fatura" zaten sıfırlananı 0 maliyetle sayıyordu (sayısal düşüş
+  vardı, görünmüyordu); şimdi açıklamalarında "sıfırlananların payı düşülmüştür" yazar ve bunu bir birim testi korur.
+- "Efor payı maliyeti (12 ay)" satırı ve `hospitals.effortCost*` metinleri kaldırıldı (kullanıcı kararı; sıfır gerileme
+  kuralına bilinçli istisna: kullanıcının açık isteği). Efor payına göre maliyet Hastane özeti matrisinin sütun
+  toplamlarında görünmeye devam eder.
+
+### Önce / sonra işlev envanteri
+| Önce | Sonra |
+|---|---|
+| Kadro maliyeti (net) | Çıkış yoksa aynı; çıkış varsa önceki → sıfırlanan → kalan (net aynı tutar) |
+| Efor payı maliyeti | Kaldırıldı (kullanıcı isteği); Hastane özeti sütun toplamında duruyor |
+| ARGE payı | Aynı |
+| Sıfırlanan maliyet (efor bölüşümü, en altta, "dahil değil") | Kadro hastanesinde, kadro maliyetinin altında, kalandan düşülmüş |
+| Fatura edilebilir / Gelecek fatura (net) | Aynı net tutar; açıklama düşüşü söyler |
+
+### Kanıt
+- Birim: 1733/1733 (`costzero.test` +1: kadro hastanesine göre; `board.test`: sıfırlanan kadroda, önceki − sıfırlanan =
+  kalan, dağıtılanlar kişinin payı kadar düşer). Tip denetimi temiz.
+- E2e: `cost-zero.spec` (eksi yalnız kadro hastanesinde, önceki − sıfırlanan = kalan, efor payı satırı yok; kaldırınca
+  kalan satırı da gider) + hospitals, hospital-summary, allocation, tablet-fit, a11y, arge-teknopark: chromium-1280 42
+  geçti; cost-zero, hospitals, tablet-fit, exits: chromium-768/375 ve webkit-1280/768 65 geçti.
+- Yürüyüş (sentetik 200 kişi, geçici sunucu, silindi): Genel Müdürlük (dağıtıcı) kadrosunda eforu dört hastaneye %25
+  bölünmüş kişi + Merkez kadrolu bir kişi sıfırlandı. GM: önceki 120.056.145,70 − 4.496.751,63 = kalan 115.559.394,07;
+  fatura edilebilir 3.372.563,72 (kişinin diğer üç hastane payı) azaldı; her hastanenin gelecek faturası 1.124.187,91
+  azaldı. 768 ve 375'te kesik tutar ya da yatay taşma yok; konsol hatası yok.
+
+### Dalda değişen eski testler (neden)
+- `board.test`: `effortAnnual` beklentileri kaldırıldı (alan kullanıcı isteğiyle yok); ARGE testleri yalnız ARGE payını
+  sınar. Sıfırlanan testi efor bölüşümünden kadro hastanesine çevrildi (kullanıcı seçimi).
+- `cost-zero.spec`: başlık beklentileri yeni yerleşime göre genişletildi (eski beklentiler aynen duruyor).
+

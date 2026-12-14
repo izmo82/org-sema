@@ -647,8 +647,12 @@ Stiller `web/src/styles/hospitals.css`; ekran `web/src/pages/HospitalsPage.tsx`;
 - **Pano:** hastane başına bir sütun (`.hosp-col`, yüzey + `--shadow-1`, zemin `--ground`; ızgara deseni yok). Sütun
   kadro hastanesine göre etkin kişileri listeler; gruplar listeyle aynı sırada (departman → birimsizler → birimler).
   Başlık hep görünür, gövde kendi içinde kayar (`overscroll-behavior: contain`). Başlıkta ad, dağıtıcı hastanede
-  `<Tag>` "Dağıtıcı" (açıklama `title` ve ekran okuyucuda), "n kişi" ve iki etiketli tutar: "Kadro maliyeti (12 ay)"
-  (`byPayrollHospital`) ve "Efor payı maliyeti (12 ay)" (`byEffortHospital`); ikisi de `fmt.money` ile `CountUp`
+  `<Tag>` "Dağıtıcı" (açıklama `title` ve ekran okuyucuda), "n kişi" ve etiketli tutar "Kadro maliyeti (12 ay)"
+  (`byPayrollHospital`; "Efor payı maliyeti" satırı 2026-12-14'te kaldırıldı, kullanıcı: kafa karıştırıyor). Senaryoda
+  çıkış (maliyeti sıfırlanan kişi) varsa kadro maliyeti üç satır: önceki "Kadro maliyeti", kırmızı eksi "Sıfırlanan
+  maliyet" (bu hastanenin kadrosundaki çıkışların tamamı, `zeroedByPayrollHospital`; kadrosunda çıkış yoksa "—") ve ince
+  düz çizgiyle ayrılmış "Kalan kadro maliyeti (12 ay)" (`.hosp-fig--net`). Fatura tutarları sıfırlananı zaten düşülmüş
+  gösterir, ayrı eksi satırı yok (kullanıcı). Tutarlar `fmt.money` ile `CountUp`
   (taşımadan sonra iki sütunun tutarı sayarak değişir, DiffStrip ile aynı toplamlar). Tutar hiç bölünmez. Başlık
   geometrisi panoda ortak: ad hücresi (ad + Dağıtıcı) esner, "n kişi" sağda tek satır (`minmax(0,1fr) auto`); iki
   tutar her zaman aynı düzende, genişte etiket solda/tutar sağda, dar başlıkta (kapsayıcı sorgusu, ≤22rem) ikisi

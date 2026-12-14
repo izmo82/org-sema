@@ -36,12 +36,11 @@ describe('buildBoard', () => {
     expect(h1.departments[0]!.count).toBe(6);
     expect(h1.departments[0]!.groups.find((g) => g.key === 'u1')!.rows.map((r) => r.person.id)).toEqual(['p2', 'p3']);
   });
-  it('başlık rakamları özetten: kadro maliyeti byPayrollHospital, efor payı maliyeti byEffortHospital', () => {
+  // Efor payı maliyeti başlıktan kaldırıldı (kullanıcı 2026-12-14: "kafa karıştırıyor"); efor payı testleri ARGE payına indirildi.
+  it('başlık rakamları özetten: kadro maliyeti byPayrollHospital; efor payı maliyeti alanı yok (kullanıcı 2026-12-14)', () => {
     const sum = summarize(s, costs);
     expect(board[1]!.payrollAnnual).toBe(sum.byPayrollHospital.get('h2')!.annual);
-    expect(board[1]!.effortAnnual).toBe(sum.byEffortHospital.get('h2')!.annual);
-    // p8: h2 kadrosunda, eforunun %60'ı h1'de → h2'nin efor payı kadro maliyetinden az
-    expect(board[1]!.effortAnnual!).toBeLessThan(board[1]!.payrollAnnual!);
+    expect(board[1]!).not.toHaveProperty('effortAnnual');
   });
   it('hastane ARGE payı = byEffortHospital.rdAnnual', () => {
     // p8: h2 kadrosunda, eforu h1 %60 / h2 %40, ARGE %50; p6: h2 %100, ARGE %20
@@ -53,14 +52,13 @@ describe('buildBoard', () => {
     expect(b[1]!.effortRdAnnual).toBe(sum.byEffortHospital.get('h2')!.rdAnnual);
     expect(b[0]!.effortRdAnnual! + b[1]!.effortRdAnnual!).toBe(sum.total.rdAnnual);
     expect(b[0]!.effortRdAnnual!).toBeGreaterThan(0);
-    // kadro maliyeti ARGE'den etkilenmez; efor payı ARGE payı kadar azalır (efor + ARGE = önceki efor payı; kullanıcı 2026-12-11)
+    // kadro maliyeti ARGE'den etkilenmez
     expect(b.map((c) => c.payrollAnnual)).toEqual(board.map((c) => c.payrollAnnual));
-    expect(b.map((c) => c.effortAnnual! + c.effortRdAnnual!)).toEqual(board.map((c) => c.effortAnnual));
     // ARGE yokken 0, maliyet yokken null
     expect(board.map((c) => c.effortRdAnnual)).toEqual([0, 0]);
     expect(buildBoard(s2, null, null).map((c) => c.effortRdAnnual)).toEqual([null, null]);
   });
-  it('efor payı ARGE payını içermez: ARGE hastanesinde ARGE ayrı satırda; efor + ARGE toplamı genel toplam (kullanıcı 2026-12-11)', () => {
+  it('ARGE hastanesinde ARGE payının tamamı ARGE hastanesinde (kullanıcı 2026-12-11)', () => {
     // h2 ARGE hastanesi; p8 (h2 kadrosu, h1 %60 / h2 %40) ARGE %50 → eforu %30 / %20
     const s3 = {
       ...s,
@@ -70,20 +68,38 @@ describe('buildBoard', () => {
     const c3 = costPeople(s3, P);
     const sum = summarize(s3, c3);
     const b = buildBoard(s3, c3, sum);
-    for (const c of b) expect(c.effortAnnual).toBe(sum.byEffortHospital.get(c.hospital.id)!.annual - sum.byEffortHospital.get(c.hospital.id)!.rdAnnual);
     expect(b[1]!.effortRdAnnual).toBe(sum.total.rdAnnual);
-    expect(b.reduce((a, c) => a + c.effortAnnual! + c.effortRdAnnual!, 0)).toBe(sum.total.annual);
+    expect(b[0]!.effortRdAnnual).toBe(0);
   });
-  it('sıfırlanan maliyet: sıfırlanan kişi yoksa null; varsa hastane başına summarize.zeroedByHospital (efor bölüşümü), yoksa 0', () => {
+  it('sıfırlanan maliyet kadro hastanesinde (2026-12-14): sıfırlanan kişi yoksa null; varsa kişinin tamamı kadro hastanesinde, diğerlerinde 0', () => {
     expect(board.map((c) => c.zeroedAnnual)).toEqual([null, null]);
+    expect(board.map((c) => c.payrollBeforeAnnual)).toEqual([null, null]);
     expect(buildBoard(s, null, null).map((c) => c.zeroedAnnual)).toEqual([null, null]);
-    const s4 = { ...s, people: s.people.map((p) => (p.id === 'p3' ? { ...p, costZeroed: true } : p)) }; // p3: h1 %100
+    // p8: h2 kadrosunda, eforu h1 %60 / h2 %40 → sıfırlanan tutarın tamamı h2 sütununda (efora bölünmez)
+    const s4 = { ...s, people: s.people.map((p) => (p.id === 'p8' ? { ...p, costZeroed: true } : p)) };
     const c4 = costPeople(s4, P);
-    const sum = summarize(s4, c4, zeroedCosts(s4, P));
+    const z4 = zeroedCosts(s4, P);
+    const sum = summarize(s4, c4, z4);
     const b = buildBoard(s4, c4, sum);
-    expect(b[0]!.zeroedAnnual).toBe(sum.zeroedTotal);
-    expect(b[0]!.zeroedAnnual!).toBeGreaterThan(0);
-    expect(b[1]!.zeroedAnnual).toBe(0);
+    const orig = z4.get('p8')!.annual;
+    expect(orig).toBeGreaterThan(0);
+    expect(b.map((c) => c.zeroedAnnual)).toEqual([0, orig]);
+    // önceki kadro maliyeti − sıfırlanan = kalan (payrollAnnual, Hastane özeti satır toplamıyla aynı)
+    expect(b[1]!.payrollBeforeAnnual).toBe(board[1]!.payrollAnnual);
+    expect(b[1]!.payrollBeforeAnnual! - b[1]!.zeroedAnnual!).toBe(b[1]!.payrollAnnual);
+    expect(b[0]!.payrollBeforeAnnual).toBe(b[0]!.payrollAnnual);
+  });
+  it('dağıtılan giderler sıfırlananı düşülmüş gösterir: fatura edilebilir ve gelecek fatura kişinin payı kadar azalır', () => {
+    // h2 dağıtıcı; p8 (h2 kadrosu, h1 %60) sıfırlanınca h2'nin h1'e kestiği fatura p8'in h1 payı kadar düşer
+    const sD = { ...s, hospitals: s.hospitals.map((h) => ({ ...h, isDistributor: h.id === 'h2' })) };
+    const before = buildBoard(sD, costs, summarize(sD, costs));
+    const sZ = { ...sD, people: sD.people.map((p) => (p.id === 'p8' ? { ...p, costZeroed: true } : p)) };
+    const cZ = costPeople(sZ, P);
+    const after = buildBoard(sZ, cZ, summarize(sZ, cZ, zeroedCosts(sZ, P)));
+    const share = allocate(sD, costs, 'h2').rows.filter((r) => r.targetHospitalId === 'h1').reduce((n, r) => n + r.annual, 0);
+    expect(share).toBeGreaterThan(0);
+    expect(after[1]!.billableAnnual).toBe(before[1]!.billableAnnual! - share);
+    expect(after[0]!.incomingAnnual).toBe(before[0]!.incomingAnnual! - share);
   });
   it('fatura tutarları (2026-12-14): dağıtıcı yoksa ikisi de null (satır çizilmez)', () => {
     expect(board.map((c) => [c.billableAnnual, c.incomingAnnual])).toEqual([[null, null], [null, null]]);
@@ -109,7 +125,7 @@ describe('buildBoard', () => {
   it('maliyet yoksa rakamlar null', () => {
     const b = buildBoard(s, null, null);
     expect(b[0]!.payrollAnnual).toBeNull();
-    expect(b[0]!.effortAnnual).toBeNull();
+    expect(b[0]!.payrollBeforeAnnual).toBeNull();
     expect(b[0]!.headcount).toBe(7);
   });
 });
