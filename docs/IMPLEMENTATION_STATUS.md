@@ -1649,6 +1649,8 @@ arasındaki paylar "dağıtılan" sayılır; varsayılan seçim bütün dağıt�
 - Birim: `packages/domain/src/allocation.test.ts` +7, `tests/excel-api.test.ts` +1 (çoklu kaynak dosyası),
   `web/src/allocation/model.test.ts` +4, `web/src/allocation/exportScope.test.ts` +1, `web/src/hospitals/board.test.ts` +2.
   Tam takım 1724 / 1724 (bu dal öncesi 1709); tür denetimi temiz.
+- Tam e2e takımı: 559 geçti / 180 atlandı / 1 başarısız: WebKit 768 `move-dialog` "bilgi kartından taşı" zaman aşımı
+  (önceki daldan bilinen kararsız test; dağıtıma dokunmuyor; ayrı koşuda 3/3 geçti). Firefox bu makinede açılamıyor.
 - e2e: `e2e/allocation.spec.ts` +2 (varsayılan bütün dağıtıcılar, "Dağıt" yok, iki kaynak = toplamları, sütunlar, boş
   seçim; Hastaneler'de fatura edilebilir = Dağıtılan, Σ gelecek = Σ kesilen, dağıtıcı işaretiyle satırların anında gelmesi).
 - Gerçek yürüyüş (tarayıcı, sentetik örnek veriyle ayrı veritabanında; yerel `org_sema` dokunulmadı): Hastaneler'de
