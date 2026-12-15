@@ -914,3 +914,20 @@ yüzeyi ("Kadro hastanesine göre", "Senaryoya göre"; senaryo adı düğme, bas
 iki liste yan yana. "Senaryo" seçimi. Kişiler departman başlığı (`<Tag>` + kişi · tutar) altında kart ızgarasında
 (`auto-fill minmax(17rem, 1fr)`): solda 4,5 rem fotoğraf ya da baş harf rozeti (departman rengi; telefonda 3,75 rem), sağda
 ad, görev, birim, "Kadro: …", kesik çizgiyle ayrık yıllık maliyet ve çıktığı taslakların hap bağlantıları.
+
+### Çıkışta yasal haklar ve maliyet–fayda (2026-12-15)
+
+Çıkışlar ekranında özet listelerle senaryo seçiminin arasına tek bir yüzey (`.exits-pay`, rakam yüzeyleriyle aynı kenar ve
+gölge): başlık, "Çıkış (fesih) tarihi" gün alanı (gg.aa.yyyy, varsayılan bugün İstanbul; URL'ye yazılmaz; geçersiz gün alan
+bırakılınca kırmızı hata, hesap son geçerli tarihle sürer), parametre doğrulanmamışsa sarı, yılın parametresi yoksa kırmızı
+uyarı (parametre ekranına bağlantı), hesaplanamayan kişi varsa sarı bilgi; kadro hastanesine göre tablo (`TableWrap`,
+telefonda yatay kayar; sütunlar: çıkan kişi, hesaplanamayan, yıllık tasarruf, kıdem, ihbar, izin, ödenecek toplam, ilk yıl
+net fayda, geri dönüş ay) ve kalın üst çizgili "Toplam" satırı; kimse hesaplanamadıysa tutar hücreleri "—". Altında küçük
+gri not (brüt; kesintiler; işveren SGK payı ve yan haklar dahil değil), "Uygulanan kurallar (yıl)" listesi (parametreden
+okunur; kanun maddesi adıyla) ve "Yasal hakları hesaplanamayanlar" listesi (ad: neden). Kişi kartında yıllık maliyetin
+altında kesik çizgiyle "Yasal haklar (brüt) · Hizmet: y yıl a ay" ve kıdem (tavandan ise belirtilir) / ihbar (hafta) /
+izin (gün) / kalın "Toplam ödeme" satırları; hesaplanamıyorsa tek satır neden.
+
+Yönetim > "Çıkış hakları" (`/yonetim/cikis-haklari`, rayda Parametreler'in altı, terazi simgesi): Parametreler ekranıyla
+aynı yıl çubuğu, yeni yıl penceresi ve alan dili; bölümler kıdem (gün, en az yıl, tavan dönemleri tablosu), ihbar
+basamakları, izin basamakları ve kullanılmamış izin varsayımı, doğrulama anahtarı ve kaynak notu. Kullanıcı rolü salt okur.

@@ -688,6 +688,8 @@ Not: 768'de uzun adlı bir senaryo varken seçim kutusu genişler ve "Filtre" al
 
 ## Doğrulanmamış
 
+- Çıkış hakları 2026 (2026-12-15): kıdem tavanları (64.948,77 / 73.729,87 ₺) ikincil kaynaklardan; resmî genelgeyle
+  karşılaştırılmadı, satır "doğrulanmamış" duruyor. Kanun maddelerindeki süreler mevzuat metninden alındı.
 - Tam ekran (2026-12-09): semgrep kuralı `localstorage-erisimi` bu makinede koşturulmadı (semgrep kurulu değil); CI'da
   ilk koşuda doğrulanacak. Aynı kural `web/src/storagePolicy.test.ts` ile yerelde denetleniyor.
 - Hastane özeti: 500 kişide tarayıcı çizimi dahil yeniden hesap süresi (yalnız saf hesaplar ölçüldü, 70 ms).
@@ -1750,4 +1752,65 @@ kadro hastanesinde (Önerilen); dağıtılan giderlerde yalnız net tutar.
 - `board.test`: `effortAnnual` beklentileri kaldırıldı (alan kullanıcı isteğiyle yok); ARGE testleri yalnız ARGE payını
   sınar. Sıfırlanan testi efor bölüşümünden kadro hastanesine çevrildi (kullanıcı seçimi).
 - `cost-zero.spec`: başlık beklentileri yeni yerleşime göre genişletildi (eski beklentiler aynen duruyor).
+
+## Çıkışta yasal haklar ve maliyet–fayda (2026-12-15)
+
+Kullanıcı: çıkış özetinde, çıkışta personele ödenmesi gereken yasal hakları göster; parametrik olsun, doğrulanmayı
+beklesin; kaç kişi çıktığını, maliyet faydasını ve ödenecek toplamları ayrı bir tabloda özetle. Seçilen yol (kullanıcı
+onayı): giriş tarihi kişi kaydından; tek çıkış tarihi (varsayılan bugün); kullanılmamış izin = son yılın hakkı × parametre;
+planlanan çıkışlar işveren feshi (kıdem + ihbar + izin); brüt ücret, yan haklarsız. Kaynak: 1475 s. Kanun m.14 (kıdem),
+4857 s. İş Kanunu m.17 (ihbar), m.53 / m.59 (izin). Not: bunlar iş hukukudur, TCK değil. Tasarım:
+`docs/superpowers/specs/2026-12-15-cikis-haklari-design.md`, plan: `docs/superpowers/plans/2026-12-15-cikis-haklari.md`.
+
+### Ne yapıldı
+- Hesap: `packages/cost/src/exitPay.ts` (`exitEntitlements`, `serviceSpan`, `ceilingAt`, `exitParamsSchema`). Kıdem en az
+  1 tam yılda, aylık brüt tavanla sınırlanır (fesih gününde geçerli dönem), artan gün oranlı; ihbar ay basamaklarıyla; izin
+  yıl basamaklarıyla × varsayım çarpanı. Kuruş, yarım yukarı (BigInt).
+- Parametre: ayrı tablo `exit_params` (göç 018; bordro parametreleri ve formu değişmedi), 2026 satırı tohumda
+  doğrulanmamış (tavan 01.01–30.06: 64.948,77 ₺; 01.07–31.12: 73.729,87 ₺; kaynak notunda bağlantılar). Uçlar
+  `GET /api/exit-params` (kullanıcı), `PUT /api/exit-params/:year` (yönetici, CSRF, Zod, revizyon başlığı, denetim kaydı
+  `exit_params.update` önce/sonra). Yedekte tablo yoksa (eski yedek) satırlar korunur (`KEEP_IF_ABSENT`).
+- Yönetim ekranı `/yonetim/cikis-haklari` ("Çıkış hakları", rayda Parametreler'in altı; iki rol, kullanıcı salt okur).
+- Çıkışlar ekranı: çıkış tarihi, doğrulama / eksik parametre uyarısı, kadro hastanesine göre maliyet–fayda tablosu
+  (`web/src/exits/entitlements.ts` `buildExitPay`), uygulanan kurallar, hesaplanamayanlar listesi, kartta kişi hakları.
+  Brüt çıkış ayının bordro satırından (`annualCost`; seçili taslakta ücret artışıyla); bordro parametresi çıkış yılı ya da
+  öncesindeki en son yıldan. Hesaplanamayan (giriş tarihi yok, doğrudan maliyet, parametre yok…) toplamlara girmez,
+  nedeniyle listelenir.
+
+### Önce / sonra işlev envanteri
+| Önce | Sonra |
+|---|---|
+| Çıkışlar: bant, başlık, açıklama, 3 rakam, hastane ve senaryo listeleri, senaryo seçimi, departman grupları, kartlar (fotoğraf/rozet, ad, görev, birim, kadro, yıllık maliyet, senaryo bağlantıları), boş / yükleniyor / hata durumları | Hepsi aynı yerde; yeni bölüm özet listelerle senaryo seçiminin arasında; kartlara haklar satırı eklendi |
+| Ray: yönetim girişleri | Aynı sıra; Parametreler'in altına "Çıkış hakları" eklendi |
+| Parametreler ekranı | Aynı (yalnız `YearBar`, `ParamField`, `NewYearDialog` dışa açıldı) |
+| Yedek / geri yükleme | Aynı; yeni tablo yedeğe girer, eski yedekte yoksa korunur |
+
+### Kanıt
+- Birim + sunucu: 1769 / 1769 (`exitPay.test` 13, `entitlements.test` 7, `exitParamsForm.test` 5, `exit-params-api.test`
+  4, `authz` yeni iki uç, `shellModel` her ray girişinin başlığı). Tip denetimi temiz.
+- e2e `exit-pay.spec.ts` (2 test × Chromium 1280 / 768 / 375, WebKit 1280 / 768: 10 geçti): tablo toplamı = kart toplamları,
+  kart içi kıdem + ihbar + izin = toplam, net fayda = tasarruf − ödeme; yönetici kıdem gününü 60 yapıp doğrulayınca kıdem iki
+  katı ve uyarı kalkar; 2027'de kırmızı uyarı ve "—"; geçersiz gün; kullanıcı rolü görür, parametre ekranında alan/düğme yok.
+  "—" düzeltmesi geçici bozulunca test kırmızıya döndü (mutasyon denetimi).
+- Gerçek yürüyüş (sentetik 200 kişi, geçici veritabanı ve sunucu, sonra kapatıldı): 5 kişilik taslak; Uğur Kara (14 yıl 10
+  ay) kıdemi tavandan 1.096.252,07 ₺ (73.729,87 × 14,868 yıl, elle doğrulandı), ihbar 8 hafta, izin 20 gün; 6 aylık kişide
+  kıdem ve izin 0, ihbar 4 hafta; doğrudan maliyetli kişi "hesaplanamadı" ve toplamlara girmedi. 30.06.2026'da önceki tavan
+  (64.948,77) uygulandı; 15.01.2027'de parametre yok uyarısı. 375 px'te sayfa taşması yok (tablo kendi içinde kayar);
+  kullanıcı rolü salt okur.
+
+### Dalda değişen eski testler (neden; hepsi yalnız ekleme)
+- `web/src/components/nav.test.ts`: yönetim girişlerine `/yonetim/cikis-haklari`, kullanıcı listesine aynı giriş (yeni ekran).
+- `web/src/components/shellModel.test.ts`: yeni test eklendi (her ray girişinin sekme başlığı var; ilk sürümde yeni ekran
+  "Sayfa bulunamadı" başlığını taşıyordu, bu test yakaladı).
+- `tests/authz.test.ts`: rota tablosuna iki yeni uç.
+- `e2e/title.spec.ts`, `e2e/a11y.spec.ts`: sayfa listelerine `/yonetim/cikis-haklari`. `e2e/playwright.config.ts`: CORE'a
+  `exit-pay.spec.ts`. `e2e/support/db.ts`: kurulumda `exit_params` da tohum hâline döner.
+
+### Bilinen sınırlar
+- Tutarlar brüt; işçiden kesilecek vergi/prim ve izin ücretinin işveren SGK payı hesaplanmaz (ekranda yazılı).
+- Kullanılmamış izin gerçek kayıttan değil varsayımdan (son yılın hakkı × çarpan); 18 yaş altı / 50 yaş üstü en az 20 gün
+  kuralı uygulanmaz (doğum tarihi tutulmuyor).
+- Kıdemde giydirilmiş ücret (yan haklar) yok; yalnız aylık brüt.
+- Tüm çıkışlar işveren feshi sayılır; istifa, emeklilik gibi nedenler ayrılmaz.
+- Gerçek veritabanında 125 kişinin tamamında giriş tarihi boş; tarih girilene kadar bu kişiler "hesaplanamadı" görünür.
 
