@@ -15,6 +15,7 @@ const ROUTES: [string, string][] = [
   ['/yonetim/parametreler', 'Parametreler'],
   // 2026-12-15: çıkış hakları parametre ekranı (iki rol açar); eklendi, mevcut satırlar değişmedi
   ['/yonetim/cikis-haklari', 'Çıkış hakları'],
+  ['/yonetim/izinler', 'İzinler'],
   ['/olmayan-adres', 'Sayfa bulunamadı'],
 ];
 const ADMIN_ROUTES: [string, string][] = [

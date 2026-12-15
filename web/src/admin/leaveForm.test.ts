@@ -1,6 +1,6 @@
 import type { OrgState, Person } from '@os/domain';
 import { describe, expect, it } from 'vitest';
-import { applyBulk, buildRows, counts, filterRows, toRequest, validate, type Draft, type LeaveBalance } from './leaveForm.ts';
+import { applyBulk, buildRows, counts, dirtyCount, filterRows, toRequest, validate, type Draft, type LeaveBalance } from './leaveForm.ts';
 
 const person = (id: string, over: Partial<Person> = {}): Person => ({
   id, employeeNo: `S-${id}`, firstName: 'Ad', lastName: 'Soyad', title: 'Uzman', payType: 'net', payAmount: 5_000_000,
@@ -43,13 +43,13 @@ describe('validate', () => {
   it('"12,5" ve "12.5" kabul; "12,3" / "-1" / "366" / "abc" hata', () => {
     for (const ok of ['12,5', '12.5', '0', '365', ' 7 ']) expect(validate(ROWS, draft({ b: { daysText: ok } })).size, ok).toBe(0);
     for (const bad of ['12,3', '-1', '366', 'abc', '1,25']) {
-      expect(validate(ROWS, draft({ b: { daysText: bad } })).get('b'), bad).toEqual({ days: 'leave.err.days' });
+      expect(validate(ROWS, draft({ b: { daysText: bad } })).get('b'), bad).toEqual({ days: 'izin.err.days' });
     }
   });
   it('geçersiz giriş tarihi ve itibarıyla tarihi hata; boş giriş tarihi geçerli (temizleme)', () => {
-    expect(validate(ROWS, draft({ a: { startText: '31.02.2015' } })).get('a')).toEqual({ start: 'leave.err.date' });
+    expect(validate(ROWS, draft({ a: { startText: '31.02.2015' } })).get('a')).toEqual({ start: 'izin.err.date' });
     expect(validate(ROWS, draft({ a: { startText: '' } })).size).toBe(0);
-    expect(validate(ROWS, draft({ b: { daysText: '3', asOfText: '15/13/2026' } })).get('b')).toEqual({ asOf: 'leave.err.date' });
+    expect(validate(ROWS, draft({ b: { daysText: '3', asOfText: '15/13/2026' } })).get('b')).toEqual({ asOf: 'izin.err.date' });
   });
 });
 
@@ -85,5 +85,14 @@ describe('applyBulk', () => {
     expect(d1.get('a')).toEqual({ daysText: '10', asOfText: '15.12.2026', startText: '01.01.2001' });
     expect(d1.get('b')).toEqual({ daysText: '10', asOfText: '15.12.2026' });
     expect(d0.get('a')).toEqual({ daysText: '1', startText: '01.01.2001' });
+  });
+});
+
+describe('dirtyCount', () => {
+  it('metni okunan değerden farklı hücreler; geçersiz yazım da sayılır; gün ve tarihi tek hücre', () => {
+    expect(dirtyCount(ROWS, draft({}))).toBe(0);
+    expect(dirtyCount(ROWS, draft({ a: { startText: '01.03.2015', daysText: '12,5' } }))).toBe(0);
+    expect(dirtyCount(ROWS, draft({ b: { daysText: '12,3' } }))).toBe(1);
+    expect(dirtyCount(ROWS, draft({ a: { daysText: '1', asOfText: '02.12.2026' }, c: { startText: '' } }))).toBe(2);
   });
 });

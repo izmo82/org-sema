@@ -1,6 +1,7 @@
 // Denetim kaydı ekranının saf mantığı (testli): işlem kodu → Türkçe ad, aktör adı, "Kaynak" metni ve süzgeç sorgusu.
 // Ayrıntı (detail) yalnız beyaz listedeki alanlardan okunur; ayrıca ücret/tutar/maliyet anahtarları her derinlikte
 // atılır (bugün hiçbir kayıt taşımıyor; ileride taşırsa da ekrana çıkmaz). Ham JSON hiçbir zaman gösterilmez.
+import { dayInputTR } from '../format.ts';
 import { hasKey, t, type TrKey } from '../i18n/tr.ts';
 
 /** Sunucunun yazdığı her işlem kodu (auditModel.test.ts sunucu kaynağıyla karşılaştırır). */
@@ -12,6 +13,7 @@ export const ACTION_KEYS: Readonly<Record<string, TrKey>> = {
   'user.update': 'audit.action.user.update',
   'params.update': 'audit.action.params.update',
   'exit_params.update': 'audit.action.exit_params.update',
+  'leave_balance.update': 'audit.action.leave_balance.update',
   'settings.update': 'audit.action.settings.update',
   'backup.export': 'audit.action.backup.export',
   'backup.restore': 'audit.action.backup.restore',
@@ -147,6 +149,13 @@ function detailSummary(action: string, raw: unknown, resourceId: string | null):
       const out = y !== null ? [String(y)] : [];
       if (typeof d.verified === 'boolean') out.push(t(d.verified ? 'audit.detail.verified' : 'audit.detail.unverified'));
       return out;
+    }
+    case 'leave_balance.update': {
+      // Kalan izin günü (2026-12-15): gün ve tarih (ücret değil); silmede "kaldırıldı".
+      if (d.after === null) return [t('audit.detail.leaveCleared')];
+      const days = typeof after.days === 'number' && Number.isFinite(after.days) ? after.days : null;
+      const date = typeof after.asOf === 'string' ? dayInputTR(after.asOf) : '';
+      return days === null || !date ? [] : [t('audit.detail.leaveDays', { d: String(days).replace('.', ','), date })];
     }
     case 'settings.update': {
       if (d.key !== 'retention') return [];

@@ -91,6 +91,13 @@ const paths = {
       <path d="M4 6l-2.5 5h5zM16 6l-2.5 5h5z" />
     </>
   ),
+  // İzinler: takvim
+  calendar: (
+    <>
+      <rect x="3.5" y="4.5" width="13" height="12" rx="1.5" />
+      <path d="M3.5 8.5h13M7 3v3M13 3v3M7 12h2M11 12h2" />
+    </>
+  ),
   // İçe aktar: tepsiye inen ok
   import: (
     <>

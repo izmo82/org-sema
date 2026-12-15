@@ -96,10 +96,10 @@ export function validate(rows: readonly LeaveRowView[], draft: Draft): Map<Id, R
     if (!draft.has(r.person.id)) continue;
     const c = cellText(r, draft);
     const e: RowErrors = {};
-    if (c.startText.trim() !== '' && parseDayTR(c.startText) === null) e.start = 'leave.err.date';
+    if (c.startText.trim() !== '' && parseDayTR(c.startText) === null) e.start = 'izin.err.date';
     const d = parseDays(c.daysText);
-    if (d === undefined) e.days = 'leave.err.days';
-    if (d !== null && c.asOfText.trim() !== '' && parseDayTR(c.asOfText) === null) e.asOf = 'leave.err.date';
+    if (d === undefined) e.days = 'izin.err.days';
+    if (d !== null && c.asOfText.trim() !== '' && parseDayTR(c.asOfText) === null) e.asOf = 'izin.err.date';
     if (Object.keys(e).length) out.set(r.person.id, e);
   }
   return out;
@@ -128,3 +128,16 @@ export function toRequest(rows: readonly LeaveRowView[], draft: Draft, today: st
 /** Kaydet düğmesindeki sayı: değişen hücre (giriş tarihi ve kalan gün ayrı sayılır). */
 export const changeCount = (req: readonly PeopleLeaveRow[]): number =>
   req.reduce((n, r) => n + (r.startDate ? 1 : 0) + (r.leave ? 1 : 0), 0);
+
+/** Metni okunan değerden farklı hücre sayısı (geçersiz yazım dahil; gün ve itibarıyla tarihi tek hücre). Kaydet düğmesi. */
+export function dirtyCount(rows: readonly LeaveRowView[], draft: Draft): number {
+  let n = 0;
+  for (const r of rows) {
+    if (!draft.has(r.person.id)) continue;
+    const b = baseText(r);
+    const c = cellText(r, draft);
+    if (c.startText.trim() !== b.startText) n += 1;
+    if (c.daysText.trim() !== b.daysText || c.asOfText.trim() !== b.asOfText) n += 1;
+  }
+  return n;
+}

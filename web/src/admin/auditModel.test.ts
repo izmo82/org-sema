@@ -65,6 +65,13 @@ describe('denetim ayrıntısı: maaş/maliyet asla gösterilmez', () => {
       .toBe(`${t('audit.resource.excel')} · ${t('audit.detail.export.staff')}`);
     expect(auditSource({ action: 'auth.denied', resourceType: null, resourceId: null, detail: { tid: 't', oid: 'o' } })).toBe(t('fmt.empty'));
   });
+  it('kaynak: kalan izin günü (2026-12-15) gün ve tarih, silmede "kaldırıldı"', () => {
+    expect(auditSource({ action: 'leave_balance.update', resourceType: 'person', resourceId: 'p', detail: { before: null, after: { days: 12.5, asOf: '2026-12-01' } } }))
+      .toBe(`${t('audit.resource.person')} · ${t('audit.detail.leaveDays', { d: '12,5', date: '01.12.2026' })}`);
+    expect(auditSource({ action: 'leave_balance.update', resourceType: 'person', resourceId: 'p', detail: { before: { days: 3, asOf: '2026-12-01' }, after: null } }))
+      .toBe(`${t('audit.resource.person')} · ${t('audit.detail.leaveCleared')}`);
+    expect(actionLabel('leave_balance.update')).toBe(t('audit.action.leave_balance.update'));
+  });
   it('aktör: e-posta, yoksa Sistem', () => {
     expect(actorLabel({ actorId: 'u', actorEmail: 'a@b.c' })).toBe('a@b.c');
     expect(actorLabel({ actorId: null, actorEmail: null })).toBe(t('audit.system'));

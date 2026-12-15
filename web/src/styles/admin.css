@@ -558,3 +558,28 @@
 .users-table__deps { color: var(--ink-2); max-width: 16rem; overflow-wrap: normal; white-space: normal; hyphens: none; }
 .table.users-table td.users-table__deps { white-space: normal; }
 .users-table__deps-label { display: none; }
+
+/* --- İzinler (2026-12-15): süzgeç, toplu araç çubuğu, düzenlenebilir tablo --- */
+.leave-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--s-3); margin-bottom: var(--s-3); }
+.leave-filters__search { flex: 1 1 16rem; min-width: 0; }
+.leave-filters__counts { flex-basis: 100%; font-size: var(--fs-sm); color: var(--ink-2); }
+.leave-bulk {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) var(--s-3); margin-bottom: var(--s-3);
+  border: 1px solid var(--line); border-radius: var(--r-surface); background: var(--surface-sunken);
+}
+.leave-bulk__count { font-weight: 600; }
+.leave-bulk__group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
+.leave-table td, .leave-table th { vertical-align: top; }
+.leave-table__check { width: 1%; }
+.leave-table__unit { color: var(--ink-2); }
+.leave-cell { display: grid; gap: 2px; }
+.leave-input { min-width: 0; }
+.leave-input--start, .leave-input--asOf { width: 8.5rem; }
+.leave-input--days { width: 5.5rem; text-align: right; }
+.leave-input--changed { border-color: var(--bordo); box-shadow: inset 3px 0 0 var(--bordo); }
+.leave-foot { margin-top: var(--s-4); }
+@media (max-width: 720px) {
+  .leave-bulk { padding: var(--s-2); }
+  .leave-bulk__group { width: 100%; }
+}

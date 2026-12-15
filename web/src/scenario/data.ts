@@ -5,6 +5,7 @@ import type { ExitParams, PayrollParams } from '@os/cost';
 import { applyOps, diffSummaries, finalizeForApproval, summarize, zeroedCosts, type CostMap, type OpResult, type OrgState, type ScenarioOp, type Summary, type SummaryDiff } from '@os/domain';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api.ts';
+import type { LeaveBalance } from '../admin/leaveForm.ts';
 import { pickPayrollParams, type ParamsRow } from '../chart/payrollYear.ts';
 import { createCostCache } from './costCache.ts';
 
@@ -38,6 +39,7 @@ export const keys = {
   org: ['org'] as const,
   params: ['payroll-params'] as const,
   exitParams: ['exit-params'] as const,
+  leaveBalances: ['leave-balances'] as const,
   scenarios: ['scenarios'] as const,
   scenario: (id: string) => ['scenario', id] as const,
 };
@@ -54,6 +56,10 @@ export function usePayrollParams(opts: { refetchOnFocus?: boolean } = {}) {
 /** Çıkış hakları parametreleri (yıl başına; 2026-12-15). */
 export function useExitParams(opts: { refetchOnFocus?: boolean } = {}) {
   return useQuery({ queryKey: keys.exitParams, queryFn: () => api.get<ExitParamsRow[]>('/api/exit-params'), refetchOnWindowFocus: opts.refetchOnFocus ?? false });
+}
+/** Kalan izin günleri (2026-12-15; Yönetim > İzinler, Çıkışlar). */
+export function useLeaveBalances() {
+  return useQuery({ queryKey: keys.leaveBalances, queryFn: () => api.get<LeaveBalance[]>('/api/leave-balances') });
 }
 export function useScenarioList() {
   return useQuery({ queryKey: keys.scenarios, queryFn: () => api.get<ScenarioListItem[]>('/api/scenarios') });

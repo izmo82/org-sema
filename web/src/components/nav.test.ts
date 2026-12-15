@@ -10,14 +10,15 @@ const app = readFileSync(fileURLToPath(new URL('../App.tsx', import.meta.url)), 
 describe('ray: role göre yönetim girişleri', () => {
   it('yönetici altı yönetim girişinin hepsini görür (Ayarlar ve Yedekleme dahil)', () => {
     // Yedekleme eklendi (kullanıcı isteği, 2026-12-11; en sona); Çıkış hakları eklendi (2026-12-15, Parametreler'in hemen
-    // altı): mevcut girişlerin sırası ve varlığı aynı.
+    // altı): mevcut girişlerin sırası ve varlığı aynı. İzinler eklendi (2026-12-15, Çıkış hakları'nın hemen altı).
     expect(manageNav(true).map((i) => i.to)).toEqual([
-      '/yonetim/kullanicilar', '/yonetim/parametreler', '/yonetim/cikis-haklari', '/yonetim/ice-aktar', '/yonetim/denetim', '/yonetim/ayarlar', '/yonetim/yedekleme',
+      '/yonetim/kullanicilar', '/yonetim/parametreler', '/yonetim/cikis-haklari', '/yonetim/izinler', '/yonetim/ice-aktar', '/yonetim/denetim', '/yonetim/ayarlar', '/yonetim/yedekleme',
     ]);
   });
   it('kullanıcı yalnız Parametreler\'i ve Çıkış hakları\'nı görür (salt okunur); ana girişler iki rolde aynı', () => {
     // Çıkış hakları eklendi (2026-12-15): GET iki role açık, kullanıcı salt okunur görür (Parametreler gibi).
-    expect(manageNav(false).map((i) => i.to)).toEqual(['/yonetim/parametreler', '/yonetim/cikis-haklari']);
+    // İzinler eklendi (2026-12-15): GET iki role açık, kullanıcı salt okunur görür.
+    expect(manageNav(false).map((i) => i.to)).toEqual(['/yonetim/parametreler', '/yonetim/cikis-haklari', '/yonetim/izinler']);
     // Hastane özeti eklendi (kullanıcı isteği, 2026-12-09); Bütçe eklendi (2026-12-10, Dağıtım'ın hemen altı); Çıkışlar eklendi
     // (2026-12-14, en sona); mevcut girişlerin sırası ve varlığı aynı.
     expect(MAIN_NAV.map((i) => i.to)).toEqual(['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/butce', '/senaryolar', '/cikislar']);

@@ -70,6 +70,7 @@ const TITLE_KEYS: readonly (readonly [RegExp, TrKey])[] = [
   [/^\/yonetim\/kullanicilar\/?$/, 'nav.kullanicilar'],
   [/^\/yonetim\/parametreler\/?$/, 'nav.parametreler'],
   [/^\/yonetim\/cikis-haklari\/?$/, 'nav.cikisHaklari'],
+  [/^\/yonetim\/izinler\/?$/, 'nav.izinler'],
   [/^\/yonetim\/ice-aktar\/?$/, 'nav.iceAktar'],
   [/^\/yonetim\/denetim\/?$/, 'nav.denetim'],
   [/^\/yonetim\/ayarlar\/?$/, 'nav.ayarlar'],
