@@ -1814,3 +1814,22 @@ planlanan çıkışlar işveren feshi (kıdem + ihbar + izin); brüt ücret, yan
 - Tüm çıkışlar işveren feshi sayılır; istifa, emeklilik gibi nedenler ayrılmaz.
 - Gerçek veritabanında 125 kişinin tamamında giriş tarihi boş; tarih girilene kadar bu kişiler "hesaplanamadı" görünür.
 
+### Dal incelemesi düzeltmeleri (2026-12-15, önce kırmızı test)
+- Net fayda / geri dönüş, hesaplanamayan kişi varken onun tasarrufunu da sayıyordu (fazla iyimser). Artık yalnız hakları
+  hesaplananların tasarrufuyla (`computedAnnual`); tasarruf sütunu herkesi göstermeye devam eder. Test:
+  `entitlements.test` "hesaplanamayan varken net fayda…".
+- Çıkış günü hizmete dahil değildi (yıldönümünden bir gün önce çıkan kişi 0 yıl → kıdemsiz). Karar: tarih son çalışılan gün
+  (SGK çıkış tarihi), hizmete dahil; alan ipucu bunu söyler. Test: `exitPay.test` "çıkış günü … hizmete dahil". Aynı dalda
+  eklenmiş basamak testlerinin giriş tarihleri bir gün kaydırıldı (sınırlar aynı).
+- Parametre ucu hata verince ya da yüklenirken bütün Çıkışlar ekranı hata / iskelet oluyordu (gerileme). Artık yalnız haklar
+  bölümü iskelet ya da "yüklenemedi + Yeniden dene" gösterir; rakamlar, listeler, kartlar eskisi gibi. Test:
+  `exit-pay.spec` "parametre ucu hata verirse…".
+
+### Ertelenen küçük bulgular (inceleme)
+- Ay sonu / 29 Şubat girişleri TBK m.92'ye göre ay sonuna kıstırılmıyor (31.08 → 28.02 = 5 ay sayılır).
+- İhbarda tam 36 ay 8 hafta veriyor; kanun metni "üç yıldan fazla" diyor (≥ ile > ayrımı hukukçuya sorulacak).
+- Aynı yeni yılı iki yönetici aynı anda açarsa kaybedenin taslağı sunucu değerleriyle değişir (mevcut yılda düzenleme korunur).
+- Kadro hastanesi olmayan kişi Toplam satırında, hiçbir hastane satırında değil (mevcut özetle aynı davranış).
+- "Bütün taslaklar" görünümünde brüt ilk taslaktaki kişi kaydından, tasarruf canlı maliyetten.
+- Tavan başlangıç günü istemcide yalnız biçimce denetleniyor; olmayan gün sunucuda reddedilir (genel hata iletisiyle).
+

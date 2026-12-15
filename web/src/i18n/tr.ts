@@ -1845,7 +1845,8 @@ export const tr = {
   // Çıkışlar: yasal haklar ve maliyet–fayda (2026-12-15)
   'exits.pay.title': 'Çıkışta ödenecek yasal haklar ve maliyet–fayda',
   'exits.pay.date': 'Çıkış (fesih) tarihi',
-  'exits.pay.dateHint': 'Hizmet süresi ve kıdem tavanı bu güne göre hesaplanır; varsayılan bugün.',
+  'exits.pay.loadError': 'Yasal haklar yüklenemedi. Çıkış özetinin geri kalanı güncel.',
+  'exits.pay.dateHint': 'Son çalışılan gün (SGK çıkış tarihi); bu gün hizmete dahildir. Kıdem tavanı bu güne göre; varsayılan bugün.',
   'exits.pay.dateInvalid': 'Geçerli bir gün yazın (gg.aa.yyyy); tutarlar son geçerli tarihle gösteriliyor.',
   'exits.pay.unverified': '{year} çıkış hakları parametreleri henüz doğrulanmadı; tutarlar kesin sayılmamalı.',
   'exits.pay.noParams': '{year} için çıkış hakları parametresi tanımlı değil; yasal haklar hesaplanamıyor.',
@@ -1864,7 +1865,7 @@ export const tr = {
   'exits.pay.totalRow': 'Toplam',
   'exits.pay.months': '{n} ay',
   'exits.pay.partial': '{n} kişi hesaplanamadı; ödeme toplamlarına ve net faydaya dahil değil (liste aşağıda).',
-  'exits.pay.note': 'Tutarlar brüttür; planlanan çıkışlar işveren feshi sayılır. İşçiden kıdemde damga vergisi, ihbar ve izin ücretinde gelir ve damga vergisi (izinde ayrıca SGK primi) kesilir. İzin ücretinin işveren SGK payı ve yan haklar (giydirilmiş ücret) dahil değildir. Net fayda = yıllık tasarruf − ödenecek toplam; geri dönüş = ödemenin kaç aylık tasarrufla karşılandığı.',
+  'exits.pay.note': 'Tutarlar brüttür; planlanan çıkışlar işveren feshi sayılır. İşçiden kıdemde damga vergisi, ihbar ve izin ücretinde gelir ve damga vergisi (izinde ayrıca SGK primi) kesilir. İzin ücretinin işveren SGK payı ve yan haklar (giydirilmiş ücret) dahil değildir. Net fayda = hakları hesaplanan kişilerin yıllık tasarrufu − ödenecek toplam; geri dönüş = ödemenin kaç aylık tasarrufla karşılandığı.',
   'exits.pay.rules': 'Uygulanan kurallar ({year})',
   'exits.pay.ruleSeverance': 'Kıdem tazminatı (1475 s. Kanun m.14): en az {min} tam yıl çalışana her tam yıl için {days} günlük brüt ücret, artan süre oranlı; aylık esas ücret tavanı {ceiling}.',
   'exits.pay.ruleNotice': 'İhbar tazminatı (4857 s. İş Kanunu m.17): {list}.',

@@ -14,13 +14,15 @@ export interface PayRow {
   count: number;
   /** Hesaplanamayan kişi sayısı (toplamlara dahil değil). */
   missing: number;
-  /** Yıllık maliyet tasarrufu (12 ay); bilinmiyorsa null. */
+  /** Yıllık maliyet tasarrufu (12 ay), bütün çıkanlar; bilinmiyorsa null. */
   annual: number | null;
+  /** Yalnız hakları hesaplanan kişilerin yıllık tasarrufu; net fayda ve geri dönüş bununla (eksik kişi iki yandan da çıkar). */
+  computedAnnual: number | null;
   severance: number;
   notice: number;
   leave: number;
   total: number;
-  /** İlk yıl net fayda = tasarruf − ödeme; tasarruf bilinmiyorsa null. */
+  /** İlk yıl net fayda = hesaplananların tasarrufu − ödeme; tasarruf bilinmiyorsa null. */
   net: number | null;
   /** Ödemenin kaç aylık tasarrufla karşılandığı; tasarruf yok/bilinmiyorsa null. */
   paybackMonths: number | null;
@@ -48,12 +50,12 @@ function grossAt(p: Person, params: PayrollParams, month: number, raisePct: numb
 }
 
 function emptyRow(count: number, annual: number | null): PayRow {
-  return { count, missing: 0, annual, severance: 0, notice: 0, leave: 0, total: 0, net: null, paybackMonths: null };
+  return { count, missing: 0, annual, computedAnnual: 0, severance: 0, notice: 0, leave: 0, total: 0, net: null, paybackMonths: null };
 }
 
 function finish(r: PayRow): PayRow {
-  r.net = r.annual === null ? null : r.annual - r.total;
-  r.paybackMonths = r.annual !== null && r.annual > 0 ? (r.total * 12) / r.annual : null;
+  r.net = r.computedAnnual === null ? null : r.computedAnnual - r.total;
+  r.paybackMonths = r.computedAnnual !== null && r.computedAnnual > 0 ? (r.total * 12) / r.computedAnnual : null;
   return r;
 }
 
@@ -94,18 +96,19 @@ export function buildExitPay(o: {
     if (!pay.ok) missing.push({ card: c, reason: pay.reason });
   }
 
-  const add = (row: PayRow, pay: PersonPay) => {
+  const add = (row: PayRow, pay: PersonPay, annual: number | null) => {
     if (!pay.ok) { row.missing += 1; return; }
+    row.computedAnnual = row.computedAnnual === null || annual === null ? null : row.computedAnnual + annual;
     row.severance += pay.severance;
     row.notice += pay.notice;
     row.leave += pay.leave;
     row.total += pay.total;
   };
   const total = emptyRow(o.view.count, o.view.annual);
-  for (const c of cards) add(total, byPerson.get(c.person.id)!);
+  for (const c of cards) add(total, byPerson.get(c.person.id)!, c.annual);
   const rows = o.view.byHospital.map((h) => {
     const row = emptyRow(h.count, h.annual);
-    for (const c of cards) if (c.hospital?.id === h.hospital.id) add(row, byPerson.get(c.person.id)!);
+    for (const c of cards) if (c.hospital?.id === h.hospital.id) add(row, byPerson.get(c.person.id)!, c.annual);
     return { hospital: h.hospital, ...finish(row) };
   });
 

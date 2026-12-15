@@ -86,6 +86,16 @@ describe('buildExitPay', () => {
     expect(r.total.paybackMonths).toBeCloseTo((r.total.total * 12) / annual, 10);
   });
 
+  it('hesaplanamayan varken net fayda ve geri dönüş yalnız hesaplananların tasarrufuyla (eksik kişinin tasarrufu sayılmaz)', () => {
+    const v = view(['p4', 'p2']);
+    const r = buildExitPay({ view: v, exitDate: '2099-06-30', payrollRows: payRows, exitRows });
+    const p4card = v.groups.flatMap((g) => g.people).find((c) => c.person.id === 'p4')!;
+    expect(r.total.annual).toBe(v.annual); // tasarruf sütunu herkes
+    expect(r.total.computedAnnual).toBe(p4card.annual);
+    expect(r.total.net).toBe(p4card.annual! - r.total.total);
+    expect(r.total.paybackMonths).toBeCloseTo((r.total.total * 12) / p4card.annual!, 10);
+  });
+
   it('yılın çıkış parametresi yoksa herkes noExitParams; bordro parametresi yoksa noPayrollParams; tarih yoksa noDate', () => {
     const a = buildExitPay({ view: view(['p4']), exitDate: '2100-01-10', payrollRows: payRows, exitRows });
     expect([a.params, a.missing[0]?.reason]).toEqual([null, 'noExitParams']);

@@ -43,8 +43,15 @@ describe('ceilingAt', () => {
 });
 
 describe('exitEntitlements', () => {
+  it('çıkış günü (son çalışılan gün) hizmete dahil: yıldönümünden bir gün önce çıkan 1 tam yıl sayılır', () => {
+    const r = exitEntitlements({ grossMonthly: 3_000_000, startDate: '2029-04-21', exitDate: '2030-04-20' }, P);
+    if (!r.ok) throw new Error('beklenmedik');
+    expect([r.years, r.remDays, r.months, r.severance, r.noticeWeeks, r.leaveDays]).toEqual([1, 0, 12, 3_000_000, 4, 14]);
+    const one = exitEntitlements({ grossMonthly: 3_000_000, startDate: '2030-04-20', exitDate: '2030-04-20' }, P);
+    expect(one).toMatchObject({ ok: true, years: 0, remDays: 1, severance: 0 });
+  });
   it('10 yıl 36 gün, tavan altında: kıdem oranlı, ihbar 8 hafta, izin 20 gün', () => {
-    const r = exitEntitlements({ grossMonthly: 3_000_000, startDate: '2020-03-15', exitDate: '2030-04-20' }, P);
+    const r = exitEntitlements({ grossMonthly: 3_000_000, startDate: '2020-03-15', exitDate: '2030-04-19' }, P);
     expect(r).toEqual({
       ok: true, years: 10, months: 121, remDays: 36, noticeWeeks: 8, leaveDays: 20,
       // 3.000.000 × 30 × (10×365 + 36) / (30×365) = 30.295.890,41 → yarım yukarı
@@ -56,7 +63,7 @@ describe('exitEntitlements', () => {
     });
   });
   it('tavan yalnız kıdemi sınırlar; ihbar ve izin tam brütle', () => {
-    const r = exitEntitlements({ grossMonthly: 9_000_000, startDate: '2028-07-01', exitDate: '2030-07-01' }, P);
+    const r = exitEntitlements({ grossMonthly: 9_000_000, startDate: '2028-07-02', exitDate: '2030-07-01' }, P);
     if (!r.ok) throw new Error('beklenmedik');
     expect(r.ceilingApplied).toBe(true);
     expect(r.severance).toBe(12_000_000); // 2 yıl × 6.000.000
@@ -64,21 +71,22 @@ describe('exitEntitlements', () => {
     expect(r.leave).toBe(Math.round((9_000_000 * 14) / 30));
   });
   it('1 yıldan az: kıdem ve izin yok, ihbar basamağa göre', () => {
-    const r = exitEntitlements({ grossMonthly: 3_000_000, startDate: '2030-01-10', exitDate: '2030-07-09' }, P);
+    const r = exitEntitlements({ grossMonthly: 3_000_000, startDate: '2030-01-10', exitDate: '2030-07-08' }, P);
     if (!r.ok) throw new Error('beklenmedik');
     expect([r.severance, r.leave, r.noticeWeeks]).toEqual([0, 0, 2]); // 5 tam ay
-    const r6 = exitEntitlements({ grossMonthly: 3_000_000, startDate: '2030-01-10', exitDate: '2030-07-10' }, P);
+    const r6 = exitEntitlements({ grossMonthly: 3_000_000, startDate: '2030-01-10', exitDate: '2030-07-09' }, P);
     if (!r6.ok) throw new Error('beklenmedik');
     expect(r6.noticeWeeks).toBe(4);
   });
+  // tarihler çıkış günü dahil sayıma göre (2026-12-15 inceleme düzeltmesi): giriş bir gün sonra, sınırlar aynı
   it('basamak sınırları: 18 ve 36 ay, 6 ve 15 yıl', () => {
     const w = (s: string, e: string) => { const r = exitEntitlements({ grossMonthly: 100, startDate: s, exitDate: e }, P); return r.ok ? [r.noticeWeeks, r.leaveDays] : null; };
-    expect(w('2028-08-01', '2030-01-31')).toEqual([4, 14]); // 17 ay
-    expect(w('2028-07-01', '2030-01-01')).toEqual([6, 14]);
-    expect(w('2027-07-01', '2030-07-01')).toEqual([8, 14]);
-    expect(w('2024-07-01', '2030-06-30')).toEqual([8, 14]);
-    expect(w('2024-07-01', '2030-07-01')).toEqual([8, 20]);
-    expect(w('2015-07-01', '2030-07-01')).toEqual([8, 26]);
+    expect(w('2028-08-02', '2030-01-31')).toEqual([4, 14]); // 17 ay
+    expect(w('2028-07-02', '2030-01-01')).toEqual([6, 14]);
+    expect(w('2027-07-02', '2030-07-01')).toEqual([8, 14]);
+    expect(w('2024-07-02', '2030-06-30')).toEqual([8, 14]);
+    expect(w('2024-07-02', '2030-07-01')).toEqual([8, 20]);
+    expect(w('2015-07-02', '2030-07-01')).toEqual([8, 26]);
   });
   it('izin çarpanı (kullanılmamış yıl sayısı) ondalık olabilir', () => {
     const r = exitEntitlements({ grossMonthly: 3_000_000, startDate: '2020-03-15', exitDate: '2030-04-20' }, { ...P, unusedLeaveYears: 1.5 });

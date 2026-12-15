@@ -134,6 +134,21 @@ test.describe('çıkışta yasal haklar', () => {
     }
   });
 
+  test('parametre ucu hata verirse çıkış özeti (kartlar, listeler) yine görünür; hata yalnız haklar bölümünde', async ({ page }) => {
+    await page.goto('/cikislar');
+    const [a] = await veterans(page);
+    await exitScenario(page, [a.id]);
+    await page.route('**/api/exit-params', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"x"}' }));
+    await page.reload();
+    await expect(page.locator('.exit-card')).toHaveCount(1);
+    await expect(page.locator('.exits-fig').first().locator('dd.num')).toHaveText('1 kişi');
+    await expect(page.getByText('Yasal haklar yüklenemedi.')).toBeVisible();
+    await expect(page.locator('.exit-card__rights, .exit-card__rights-missing')).toHaveCount(0);
+    await page.unroute('**/api/exit-params');
+    await page.getByRole('button', { name: 'Yeniden dene' }).last().click();
+    await expect(page.locator('.exit-card__rights')).toHaveCount(1);
+  });
+
   test.describe('kullanıcı', () => {
     test.use({ role: 'user' });
     test('tabloyu ve kuralları görür; parametre ekranı salt okunur', async ({ page, playwright, authFile }) => {

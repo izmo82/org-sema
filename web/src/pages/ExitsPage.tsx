@@ -63,14 +63,16 @@ function Exits() {
     // details dizisi her çizimde yeni; içerik değişimi detailsKey ile izlenir
   }, [org.data, params.data, detailsKey, selected]);
 
+  // Haklar bölümü kendi yüklenme / hata durumunu taşır: parametre ucu gecikse ya da hata verse de çıkış özetinin geri
+  // kalanı (rakamlar, listeler, kartlar) eskisi gibi görünür (sıfır gerileme; inceleme düzeltmesi 2026-12-15).
   const pay = useMemo(
-    () => (view ? buildExitPay({ view, exitDate, payrollRows: params.data, exitRows: exitParams.data, raisePct: view.selected?.raisePct }) : null),
+    () => (view && exitParams.data ? buildExitPay({ view, exitDate, payrollRows: params.data, exitRows: exitParams.data, raisePct: view.selected?.raisePct }) : null),
     [view, exitDate, params.data, exitParams.data],
   );
 
   const tones = useMemo(() => (org.data ? departmentTones(org.data.departments) : new Map()), [org.data]);
-  const error = list.error ?? org.error ?? detailError ?? exitParams.error;
-  const pending = list.isPending || org.isPending || detailsPending || exitParams.isPending;
+  const error = list.error ?? org.error ?? detailError;
+  const pending = list.isPending || org.isPending || detailsPending;
 
   return (
     <div className="page exits-page">
@@ -86,7 +88,7 @@ function Exits() {
             <Icon name="alert" className="notice__icon" />
             <p>{describeError(error)}</p>
           </div>
-          <button type="button" className="button button--secondary" onClick={() => { void list.refetch(); void org.refetch(); void exitParams.refetch(); }}>{t('action.retry')}</button>
+          <button type="button" className="button button--secondary" onClick={() => { void list.refetch(); void org.refetch(); }}>{t('action.retry')}</button>
         </div>
       ) : pending || !view ? (
         <Skeleton rows={4} />
@@ -152,7 +154,20 @@ function Exits() {
             </div>
           </section>
 
-          {pay && <ExitPaySection pay={pay} exitDate={exitDate} onDate={setExitDate} />}
+          {pay ? (
+            <ExitPaySection pay={pay} exitDate={exitDate} onDate={setExitDate} />
+          ) : exitParams.error ? (
+            <section className="exits-pay" aria-labelledby="exits-pay-title">
+              <h2 className="exits-pay__title" id="exits-pay-title">{t('exits.pay.title')}</h2>
+              <div className="notice notice--danger" role="alert">
+                <Icon name="alert" className="notice__icon" />
+                <p>{t('exits.pay.loadError')}</p>
+              </div>
+              <button type="button" className="button button--secondary" onClick={() => { void exitParams.refetch(); }}>{t('action.retry')}</button>
+            </section>
+          ) : (
+            <Skeleton rows={3} />
+          )}
 
           <div className="exits-filter">
             <label htmlFor="exits-filter" className="exits-filter__label">{t('exits.filter')}</label>

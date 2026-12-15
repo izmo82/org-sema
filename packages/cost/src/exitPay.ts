@@ -136,13 +136,21 @@ function mulDiv(a: number, b: bigint, c: bigint): number {
   return Number((2n * n + c) / (2n * c));
 }
 
+/** Ertesi gün (ISO). Çıkış günü hizmete dahil sayılır: süre ertesi güne kadar ölçülür. */
+function nextDay(iso: string): string | null {
+  const d = dayNumber(iso);
+  return d === null ? null : new Date((d + 1) * 86_400_000).toISOString().slice(0, 10);
+}
+
 export function exitEntitlements(
   input: { grossMonthly: number | null; startDate: string | null; exitDate: string },
   p: ExitParams,
 ): ExitEntitlements {
   if (!input.startDate) return { ok: false, reason: 'noStartDate' };
   if (!input.exitDate.startsWith(`${p.year}-`)) return { ok: false, reason: 'yearMismatch' };
-  const span = serviceSpan(input.startDate, input.exitDate);
+  // Çıkış tarihi son çalışılan gündür (SGK çıkış tarihi) ve hizmete dahildir: giriş 21.04 → çıkış 20.04 = 1 tam yıl.
+  const end = nextDay(input.exitDate);
+  const span = end && serviceSpan(input.startDate, input.exitDate) ? serviceSpan(input.startDate, end) : null;
   if (!span) return { ok: false, reason: 'startAfterExit' };
   const gross = input.grossMonthly;
   if (gross === null || !Number.isSafeInteger(gross) || gross < 0) return { ok: false, reason: 'noGross' };
