@@ -21,6 +21,11 @@ const SKIP = new Set(['sessions', 'oidc_flows', 'schema_migrations']);
 /** Birleştirilen (silinmeyen) tablolar. */
 const UPSERT = new Set(['users', 'org_meta']);
 const APPEND_ONLY = 'audit_log';
+/**
+ * Yedekte yoksa silinmeyen tablolar (2026-12-15): tablodan önceki bir yedek geri yüklenince migration'ın yazdığı ve
+ * yöneticinin doğruladığı çıkış hakları parametreleri kaybolmasın. Yedekte varsa diğer tablolar gibi değiştirilir.
+ */
+const KEEP_IF_ABSENT = new Set(['exit_params']);
 /** Geri yükleme öncesi güncel verinin otomatik yedeği (depoda tek dosya; her geri yüklemede yenilenir). */
 export const PRE_RESTORE_KEY = 'geri-yukleme-oncesi.osyedek';
 
@@ -246,7 +251,7 @@ export async function restoreAll(db: Db, blobs: BlobStore, p: BackupPayload, act
     await c.query('set constraints all deferred');
     const before = (await c.query<{ id: string }>('select id from people where has_photo')).rows.map((r) => r.id);
     const infos = await insertOrder(c, await tables(c));
-    const replaced = infos.filter((t) => !UPSERT.has(t.name) && t.name !== APPEND_ONLY);
+    const replaced = infos.filter((t) => !UPSERT.has(t.name) && t.name !== APPEND_ONLY && !(KEEP_IF_ABSENT.has(t.name) && !p.tables[t.name]));
     for (const t of [...replaced].reverse()) await c.query(`delete from ${q(t.name)}`);
     for (const t of infos) {
       const b = p.tables[t.name];

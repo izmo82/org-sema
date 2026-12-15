@@ -1,6 +1,6 @@
 // Sentetik örnek veri: pnpm db:seed [--small]. Gerçek kişi içermez; deterministiktir (sabit tohum).
-import type { PayType, PayrollParams } from '@os/cost';
-import { payrollParamsSchema } from '@os/cost';
+import type { ExitParams, PayType, PayrollParams } from '@os/cost';
+import { exitParamsSchema, payrollParamsSchema } from '@os/cost';
 import type { Department, EffortShare, Hospital, OrgState, Person, Unit } from '@os/domain';
 import { scaleEffortForRd, validateState } from '@os/domain';
 import { loadConfig, type Config } from './config.ts';
@@ -51,6 +51,34 @@ export const SEED_PARAMS_2026: PayrollParams = {
 
 /** Eski ad (Task 5 yer tutucusu); testler ve çağıranlar için aynı değer. */
 export const PLACEHOLDER_PARAMS_2026: PayrollParams = SEED_PARAMS_2026;
+
+/**
+ * 2026 çıkış hakları parametreleri (2026-12-15; docs/superpowers/specs/2026-12-15-cikis-haklari-design.md). Migration
+ * 018 aynı değeri yazar (db testi eşitliği denetler). `verified` false: yönetici "Çıkış hakları" ekranında kaynaklarla
+ * karşılaştırıp onaylar; o zamana dek Çıkışlar ekranı uyarı gösterir.
+ * - Kıdem: 1475 s. Kanun m.14 (yürürlükte): her tam yıl 30 günlük brüt, en az 1 yıl; tavan 01.01–30.06.2026
+ *   64.948,77 ₺, 01.07–31.12.2026 73.729,87 ₺ (Hazine ve Maliye Bakanlığı genelgesi; ikincil kaynaklardan).
+ * - İhbar: 4857 s. İK m.17: 6 aydan az 2 hafta, 6 ay–1,5 yıl 4, 1,5–3 yıl 6, 3 yıldan fazla 8 hafta.
+ * - Yıllık izin: 4857 s. İK m.53: 1–5 yıl (5 dahil) 14, 5–15 yıl 20, 15 yıl ve üstü 26 gün; m.59 izin ücreti.
+ */
+export const SEED_EXIT_PARAMS_2026: ExitParams = {
+  year: 2026,
+  severanceDaysPerYear: 30,
+  severanceMinYears: 1,
+  severanceCeilings: [{ from: '2026-01-01', amount: 6_494_877 }, { from: '2026-07-01', amount: 7_372_987 }],
+  noticeTiers: [{ minMonths: 0, weeks: 2 }, { minMonths: 6, weeks: 4 }, { minMonths: 18, weeks: 6 }, { minMonths: 36, weeks: 8 }],
+  leaveTiers: [{ minYears: 1, days: 14 }, { minYears: 6, days: 20 }, { minYears: 15, days: 26 }],
+  unusedLeaveYears: 1,
+  verified: false,
+  sourceNote: [
+    'Kaynaklardan derlendi (erişim 2026-12-15); resmî metinle karşılaştırılınca "Doğrulandı" açılır.',
+    'Kıdem tazminatı 1475 s. Kanun m.14: https://www.mevzuat.gov.tr/mevzuatmetin/1.5.1475.pdf',
+    'Kıdem tavanı 01.07–31.12.2026 73.729,87 ₺ (önceki dönem 64.948,77 ₺); Hazine ve Maliye Bakanlığı genelgesi, ikincil kaynak: https://www.serafettinkaya.av.tr/kidem-tazminati-tavani-temmuz-2026/ · https://www.uzmanhukukdanismanlik.com/kidem-tazminati-tavani/',
+    'İhbar süreleri 4857 s. İş Kanunu m.17, yıllık izin süreleri m.53, izin ücreti m.59: https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4857.pdf',
+    'ÇSGB İş Kanunu sıkça sorulan sorular: https://www.csgb.gov.tr/sikca-sorulan-sorular/calisma-genel-mudurlugu/%C4%B1s-kanunu/',
+    'Varsayım: kullanılmamış izin = son hizmet yılının hakkının tamamı (çarpan 1); yaş kuralı (18 altı / 50 üstü en az 20 gün) uygulanmaz.',
+  ].join('\n'),
+};
 
 // ---- Deterministik üreteç (mulberry32) ----
 type Rand = () => number;
@@ -384,6 +412,7 @@ export async function seed(db: Db, o: { size: 'large' | 'small'; payKey?: Buffer
   const key = o.payKey ?? loadConfig().payEncKey;
   const { state, leftAt } = generate(o.size); // doğrulanmadan hiçbir şey yazılmaz
   const params = payrollParamsSchema.parse(SEED_PARAMS_2026);
+  const exitParams = exitParamsSchema.parse(SEED_EXIT_PARAMS_2026);
 
   await withTx(db, async (c) => {
     // Örgüt verisi (ve ona bağlı senaryo/önizlemeler) silinir; users/sessions/audit_log'a dokunulmaz.
@@ -426,6 +455,10 @@ export async function seed(db: Db, o: { size: 'large' | 'small'; payKey?: Buffer
       `insert into payroll_params(year, params) values ($1, $2)
        on conflict (year) do update set params = excluded.params, updated_at = now() where payroll_params.updated_by is null`,
       [params.year, JSON.stringify(params)]);
+    await c.query(
+      `insert into exit_params(year, params) values ($1, $2)
+       on conflict (year) do update set params = excluded.params, updated_at = now() where exit_params.updated_by is null`,
+      [exitParams.year, JSON.stringify(exitParams)]);
   });
 }
 
