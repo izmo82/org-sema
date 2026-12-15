@@ -119,8 +119,10 @@ export type ExitEntitlements =
       months: number;
       remDays: number;
       noticeWeeks: number;
-      /** Ücreti ödenecek kullanılmamış izin günü (çarpanla; ondalık olabilir). */
+      /** Ücreti ödenecek kullanılmamış izin günü (çarpanla ya da girilen; ondalık olabilir). */
       leaveDays: number;
+      /** İzin günü yönetimde girilen kalan günden mi, parametre varsayımından mı. */
+      leaveSource: 'entered' | 'assumed';
       severance: number;
       notice: number;
       leave: number;
@@ -142,8 +144,21 @@ function nextDay(iso: string): string | null {
   return d === null ? null : new Date((d + 1) * 86_400_000).toISOString().slice(0, 10);
 }
 
+/**
+ * `from` (hariç) ile `to` (dahil) arasında işe giriş yıldönümü var mı. Yıldönümü `serviceSpan` kuralıyla: 29 Şubat
+ * girişin artık olmayan yıldaki yıldönümü 1 Mart. Geçersiz tarih ya da `to` < `from`: false.
+ */
+export function anniversaryBetween(start: string, from: string, to: string): boolean {
+  const f = dayNumber(from);
+  const t = dayNumber(to);
+  if (dayNumber(start) === null || f === null || t === null || t < f) return false;
+  const yearsAt = (d: string) => serviceSpan(start, d)?.years ?? -1;
+  return yearsAt(to) > yearsAt(from);
+}
+
 export function exitEntitlements(
-  input: { grossMonthly: number | null; startDate: string | null; exitDate: string },
+  /** unusedLeaveDays: yönetimde girilen kalan izin günü (verilirse varsayımın yerine; olduğu gibi kullanılır). */
+  input: { grossMonthly: number | null; startDate: string | null; exitDate: string; unusedLeaveDays?: number | null },
   p: ExitParams,
 ): ExitEntitlements {
   if (!input.startDate) return { ok: false, reason: 'noStartDate' };
@@ -167,11 +182,22 @@ export function exitEntitlements(
   for (const tier of p.noticeTiers) if (span.months >= tier.minMonths) noticeWeeks = tier.weeks;
   const notice = mulDiv(gross, BigInt(noticeWeeks * 7), 30n);
 
-  let tierDays = 0;
-  for (const tier of p.leaveTiers) if (span.years >= tier.minYears) tierDays = tier.days;
-  const micro = Math.round(p.unusedLeaveYears * RATE_SCALE);
-  const leave = mulDiv(gross, BigInt(tierDays) * BigInt(micro), 30n * BigInt(RATE_SCALE));
-  const leaveDays = (tierDays * micro) / RATE_SCALE;
+  let leave: number;
+  let leaveDays: number;
+  const entered = input.unusedLeaveDays;
+  const leaveSource = typeof entered === 'number' && Number.isFinite(entered) && entered >= 0 ? 'entered' : 'assumed';
+  if (leaveSource === 'entered') {
+    // Yarım gün adımlı: brüt × (2 × gün) / 60 (tam aritmetik, yarım yukarı).
+    const halves = Math.round((entered as number) * 2);
+    leave = mulDiv(gross, BigInt(halves), 60n);
+    leaveDays = halves / 2;
+  } else {
+    let tierDays = 0;
+    for (const tier of p.leaveTiers) if (span.years >= tier.minYears) tierDays = tier.days;
+    const micro = Math.round(p.unusedLeaveYears * RATE_SCALE);
+    leave = mulDiv(gross, BigInt(tierDays) * BigInt(micro), 30n * BigInt(RATE_SCALE));
+    leaveDays = (tierDays * micro) / RATE_SCALE;
+  }
 
   return {
     ok: true,
@@ -180,6 +206,7 @@ export function exitEntitlements(
     remDays: span.remDays,
     noticeWeeks,
     leaveDays,
+    leaveSource,
     severance,
     notice,
     leave,

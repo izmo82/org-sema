@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ceilingAt, exitEntitlements, exitParamsSchema, serviceSpan, type ExitParams } from './exitPay.ts';
+import { anniversaryBetween, ceilingAt, exitEntitlements, exitParamsSchema, serviceSpan, type ExitParams } from './exitPay.ts';
 
 // Sentetik parametre (CLAUDE.md: testler gerçek değer kullanmaz); kurallar 1475 m.14, 4857 m.17/53 biçiminde.
 const P: ExitParams = {
@@ -53,7 +53,7 @@ describe('exitEntitlements', () => {
   it('10 yıl 36 gün, tavan altında: kıdem oranlı, ihbar 8 hafta, izin 20 gün', () => {
     const r = exitEntitlements({ grossMonthly: 3_000_000, startDate: '2020-03-15', exitDate: '2030-04-19' }, P);
     expect(r).toEqual({
-      ok: true, years: 10, months: 121, remDays: 36, noticeWeeks: 8, leaveDays: 20,
+      ok: true, years: 10, months: 121, remDays: 36, noticeWeeks: 8, leaveDays: 20, leaveSource: 'assumed',
       // 3.000.000 × 30 × (10×365 + 36) / (30×365) = 30.295.890,41 → yarım yukarı
       severance: Math.round((3_000_000 * (10 * 365 + 36)) / 365),
       notice: Math.round((3_000_000 * 56) / 30),
@@ -113,5 +113,45 @@ describe('exitParamsSchema', () => {
     expect(exitParamsSchema.safeParse({ ...P, severanceCeilings: [{ from: '2030-07-01', amount: 2 }, { from: '2030-01-01', amount: 1 }] }).success).toBe(false);
     expect(exitParamsSchema.safeParse({ ...P, unusedLeaveYears: -1 }).success).toBe(false);
     expect(exitParamsSchema.safeParse({ ...P, severanceCeilings: [{ from: '2030-02-30', amount: 1 }] }).success).toBe(false);
+  });
+});
+
+describe('girilen kalan izin günü (2026-12-15, Yönetim > İzinler)', () => {
+  const base = { grossMonthly: 3_000_000, startDate: '2024-01-01', exitDate: '2030-06-30' };
+  it('girilen kalan gün varsayımın yerini alır', () => {
+    const e = exitEntitlements({ ...base, unusedLeaveDays: 5 }, P);
+    expect(e.ok && [e.leave, e.leaveDays, e.leaveSource]).toEqual([500_000, 5, 'entered']);
+    const a = exitEntitlements(base, P);
+    expect(a.ok && [a.leave, a.leaveDays, a.leaveSource]).toEqual([2_000_000, 20, 'assumed']);
+    const n = exitEntitlements({ ...base, unusedLeaveDays: null }, P);
+    expect(n.ok && n.leaveSource).toBe('assumed');
+  });
+  it('yarım gün ve sıfır gün', () => {
+    const h = exitEntitlements({ ...base, unusedLeaveDays: 2.5 }, P);
+    expect(h.ok && h.leave).toBe(250_000);
+    const z = exitEntitlements({ ...base, unusedLeaveDays: 0 }, P);
+    expect(z.ok && [z.leave, z.leaveSource]).toEqual([0, 'entered']);
+  });
+  it('kıdem ve ihbar girilen günden etkilenmez', () => {
+    const e = exitEntitlements({ ...base, unusedLeaveDays: 5 }, P);
+    const a = exitEntitlements(base, P);
+    expect(e.ok && a.ok && [e.severance, e.notice]).toEqual(a.ok ? [a.severance, a.notice] : null);
+  });
+});
+
+describe('anniversaryBetween', () => {
+  it('başlangıç hariç, bitiş dahil aralıkta yıldönümü', () => {
+    expect(anniversaryBetween('2020-02-10', '2026-12-15', '2027-02-09')).toBe(false);
+    expect(anniversaryBetween('2020-02-10', '2026-12-15', '2027-02-10')).toBe(true);
+    expect(anniversaryBetween('2020-02-10', '2026-12-15', '2026-12-15')).toBe(false);
+    expect(anniversaryBetween('2020-02-10', '2027-02-10', '2027-03-01')).toBe(false);
+  });
+  it('29 Şubat girişte artık olmayan yılda yıldönümü 1 Mart', () => {
+    expect(anniversaryBetween('2020-02-29', '2026-12-15', '2027-02-28')).toBe(false);
+    expect(anniversaryBetween('2020-02-29', '2026-12-15', '2027-03-01')).toBe(true);
+  });
+  it('bitiş başlangıçtan önce ya da geçersiz tarih: false', () => {
+    expect(anniversaryBetween('2020-02-10', '2027-03-01', '2027-02-01')).toBe(false);
+    expect(anniversaryBetween('2020-02-10', '2026-13-01', '2027-03-01')).toBe(false);
   });
 });
