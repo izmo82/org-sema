@@ -36,6 +36,8 @@ const TABLE: [Method, string, Role][] = [
   // 2026-12-15: çıkış hakları parametreleri (eklendi; mevcut satırlar değişmedi)
   ['GET', '/api/exit-params', 'user'],
   ['PUT', '/api/exit-params/:year', 'admin'],
+  ['GET', '/api/leave-balances', 'user'],
+  ['PUT', '/api/people-leave', 'admin'],
   ['GET', '/api/scenarios', 'user'],
   ['POST', '/api/scenarios', 'admin'],
   ['GET', '/api/scenarios/:id', 'user'],

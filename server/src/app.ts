@@ -15,6 +15,7 @@ import { budgetRoutes } from './routes/budget.ts';
 import { excelRoutes } from './routes/excel.ts';
 import { orgRoutes } from './routes/org.ts';
 import { exitParamsRoutes } from './routes/exitParams.ts';
+import { leaveRoutes } from './routes/leave.ts';
 import { paramsRoutes } from './routes/params.ts';
 import { peopleRoutes } from './routes/people.ts';
 import { scenarioRoutes } from './routes/scenarios.ts';
@@ -78,6 +79,7 @@ export async function buildApp(
   await scenarioRoutes(app, ctx);
   await paramsRoutes(app, ctx);
   await exitParamsRoutes(app, ctx);
+  await leaveRoutes(app, ctx);
   await userRoutes(app, ctx);
   await auditRoutes(app, ctx);
   await excelRoutes(app, ctx);
