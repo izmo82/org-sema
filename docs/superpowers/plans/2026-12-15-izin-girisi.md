@@ -30,7 +30,7 @@ işe giriş tarihi mevcut `people.start_date` alanına canlı yazma kuralıyla y
 2. Kalan gün hücresi boşaltılır → kayıt silinir, kişi varsayıma döner; kaydı olmayan kişide boş hücre değişiklik sayılmaz
    (Task 3 testi).
 3. Türkçe ondalık girişi: "12,5" → 12.5 kabul; "12,3" ve "-1" ve "366" → satır hatası, Kaydet yazmaz (Task 3 testi).
-4. Departmana sınırlı yönetici kapsam dışı kişi gönderir → bütün istek 404, hiçbir şey yazılmaz (Task 2 testi).
+4. İstekte ayrılmış ya da bilinmeyen bir kişi var → bütün istek 404, diğer satırlar da yazılmaz (Task 2 testi).
 5. Kalan gün girilmiş ama işe giriş tarihi yok → Çıkışlar'da kişi yine "hesaplanamadı" (`noStartDate`) (Task 5 testi).
 
 ## Rulings
@@ -56,7 +56,7 @@ işe giriş tarihi mevcut `people.start_date` alanına canlı yazma kuralıyla y
 - [ ] **Step 1: Failing tests** — `exitPay.test.ts`'e:
   - `'girilen kalan gün varsayımın yerini alır'`: brüt 3_000_000, giriş 2020-01-01, çıkış 2026-06-30, `unusedLeaveDays: 5`
     → `leave === 500_000`, `leaveDays === 5`, `leaveSource === 'entered'`; aynı girdi `unusedLeaveDays` olmadan →
-    `leaveSource === 'assumed'` ve eski değer (bu test dosyasındaki mevcut beklentiyle aynı).
+    `leaveSource === 'assumed'`, `leave === 2_000_000` (6 tam yıl → 20 gün × çarpan 1; eski hesap).
   - `'yarım gün ve sıfır gün'`: `unusedLeaveDays: 2.5` → `leave === 250_000`; `0` → `leave === 0`, `leaveSource === 'entered'`.
   - `'anniversaryBetween'`: (`2020-02-10`, `2026-12-15`, `2027-02-09`) → false; (…, `2027-02-10`) → true;
     (`2020-02-29`, `2026-12-15`, `2027-02-28`) → true; `from === to` → false.
@@ -81,7 +81,8 @@ işe giriş tarihi mevcut `people.start_date` alanına canlı yazma kuralıyla y
     `{ rows: { personId: uuid, startDate?: { value: string|null, expected: string|null }, leave?: { value: { days, asOf } | null, expectedUpdatedAt: string|null } }[] }`
     (1–1000 satır, kişi tekil, her satırda en az biri) → `{ version: number, leave: LeaveBalance[] }` (yanıttaki
     `leave`, isteğin dokunduğu kişilerin güncel kayıtları).
-  - Hatalar: 404 `notFound` (kişi yok, ayrılmış ya da kapsam dışı), 409 `stale`, 400 Zod.
+  - Hatalar: 404 `notFound` (kişi yok ya da ayrılmış), 409 `stale`, 400 Zod. Yönetici her zaman bütün departmanları
+    görür (`auth/session.ts`: admin → `ALL`); spec'teki yazma kapsamı kuralı bu yüzden boşa düşer, yalnız GET süzülür.
 - Repo: `listLeaveBalances(q)`, `lockLeaveBalances(q, ids)` (`for update`), `upsertLeaveBalance(q, personId, v, actorId)`,
   `deleteLeaveBalance(q, personId)`; `days` pg `numeric` metnini `Number`'a çevirir.
 
@@ -96,9 +97,10 @@ işe giriş tarihi mevcut `people.start_date` alanına canlı yazma kuralıyla y
   - `'beklenen değer tutmazsa 409 stale ve hiçbir şey yazılmaz'`: iki satırlık istekte ikinci satırın `expectedUpdatedAt`'i
     eski → 409; birinci satırın değişikliği de yok. Aynısı `startDate.expected` için.
   - `'expectedUpdatedAt null iken kayıt varsa 409'`.
-  - `'0,5 katı olmayan, 365 üstü, negatif gün 400'`; `'ayrılmış kişi 404'`.
-  - `'departmana sınırlı yönetici kapsam dışı kişide 404, hiçbir şey yazılmaz'` (`loginAs('admin', { departmentIds: [...] })`,
-    `tests/department-scope-api.test.ts` kalıbı); aynı kullanıcının GET'i yalnız kendi kişileri.
+  - `'0,5 katı olmayan, 365 üstü, negatif gün 400'`.
+  - `'ayrılmış ya da bilinmeyen kişi içeren istek 404, diğer satır da yazılmaz'`.
+  - `'departmana sınırlı kullanıcının GET'i yalnız kendi departmanının kişileri'` (kapsam yönetici ucuyla atanır,
+    `tests/department-scope-api.test.ts`'teki `setDeps` kalıbı).
   - `'eski yedek (tabloyu içermeyen) geri yüklenince leave_balances silinmez'` (exit-params testindeki yedek kalıbı).
 - [ ] **Step 2:** Run `…vitest run tests/leave-api.test.ts` → FAIL (404 uç yok).
 - [ ] **Step 3:** Göç: tablo spec'teki gibi (`person_id` pk → `people(id) on delete cascade`, `days numeric(5,1)` check
@@ -131,7 +133,7 @@ işe giriş tarihi mevcut `people.start_date` alanına canlı yazma kuralıyla y
   `'toRequest expected değerleri okunan değerden alır'`; `'yalnız eksikler: giriş tarihi ya da kalan gün eksik'`;
   `'arama Türkçe harfleri eşler (İ/i, Ş/ş)'`; `'counts iki eksik sayısını ayrı verir'`.
 - [ ] **Step 2:** Run `…vitest run web/src/admin/leaveForm.test.ts` → FAIL.
-- [ ] **Step 3:** Uygula (tarih ayrıştırma `DayInput`'un kullandığı mevcut yardımcıyla).
+- [ ] **Step 3:** Uygula (gg.aa.yyyy ayrıştırma `web/src/format.ts` `parseDayTR` ile).
 - [ ] **Step 4:** Aynı komut → PASS.
 - [ ] **Step 5:** Commit `feat: izin giriş ekranı modeli`.
 
