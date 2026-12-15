@@ -1833,3 +1833,44 @@ planlanan çıkışlar işveren feshi (kıdem + ihbar + izin); brüt ücret, yan
 - "Bütün taslaklar" görünümünde brüt ilk taslaktaki kişi kaydından, tasarruf canlı maliyetten.
 - Tavan başlangıç günü istemcide yalnız biçimce denetleniyor; olmayan gün sunucuda reddedilir (genel hata iletisiyle).
 
+## İzinler ve işe giriş tarihleri (2026-12-15)
+
+Spec: `docs/superpowers/specs/2026-12-15-izin-girisi-design.md`; plan: `docs/superpowers/plans/2026-12-15-izin-girisi.md`.
+
+- Yeni ekran Yönetim > İzinler (`/yonetim/izinler`, iki rol; kullanıcı salt okunur). Listeden kişiler seçilip toplu ya da
+  satır satır işe giriş tarihi ve kalan izin günü (itibarıyla tarihiyle) girilir; tek "Kaydet" yalnız değişen hücreleri
+  `PUT /api/people-leave` ile yazar. `GET /api/leave-balances` departman yetkisine göre süzer.
+- **Göç 019 (`leave_balances`) canlı kurulumda çalıştırılmalı.** Tabloda kişiye yabancı anahtar yok (bilerek): eski bir yedek
+  geri yüklenince ya da tohum yeniden kurulunca kişi silinip yeniden eklendiğinde girilen günler silinmesin; okuma kişilerle
+  birleştirilir. Yedekte tablo yoksa geri yükleme tabloyu korur (`KEEP_IF_ABSENT`).
+- Eşzamanlılık satır başına: her satır okunan işe giriş tarihini ve kalan gün kaydının `updated_at` değerini geri gönderir;
+  biri değişmişse 409 `stale`, hiçbir şey yazılmaz, ekranda taslak kalır. (Örgüt sürümüyle değil: ilgisiz canlı yazmalar da
+  sürümü artırdığı için yanlış ret olurdu.)
+- Çıkışlar: kalan günü girilmiş kişide izin ücreti girilen günle (gün × brüt / 30, yarım gün adımlı); girilmeyen kişide eski
+  varsayım (son yılın hakkı × çarpan). Girildiği tarihten çıkış gününe kadar yıldönümü geçerse gün olduğu gibi kullanılır
+  (kullanıcı kararı), kartta uyarı ve özette not çıkar. 29 Şubat girişlerinde yıldönümü 1 Mart (mevcut hizmet süresi kuralı).
+- Denetim kaydında yeni işlem "Kalan izin günü güncellendi" (gün ve tarih; silmede "Kalan gün kaldırıldı"); işe giriş tarihi
+  değişikliği mevcut "Kişi bilgisi düzeltildi" kaydıyla.
+
+### İşlev envanteri (önce → sonra)
+- Yönetim rayı, yönetici: Kullanıcılar, Parametreler, Çıkış hakları, İçe aktar, Denetim, Ayarlar, Yedekleme → aynıları,
+  aynı sırada; Çıkış hakları'nın altına İzinler eklendi.
+- Yönetim rayı, kullanıcı: Parametreler, Çıkış hakları → aynıları + İzinler.
+- Çıkışlar ekranı: tarih alanı, parametre uyarıları ve bağlantı, hastane tablosu ve Toplam, not, uygulanan kurallar,
+  hesaplanamayanlar listesi, kişi kartlarında kıdem / ihbar / izin / toplam, parametre ucu hatasında "yüklenemedi + Yeniden
+  dene" → hepsi duruyor. Değişen: izin satırının etiketi "İzin (d gün)" → "İzin (d gün, varsayım)" ya da "(…, girilen)";
+  eklenen: kural satırı, yıldönümü uyarısı ve notu, kalan izin ucu hatasında aynı "yüklenemedi" yolu.
+- Çıkış hakları ekranı, Denetim ekranı (süzgeçler, liste), kişi düzenleme penceresindeki işe giriş tarihi: değişmedi
+  (Denetim'in işlem süzgecine yeni kod eklendi).
+
+### Dalda değişen eski testler (neden)
+- `packages/cost/src/exitPay.test.ts` '10 yıl 36 gün…': beklenen nesneye `leaveSource: 'assumed'` eklendi (sonuca yeni alan).
+- `web/src/components/nav.test.ts`: iki rolün yönetim listesine `/yonetim/izinler` (yeni ekran; diğerlerinin sırası aynı).
+- `tests/authz.test.ts`: rota tablosuna iki yeni uç. `e2e/title.spec.ts`, `e2e/a11y.spec.ts`: sayfa listelerine
+  `/yonetim/izinler`. `e2e/playwright.config.ts`: CORE'a `leave.spec.ts`. `e2e/exit-pay.spec.ts`: iki yeni test (eskiler
+  değişmedi). `server/src/seed.ts`: boşaltılan tablolara `leave_balances`.
+
+### Bilinen sınırlar
+- Kalan gün girildikten sonraki yıldönümünde yeni hak eklenmez; uyarı gösterilir, yönetici günü güncellemeli.
+- Kişi işten ayrıldığında kalan gün kaydı silinmez (geri dönerse görünür); İzinler ekranı yalnız etkin kişileri listeler.
+

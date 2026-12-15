@@ -931,3 +931,16 @@ izin (gün) / kalın "Toplam ödeme" satırları; hesaplanamıyorsa tek satır n
 Yönetim > "Çıkış hakları" (`/yonetim/cikis-haklari`, rayda Parametreler'in altı, terazi simgesi): Parametreler ekranıyla
 aynı yıl çubuğu, yeni yıl penceresi ve alan dili; bölümler kıdem (gün, en az yıl, tavan dönemleri tablosu), ihbar
 basamakları, izin basamakları ve kullanılmamış izin varsayımı, doğrulama anahtarı ve kaynak notu. Kullanıcı rolü salt okur.
+
+Yönetim > "İzinler" (`/yonetim/izinler`, rayda Çıkış hakları'nın altı, takvim simgesi; iki rol): başlık "İzinler ve işe
+giriş tarihleri", kısa açıklama. Üstte arama (ad, soyad, sicil), departman seçimi, "Yalnız eksikler" kutusu ve sayaç satırı
+("N kişi gösteriliyor · giriş tarihi eksik S · kalan gün girilmemiş L"). Satır seçilince tablonun üstünde gömük zeminli toplu
+araç çubuğu: "Seçili N kişi", işe giriş tarihi + "Giriş tarihini uygula", kalan gün + itibarıyla tarihi + "Kalan günü uygula",
+"Seçimi kaldır". Tablo: seçim kutusu, ad soyad, sicil, departman / birim, kadro hastanesi, işe giriş tarihi, kalan izin günü
+(sağa yaslı), itibarıyla. Hücreler düz metin alanı (gg.aa.yyyy; gün virgül ya da noktayla yarım adımlı); değişen hücrede
+bordo sol kenar. Hata alanın altında, aria-describedby ile. Altta Parametreler'deki ayak: ipucu, "Vazgeç", "Kaydet (N
+değişiklik)". 409'da sarı uyarı ve "Güncel değerleri yükle"; taslak durur. Kaydedilmemiş değişiklikle ekrandan çıkış onay
+penceresi açar. Kullanıcı rolü gri "Salt okunur" notu ve alansız tablo görür.
+
+Çıkışlar kartında izin satırı "İzin (d gün, girilen)" ya da "İzin (d gün, varsayım)"; girildiği tarihten sonra işe giriş
+yıldönümü varsa toplamın altında küçük gri uyarı, özette gri bilgi notu; "Uygulanan kurallar"a girilen gün satırı.
