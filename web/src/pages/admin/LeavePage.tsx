@@ -4,7 +4,7 @@
 // Mantık admin/leaveForm.ts'te (testli). URL'ye ve tarayıcı deposuna değer yazılmaz.
 import type { Id, OrgState } from '@os/domain';
 import { useQueryClient } from '@tanstack/react-query';
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   applyBulk, buildRows, cellText, counts, daysText, dirtyCount, filterRows, toRequest, validate,
   type Draft, type DraftCell, type LeaveBalance, type LeaveFilter, type LeaveRowView,
@@ -37,7 +37,7 @@ export function LeavePage() {
       </header>
       <p className="page-lead admin-lead">{t('izin.lead')}</p>
       {!isAdmin && <div className="notice notice--neutral params-note" role="note"><Icon name="info" className="notice__icon" /><p>{t('izin.readOnly')}</p></div>}
-      {error ? (
+      {error && !(org.data && bal.data) ? (
         <div className="admin-state">
           <div className="notice notice--danger" role="alert"><Icon name="alert" className="notice__icon" /><p>{describeError(error)}</p></div>
           <button type="button" className="button button--secondary" onClick={() => { void org.refetch(); void bal.refetch(); }}>{t('action.retry')}</button>
@@ -45,7 +45,19 @@ export function LeavePage() {
       ) : !org.data || !bal.data ? (
         <Skeleton rows={8} />
       ) : (
-        <LeaveEditor org={org.data} balances={bal.data} editable={isAdmin} />
+        <>
+          {/* Yeniden okuma hata verirse düzenleyici ve taslak yerinde kalır (inceleme düzeltmesi 2026-12-15). */}
+          {error && (
+            <div className="notice notice--warning params-note" role="alert">
+              <Icon name="alert" className="notice__icon" />
+              <div>
+                <p>{t('izin.refetchError')}</p>
+                <button type="button" className="button button--secondary button--sm params-note__action" onClick={() => { void org.refetch(); void bal.refetch(); }}>{t('action.retry')}</button>
+              </div>
+            </div>
+          )}
+          <LeaveEditor org={org.data} balances={bal.data} editable={isAdmin} />
+        </>
       )}
     </div>
   );
@@ -55,7 +67,11 @@ function LeaveEditor({ org, balances, editable }: { org: OrgState; balances: rea
   const uid = useId();
   const qc = useQueryClient();
   const toast = useToast();
-  const rows = useMemo(() => buildRows(org, balances), [org, balances]);
+  const live = useMemo(() => buildRows(org, balances), [org, balances]);
+  // Düzenleme sürerken tablo, düzenlemeye başlanan andaki okunan hâlle sabit kalır: arka planda yeniden okuma (bağlantı
+  // geri gelince) araya giren yöneticinin değişikliğini "beklenen" değer yapıp sessizce ezdirmesin; kayıt 409 alır.
+  const [frozen, setFrozen] = useState<readonly LeaveRowView[] | null>(null);
+  const rows = frozen ?? live;
   const [filter, setFilter] = useState<LeaveFilter>(EMPTY_FILTER);
   const shown = useMemo(() => filterRows(rows, filter), [rows, filter]);
   const c = useMemo(() => counts(rows), [rows]);
@@ -68,6 +84,12 @@ function LeaveEditor({ org, balances, editable }: { org: OrgState; balances: rea
   const [saveErr, setSaveErr] = useState<string | null>(null);
   const [leave, setLeave] = useState<{ go: () => void } | null>(null);
   const [leaving, setLeaving] = useState(false);
+  const [focusId, setFocusId] = useState<string | null>(null);
+  useEffect(() => {
+    if (!focusId) return;
+    document.getElementById(focusId)?.focus();
+    setFocusId(null);
+  }, [focusId, shown]);
 
   const dirty = dirtyCount(rows, draft);
   const errors = useMemo(() => (tried ? validate(rows, draft) : new Map()), [tried, rows, draft]);
@@ -78,7 +100,14 @@ function LeaveEditor({ org, balances, editable }: { org: OrgState; balances: rea
   const depName = new Map(deps.map((d) => [d.id, d.name]));
   const hospName = new Map(org.hospitals.map((h) => [h.id, h.name]));
 
-  const setCell = (id: Id, k: keyof DraftCell, v: string) => setDraft((d) => applyBulk(d, [id], { [k]: v }));
+  const edit = (fn: (d: Draft) => Draft) => {
+    if (!frozen) setFrozen(live);
+    setDraft(fn);
+  };
+  const clearDraft = () => { setDraft(new Map()); setFrozen(null); };
+  const setCell = (id: Id, k: keyof DraftCell, v: string) => edit((d) => applyBulk(d, [id], { [k]: v }));
+  const shownIds = new Set(shown.map((r) => r.person.id));
+  const hiddenSelected = [...selected].filter((id) => !shownIds.has(id)).length;
   const toggle = (id: Id, on: boolean) => setSelected((s) => { const n = new Set(s); if (on) n.add(id); else n.delete(id); return n; });
   const allShown = shown.length > 0 && shown.every((r) => selected.has(r.person.id));
   const toggleAll = (on: boolean) => setSelected((s) => {
@@ -88,7 +117,7 @@ function LeaveEditor({ org, balances, editable }: { org: OrgState; balances: rea
   });
 
   const reload = async () => {
-    setDraft(new Map());
+    clearDraft();
     setConflict(false);
     setTried(false);
     setSaveErr(null);
@@ -101,14 +130,17 @@ function LeaveEditor({ org, balances, editable }: { org: OrgState; balances: rea
     const errs = validate(rows, draft);
     if (errs.size) {
       const [id, e] = [...errs][0]!;
-      document.getElementById(`${uid}-${id}-${Object.keys(e)[0]}`)?.focus();
+      // Hatalı satır süzgeçte gizliyse süzgeç açılır; odak çizimden sonra alana gider.
+      if (!shownIds.has(id)) setFilter(EMPTY_FILTER);
+      setFocusId(`${uid}-${id}-${Object.keys(e)[0]}`);
       return;
     }
     const req = toRequest(rows, draft, istanbulDay());
-    if (req.length === 0) { setDraft(new Map()); setTried(false); return; }
+    if (req.length === 0) { clearDraft(); setTried(false); return; }
     setBusy(true);
     try {
       await api.send('PUT', '/api/people-leave', { rows: req });
+      setSelected(new Set());
       await reload();
       toast.show(t('izin.saved'), 'success');
     } catch (e) {
@@ -160,12 +192,15 @@ function LeaveEditor({ org, balances, editable }: { org: OrgState; balances: rea
 
       {editable && selected.size > 0 && (
         <div className="leave-bulk" role="group" aria-label={t('izin.selected', { n: fmt.count(selected.size) })}>
-          <p className="leave-bulk__count">{t('izin.selected', { n: fmt.count(selected.size) })}</p>
+          <p className="leave-bulk__count">
+            {t('izin.selected', { n: fmt.count(selected.size) })}
+            {hiddenSelected > 0 && <span className="leave-bulk__hidden"> · {t('izin.selectedHidden', { h: fmt.count(hiddenSelected) })}</span>}
+          </p>
           <div className="leave-bulk__group">
             <input type="text" className="input leave-input leave-input--start" inputMode="numeric" autoComplete="off" aria-label={t('izin.bulkStart')}
               placeholder={t('fmt.dayPlaceholder')} value={bulk.startText} onChange={(e) => setBulk((b) => ({ ...b, startText: e.target.value }))} />
             <button type="button" className="button button--secondary button--sm"
-              onClick={() => setDraft((d) => applyBulk(d, [...selected], { startText: bulk.startText }))}>{t('izin.applyStart')}</button>
+              onClick={() => edit((d) => applyBulk(d, [...selected], { startText: bulk.startText }))}>{t('izin.applyStart')}</button>
           </div>
           <div className="leave-bulk__group">
             <input type="text" className="input leave-input leave-input--days" inputMode="decimal" autoComplete="off" aria-label={t('izin.bulkDays')}
@@ -173,7 +208,7 @@ function LeaveEditor({ org, balances, editable }: { org: OrgState; balances: rea
             <input type="text" className="input leave-input leave-input--asOf" inputMode="numeric" autoComplete="off" aria-label={t('izin.bulkAsOf')}
               placeholder={t('fmt.dayPlaceholder')} value={bulk.asOfText} onChange={(e) => setBulk((b) => ({ ...b, asOfText: e.target.value }))} />
             <button type="button" className="button button--secondary button--sm"
-              onClick={() => setDraft((d) => applyBulk(d, [...selected], { daysText: bulk.daysText, asOfText: bulk.asOfText }))}>{t('izin.applyDays')}</button>
+              onClick={() => edit((d) => applyBulk(d, [...selected], { daysText: bulk.daysText, asOfText: bulk.asOfText }))}>{t('izin.applyDays')}</button>
           </div>
           <button type="button" className="button button--ghost button--sm" onClick={() => setSelected(new Set())}>{t('izin.clearSelection')}</button>
         </div>
@@ -255,7 +290,7 @@ function LeaveEditor({ org, balances, editable }: { org: OrgState; balances: rea
                 : dirty > 0 ? <p className="params-foot__msg">{t('izin.asOfHint')}</p> : null}
             </div>
             <div className="params-foot__actions">
-              {dirty > 0 && <button type="button" className="button button--ghost" onClick={() => { setDraft(new Map()); setTried(false); setConflict(false); }}>{t('params.reset')}</button>}
+              {dirty > 0 && <button type="button" className="button button--ghost" onClick={() => { clearDraft(); setTried(false); setConflict(false); }}>{t('params.reset')}</button>}
               <button type="button" className="button button--primary" disabled={dirty === 0 || busy} onClick={() => { void save(); }}>
                 {busy ? t('params.saving') : dirty > 0 ? t('izin.save', { n: fmt.count(dirty) }) : t('params.save')}
               </button>
@@ -272,7 +307,7 @@ function LeaveEditor({ org, balances, editable }: { org: OrgState; balances: rea
                 <button type="button" className="button button--secondary" onClick={() => {
                   const l = leave!;
                   setLeave(null);
-                  setDraft(new Map());
+                  clearDraft();
                   setLeaving(true);
                   setTimeout(l.go, 0);
                 }}>{t('params.discardConfirm')}</button>

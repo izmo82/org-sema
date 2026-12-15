@@ -1841,8 +1841,8 @@ Spec: `docs/superpowers/specs/2026-12-15-izin-girisi-design.md`; plan: `docs/sup
   satır satır işe giriş tarihi ve kalan izin günü (itibarıyla tarihiyle) girilir; tek "Kaydet" yalnız değişen hücreleri
   `PUT /api/people-leave` ile yazar. `GET /api/leave-balances` departman yetkisine göre süzer.
 - **Göç 019 (`leave_balances`) canlı kurulumda çalıştırılmalı.** Tabloda kişiye yabancı anahtar yok (bilerek): eski bir yedek
-  geri yüklenince ya da tohum yeniden kurulunca kişi silinip yeniden eklendiğinde girilen günler silinmesin; okuma kişilerle
-  birleştirilir. Yedekte tablo yoksa geri yükleme tabloyu korur (`KEEP_IF_ABSENT`).
+  geri yüklenince kişi silinip yeniden eklendiğinde girilen günler silinmesin; okuma kişilerle birleştirilir. (Tohum
+  yeniden kurulursa tablo boşaltılır; tohum yalnız geliştirme ve test içindir.) Yedekte tablo yoksa geri yükleme tabloyu korur (`KEEP_IF_ABSENT`).
 - Eşzamanlılık satır başına: her satır okunan işe giriş tarihini ve kalan gün kaydının `updated_at` değerini geri gönderir;
   biri değişmişse 409 `stale`, hiçbir şey yazılmaz, ekranda taslak kalır. (Örgüt sürümüyle değil: ilgisiz canlı yazmalar da
   sürümü artırdığı için yanlış ret olurdu.)
@@ -1873,4 +1873,24 @@ Spec: `docs/superpowers/specs/2026-12-15-izin-girisi-design.md`; plan: `docs/sup
 ### Bilinen sınırlar
 - Kalan gün girildikten sonraki yıldönümünde yeni hak eklenmez; uyarı gösterilir, yönetici günü güncellemeli.
 - Kişi işten ayrıldığında kalan gün kaydı silinmez (geri dönerse görünür); İzinler ekranı yalnız etkin kişileri listeler.
+
+### Dal incelemesi düzeltmeleri (önce kırmızı test, `e2e/leave.spec.ts`)
+- Arka planda yeniden okuma (bağlantı geri gelince) araya giren yöneticinin değişikliğini sessizce ezdirebiliyordu; okuma
+  hata verirse taslak siliniyordu. Artık düzenleme sürerken tablo ilk okunan hâlle sabit, kayıt 409 alır; okuma hatası
+  taslağı silmez, sarı uyarı ve "Yeniden dene" gösterir. Test: "düzenlerken arka planda yeniden okuma…".
+- Kayıttan sonra seçim temizlenmiyordu (sonraki toplu uygulama kaydedilmiş, süzgeçte gizli kişilere de yazabiliyordu).
+  Artık kayıttan sonra seçim boş; araç çubuğu süzgeçte gizli kalan seçili kişi sayısını gösterir. Test: "kayıttan sonra…".
+- Süzgeçte gizli satırdaki hata Kaydet'i durdurup düzeltilecek alanı göstermiyordu. Artık süzgeç açılır, odak hatalı alana
+  gider. Test: "süzgeçte gizli satırdaki hata…".
+- Uçtan uca testteki denetim satırı sayısı varsayımı (tam 2) kaldırıldı: denetim kaydı testler arasında sıfırlanmıyor.
+
+### Ertelenen küçük bulgular (inceleme)
+- Yıldönümü uyarısı, çıkış gününün ertesi gününe düşen yıldönümünü kaçırıyor (bir günlük sınır).
+- Kayıtta 404 (kişi bu arada ayrıldı) yeniden yükleme yolu sunmuyor ve kişiyi adlandırmıyor.
+- Toplu "Uygula" boş kutuyla seçili satırların değerini temizler (ekranda görünür; Kaydet'e kadar Vazgeç ile geri alınır).
+- Toplu araç kutularının görünür etiketi yok (ekran okuyucu etiketi var); gün kutusunda yer tutucu yok.
+- Kayıttan hemen sonra tablo bir an eski değerleri gösterir.
+- Kalan gün olmadan yazılan "itibarıyla" tarihi kayıtta sessizce düşer.
+- KVKK saklama temizliği anonimleştirilen ayrılanın kalan gün satırını silmez.
+- Hücre kayıtlı değere geri yazılınca "değişti" vurgusu kalır.
 

@@ -1916,6 +1916,8 @@ export const tr = {
   'izin.applyStart': 'Giriş tarihini uygula',
   'izin.applyDays': 'Kalan günü uygula',
   'izin.clearSelection': 'Seçimi kaldır',
+  'izin.selectedHidden': '{h} kişi süzgeçte gizli',
+  'izin.refetchError': 'Güncel izin bilgileri alınamadı; tabloda son okunan değerler var. Değişiklikleriniz yerinde, kaydedebilirsiniz.',
   'izin.selectAll': 'Görünen satırların hepsini seç',
   'izin.selectRow': '{name} seç',
   'izin.col.name': 'Ad soyad',
