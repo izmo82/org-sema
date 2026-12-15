@@ -572,13 +572,20 @@
 .leave-bulk__group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); }
 .leave-table td, .leave-table th { vertical-align: top; }
 .leave-table__check { width: 1%; }
-.leave-table__unit { color: var(--ink-2); }
+.leave-table__unit { display: block; color: var(--ink-2); font-size: var(--fs-sm); }
 .leave-cell { display: grid; gap: 2px; }
 .leave-input { min-width: 0; }
-.leave-input--start, .leave-input--asOf { width: 8.5rem; }
-.leave-input--days { width: 5.5rem; text-align: right; }
+.leave-input--start, .leave-input--asOf { width: 7.5rem; }
+.leave-input--days { width: 4.5rem; text-align: right; }
 .leave-input--changed { border-color: var(--bordo); box-shadow: inset 3px 0 0 var(--bordo); }
 .leave-foot { margin-top: var(--s-4); }
+/* 1025–1279 px: sekiz sütun sığmaz; tablet genişliğindeki gibi tablo kendi kabında kayar (sayfa yatayda taşmaz).
+   1280 ve üstünde tablo sığar, başlık sayfaya yapışır. */
+@media (min-width: 1025px) and (max-width: 1279px) {
+  .page--leave .table-wrap { position: relative; overflow-x: auto; overscroll-behavior-x: contain; }
+  /* kaydırma kabı içinde başlık kaba göre durur (sayfanın üst çubuğu payı burada satırların üstüne kayardı) */
+  .page--leave .table-wrap .table thead th { top: 0; }
+}
 @media (max-width: 720px) {
   .leave-bulk { padding: var(--s-2); }
   .leave-bulk__group { width: 100%; }

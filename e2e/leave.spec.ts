@@ -21,8 +21,8 @@ async function find(page: Page, p: P): Promise<void> {
 }
 const daysField = (page: Page, p: P) => page.getByLabel(`${name(p)} kalan izin günü`);
 
+// Her genişlikte: sayfa yatayda taşmaz (masaüstünde tablo kabı kaymaz; tablo sığmalı. 1280'de 30 px taşma yakalandı).
 async function noHorizontalOverflow(page: Page, info: TestInfo): Promise<void> {
-  if ((page.viewportSize()?.width ?? 1280) > 500) return;
   const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(over, info.project.name).toBeLessThanOrEqual(0);
 }

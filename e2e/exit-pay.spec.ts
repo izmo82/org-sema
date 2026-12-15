@@ -166,6 +166,12 @@ test.describe('çıkışta yasal haklar', () => {
       await expect(page.locator('.exit-card__rights').getByText('İzin (3 gün, girilen)')).toBeVisible();
       await expect(page.getByText('Kalan izin günü girilmiş kişilerde girilen gün kullanılır (Yönetim > İzinler).')).toBeVisible();
       await expect(page.locator('.exit-card__leave-stale')).toHaveCount(0);
+      // sayfa yatayda taşmaz: gerçek veride (uzun tutar ve adlar) maliyet–fayda tablosu 1280'de 17 px taşıyordu; örnek
+      // veriyle aynı durum masaüstü bandının dar ucunda (1100) görülür. Tablo kendi kabında kaymalı.
+      const vp = page.viewportSize();
+      if (vp && vp.width >= 1280) await page.setViewportSize({ width: 1100, height: vp.height });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      if (vp) await page.setViewportSize(vp);
 
       await put({ days: 3, asOf: '2025-12-15' });
       await page.reload();

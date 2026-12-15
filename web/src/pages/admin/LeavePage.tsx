@@ -258,7 +258,7 @@ function LeaveEditor({ org, balances, editable }: { org: OrgState; balances: rea
                     )}
                     <th scope="row">{fullName(r)}</th>
                     <td>{p.employeeNo}</td>
-                    <td>{depName.get(p.departmentId) ?? t('fmt.empty')}{p.unitId && unitName.get(p.unitId) ? <span className="leave-table__unit"> / {unitName.get(p.unitId)}</span> : null}</td>
+                    <td>{depName.get(p.departmentId) ?? t('fmt.empty')}{p.unitId && unitName.get(p.unitId) ? <span className="leave-table__unit"><span className="sr-only"> / </span>{unitName.get(p.unitId)}</span> : null}</td>
                     <td>{hospName.get(p.payrollHospitalId) ?? t('fmt.empty')}</td>
                     {editable ? (
                       <>

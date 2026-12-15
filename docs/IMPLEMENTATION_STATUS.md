@@ -1884,7 +1884,20 @@ Spec: `docs/superpowers/specs/2026-12-15-izin-girisi-design.md`; plan: `docs/sup
   gider. Test: "süzgeçte gizli satırdaki hata…".
 - Uçtan uca testteki denetim satırı sayısı varsayımı (tam 2) kaldırıldı: denetim kaydı testler arasında sıfırlanmıyor.
 
+### Gerçek yürüyüş (geliştirme sunucusu, gerçek veri; 2026-12-15)
+- Yönetici, 1280: İzinler ekranı 125 kişi (giriş tarihi eksik 122, kalan gün girilmemiş 125); iki satır seçildi, toplu 12,5
+  uygulandı, "Kaydet (2 değişiklik)"; Şema'ya geçişte onay penceresi, "Vazgeç" ile ekranda kalındı, "Değişiklikleri geri
+  al" ile taslak silindi. Kayıt yapılmadı (gerçek veri). 375'te sayfa taşmıyor, tablo kendi içinde kayıyor.
+- Kullanıcı, 1280: salt okunur notu, alan ve Kaydet yok; rayda Parametreler, Çıkış hakları, İzinler. Çıkışlar'da 13 kart,
+  izin satırı "İzin (20 gün, varsayım)", kurallarda yeni satır.
+- Yürüyüşte bulunan, önce kırmızı testle düzeltilen: İzinler tablosu 1280'de sayfayı 30 px taşırıyordu (birim ayrı satıra,
+  alanlar daraltıldı; 1025–1279'da tablo kendi kabında kayar). Çıkışlar'daki maliyet–fayda tablosu gerçek veride 1280'de
+  17 px taşıyordu (önceki çıkış hakları işinden; ana dalda da var): tablo her genişlikte kendi kabında kayar. İki kapta da
+  başlık kaba göre durur. Testler: `leave.spec` taşma denetimi her genişlikte, `exit-pay.spec` "kalan izin günü girilen
+  kişi…" içinde 1100'de taşma denetimi.
+
 ### Ertelenen küçük bulgular (inceleme)
+- İlk satır seçilince toplu araç çubuğu tablonun üstüne eklenip satırları aşağı iter (yürüyüşte görüldü).
 - Yıldönümü uyarısı, çıkış gününün ertesi gününe düşen yıldönümünü kaçırıyor (bir günlük sınır).
 - Kayıtta 404 (kişi bu arada ayrıldı) yeniden yükleme yolu sunmuyor ve kişiyi adlandırmıyor.
 - Toplu "Uygula" boş kutuyla seçili satırların değerini temizler (ekranda görünür; Kaydet'e kadar Vazgeç ile geri alınır).

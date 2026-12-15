@@ -153,6 +153,10 @@
 .exits-pay__subtitle { margin: 0 0 var(--s-1); font-size: var(--fs-sm); font-weight: var(--fw-heading); }
 .exits-pay__date { max-width: 18rem; }
 .exits-pay__table td, .exits-pay__table th { white-space: nowrap; }
+/* On sütun her genişlikte sığmaz (uzun tutar ve hastane adları): tablo kendi kabında kayar, sayfa yatayda taşmaz.
+   Kaydırma kabı içinde başlık kaba göre durur. (Yürüyüşte bulundu, 2026-12-15: 1280'de 17 px taşma.) */
+.exits-pay .table-wrap { position: relative; overflow-x: auto; overscroll-behavior-x: contain; }
+.exits-pay .table-wrap .table thead th { top: 0; }
 .exits-pay__table td.num { font-variant-numeric: tabular-nums lining-nums; }
 .exits-pay__total th, .exits-pay__total td { font-weight: var(--fw-heading); border-top: 2px solid var(--line-strong); }
 .exits-pay__note { margin: 0; color: var(--ink-3); font-size: var(--fs-xs); line-height: var(--lh-snug); }
