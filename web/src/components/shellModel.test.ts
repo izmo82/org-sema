@@ -3,6 +3,7 @@ import { t } from '../i18n/tr.ts';
 import {
   EMPTY_SLOTS, adjustSlot, barHint, carriedSearch, documentTitle, foldTitleBlock, contextParts, contextText, currentScenario, liveSearch, nameMinCh, popScenario, pushScenario, railScrollTarget,
 } from './shellModel.ts';
+import { MAIN_NAV, MANAGE_NAV } from './Shell.tsx';
 
 describe('antet yuvaları', () => {
   it('sayaç bağlanınca artar, ayrılınca azalır, sıfırın altına inmez', () => {
@@ -177,6 +178,10 @@ describe('documentTitle', () => {
   });
   it('hastane özeti sayfasının başlığı', () => {
     expect(documentTitle('/hastane-ozeti', null)).toBe('Hastane özeti · Organizasyon şeması');
+  });
+  it('her ray girişinin bir başlığı var (yeni ekran "Sayfa bulunamadı" kalmaz; çıkış hakları 2026-12-15)', () => {
+    expect(documentTitle('/yonetim/cikis-haklari', null)).toBe('Çıkış hakları · Organizasyon şeması');
+    for (const i of [...MAIN_NAV, ...MANAGE_NAV]) expect(documentTitle(i.to, null), i.to).not.toMatch(/^Sayfa bulunamadı/);
   });
 });
 

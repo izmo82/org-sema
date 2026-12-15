@@ -1,22 +1,28 @@
 // /cikislar: çıkışı planlananlar özeti (2026-12-14). Bütün açık taslaklarda "Maliyeti sıfırla (çıkış)" ile işaretlenen
 // kişiler fotoğraflarıyla; tek taslağa daraltılabilir. Salt okunur, iki rol; departman yetkisinde sunucu taslağı süzer.
+// 2026-12-15: çıkışta ödenecek yasal haklar (kıdem, ihbar, izin ücreti) ve kadro hastanesine göre maliyet–fayda tablosu;
+// kurallar /yonetim/cikis-haklari parametrelerinden (exits/entitlements.ts). Çıkış tarihi bellekte (URL'ye yazılmaz).
 import { useQueries } from '@tanstack/react-query';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { describeError } from '../api.ts';
 import { PersonAvatar } from '../chart/ChartNode.tsx';
 import { departmentTones } from '../chart/tones.ts';
-import { Empty, Select, Skeleton, Tag } from '../components/Data.tsx';
+import { DayInput, Empty, Select, Skeleton, TableWrap, Tag } from '../components/Data.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { ParamsBand } from '../components/ParamsBand.tsx';
 import { BarScope } from '../components/Shell.tsx';
+import { buildExitPay, type ExitPayView, type PayReason, type PayRow, type PersonPay } from '../exits/entitlements.ts';
 import { buildExitView, type ExitCard, type ExitSource } from '../exits/model.ts';
 import { fmt, formatPercentTR } from '../format.ts';
-import { t } from '../i18n/tr.ts';
-import { fetchScenario, keys, liveSide, scenarioSide, useLiveOrg, usePayrollParams, useScenarioList } from '../scenario/data.ts';
+import { t, type TrKey } from '../i18n/tr.ts';
+import { fetchScenario, keys, liveSide, scenarioSide, useExitParams, useLiveOrg, usePayrollParams, useScenarioList } from '../scenario/data.ts';
 import { SCENARIO_PARAM, ScenarioProvider } from '../scenario/ScenarioContext.tsx';
 
 const money = (v: number | null) => (v === null ? t('fmt.empty') : fmt.money(v));
+const oneDecimal = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
+const todayIstanbul = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Istanbul', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const reasonText = (r: PayReason) => t(`exits.pay.reason.${r}` as TrKey);
 
 // Bordro parametresi şeridi (ParamsBand) senaryo bağlamını okur; bu ekran hep canlı bağlamdadır (senaryo parametresi yok).
 export function ExitsPage() {
@@ -31,7 +37,9 @@ function Exits() {
   const list = useScenarioList();
   const org = useLiveOrg();
   const params = usePayrollParams();
+  const exitParams = useExitParams();
   const [selected, setSelected] = useState<string | null>(null);
+  const [exitDate, setExitDate] = useState(todayIstanbul);
 
   // İşlemsiz taslakta çıkış olamaz: ayrıntısı istenmez
   const drafts = (list.data ?? []).filter((s) => s.status === 'draft' && s.opCount > 0);
@@ -55,9 +63,14 @@ function Exits() {
     // details dizisi her çizimde yeni; içerik değişimi detailsKey ile izlenir
   }, [org.data, params.data, detailsKey, selected]);
 
+  const pay = useMemo(
+    () => (view ? buildExitPay({ view, exitDate, payrollRows: params.data, exitRows: exitParams.data, raisePct: view.selected?.raisePct }) : null),
+    [view, exitDate, params.data, exitParams.data],
+  );
+
   const tones = useMemo(() => (org.data ? departmentTones(org.data.departments) : new Map()), [org.data]);
-  const error = list.error ?? org.error ?? detailError;
-  const pending = list.isPending || org.isPending || detailsPending;
+  const error = list.error ?? org.error ?? detailError ?? exitParams.error;
+  const pending = list.isPending || org.isPending || detailsPending || exitParams.isPending;
 
   return (
     <div className="page exits-page">
@@ -73,7 +86,7 @@ function Exits() {
             <Icon name="alert" className="notice__icon" />
             <p>{describeError(error)}</p>
           </div>
-          <button type="button" className="button button--secondary" onClick={() => { void list.refetch(); void org.refetch(); }}>{t('action.retry')}</button>
+          <button type="button" className="button button--secondary" onClick={() => { void list.refetch(); void org.refetch(); void exitParams.refetch(); }}>{t('action.retry')}</button>
         </div>
       ) : pending || !view ? (
         <Skeleton rows={4} />
@@ -139,6 +152,8 @@ function Exits() {
             </div>
           </section>
 
+          {pay && <ExitPaySection pay={pay} exitDate={exitDate} onDate={setExitDate} />}
+
           <div className="exits-filter">
             <label htmlFor="exits-filter" className="exits-filter__label">{t('exits.filter')}</label>
             <Select id="exits-filter" value={view.selected?.id ?? ''} onChange={(e) => setSelected(e.target.value || null)}>
@@ -159,7 +174,7 @@ function Exits() {
                 </span>
               </h2>
               <ul className="exits-cards">
-                {g.people.map((c) => <ExitPersonCard key={c.person.id} card={c} tone={tones.get(g.department.id) ?? null} showScenarios={!view.selected} />)}
+                {g.people.map((c) => <ExitPersonCard key={c.person.id} card={c} pay={pay?.byPerson.get(c.person.id) ?? null} tone={tones.get(g.department.id) ?? null} showScenarios={!view.selected} />)}
               </ul>
             </section>
           ))}
@@ -169,7 +184,7 @@ function Exits() {
   );
 }
 
-function ExitPersonCard({ card, tone, showScenarios }: { card: ExitCard; tone: Parameters<typeof PersonAvatar>[0]['tone']; showScenarios: boolean }) {
+function ExitPersonCard({ card, pay, tone, showScenarios }: { card: ExitCard; pay: PersonPay | null; tone: Parameters<typeof PersonAvatar>[0]['tone']; showScenarios: boolean }) {
   const p = card.person;
   const name = `${p.firstName} ${p.lastName}`;
   return (
@@ -184,6 +199,7 @@ function ExitPersonCard({ card, tone, showScenarios }: { card: ExitCard; tone: P
           <span className="exit-card__amount-label">{t('exits.cardAnnual')}</span>
           <span className="num">{money(card.annual)}</span>
         </p>
+        {pay && <CardRights pay={pay} />}
         {showScenarios && (
           <p className="exit-card__scenarios">
             <span className="sr-only">{t('exits.inScenarios')} </span>
@@ -196,5 +212,141 @@ function ExitPersonCard({ card, tone, showScenarios }: { card: ExitCard; tone: P
         )}
       </div>
     </li>
+  );
+}
+
+/** Kişi kartında yasal haklar: hizmet süresi, kıdem / ihbar / izin / toplam ya da hesaplanamama nedeni. */
+function CardRights({ pay }: { pay: PersonPay }) {
+  if (!pay.ok) return <p className="exit-card__rights-missing">{t('exits.card.missing', { reason: reasonText(pay.reason) })}</p>;
+  const line = (label: string, v: number, strong = false) => (
+    <div className={strong ? 'exit-card__right exit-card__right--total' : 'exit-card__right'}>
+      <dt>{label}</dt><dd className="num">{fmt.money(v)}</dd>
+    </div>
+  );
+  return (
+    <div className="exit-card__rights">
+      <p className="exit-card__amount-label">
+        {t('exits.card.rights')}<span aria-hidden="true"> · </span><span className="sr-only">, </span>
+        {t('exits.card.service', { y: pay.years, m: pay.months % 12 })}
+      </p>
+      <dl className="exit-card__rights-list">
+        {line(t(pay.ceilingApplied ? 'exits.card.severanceCeiling' : 'exits.card.severance'), pay.severance)}
+        {line(t('exits.card.notice', { w: pay.noticeWeeks }), pay.notice)}
+        {line(t('exits.card.leave', { d: oneDecimal.format(pay.leaveDays) }), pay.leave)}
+        {line(t('exits.card.total'), pay.total, true)}
+      </dl>
+    </div>
+  );
+}
+
+/** Çıkış tarihi, parametre uyarısı, kadro hastanesine göre maliyet–fayda tablosu, uygulanan kurallar, eksikler. */
+function ExitPaySection({ pay, exitDate, onDate }: { pay: ExitPayView; exitDate: string; onDate: (iso: string) => void }) {
+  // Alanın kendi değeri: geçersiz yazımda '' (alan yazılanı korur); hesap son geçerli tarihle sürer. Hata alan
+  // bırakılınca gösterilir (yazarken her tuşta uyarı okunmaz).
+  const [text, setText] = useState(exitDate);
+  const [blurred, setBlurred] = useState(false);
+  const invalid = text === '' && blurred;
+  const p = pay.params;
+  const row = (head: ReactNode, r: PayRow, total = false) => {
+    // kimse hesaplanamadıysa ödeme sütunları "—" (₺0,00 yanlış bir "ödeme yok" izlenimi verir)
+    const none = r.count > 0 && r.missing === r.count;
+    const cell = (v: number) => <td className="num">{none ? t('fmt.empty') : fmt.money(v)}</td>;
+    return (
+    <tr className={total ? 'exits-pay__total' : undefined}>
+      <th scope="row">{head}</th>
+      <td className="num">{fmt.count(r.count)}</td>
+      <td className="num">{r.missing ? fmt.count(r.missing) : t('fmt.empty')}</td>
+      <td className="num">{money(r.annual)}</td>
+      {cell(r.severance)}
+      {cell(r.notice)}
+      {cell(r.leave)}
+      {cell(r.total)}
+      <td className="num">{none ? t('fmt.empty') : money(r.net)}</td>
+      <td className="num">{none || r.paybackMonths === null ? t('fmt.empty') : t('exits.pay.months', { n: oneDecimal.format(r.paybackMonths) })}</td>
+    </tr>
+    );
+  };
+  const ceiling = p && pay.year !== null ? p.severanceCeilings.filter((c) => c.from <= exitDate).at(-1) ?? null : null;
+  return (
+    <section className="exits-pay" aria-labelledby="exits-pay-title">
+      <h2 className="exits-pay__title" id="exits-pay-title">{t('exits.pay.title')}</h2>
+      <div className="field exits-pay__date">
+        <label htmlFor="exits-pay-date" className="field__label">{t('exits.pay.date')}</label>
+        <DayInput
+          id="exits-pay-date"
+          className="input num"
+          value={text}
+          aria-invalid={invalid ? true : undefined}
+          aria-describedby={invalid ? 'exits-pay-date-hint exits-pay-date-err' : 'exits-pay-date-hint'}
+          onChange={(iso) => { setText(iso); if (iso) { onDate(iso); setBlurred(false); } }}
+          onBlur={() => setBlurred(true)}
+        />
+        <p id="exits-pay-date-hint" className="field-hint">{t('exits.pay.dateHint')}</p>
+        {invalid && <p id="exits-pay-date-err" className="field-error" role="alert">{t('exits.pay.dateInvalid')}</p>}
+      </div>
+
+      {pay.year !== null && (!p || !p.verified) && (
+        <div className={p ? 'notice notice--warning' : 'notice notice--danger'} role="status">
+          <Icon name="alert" className="notice__icon" />
+          <p>
+            {t(p ? 'exits.pay.unverified' : 'exits.pay.noParams', { year: pay.year })}{' '}
+            <Link to={`/yonetim/cikis-haklari?yil=${pay.year}`}>{t('exits.pay.paramsLink')}</Link>
+          </p>
+        </div>
+      )}
+
+      {pay.total.missing > 0 && (
+        <div className="notice notice--warning" role="status">
+          <Icon name="info" className="notice__icon" />
+          <p>{t('exits.pay.partial', { n: fmt.count(pay.total.missing) })}</p>
+        </div>
+      )}
+
+      <TableWrap label={t('exits.pay.table')}>
+        <table className="table exits-pay__table" aria-label={t('exits.pay.table')}>
+          <thead>
+            <tr>
+              <th scope="col">{t('exits.pay.col.hospital')}</th>
+              <th scope="col" className="num">{t('exits.pay.col.people')}</th>
+              <th scope="col" className="num">{t('exits.pay.col.missing')}</th>
+              <th scope="col" className="num">{t('exits.pay.col.saving')}</th>
+              <th scope="col" className="num">{t('exits.pay.col.severance')}</th>
+              <th scope="col" className="num">{t('exits.pay.col.notice')}</th>
+              <th scope="col" className="num">{t('exits.pay.col.leave')}</th>
+              <th scope="col" className="num">{t('exits.pay.col.total')}</th>
+              <th scope="col" className="num">{t('exits.pay.col.net')}</th>
+              <th scope="col" className="num">{t('exits.pay.col.payback')}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pay.rows.map((r) => <Fragment key={r.hospital.id}>{row(r.hospital.name, r)}</Fragment>)}
+          </tbody>
+          <tfoot>{row(t('exits.pay.totalRow'), pay.total, true)}</tfoot>
+        </table>
+      </TableWrap>
+      <p className="exits-pay__note">{t('exits.pay.note')}</p>
+
+      {p && (
+        <div className="exits-pay__rules">
+          <h3 className="exits-pay__subtitle">{t('exits.pay.rules', { year: p.year })}</h3>
+          <ul>
+            <li>{t('exits.pay.ruleSeverance', { min: p.severanceMinYears, days: p.severanceDaysPerYear, ceiling: ceiling ? fmt.money(ceiling.amount) : t('exits.pay.noCeiling') })}</li>
+            <li>{t('exits.pay.ruleNotice', { list: p.noticeTiers.map((x) => t('exits.pay.ruleNoticeItem', { m: x.minMonths, w: x.weeks })).join('; ') })}</li>
+            <li>{t('exits.pay.ruleLeave', { list: p.leaveTiers.map((x) => t('exits.pay.ruleLeaveItem', { y: x.minYears, d: x.days })).join('; '), x: oneDecimal.format(p.unusedLeaveYears) })}</li>
+          </ul>
+        </div>
+      )}
+
+      {pay.missing.length > 0 && (
+        <div className="exits-pay__missing">
+          <h3 className="exits-pay__subtitle">{t('exits.pay.missingTitle')}</h3>
+          <ul>
+            {pay.missing.map((m) => (
+              <li key={m.card.person.id}>{t('exits.pay.missingItem', { name: `${m.card.person.firstName} ${m.card.person.lastName}`, reason: reasonText(m.reason) })}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }
