@@ -84,6 +84,13 @@ const paths = {
       <circle cx="9" cy="15" r="1.8" />
     </>
   ),
+  // Çıkış hakları parametreleri: terazi (2026-12-15)
+  scales: (
+    <>
+      <path d="M10 3v13.5M6 16.5h8M4 6h12" />
+      <path d="M4 6l-2.5 5h5zM16 6l-2.5 5h5z" />
+    </>
+  ),
   // İçe aktar: tepsiye inen ok
   import: (
     <>

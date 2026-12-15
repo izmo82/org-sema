@@ -44,6 +44,8 @@ export const MAIN_NAV: readonly NavItem[] = [
 export const MANAGE_NAV: readonly NavItem[] = [
   { to: '/yonetim/kullanicilar', label: 'nav.kullanicilar', icon: 'users', adminOnly: true },
   { to: '/yonetim/parametreler', label: 'nav.parametreler', icon: 'sliders' },
+  // Çıkış hakları parametreleri (2026-12-15; iki rol, kullanıcı salt okunur)
+  { to: '/yonetim/cikis-haklari', label: 'nav.cikisHaklari', icon: 'scales' },
   { to: '/yonetim/ice-aktar', label: 'nav.iceAktar', icon: 'import', adminOnly: true },
   { to: '/yonetim/denetim', label: 'nav.denetim', icon: 'audit', adminOnly: true },
   { to: '/yonetim/ayarlar', label: 'nav.ayarlar', icon: 'settings', adminOnly: true },

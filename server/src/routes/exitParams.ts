@@ -30,7 +30,7 @@ export async function exitParamsRoutes(app: FastifyInstance, ctx: AppCtx): Promi
       if ((cur?.revision ?? 0) !== (rev.data ?? 0)) throw new AppError(409, 'paramsStale');
       const next = await upsertExitParams(c, p, actor.id);
       await audit(c, {
-        actorId: actor.id, action: 'exitParams.update', resourceType: 'exit_params', resourceId: String(year),
+        actorId: actor.id, action: 'exit_params.update', resourceType: 'exit_params', resourceId: String(year),
         detail: { year, verified: p.verified, revision: next, before: cur?.params ?? null, after: p },
       });
       return next;

@@ -36,6 +36,7 @@ const ExitsPage = page(() => import('./pages/ExitsPage.tsx'), 'ExitsPage');
 const ComparePage = page(() => import('./pages/ComparePage.tsx'), 'ComparePage');
 const UsersPage = page(() => import('./pages/admin/UsersPage.tsx'), 'UsersPage');
 const ParamsPage = page(() => import('./pages/admin/ParamsPage.tsx'), 'ParamsPage');
+const ExitParamsPage = page(() => import('./pages/admin/ExitParamsPage.tsx'), 'ExitParamsPage');
 const ImportPage = page(() => import('./pages/admin/ImportPage.tsx'), 'ImportPage');
 const AuditPage = page(() => import('./pages/admin/AuditPage.tsx'), 'AuditPage');
 const SettingsPage = page(() => import('./pages/admin/SettingsPage.tsx'), 'SettingsPage');
@@ -91,6 +92,7 @@ export function App() {
           <Route index element={<ManageIndex />} />
           <Route path="kullanicilar" element={<AdminOnly><UsersPage /></AdminOnly>} />
           <Route path="parametreler" element={<ParamsPage />} />
+          <Route path="cikis-haklari" element={<ExitParamsPage />} />
           <Route path="ice-aktar" element={<AdminOnly><ImportPage /></AdminOnly>} />
           <Route path="denetim" element={<AdminOnly><AuditPage /></AdminOnly>} />
           <Route path="ayarlar" element={<AdminOnly><SettingsPage /></AdminOnly>} />

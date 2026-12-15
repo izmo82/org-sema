@@ -126,8 +126,8 @@ export function ParamsPage() {
 }
 
 /** Yıl seçici + durum: düzenleyici ve salt okunur görünüm ortak. */
-function YearBar({ year, rows, draftYear, usedYear, verified, onSelectYear, children }: {
-  year: number; rows: readonly ParamsRow[]; draftYear: number | null; usedYear: number | null; verified: boolean;
+export function YearBar({ year, rows, draftYear, usedYear, verified, onSelectYear, children }: {
+  year: number; rows: readonly { year: number }[]; draftYear: number | null; usedYear: number | null; verified: boolean;
   onSelectYear: (y: number) => void; children?: ReactNode;
 }) {
   const id = useId();
@@ -474,7 +474,7 @@ function ParamsEditor({ year, rows, draftYear, usedYear, initial, revision, isDr
   );
 }
 
-function ParamField({ id, label, unit, hint, error, value, onChange, extra }: {
+export function ParamField({ id, label, unit, hint, error, value, onChange, extra }: {
   id: string; label: string; unit: 'pct' | 'try' | null; hint?: string; error?: string; value: string;
   onChange: (v: string) => void; extra?: ReactNode;
 }) {
@@ -702,7 +702,7 @@ function ParamsView({ year, rows, usedYear, params: p, onSelectYear }: {
   );
 }
 
-function NewYearDialog({ open, from, taken, onClose, onCreate }: {
+export function NewYearDialog({ open, from, taken, onClose, onCreate }: {
   open: boolean; from: number | null; taken: readonly number[]; onClose: () => void; onCreate: (y: number) => void;
 }) {
   const id = useId();

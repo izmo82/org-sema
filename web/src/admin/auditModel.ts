@@ -11,6 +11,7 @@ export const ACTION_KEYS: Readonly<Record<string, TrKey>> = {
   'user.create': 'audit.action.user.create',
   'user.update': 'audit.action.user.update',
   'params.update': 'audit.action.params.update',
+  'exit_params.update': 'audit.action.exit_params.update',
   'settings.update': 'audit.action.settings.update',
   'backup.export': 'audit.action.backup.export',
   'backup.restore': 'audit.action.backup.restore',
@@ -140,7 +141,8 @@ function detailSummary(action: string, raw: unknown, resourceId: string | null):
         : Array.isArray(deps) ? t('audit.detail.depsSome', { n: count.format(deps.length) }) : null;
       return [...(e ? [e] : []), ...(scope ? [scope] : [])];
     }
-    case 'params.update': {
+    case 'params.update':
+    case 'exit_params.update': {
       const y = num(d.year) ?? (resourceId && /^\d{4}$/.test(resourceId) ? Number(resourceId) : null);
       const out = y !== null ? [String(y)] : [];
       if (typeof d.verified === 'boolean') out.push(t(d.verified ? 'audit.detail.verified' : 'audit.detail.unverified'));

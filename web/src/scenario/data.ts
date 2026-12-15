@@ -1,12 +1,15 @@
 // Senaryo ekranlarının ortak veri katmanı: canlı yapı, bordro parametreleri, senaryo listesi/ayrıntısı ve bir tarafın
 // (canlı ya da senaryo) maliyet özeti. Maliyetler istemcide, ortak önbellekle hesaplanır; hiçbir değer tarayıcı
 // deposuna, URL'ye ya da günlüğe yazılmaz (react-query önbelleği yalnız bellekte).
-import type { PayrollParams } from '@os/cost';
+import type { ExitParams, PayrollParams } from '@os/cost';
 import { applyOps, diffSummaries, finalizeForApproval, summarize, zeroedCosts, type CostMap, type OpResult, type OrgState, type ScenarioOp, type Summary, type SummaryDiff } from '@os/domain';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../api.ts';
 import { pickPayrollParams, type ParamsRow } from '../chart/payrollYear.ts';
 import { createCostCache } from './costCache.ts';
+
+/** `revision`: satır sürümü (PUT `x-params-revision`; eskiyse 409). */
+export interface ExitParamsRow { year: number; revision: number; params: ExitParams }
 
 export type ScenarioStatus = 'draft' | 'approved' | 'archived';
 export interface ScenarioMeta {
@@ -34,6 +37,7 @@ export interface ScenarioDetail extends ScenarioMeta { ops: ScenarioOp[]; scoped
 export const keys = {
   org: ['org'] as const,
   params: ['payroll-params'] as const,
+  exitParams: ['exit-params'] as const,
   scenarios: ['scenarios'] as const,
   scenario: (id: string) => ['scenario', id] as const,
 };
@@ -46,6 +50,10 @@ export function useLiveOrg() {
 /** refetchOnFocus: sekmeye dönünce yenile (Parametreler ekranı; başka yöneticinin kaydı düzenleyicide uyarı olarak görünür). */
 export function usePayrollParams(opts: { refetchOnFocus?: boolean } = {}) {
   return useQuery({ queryKey: keys.params, queryFn: () => api.get<ParamsRow[]>('/api/payroll-params'), refetchOnWindowFocus: opts.refetchOnFocus ?? false });
+}
+/** Çıkış hakları parametreleri (yıl başına; 2026-12-15). */
+export function useExitParams(opts: { refetchOnFocus?: boolean } = {}) {
+  return useQuery({ queryKey: keys.exitParams, queryFn: () => api.get<ExitParamsRow[]>('/api/exit-params'), refetchOnWindowFocus: opts.refetchOnFocus ?? false });
 }
 export function useScenarioList() {
   return useQuery({ queryKey: keys.scenarios, queryFn: () => api.get<ScenarioListItem[]>('/api/scenarios') });

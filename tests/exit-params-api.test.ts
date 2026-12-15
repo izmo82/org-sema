@@ -81,7 +81,7 @@ describe('çıkış hakları parametreleri', () => {
     expect(mismatch.statusCode).toBe(400);
     expect(mismatch.json()).toEqual({ error: 'yearMismatch' });
 
-    const audits = await auditRows(db, 'exitParams.update');
+    const audits = await auditRows(db, 'exit_params.update');
     expect(audits).toHaveLength(2);
     expect(audits[0]!.detail).toMatchObject({ year: 2097, revision: 1, before: null, after: first });
     expect(audits[1]!.detail).toMatchObject({ year: 2097, revision: 2, verified: true, before: first, after: second });
