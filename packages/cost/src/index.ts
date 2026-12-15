@@ -5,3 +5,5 @@ export { grossForNet, monthFromGross } from './payroll.ts';
 export type { MonthLine, MonthResult, PayType } from './payroll.ts';
 export { annualCost, applyRaise } from './annual.ts';
 export type { AnnualCost, PayInput } from './annual.ts';
+export { ceilingAt, exitEntitlements, exitParamsSchema, serviceSpan } from './exitPay.ts';
+export type { ExitEntitlements, ExitParams, ExitReason, ServiceSpan } from './exitPay.ts';
