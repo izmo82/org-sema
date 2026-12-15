@@ -1894,6 +1894,8 @@ export const tr = {
   'exits.card.missing': 'Yasal haklar hesaplanamadı: {reason}.',
   // Çıkış hakları parametreleri (2026-12-15)
   'nav.cikisHaklari': 'Çıkış hakları',
+  'leave.err.date': 'Geçerli bir tarih girin (gg.aa.yyyy).',
+  'leave.err.days': '0 ile 365 arasında, yarım gün adımlı olmalı (ör. 12 ya da 12,5).',
   'page.cikisHaklari': 'Çıkış hakları parametreleri',
   'exitParams.lead': 'Çıkışta ödenecek yasal hakların kuralları ve tutarları, yıl başına: kıdem tazminatı (1475 s. Kanun m.14), ihbar tazminatı (4857 s. İş Kanunu m.17), kullanılmamış yıllık izin ücreti (4857 s. İş Kanunu m.53 ve m.59). Çıkışlar ekranı bu değerlerle hesaplar.',
   'exitParams.scope': '{n} yıl tanımlı',
