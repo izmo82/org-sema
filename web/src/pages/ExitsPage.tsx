@@ -16,7 +16,7 @@ import { buildExitPay, type ExitPayView, type PayReason, type PayRow, type Perso
 import { buildExitView, type ExitCard, type ExitSource } from '../exits/model.ts';
 import { fmt, formatPercentTR } from '../format.ts';
 import { t, type TrKey } from '../i18n/tr.ts';
-import { fetchScenario, keys, liveSide, scenarioSide, useExitParams, useLiveOrg, usePayrollParams, useScenarioList } from '../scenario/data.ts';
+import { fetchScenario, keys, liveSide, scenarioSide, useExitParams, useLeaveBalances, useLiveOrg, usePayrollParams, useScenarioList } from '../scenario/data.ts';
 import { SCENARIO_PARAM, ScenarioProvider } from '../scenario/ScenarioContext.tsx';
 
 const money = (v: number | null) => (v === null ? t('fmt.empty') : fmt.money(v));
@@ -38,6 +38,8 @@ function Exits() {
   const org = useLiveOrg();
   const params = usePayrollParams();
   const exitParams = useExitParams();
+  // Yönetim > İzinler'de girilen kalan günler (2026-12-15); hata verirse haklar bölümü "yüklenemedi" yoluna düşer.
+  const leave = useLeaveBalances();
   const [selected, setSelected] = useState<string | null>(null);
   const [exitDate, setExitDate] = useState(todayIstanbul);
 
@@ -66,8 +68,10 @@ function Exits() {
   // Haklar bölümü kendi yüklenme / hata durumunu taşır: parametre ucu gecikse ya da hata verse de çıkış özetinin geri
   // kalanı (rakamlar, listeler, kartlar) eskisi gibi görünür (sıfır gerileme; inceleme düzeltmesi 2026-12-15).
   const pay = useMemo(
-    () => (view && exitParams.data ? buildExitPay({ view, exitDate, payrollRows: params.data, exitRows: exitParams.data, raisePct: view.selected?.raisePct }) : null),
-    [view, exitDate, params.data, exitParams.data],
+    () => (view && exitParams.data && leave.data
+      ? buildExitPay({ view, exitDate, payrollRows: params.data, exitRows: exitParams.data, raisePct: view.selected?.raisePct, leaveRows: leave.data })
+      : null),
+    [view, exitDate, params.data, exitParams.data, leave.data],
   );
 
   const tones = useMemo(() => (org.data ? departmentTones(org.data.departments) : new Map()), [org.data]);
@@ -156,14 +160,14 @@ function Exits() {
 
           {pay ? (
             <ExitPaySection pay={pay} exitDate={exitDate} onDate={setExitDate} />
-          ) : exitParams.error ? (
+          ) : exitParams.error || leave.error ? (
             <section className="exits-pay" aria-labelledby="exits-pay-title">
               <h2 className="exits-pay__title" id="exits-pay-title">{t('exits.pay.title')}</h2>
               <div className="notice notice--danger" role="alert">
                 <Icon name="alert" className="notice__icon" />
                 <p>{t('exits.pay.loadError')}</p>
               </div>
-              <button type="button" className="button button--secondary" onClick={() => { void exitParams.refetch(); }}>{t('action.retry')}</button>
+              <button type="button" className="button button--secondary" onClick={() => { if (exitParams.error) void exitParams.refetch(); if (leave.error) void leave.refetch(); }}>{t('action.retry')}</button>
             </section>
           ) : (
             <Skeleton rows={3} />
@@ -189,7 +193,7 @@ function Exits() {
                 </span>
               </h2>
               <ul className="exits-cards">
-                {g.people.map((c) => <ExitPersonCard key={c.person.id} card={c} pay={pay?.byPerson.get(c.person.id) ?? null} tone={tones.get(g.department.id) ?? null} showScenarios={!view.selected} />)}
+                {g.people.map((c) => <ExitPersonCard key={c.person.id} card={c} pay={pay?.byPerson.get(c.person.id) ?? null} leaveStale={pay?.staleLeave.has(c.person.id) ?? false} tone={tones.get(g.department.id) ?? null} showScenarios={!view.selected} />)}
               </ul>
             </section>
           ))}
@@ -199,7 +203,7 @@ function Exits() {
   );
 }
 
-function ExitPersonCard({ card, pay, tone, showScenarios }: { card: ExitCard; pay: PersonPay | null; tone: Parameters<typeof PersonAvatar>[0]['tone']; showScenarios: boolean }) {
+function ExitPersonCard({ card, pay, leaveStale, tone, showScenarios }: { card: ExitCard; pay: PersonPay | null; leaveStale: boolean; tone: Parameters<typeof PersonAvatar>[0]['tone']; showScenarios: boolean }) {
   const p = card.person;
   const name = `${p.firstName} ${p.lastName}`;
   return (
@@ -214,7 +218,7 @@ function ExitPersonCard({ card, pay, tone, showScenarios }: { card: ExitCard; pa
           <span className="exit-card__amount-label">{t('exits.cardAnnual')}</span>
           <span className="num">{money(card.annual)}</span>
         </p>
-        {pay && <CardRights pay={pay} />}
+        {pay && <CardRights pay={pay} leaveStale={leaveStale} />}
         {showScenarios && (
           <p className="exit-card__scenarios">
             <span className="sr-only">{t('exits.inScenarios')} </span>
@@ -231,7 +235,7 @@ function ExitPersonCard({ card, pay, tone, showScenarios }: { card: ExitCard; pa
 }
 
 /** Kişi kartında yasal haklar: hizmet süresi, kıdem / ihbar / izin / toplam ya da hesaplanamama nedeni. */
-function CardRights({ pay }: { pay: PersonPay }) {
+function CardRights({ pay, leaveStale }: { pay: PersonPay; leaveStale: boolean }) {
   if (!pay.ok) return <p className="exit-card__rights-missing">{t('exits.card.missing', { reason: reasonText(pay.reason) })}</p>;
   const line = (label: string, v: number, strong = false) => (
     <div className={strong ? 'exit-card__right exit-card__right--total' : 'exit-card__right'}>
@@ -247,9 +251,10 @@ function CardRights({ pay }: { pay: PersonPay }) {
       <dl className="exit-card__rights-list">
         {line(t(pay.ceilingApplied ? 'exits.card.severanceCeiling' : 'exits.card.severance'), pay.severance)}
         {line(t('exits.card.notice', { w: pay.noticeWeeks }), pay.notice)}
-        {line(t('exits.card.leave', { d: oneDecimal.format(pay.leaveDays) }), pay.leave)}
+        {line(t(pay.leaveSource === 'entered' ? 'exits.card.leaveEntered' : 'exits.card.leaveAssumed', { d: oneDecimal.format(pay.leaveDays) }), pay.leave)}
         {line(t('exits.card.total'), pay.total, true)}
       </dl>
+      {leaveStale && <p className="exit-card__leave-stale">{t('exits.card.leaveStale')}</p>}
     </div>
   );
 }
@@ -316,6 +321,12 @@ function ExitPaySection({ pay, exitDate, onDate }: { pay: ExitPayView; exitDate:
           <p>{t('exits.pay.partial', { n: fmt.count(pay.total.missing) })}</p>
         </div>
       )}
+      {pay.staleLeaveCount > 0 && (
+        <div className="notice notice--neutral" role="status">
+          <Icon name="info" className="notice__icon" />
+          <p>{t('exits.pay.leaveStaleNote', { n: fmt.count(pay.staleLeaveCount) })}</p>
+        </div>
+      )}
 
       <TableWrap label={t('exits.pay.table')}>
         <table className="table exits-pay__table" aria-label={t('exits.pay.table')}>
@@ -348,6 +359,7 @@ function ExitPaySection({ pay, exitDate, onDate }: { pay: ExitPayView; exitDate:
             <li>{t('exits.pay.ruleSeverance', { min: p.severanceMinYears, days: p.severanceDaysPerYear, ceiling: ceiling ? fmt.money(ceiling.amount) : t('exits.pay.noCeiling') })}</li>
             <li>{t('exits.pay.ruleNotice', { list: p.noticeTiers.map((x) => t('exits.pay.ruleNoticeItem', { m: x.minMonths, w: x.weeks })).join('; ') })}</li>
             <li>{t('exits.pay.ruleLeave', { list: p.leaveTiers.map((x) => t('exits.pay.ruleLeaveItem', { y: x.minYears, d: x.days })).join('; '), x: oneDecimal.format(p.unusedLeaveYears) })}</li>
+            <li>{t('exits.rules.leaveEntered')}</li>
           </ul>
         </div>
       )}

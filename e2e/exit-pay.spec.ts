@@ -149,6 +149,47 @@ test.describe('çıkışta yasal haklar', () => {
     await expect(page.locator('.exit-card__rights')).toHaveCount(1);
   });
 
+  // 2026-12-15 (izin girişi): kalan günü girilmiş kişide kart "girilen" der; girildiği tarihten sonra yıldönümü varsa uyarı.
+  test('kalan izin günü girilen kişi: kartta "girilen", kurallarda satır; yıldönümü geçtiyse uyarı ve not', async ({ page }) => {
+    await page.goto('/cikislar');
+    const [a] = await veterans(page);
+    await exitScenario(page, [a.id]);
+    const put = async (value: { days: number; asOf: string } | null) => {
+      const cur = (await api<{ personId: string; updatedAt: string }[]>(page, 'GET', '/api/leave-balances')).body.find((b) => b.personId === a.id);
+      const r = await api(page, 'PUT', '/api/people-leave', { rows: [{ personId: a.id, leave: { value, expectedUpdatedAt: cur?.updatedAt ?? null } }] });
+      expect(r.status).toBe(200);
+    };
+    try {
+      await put({ days: 3, asOf: '2026-12-15' });
+      await page.reload();
+      await setDate(page, '15.12.2026');
+      await expect(page.locator('.exit-card__rights').getByText('İzin (3 gün, girilen)')).toBeVisible();
+      await expect(page.getByText('Kalan izin günü girilmiş kişilerde girilen gün kullanılır (Yönetim > İzinler).')).toBeVisible();
+      await expect(page.locator('.exit-card__leave-stale')).toHaveCount(0);
+
+      await put({ days: 3, asOf: '2025-12-15' });
+      await page.reload();
+      await setDate(page, '15.12.2026');
+      await expect(page.locator('.exit-card__leave-stale')).toHaveText('Girildiği tarihten sonra yıldönümü var; yeni izin hakkı eklenmedi.');
+      await expect(page.getByText('1 kişide kalan gün girildikten sonra yıldönümü var; yeni hak eklenmedi.')).toBeVisible();
+    } finally {
+      await put(null);
+    }
+  });
+
+  test('kalan izin ucu hata verirse kartlar yine görünür; hata yalnız haklar bölümünde', async ({ page }) => {
+    await page.goto('/cikislar');
+    const [a] = await veterans(page);
+    await exitScenario(page, [a.id]);
+    await page.route('**/api/leave-balances', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"x"}' }));
+    await page.reload();
+    await expect(page.locator('.exit-card')).toHaveCount(1);
+    await expect(page.getByText('Yasal haklar yüklenemedi.')).toBeVisible();
+    await page.unroute('**/api/leave-balances');
+    await page.getByRole('button', { name: 'Yeniden dene' }).last().click();
+    await expect(page.locator('.exit-card__rights')).toHaveCount(1);
+  });
+
   test.describe('kullanıcı', () => {
     test.use({ role: 'user' });
     test('tabloyu ve kuralları görür; parametre ekranı salt okunur', async ({ page, playwright, authFile }) => {

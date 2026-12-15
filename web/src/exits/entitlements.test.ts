@@ -111,3 +111,40 @@ describe('buildExitPay', () => {
     expect(r.byPerson.get('p4')).toMatchObject({ ok: true, gross: 8_000_000 });
   });
 });
+
+describe('buildExitPay: girilen kalan izin günü (2026-12-15)', () => {
+  const bal = (personId: string, days: number, asOf: string) => ({ personId, days, asOf, updatedAt: '2099-01-01T00:00:00.000Z' });
+  const run = (leaveRows: ReturnType<typeof bal>[] | undefined, exitDate = '2099-06-30', ids = ['p4']) =>
+    buildExitPay({ view: view(ids), exitDate, payrollRows: payRows, exitRows, leaveRows });
+
+  it('kalan günü girilen kişide girilen gün kullanılır', () => {
+    const r = run([bal('p4', 5, '2099-06-01')]);
+    const want = exitEntitlements({ grossMonthly: 8_000_000, startDate: '2090-01-15', exitDate: '2099-06-30', unusedLeaveDays: 5 }, E);
+    expect(r.byPerson.get('p4')).toEqual({ gross: 8_000_000, ...want });
+    expect(want.ok && want.leaveSource).toBe('entered');
+    expect(r.staleLeave.size).toBe(0);
+  });
+  it('girilmeyen kişide varsayım sürer', () => {
+    const p4 = run([bal('p5', 3, '2099-06-01')]).byPerson.get('p4');
+    expect(p4?.ok && p4.leaveSource).toBe('assumed');
+    expect(run(undefined).byPerson.get('p4')).toEqual(run([]).byPerson.get('p4'));
+  });
+  it('girildiği tarihten sonra yıldönümü varsa leaveStale ve sayaç', () => {
+    const r = run([bal('p4', 5, '2099-01-01')]);
+    expect(r.staleLeave.has('p4')).toBe(true);
+    expect(r.staleLeaveCount).toBe(1);
+    const p4 = r.byPerson.get('p4');
+    expect(p4?.ok && p4.leaveDays).toBe(5);
+  });
+  it('kalan gün var ama giriş tarihi yok → noStartDate', () => {
+    const r = run([bal('p2', 5, '2099-06-01')], '2099-06-30', ['p2']);
+    expect(r.byPerson.get('p2')).toEqual({ ok: false, reason: 'noStartDate' });
+    expect(r.staleLeaveCount).toBe(0);
+  });
+  it("çıkış günü asOf'tan önce: girilen gün kullanılır, leaveStale false", () => {
+    const r = run([bal('p4', 7.5, '2099-12-01')]);
+    const p4 = r.byPerson.get('p4');
+    expect(p4?.ok && [p4.leaveSource, p4.leaveDays]).toEqual(['entered', 7.5]);
+    expect(r.staleLeave.has('p4')).toBe(false);
+  });
+});

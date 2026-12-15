@@ -1889,7 +1889,11 @@ export const tr = {
   'exits.card.severance': 'Kıdem',
   'exits.card.severanceCeiling': 'Kıdem (tavandan)',
   'exits.card.notice': 'İhbar ({w} hafta)',
-  'exits.card.leave': 'İzin ({d} gün)',
+  'exits.card.leaveEntered': 'İzin ({d} gün, girilen)',
+  'exits.card.leaveAssumed': 'İzin ({d} gün, varsayım)',
+  'exits.card.leaveStale': 'Girildiği tarihten sonra yıldönümü var; yeni izin hakkı eklenmedi.',
+  'exits.rules.leaveEntered': 'Kalan izin günü girilmiş kişilerde girilen gün kullanılır (Yönetim > İzinler).',
+  'exits.pay.leaveStaleNote': '{n} kişide kalan gün girildikten sonra yıldönümü var; yeni hak eklenmedi.',
   'exits.card.total': 'Toplam ödeme',
   'exits.card.missing': 'Yasal haklar hesaplanamadı: {reason}.',
   // Çıkış hakları parametreleri (2026-12-15)

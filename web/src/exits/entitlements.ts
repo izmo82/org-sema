@@ -1,8 +1,9 @@
 // Çıkışlar ekranı: kişi başına yasal haklar (kıdem, ihbar, kullanılmamış izin ücreti) ve kadro hastanesine göre
 // maliyet–fayda tablosu (2026-12-15). Saf görünüm modeli; hesap @os/cost exitEntitlements. Tutarlar brüt, kuruş.
 // Hesaplanamayan kişi toplamlara girmez, nedeniyle ayrıca listelenir (yanlış toplam gösterilmez, eksik söylenir).
-import { annualCost, exitEntitlements, type ExitEntitlements, type ExitParams, type ExitReason, type PayrollParams } from '@os/cost';
+import { annualCost, anniversaryBetween, exitEntitlements, type ExitEntitlements, type ExitParams, type ExitReason, type PayrollParams } from '@os/cost';
 import type { Hospital, Id, Person } from '@os/domain';
+import type { LeaveBalance } from '../admin/leaveForm.ts';
 import type { ExitCard, ExitView } from './model.ts';
 
 export type PayReason = ExitReason | 'directPay' | 'noPayrollParams' | 'noExitParams' | 'noDate';
@@ -38,6 +39,12 @@ export interface ExitPayView {
   rows: (PayRow & { hospital: Hospital })[];
   total: PayRow;
   missing: { card: ExitCard; reason: PayReason }[];
+  /**
+   * Kalan günü girilmiş ve girildiği tarihten çıkış gününe kadar işe giriş yıldönümü geçen kişiler (2026-12-15).
+   * Girilen gün olduğu gibi kullanılır (yeni hak eklenmez); kartta uyarı, özette sayaç.
+   */
+  staleLeave: Set<Id>;
+  staleLeaveCount: number;
 }
 
 const ISO = /^(\d{4})-\d{2}-\d{2}$/;
@@ -66,6 +73,8 @@ export function buildExitPay(o: {
   exitRows: readonly { year: number; params: ExitParams }[] | undefined;
   /** Seçili senaryonun ücret artışı (yüzde); bütün taslaklarda yok (bugünkü ücret). */
   raisePct?: number;
+  /** Yönetim > İzinler'de girilen kalan izin günleri; girilmeyen kişide son yılın hakkı varsayılır. */
+  leaveRows?: readonly LeaveBalance[] | undefined;
 }): ExitPayView {
   const m = ISO.exec(o.exitDate);
   const year = m ? Number(m[1]) : null;
@@ -76,7 +85,9 @@ export function buildExitPay(o: {
     for (const r of o.payrollRows ?? []) if (r.year <= year && (!payroll || r.year > payroll.year)) payroll = r.params;
   }
 
+  const balances = new Map((o.leaveRows ?? []).map((b) => [b.personId, b]));
   const byPerson = new Map<Id, PersonPay>();
+  const staleLeave = new Set<Id>();
   const missing: ExitPayView['missing'] = [];
   const cards = o.view.groups.flatMap((g) => g.people);
   for (const c of cards) {
@@ -89,8 +100,14 @@ export function buildExitPay(o: {
     else if (!payroll) pay = { ok: false, reason: 'noPayrollParams' };
     else {
       const gross = grossAt(p, payroll, month, o.raisePct);
-      const r = exitEntitlements({ grossMonthly: gross, startDate: p.startDate, exitDate: o.exitDate }, params);
+      const bal = balances.get(p.id);
+      const r = exitEntitlements(
+        bal ? { grossMonthly: gross, startDate: p.startDate, exitDate: o.exitDate, unusedLeaveDays: bal.days }
+          : { grossMonthly: gross, startDate: p.startDate, exitDate: o.exitDate },
+        params,
+      );
       pay = r.ok ? { ...r, gross: gross! } : r;
+      if (r.ok && bal && anniversaryBetween(p.startDate, bal.asOf, o.exitDate)) staleLeave.add(p.id);
     }
     byPerson.set(p.id, pay);
     if (!pay.ok) missing.push({ card: c, reason: pay.reason });
@@ -112,5 +129,5 @@ export function buildExitPay(o: {
     return { hospital: h.hospital, ...finish(row) };
   });
 
-  return { exitDate: o.exitDate, year, params, byPerson, rows, total: finish(total), missing };
+  return { exitDate: o.exitDate, year, params, byPerson, rows, total: finish(total), missing, staleLeave, staleLeaveCount: staleLeave.size };
 }

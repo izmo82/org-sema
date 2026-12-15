@@ -166,6 +166,7 @@
 .exit-card__right dd { margin: 0; font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
 .exit-card__right--total dt, .exit-card__right--total dd { color: var(--ink); font-weight: var(--fw-heading); }
 .exit-card__rights-missing { margin: var(--s-2) 0 0; color: var(--ink-2); font-size: var(--fs-xs); line-height: var(--lh-snug); }
+.exit-card__leave-stale { margin: var(--s-1) 0 0; color: var(--ink-2); font-size: var(--fs-xs); line-height: var(--lh-snug); }
 
 @media (max-width: 720px) {
   .exits-pay { padding: var(--s-3) var(--s-4); }
