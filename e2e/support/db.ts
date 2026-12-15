@@ -13,6 +13,8 @@ export async function prepareDb(): Promise<void> {
   const db = createDb(DB_URL, 1);
   try {
     await db.query('delete from payroll_params');
+    // 2026-12-15: çıkış hakları parametreleri de tohumdaki hâline döner (önceki koşunun düzenlemesi kalmaz)
+    await db.query('delete from exit_params');
     const upsert = async (email: string, name: string, role: string, tid: string, oid: string | null) => {
       await db.query('delete from users where lower(email) = lower($1)', [email]);
       await db.query('insert into users(entra_tid, entra_oid, email, display_name, role, active) values ($1,$2,$3,$4,$5,true)',

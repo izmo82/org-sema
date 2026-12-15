@@ -37,7 +37,8 @@ test.afterAll(async ({}, info) => {
   writeFileSync(file, JSON.stringify([...keep, ...findings], null, 2));
 });
 
-const LIVE = ['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/butce', '/senaryolar', '/senaryolar/karsilastir', '/cikislar', '/yonetim/parametreler', '/olmayan-sayfa'];
+const LIVE = ['/sema', '/liste', '/hastane-ozeti', '/hastaneler', '/dagitim', '/butce', '/senaryolar', '/senaryolar/karsilastir', '/cikislar', '/yonetim/parametreler', '/yonetim/cikis-haklari', '/olmayan-sayfa'];
+// 2026-12-15: '/yonetim/cikis-haklari' eklendi (yeni ekran; iki rol açar), başka değişiklik yok
 const ADMIN = ['/yonetim/kullanicilar', '/yonetim/ice-aktar', '/yonetim/denetim', '/yonetim/ayarlar', '/yonetim/yedekleme'];
 
 test.describe('erişilebilirlik (axe)', () => {
