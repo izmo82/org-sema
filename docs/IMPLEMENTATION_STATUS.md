@@ -1942,7 +1942,10 @@ Spec: `docs/superpowers/specs/2026-12-22-cikis-pdf-raporu-design.md`; plan: `doc
   `tests/report-export-api.test.ts` 6 test (iki rol 204, oturumsuz 401, CSRF'siz 403, hatalı gövde 400, örgüt sürümü aynı).
 - E2e: `e2e/exits-pdf.spec.ts` 6 test × chromium-1280 ve chromium-375-touch (ad, %PDF imzası, > 20 kB, ≥ 3 sayfa, < 1 MB,
   meşgul durumu, kullanıcı rolü, denetim satırının aktörü); `e2e/csp.spec.ts` üretim paketinde PDF indirme: CSP ihlali 0,
-  yakalanmamış hata 0.
+  yakalanmamış hata 0; inceleme düzeltmesinden sonra 7 test × 2 proje = 14/14 (haklar yüklenirken düğme pasif testi dahil).
+- Tam e2e takımı (`pnpm e2e`, 47,5 dk): 642 geçti / 194 atlandı / 1 başarısız: WebKit 768 `move-dialog.spec.ts:101`
+  "bilgi kartından taşı" zaman aşımı; yeniden koşuda da düştü. Önceki dallarda da kayıtlı (yukarıda 2026-12-1x notları);
+  bu dal şema/taşıma koduna dokunmuyor.
 - Gerçek yürüyüş (geliştirme sunucusu, gerçek veri, yönetici): 16 kişi, 15 fotoğraf gömülü, 5 sayfa, 141 kB; kapak
   rakamları ve "Senaryoya göre" tutarı ekranla aynı; Türkçe harfler, rozetler, "Sayfa n / 5" doğru. Bulunan kusur
   (10 sütunlu tablo dikey A4'te sağ kenarı aşıyor, "Çıkan kişi" başlığı kelime ortasından kırılıyordu) önce testle
@@ -1961,3 +1964,19 @@ Spec: `docs/superpowers/specs/2026-12-22-cikis-pdf-raporu-design.md`; plan: `doc
 - Kişi kartları iki sütunda yan yana; aynı satırdaki iki kartın yüksekliği farklı olabilir (bölünmezlik için satır birim).
 - 300 kişiye kadar hedeflendi; çok büyük raporda üretim birkaç saniye sürer (ilerleme gösterilir).
 - Webkit/Firefox'ta PDF indirme e2e'de koşmuyor (chromium projeleri); pdfmake tarayıcıdan bağımsız saf JS.
+
+### Dal incelemesi düzeltmeleri (önce kırmızı test)
+- Haklar ve bordro parametreleri yüklenirken düğme etkindi; o anda üretilen rapor "Yasal haklar yüklenemedi" diyor ve
+  kartları "—" gösteriyordu. Düğme artık hazır olana kadar pasif (`reportReady`, birim + e2e testi).
+- Yanıt vermeyen tek bir fotoğraf isteği düğmeyi "Fotoğraflar hazırlanıyor" durumunda kilitliyordu; istek 10 sn'de
+  bırakılır, kişi rozetle çıkar.
+
+### Ertelenen küçük bulgular (inceleme)
+- PDF kartında hesaplanamama nedeni çıplak; ekrandaki gibi "Yasal haklar hesaplanamadı: …" önekiyle yazılabilir.
+- Artış yüzdesi `formatPercentTR` yerine elle biçimleniyor (eksi ve yuvarlama farkı).
+- Haklar yüklenemezse senaryo artışı uyarısı düşüyor.
+- Denetim isteği sürerken düğme bir an "PDF hazırlanıyor…" diyor (dosya zaten inmiş).
+- Alt bilgideki saat etiket eşleştirmesiyle bulunuyor; `preparedAt` alanı daha sağlam olur.
+- CSRF testi yalnız Origin kontrolünü sınıyor, belirteç dalını değil.
+- Fotoğraflı yol üretim CSP'si altında e2e ile sınanmadı (tohumda fotoğraf yok; gerçek yürüyüşte 15 fotoğraf gömüldü).
+- Kullanıcı rolü genel 300/dk sınırı içinde çok sayıda denetim satırı yazabilir; uca özel sınır yok.
