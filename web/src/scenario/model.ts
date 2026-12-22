@@ -343,7 +343,7 @@ function describeOne(s: OrgState, b: OpBody): { text: string; focus: string | nu
     case 'setRd':
       return { text: t('change.rd', { person: name(b.personId), pct: rdPct(b.rdBp) }), focus: nodeIds.person(b.personId) };
     case 'setManualSplit':
-      return { text: t('change.unknown'), focus: null };
+      return { text: t(b.split === null ? 'change.manualSplitOff' : 'change.manualSplit', { name: hospName(b.hospitalId) }), focus: null };
   }
 }
 

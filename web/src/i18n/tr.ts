@@ -230,6 +230,26 @@ export const tr = {
   'scenario.noParams': 'Önce Parametreler ekranından bir bordro yılı ekleyin.',
 
   // Fark şeridi
+  // Elle dağıtım (2026-12-22)
+  'split.cellLabel': 'Dağıtılan · {name}',
+  'split.rdIncluded': 'ARGE payı {amount} dahil, kurala girmez',
+  'split.more': '+{n} hastane',
+  'split.edit': 'Düzenle',
+  'split.details': 'Ayrıntı',
+  'split.dialogTitle': '{name}: dağıtım payları',
+  'split.colHospital': 'Hastane',
+  'split.colAmount': 'Tutar (12 ay)',
+  'split.colShare': 'Pay',
+  'split.total': 'Toplam %{pct}',
+  'split.missing': '%{pct} eksik',
+  'split.over': '%{pct} fazla',
+  'split.save': 'Kaydet',
+  'split.auto': 'Otomatiğe dön',
+  'split.cancel': 'Vazgeç',
+  'split.manualBadge': 'Manuel dağıtım uygulandı',
+  'split.manualBadgeHint': 'Ayrıntıyı göster',
+  'split.effortNote': 'Manuel dağıtım uygulandı: {name} kadrosundaki tutarlar elle girilen paylara göre bölünür; efor yüzdeleri değişmedi.',
+  'split.scoped': 'kapsamınızdaki',
   'diff.label': 'Senaryo farkı',
   'diff.live': 'Canlı',
   'diff.scenario': 'Senaryo',
@@ -533,6 +553,7 @@ export const tr = {
   'hospitals.payrollNetHint': 'Kadro maliyetinden sıfırlanan maliyet düşüldükten sonra kalan yıllık tutar.',
   'hospitals.billable': 'Fatura edilebilir tutar (12 ay)',
   'hospitals.billableHint': 'Bu dağıtıcı hastanenin kadrosundaki kişilerin maliyetinden, eforlarına göre diğer hastanelere düşen yıllık tutar. Dağıtım ekranında bu hastane kaynakken "Dağıtılan" rakamıdır. Senaryoda maliyeti sıfırlanan kişilerin payı düşülmüştür.',
+  'hospitals.billableHintManual': 'Bu dağıtıcı hastanenin kadrosundaki kişilerin maliyetinden, elle girilen paylara göre diğer hastanelere düşen yıllık tutar. Dağıtım ekranında bu hastane kaynakken "Dağıtılan" rakamıdır. Senaryoda maliyeti sıfırlanan kişilerin payı düşülmüştür.',
   'hospitals.incoming': 'Gelecek fatura tutarı (12 ay)',
   'hospitals.incomingHint': 'Dağıtıcı hastanelerin kadrosundaki kişilerin bu hastaneye ayırdığı efor payına düşen, bu hastaneye fatura edilecek yıllık tutar. Senaryoda maliyeti sıfırlanan kişilerin payı düşülmüştür.',
   'hospitals.zeroedHint': 'Bu senaryoda maliyeti sıfırlanan (çıkış yapacak), bu hastanenin kadrosundaki kişilerin yıllık maliyeti. Kadro maliyetinden düşülür; diğer hastanelere düşen payları fatura tutarlarından da düşülmüştür.',
@@ -674,6 +695,8 @@ export const tr = {
   'change.pay': '{person} · Ücret değişti',
   'change.rd': '{person} · ARGE süresi {pct}',
   'change.unknown': 'Kayıt bulunamadı',
+  'change.manualSplit': 'Manuel dağıtım: {name}',
+  'change.manualSplitOff': 'Otomatik dağıtıma dönüldü: {name}',
 
   // Filtre (şema ve liste)
   'filter.label': 'Filtre',
