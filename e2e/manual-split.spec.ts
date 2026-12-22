@@ -80,11 +80,14 @@ test.describe('elle dağıtım', () => {
     await openHospitals(page);
     const badge = page.getByRole('button', { name: BADGE });
     await expect(badge).toBeVisible();
-    await badge.click();
+    await badge.focus();
+    await page.keyboard.press('Enter');
     await expect(dialog(page)).toBeVisible();
     await expect(dialog(page).getByRole('textbox')).toHaveCount(0);
     await expect(dialog(page).getByRole('row', { name: /Merkez Hastanesi.*%100/ })).toBeVisible();
     await dialog(page).getByRole('button', { name: 'Kapat' }).last().click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(badge).toBeFocused();
 
     await page.goto('/butce');
     await expect(page.locator('.budget-head').getByRole('button', { name: BADGE })).toBeVisible();
@@ -115,9 +118,15 @@ test.describe('elle dağıtım: okuyucu', () => {
     await openHospitals(page, id);
     await expect(cell(page)).toBeVisible();
     await expect(cell(page).getByRole('button', { name: 'Düzenle' })).toHaveCount(0);
-    await cell(page).getByRole('button', { name: 'Ayrıntı' }).click();
+    // Klavyeyle açılır (Safari fare tıklamasında düğmeye odak vermez; odak dönüşü klavye kullanıcısı için)
+    await cell(page).getByRole('button', { name: 'Ayrıntı' }).focus();
+    await page.keyboard.press('Enter');
     await expect(dialog(page)).toBeVisible();
     await expect(dialog(page).getByRole('textbox')).toHaveCount(0);
     await expect(dialog(page).getByRole('button', { name: 'Kaydet' })).toHaveCount(0);
+    // Kapanınca odak açan düğmeye döner (son inceleme)
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect(cell(page).getByRole('button', { name: 'Ayrıntı' })).toBeFocused();
   });
 });

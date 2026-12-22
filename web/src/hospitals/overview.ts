@@ -11,7 +11,7 @@
  * Sıfırlanan maliyet (senaryoda çıkış): bayraklı kişilerin özgün tutarı efor paylarıyla hastaneye bölünür; toplamlara girmez
  * (bayraklı kişi 0 maliyetle sayılır, kişi sayıları değişmez). Kimse sıfırlanmadıysa `zeroed` null.
  */
-import { effortOnlySplit, effortSplit, hospitalOrder, rdAnnualOf, rdHospitalId, type CostMap, type Hospital, type Id, type OrgState, type Person } from '@os/domain';
+import { activeManualSplit, effortOnlySplit, effortSplit, hospitalOrder, rdAnnualOf, rdHospitalId, type CostMap, type Hospital, type Id, type OrgState, type Person } from '@os/domain';
 
 export const cellKey = (payrollId: Id, servedId: Id): string => `${payrollId}|${servedId}`;
 
@@ -74,8 +74,7 @@ export function buildOverview(s: OrgState, costs: CostMap | null, zeroedCostMap:
     add(total, annual, 1);
     // Kişinin hizmet verdiği hastaneler (eforu > 0; ARGE hastanesi varsa ve ARGE'si > 0 ise o da) ve oraya düşen tutar
     // (`effortSplit`: ARGE parçası dahil, toplamı tam yıllık tutar).
-    const served = new Set(p.effort.filter((e) => e.bp > 0).map((e) => e.hospitalId));
-    if (rdH !== null && p.rdBp > 0) served.add(rdH);
+    const served = servedBy(s, p, rdH);
     // ARGE hastanesi yokken ARGE %100 ve eforu boş kişi: kadro hastanesinde (effortSplit ile aynı; son inceleme C1)
     if (rdH === null && p.rdBp > 0 && served.size === 0) served.add(p.payrollHospitalId);
     const split = annual === null ? null : new Map(effortSplit(s, p, annual).map((x) => [x.hospitalId, x.annual]));
@@ -134,10 +133,30 @@ export type OverviewPick =
 /** Kişi bu hastaneye hizmet veriyor mu: eforu > 0, ya da hastane ARGE hastanesi ve kişinin ARGE'si > 0. */
 const serves = (p: Person, h: Id, rdH: Id | null) => p.effort.some((e) => e.hospitalId === h && e.bp > 0) || (rdH !== null && h === rdH && p.rdBp > 0);
 
-/** Matris seçimine uyan kişi. `rdH` (ARGE hastanesi) verilirse o sütunda ARGE'li kişiler de sayılır (matris sayımıyla aynı). */
-export function matchesPick(p: Person, pick: OverviewPick, rdH: Id | null = null): boolean {
+/** Kural etkinken tutarı hesaplamak için kullanılan yer tutucu yıllık tutar (yalnız hangi hedefe pay düştüğü sorulur). */
+const PROBE_ANNUAL = 100_000_000;
+
+/**
+ * Kişinin hizmet verdiği hastaneler: eforu > 0 olanlar, ARGE'si > 0 ise ARGE hastanesi; kadro hastanesinde elle dağıtım
+ * kuralı etkinse kuralın bu kişiden pay aktardığı hedefler de (2026-12-22, son inceleme C1: tutar kaybolmasın).
+ */
+function servedBy(s: OrgState, p: Person, rdH: Id | null): Set<Id> {
+  const served = new Set(p.effort.filter((e) => e.bp > 0).map((e) => e.hospitalId));
+  if (rdH !== null && p.rdBp > 0) served.add(rdH);
+  if (activeManualSplit(s, p.payrollHospitalId) !== null) {
+    for (const x of effortSplit(s, p, PROBE_ANNUAL)) if (x.annual > 0) served.add(x.hospitalId);
+  }
+  return served;
+}
+
+/**
+ * Matris seçimine uyan kişi. `rdH` (ARGE hastanesi) verilirse o sütunda ARGE'li kişiler de sayılır (matris sayımıyla aynı).
+ * `s` verilirse elle dağıtım kuralının pay aktardığı hedefler de sayılır (matris sayımıyla aynı).
+ */
+export function matchesPick(p: Person, pick: OverviewPick, rdH: Id | null = null, s?: OrgState): boolean {
   if (!pick) return true;
   if (pick.kind === 'row') return p.payrollHospitalId === pick.payrollId;
-  if (pick.kind === 'col') return serves(p, pick.servedId, rdH);
-  return p.payrollHospitalId === pick.payrollId && serves(p, pick.servedId, rdH);
+  const has = (h: Id) => (s ? servedBy(s, p, rdH).has(h) : serves(p, h, rdH));
+  if (pick.kind === 'col') return has(pick.servedId);
+  return p.payrollHospitalId === pick.payrollId && has(pick.servedId);
 }

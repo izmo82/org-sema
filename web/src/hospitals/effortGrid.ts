@@ -72,7 +72,7 @@ export function gridRows(s: OrgState, costs: CostMap | null, q: GridQuery): Grid
       if (needle && !fold(`${p.firstName} ${p.lastName}`).includes(needle)) continue;
       if (q.unitId === 'none' ? p.unitId !== null : q.unitId !== 'all' && p.unitId !== q.unitId) continue;
       if (q.payrollId !== 'all' && p.payrollHospitalId !== q.payrollId) continue;
-      if (!matchesPick(p, q.pick, rdH)) continue;
+      if (!matchesPick(p, q.pick, rdH, s)) continue;
       const shares = [...p.effort].filter((e) => e.bp > 0).sort((a, b) => ord(a.hospitalId) - ord(b.hospitalId));
       const annual = r.annual;
       rows.push({

@@ -77,3 +77,14 @@ export function splitStatus(rows: readonly SplitRow[]): { sumBp: number; diffBp:
 export function toSplit(rows: readonly SplitRow[]): EffortShare[] {
   return rows.filter((r) => (r.bp ?? 0) > 0).map((r) => ({ hospitalId: r.hospital.id, bp: r.bp! }));
 }
+
+/**
+ * Pencerenin tutar sütunu (2026-12-22, son inceleme I2): paylar açılıştakiyle aynıyken gerçek tutarlar (yuvarlanmış
+ * yüzdeden yeniden bölmek kartlardaki rakamlardan kayar); bir pay değişince ARGE dışı dağıtılan yeni paylarla bölünür.
+ */
+export function splitAmounts(rows: readonly SplitRow[], initial: readonly SplitRow[]): number[] {
+  if (rows.every((r, i) => r.bp === initial[i]?.bp)) return rows.map((r) => r.annual);
+  const out = initial.reduce((a, r) => a + r.annual, 0);
+  const bps = rows.map((r) => r.bp ?? 0);
+  return bps.some((b) => b > 0) ? splitByBp(out, bps) : rows.map(() => 0);
+}

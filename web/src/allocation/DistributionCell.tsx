@@ -12,7 +12,10 @@ import { distributionCells } from './manualSplit.ts';
 export function DistributionCell() {
   const { isAdmin, allDepartments } = useSession();
   const { shown, canEdit, addOp } = useScenario();
-  const [openId, setOpenId] = useState<Id | null>(null);
+  // Kapanınca pencere sökülmez (odak düğmeye dönsün); her açılış yeni anahtarla taze form
+  const [dlg, setDlg] = useState<{ id: Id; n: number; open: boolean } | null>(null);
+  const openFor = (id: Id) => setDlg((d) => ({ id, n: (d?.n ?? 0) + 1, open: true }));
+  const close = () => setDlg((d) => (d ? { ...d, open: false } : d));
   const cells = useMemo(() => (shown?.costs ? distributionCells(shown.state, shown.costs) : []), [shown]);
   if (!shown || cells.length === 0) return null;
   const editable = isAdmin && canEdit;
@@ -35,15 +38,23 @@ export function DistributionCell() {
               ))}
               {c.more > 0 && <span className="split-cell__more">{t('split.more', { n: c.more })}</span>}
             </span>
-            <button type="button" className="button button--ghost button--sm split-cell__open" onClick={() => setOpenId(c.hospital.id)}>
+            <button type="button" className="button button--ghost button--sm split-cell__open" onClick={() => openFor(c.hospital.id)}>
               {editable ? t('split.edit') : t('split.details')}
             </button>
           </span>
           {c.rd > 0 && <span className="diff-strip__note">{t('split.rdIncluded', { amount: fmt.moneyCompact(c.rd) })}</span>}
         </div>
       ))}
-      {openId && (
-        <ManualSplitDialog side={shown} distributorId={openId} readOnly={!editable} onSave={editable ? addOp : undefined} onClose={() => setOpenId(null)} />
+      {dlg && (
+        <ManualSplitDialog
+          key={dlg.n}
+          open={dlg.open}
+          side={shown}
+          distributorId={dlg.id}
+          readOnly={!editable}
+          onSave={editable ? addOp : undefined}
+          onClose={close}
+        />
       )}
     </>
   );
