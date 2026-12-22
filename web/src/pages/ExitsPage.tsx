@@ -14,6 +14,7 @@ import { ParamsBand } from '../components/ParamsBand.tsx';
 import { BarScope } from '../components/Shell.tsx';
 import { buildExitPay, ruleLines, type ExitPayView, type PayReason, type PayRow, type PersonPay } from '../exits/entitlements.ts';
 import { buildExitView, type ExitCard, type ExitSource } from '../exits/model.ts';
+import { ExitReportButton } from '../exits/report/ExitReportButton.tsx';
 import { fmt, formatPercentTR } from '../format.ts';
 import { t, type TrKey } from '../i18n/tr.ts';
 import { fetchScenario, keys, liveSide, scenarioSide, useExitParams, useLeaveBalances, useLiveOrg, usePayrollParams, useScenarioList } from '../scenario/data.ts';
@@ -83,6 +84,7 @@ function Exits() {
       <ParamsBand />
       <header className="page-head">
         <h1 className="page-title">{t('page.cikislar')}</h1>
+        {!error && !pending && view && view.scenarios.length > 0 && <ExitReportButton view={view} pay={pay} />}
       </header>
       <BarScope>{view ? t('exits.scope', { n: fmt.count(view.count) }) : t('page.cikislar')}</BarScope>
 
