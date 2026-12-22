@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { t } from '../../i18n/tr.ts';
-import { flowLabel, flowStep, isBusy, runReport, type FlowState } from './reportFlow.ts';
+import { flowLabel, flowStep, isBusy, reportReady, runReport, type FlowState } from './reportFlow.ts';
 
 const idle: FlowState = { phase: 'idle' };
 
@@ -90,5 +90,16 @@ describe('runReport', () => {
     await runReport(d);
     expect(log).toContain('save:cikis-plani-2026-12-22.pdf');
     expect(events.at(-1)).toEqual({ type: 'done', auditFailed: true });
+  });
+});
+
+describe('reportReady', () => {
+  it('haklar ve bordro parametreleri yüklenirken hazır değil (rapor "yüklenemedi" demesin)', () => {
+    expect(reportReady({ pay: false, payFailed: false, payrollPending: false })).toBe(false);
+    expect(reportReady({ pay: true, payFailed: false, payrollPending: true })).toBe(false);
+  });
+  it('haklar hesaplandıysa ya da uçlar gerçekten hata verdiyse hazır', () => {
+    expect(reportReady({ pay: true, payFailed: false, payrollPending: false })).toBe(true);
+    expect(reportReady({ pay: false, payFailed: true, payrollPending: false })).toBe(true);
   });
 });

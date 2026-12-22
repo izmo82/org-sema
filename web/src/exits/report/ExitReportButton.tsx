@@ -14,7 +14,7 @@ import { loadPhotos, resizeToJpeg } from './photos.ts';
 import { flowLabel, flowStep, isBusy, runReport, type FlowState } from './reportFlow.ts';
 import { renderReportPdf } from './render.ts';
 
-export function ExitReportButton({ view, pay }: { view: ExitView; pay: ExitPayView | null }) {
+export function ExitReportButton({ view, pay, ready }: { view: ExitView; pay: ExitPayView | null; ready: boolean }) {
   const [state, dispatch] = useReducer(flowStep, { phase: 'idle' } as FlowState);
   const me = useMe();
   const toast = useToast();
@@ -25,7 +25,7 @@ export function ExitReportButton({ view, pay }: { view: ExitView; pay: ExitPayVi
   const busy = isBusy(state);
 
   const run = useCallback(() => {
-    if (busy) return;
+    if (busy || !ready) return;
     const { view: v, pay: p } = latest.current;
     const now = new Date();
     const name = reportFileName(v, now);
@@ -41,7 +41,7 @@ export function ExitReportButton({ view, pay }: { view: ExitView; pay: ExitPayVi
       audit: async (rows) => { await api.send<void>('POST', '/api/audit/export', { kind: 'exitsPdf', rows }); },
       dispatch,
     });
-  }, [busy, me.data, toast]);
+  }, [busy, ready, me.data, toast]);
 
   const note = state.phase === 'error' ? t('exits.report.error') : state.phase === 'done' && state.auditFailed ? t('exits.report.auditError') : '';
 
@@ -51,7 +51,7 @@ export function ExitReportButton({ view, pay }: { view: ExitView; pay: ExitPayVi
         type="button"
         className="button button--secondary button--sm"
         onClick={run}
-        disabled={busy}
+        disabled={busy || !ready}
         aria-busy={busy || undefined}
         aria-describedby={note ? noteId : undefined}
       >

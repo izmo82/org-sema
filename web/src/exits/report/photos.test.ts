@@ -57,7 +57,23 @@ describe('loadPhotos', () => {
   it('istek /api/people/{id}/photo adresine, same-origin kimlikle', async () => {
     const f = fakeFetch();
     await loadPhotos([{ id: 'a b', hasPhoto: true }], { fetch: f.fetch, resize, onProgress: () => {} });
-    expect(f.calls[0]).toEqual({ url: '/api/people/a%20b/photo', init: { credentials: 'same-origin' } });
+    expect(f.calls[0]!.url).toBe('/api/people/a%20b/photo');
+    expect(f.calls[0]!.init).toMatchObject({ credentials: 'same-origin' });
+    expect(f.calls[0]!.init?.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it('yanıt vermeyen fotoğraf isteği süre dolunca bırakılır: kişi rozetle, rapor sürer', async () => {
+    const hang = ((url: string, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
+      if (url.includes('/p0/')) {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('zaman aşımı', 'TimeoutError')));
+        return; // hiç yanıt yok
+      }
+      resolve(new Response(new Blob(['x']), { status: 200 }));
+    })) as unknown as typeof globalThis.fetch;
+    const seen: [number, number][] = [];
+    const out = await loadPhotos(people(2), { fetch: hang, resize, onProgress: (d, n) => seen.push([d, n]), timeoutMs: 20 });
+    expect([...out.keys()]).toEqual(['p1']);
+    expect(seen.at(-1)).toEqual([2, 2]);
   });
 
   it('fotoğraflı kimse yoksa istek yok, ilerleme (0, 0)', async () => {

@@ -21,6 +21,14 @@ export type FlowEvent =
 
 export const isBusy = (s: FlowState) => s.phase === 'photos' || s.phase === 'pdf';
 
+/**
+ * Düğme ne zaman etkin (inceleme düzeltmesi 2026-12-22): haklar ve bordro parametreleri hâlâ yüklenirken üretilen rapor
+ * "yüklenemedi" der ve tasarrufu "—" gösterirdi. Haklar hesaplandıysa ya da uçları gerçekten hata verdiyse hazır.
+ */
+export function reportReady(o: { pay: boolean; payFailed: boolean; payrollPending: boolean }): boolean {
+  return !o.payrollPending && (o.pay || o.payFailed);
+}
+
 export function flowStep(s: FlowState, e: FlowEvent): FlowState {
   if (e.type === 'start') return isBusy(s) ? s : { phase: 'photos', done: 0, total: 0 };
   if (!isBusy(s)) return s; // geç gelen ilerleme ya da sonuç: üretim sürmüyor

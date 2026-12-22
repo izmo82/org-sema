@@ -8,6 +8,8 @@ export interface PhotoLoadOptions {
   resize: (b: Blob) => Promise<string>;
   onProgress: (done: number, total: number) => void;
   concurrency?: number;
+  /** Tek fotoğraf isteğinin süresi; dolunca istek bırakılır, kişi rozetle çıkar (yanıtsız istek düğmeyi kilitlemesin). */
+  timeoutMs?: number;
 }
 
 export async function loadPhotos(people: readonly { id: string; hasPhoto: boolean }[], o: PhotoLoadOptions): Promise<Map<string, string>> {
@@ -17,12 +19,15 @@ export async function loadPhotos(people: readonly { id: string; hasPhoto: boolea
   let done = 0;
   o.onProgress(0, total);
   const one = async (id: string) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), o.timeoutMs ?? 10_000);
     try {
-      const r = await o.fetch(photoUrl(id, 0), { credentials: 'same-origin' });
+      const r = await o.fetch(photoUrl(id, 0), { credentials: 'same-origin', signal: ctrl.signal });
       if (r.ok) out.set(id, await o.resize(await r.blob()));
     } catch {
       // yüklenemeyen fotoğraf: kişi rozetle görünür (ayrıntı günlüğe yazılmaz)
     } finally {
+      clearTimeout(timer);
       done += 1;
       o.onProgress(done, total);
     }

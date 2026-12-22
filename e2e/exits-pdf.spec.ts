@@ -113,6 +113,19 @@ test.describe('Çıkışlar PDF raporu', () => {
     await expect(page.getByRole('button', { name: BUTTON })).not.toHaveAttribute('aria-busy');
   });
 
+  test('haklar yüklenirken düğme pasif (rapor "yüklenemedi" demesin); gelince etkin', async ({ page }) => {
+    await page.goto('/cikislar');
+    await scenario(page, 'E2E rapor bekleme', await activePeople(page, 1));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    await page.route('**/api/exit-params**', async (route) => { await gate; await route.continue(); });
+    await page.reload();
+    await expect(page.locator('.exit-card')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: BUTTON })).toBeDisabled();
+    release();
+    await expect(page.getByRole('button', { name: BUTTON })).toBeEnabled();
+  });
+
   test.describe('kullanıcı', () => {
     test.use({ role: 'user' });
     test('kullanıcı rolü de indirir; denetim satırının aktörü kullanıcı', async ({ page, playwright, authFile }) => {
