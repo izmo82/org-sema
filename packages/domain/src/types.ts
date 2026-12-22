@@ -73,7 +73,9 @@ export type OpBody =
   | { kind: 'setPayrollHospital'; personIds: Id[]; hospitalId: Id }
   /** `rdBp` (isteğe bağlı): efor ve ARGE birlikte (birleşik düzenleyici); yoksa kişinin kayıtlı ARGE'si sayılır. */
   | { kind: 'setEffort'; personId: Id; effort: EffortShare[]; rdBp?: number }
-  | { kind: 'setPay'; personId: Id; payType: PayType; payAmount: number };
+  | { kind: 'setPay'; personId: Id; payType: PayType; payAmount: number }
+  /** Elle dağıtım kuralı (2026-12-22): dağıtıcının hedef payları; null = otomatik (efora göre) dağıtıma dön. */
+  | { kind: 'setManualSplit'; hospitalId: Id; split: EffortShare[] | null };
 
 export interface ScenarioOp { id: Id; createdAt: string; createdBy: Id; body: OpBody }
 /**
@@ -195,6 +197,7 @@ function opBodyOf(p: { person: z.ZodType<Person, unknown>; unit: z.ZodType<Unit>
       payType: payTypeSchema,
       payAmount: p.payAmount,
     }),
+    z.strictObject({ kind: z.literal('setManualSplit'), hospitalId: idSchema, split: z.array(effortShareSchema).nullable() }),
   ]);
 }
 

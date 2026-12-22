@@ -243,6 +243,24 @@ function apply(state: OrgState, body: OpBody): Outcome {
       p.payAmount = body.payAmount;
       return {};
     }
+
+    case 'setManualSplit': {
+      const h = state.hospitals.find((x) => x.id === body.hospitalId);
+      if (!h) return fail('notFound');
+      if (!h.isDistributor) return fail('invalidTarget');
+      if (body.split === null) {
+        delete h.manualSplit;
+        return {};
+      }
+      const targets = hospitalIds();
+      targets.delete(h.id);
+      const err = validateEffort(body.split, targets, 0);
+      if (err) return fail(err);
+      if (body.split.length === 0) return fail('effortSum');
+      const ord = new Map(state.hospitals.map((x, i) => [x.id, i]));
+      h.manualSplit = [...body.split].sort((a, b) => ord.get(a.hospitalId)! - ord.get(b.hospitalId)!).map((e) => ({ ...e }));
+      return {};
+    }
   }
 }
 

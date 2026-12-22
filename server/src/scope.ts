@@ -35,6 +35,7 @@ function refs(b: OpBody): Refs {
     case 'removePerson': case 'setCostZero': case 'setRd': case 'setEffort': case 'setPay':
       return { people: [b.personId], units: [], departments: [] };
     case 'moveUnit': return { people: [], units: [b.unitId], departments: [b.toDepartmentId] };
+    case 'setManualSplit': return { people: [], units: [], departments: [] };
     case 'addUnit': return { people: [], units: [b.unit.id], departments: [b.unit.departmentId] };
     case 'removeUnit': return { people: [], units: [b.unitId, ...(b.moveMembersToUnitId ? [b.moveMembersToUnitId] : [])], departments: [] };
     case 'addDepartment': return { people: [], units: [], departments: [b.department.id] };

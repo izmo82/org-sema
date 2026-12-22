@@ -342,6 +342,8 @@ function describeOne(s: OrgState, b: OpBody): { text: string; focus: string | nu
       return { text: t('change.pay', { person: name(b.personId) }), focus: nodeIds.person(b.personId) };
     case 'setRd':
       return { text: t('change.rd', { person: name(b.personId), pct: rdPct(b.rdBp) }), focus: nodeIds.person(b.personId) };
+    case 'setManualSplit':
+      return { text: t('change.unknown'), focus: null };
   }
 }
 
