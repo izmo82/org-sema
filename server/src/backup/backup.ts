@@ -26,7 +26,7 @@ const APPEND_ONLY = 'audit_log';
  * yöneticinin doğruladığı çıkış hakları parametreleri kaybolmasın. Yedekte varsa diğer tablolar gibi değiştirilir.
  * Kalan izin günleri (leave_balances, migration 019) de aynı kuralla.
  */
-const KEEP_IF_ABSENT = new Set(['exit_params', 'leave_balances']);
+const KEEP_IF_ABSENT = new Set(['exit_params', 'leave_balances', 'hospital_manual_split']);
 /** Geri yükleme öncesi güncel verinin otomatik yedeği (depoda tek dosya; her geri yüklemede yenilenir). */
 export const PRE_RESTORE_KEY = 'geri-yukleme-oncesi.osyedek';
 

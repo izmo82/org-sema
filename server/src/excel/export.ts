@@ -1,6 +1,6 @@
 // Güvenli Excel dışa aktarma: personel listesi ve maliyet dağıtım matrisi.
 // Her metin hücresi `safeCell`'den geçer (formül enjeksiyonu); hiçbir hücreye formül yazılmaz. Para ₺ (kuruş / 100).
-import { allocationTargets, type CostMap, type MultiAllocation, type OrgState } from '@os/domain';
+import { activeManualSplit, allocationTargets, type CostMap, type MultiAllocation, type OrgState } from '@os/domain';
 import ExcelJS from 'exceljs';
 import { PAY_TYPE_LABELS } from './parse.ts';
 
@@ -117,6 +117,8 @@ export async function allocationWorkbook(
 
   for (const [k, v] of [
     [sources.length === 1 ? 'Kaynak hastane' : 'Kaynak hastaneler', sources.map((h) => `${h.name} (${h.code})`).join(', ')], ['Departman', filter.departmentName ?? 'Tümü'], ['Birim', filter.unitName ?? 'Tümü'],
+    // Elle dağıtım (2026-12-22): kaynaklardan birinde kural etkinse tutarlar elle girilen paylara göredir
+    ...(sources.some((h) => activeManualSplit(s, h.id) !== null) ? [['Manuel dağıtım', 'Uygulandı'] as const] : []),
   ] as const) {
     const r = ws.addRow([safeCell(k), safeCell(v)]);
     r.getCell(1).font = { bold: true };

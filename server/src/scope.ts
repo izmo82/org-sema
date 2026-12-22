@@ -68,6 +68,8 @@ export function scopeScenario(live: OrgState, ops: ScenarioOp[], approved: boole
   for (const o of ops) {
     const before = s;
     if (!approved) s = applyOps(s, [o]).state;
+    // Elle dağıtım kuralı herkesin hastane rakamlarını etkiler: her kapsamlı kullanıcıya gönderilir (2026-12-22).
+    if (o.body.kind === 'setManualSplit') { kept.push(o); continue; }
     const r = refs(o.body);
     if (touches(before, deps, r) || touches(s, deps, r)) kept.push({ ...o, body: trim(touches(before, deps, r) ? before : s, deps, o.body) });
   }

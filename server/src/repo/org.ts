@@ -19,6 +19,21 @@ export async function loadLive(q: Queryable, key: Buffer): Promise<OrgState> {
     .map((h): Hospital => ({
       id: h.id, code: h.code, name: h.name, isDistributor: h.is_distributor, sortOrder: h.sort_order, ...(h.is_rd ? { isRd: true } : {}),
     }));
+  // Elle dağıtım (2026-12-22): bilinen dağıtıcı ve hedeflerle Σ = 10000 olan kural taşınır; kalıntı (ör. eski yedekten
+  // sonra bilinmeyen hastaneye başvuran) yok sayılır.
+  const hIdx = new Map(hospitals.map((h, i) => [h.id, i]));
+  const split = new Map<string, EffortShare[]>();
+  for (const r of (await q.query<{ distributor_id: string; target_hospital_id: string; bp: number }>(
+    'select distributor_id, target_hospital_id, bp from hospital_manual_split')).rows) {
+    const list = split.get(r.distributor_id) ?? [];
+    list.push({ hospitalId: r.target_hospital_id, bp: r.bp });
+    split.set(r.distributor_id, list);
+  }
+  for (const [id, list] of split) {
+    const h = hospitals[hIdx.get(id) ?? -1];
+    if (!h || list.some((e) => !hIdx.has(e.hospitalId)) || list.reduce((a, e) => a + e.bp, 0) !== 10000) continue;
+    h.manualSplit = list.sort((a, b) => hIdx.get(a.hospitalId)! - hIdx.get(b.hospitalId)!);
+  }
   const departments = (await q.query<{ id: string; name: string; description: string; accent: string; head_person_id: string | null }>(
     'select id, name, description, accent, head_person_id from departments order by name, id')).rows
     .map((d): Department => ({ id: d.id, name: d.name, description: d.description, accent: d.accent, headPersonId: d.head_person_id }));
@@ -95,6 +110,17 @@ export async function persistStateDiff(
     }
   }
   if (before.hospitals.some((h) => !after.hospitals.some((x) => x.id === h.id))) throw new Error('Hastane silme desteklenmez');
+
+  // Elle dağıtım kuralı: değişen hastanede sil-yaz (onay ve diğer canlı yazmalar aynı transaction içinde).
+  const splitKey = (h: Hospital | undefined) => JSON.stringify(h?.manualSplit ?? []);
+  for (const h of after.hospitals) {
+    if (splitKey(oldH.get(h.id)) === splitKey(h)) continue;
+    await c.query('delete from hospital_manual_split where distributor_id = $1', [h.id]);
+    for (const e of h.manualSplit ?? []) {
+      await c.query('insert into hospital_manual_split(distributor_id, target_hospital_id, bp) values ($1,$2,$3)', [h.id, e.hospitalId, e.bp]);
+    }
+    n.updated++;
+  }
 
   const oldD = new Map(before.departments.map((x) => [x.id, x]));
   for (const d of after.departments) {
