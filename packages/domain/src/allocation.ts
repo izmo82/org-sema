@@ -1,5 +1,5 @@
 import type { CostMap } from './costs.ts';
-import { effortSplit, hospitalOrder, rdAnnualOf, rdHospitalId } from './rollup.ts';
+import { activeManualSplit, effortSplit, hospitalOrder, rdAnnualOf, rdHospitalId, splitPartsOf } from './rollup.ts';
 import type { Id, OrgState, Person } from './types.ts';
 
 export interface AllocationRow { departmentId: Id; unitId: Id | null; targetHospitalId: Id; annual: number }
@@ -160,4 +160,35 @@ export function invoiceTotals(s: OrgState, costs: CostMap): { billable: Map<Id, 
     billable.set(h.id, sum);
   }
   return { billable, incoming };
+}
+
+/** Bir dağıtıcının dağıtım özeti (özet şeridi, 2026-12-22). */
+export interface Distribution {
+  /** Dağıtılan toplam: `allocate(...).rows` toplamı (Maliyet dağıtımı "Dağıtılan" ve hastane kartı "Fatura edilebilir" ile aynı). */
+  distributed: number;
+  /** Dağıtılanın ARGE parçası (kurala girmez) = distributed − Σ byTarget. */
+  rd: number;
+  /** ARGE dışı dağıtılan, hedef başına (hastane sırası, sıfırlar yok): elle dağıtım kuralının konusu. */
+  byTarget: { hospitalId: Id; annual: number }[];
+  /** Elle dağıtım kuralı etkin mi. */
+  manual: boolean;
+}
+
+/**
+ * Dağıtıcının dağıtılanı ve ARGE dışı kısmın hedeflere dağılımı. ARGE hastanesi yokken ve kural yokken kişi başı ±1
+ * kuruşluk yuvarlama farkı `rd`'de kalır (ARGE eforla bölünürken tutar tek parça bölünür); toplam her zaman tam.
+ */
+export function distributionOf(s: OrgState, costs: CostMap, distributorId: Id, filter?: AllocationFilter): Distribution {
+  const a = allocate(s, costs, distributorId, filter);
+  const distributed = a.rows.reduce((x, r) => x + r.annual, 0);
+  const rdH = rdHospitalId(s);
+  const by = new Map<Id, number>();
+  for (const p of s.people) {
+    const c = costs.get(p.id);
+    if (!c || !inAllocationScope(p, costs, distributorId, filter) || isUndistributable(p, distributorId, rdH)) continue;
+    for (const [h, x] of splitPartsOf(s, p, c.annual).rest) if (h !== distributorId && x !== 0) by.set(h, (by.get(h) ?? 0) + x);
+  }
+  const ord = hospitalOrder(s);
+  const byTarget = [...by.entries()].sort(([x], [y]) => ord(x) - ord(y)).map(([hospitalId, annual]) => ({ hospitalId, annual }));
+  return { distributed, rd: distributed - byTarget.reduce((x, t) => x + t.annual, 0), byTarget, manual: activeManualSplit(s, distributorId) !== null };
 }

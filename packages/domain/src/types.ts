@@ -14,6 +14,12 @@ export interface Hospital {
    * Yok ya da false: ARGE hastanesi değil (eski kayıtlar ve sunucu yanıtı yalnız açıkken `true` taşır).
    */
   isRd?: boolean;
+  /**
+   * Elle dağıtım kuralı (2026-12-22): yalnız dağıtıcıda ve doluyken taşınır. Hedef → baz puan (bp ≥ 1, Σ = 10000, hedef
+   * hastanenin kendisi değil, hastane sırasında). Kadrosu bu hastane olan kişilerin dağıtıcı dışına giden ARGE dışı tutarı
+   * kişinin eforuna göre değil bu paylarla bölünür (`effortSplit`).
+   */
+  manualSplit?: EffortShare[];
 }
 export interface Department { id: Id; name: string; description: string; accent: string; headPersonId: Id | null }
 export interface Unit { id: Id; departmentId: Id; name: string; description: string; headPersonId: Id | null }

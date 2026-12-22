@@ -1,7 +1,7 @@
 import { roundKurus } from '@os/cost';
 import type { CostMap } from './costs.ts';
 import { splitByBp } from './costs.ts';
-import type { Id, OrgState, Person } from './types.ts';
+import type { EffortShare, Id, OrgState, Person } from './types.ts';
 
 export interface Rollup {
   headcount: number;
@@ -45,18 +45,77 @@ export function rdHospitalId(s: OrgState): Id | null {
 }
 
 /**
+ * Elle dağıtım kuralı (2026-12-22): hastane var, dağıtıcı ve `manualSplit` dolu ise kuralın hastane sırasına dizilmiş
+ * kopyası; aksi halde null (dağıtıcı işareti kapalıyken kayıtlı kural etkin değildir).
+ */
+export function activeManualSplit(s: OrgState, hospitalId: Id): EffortShare[] | null {
+  const h = s.hospitals.find((x) => x.id === hospitalId);
+  if (!h || !h.isDistributor || !h.manualSplit || h.manualSplit.length === 0) return null;
+  const ord = hospitalOrder(s);
+  return [...h.manualSplit].sort((a, b) => ord(a.hospitalId) - ord(b.hospitalId)).map((e) => ({ ...e }));
+}
+
+/** Kişinin efor payları hastane sırasında; ARGE'si olup eforu boş kişide kadro hastanesi %100 (son inceleme C1). */
+function sharesOf(s: OrgState, person: Person): EffortShare[] {
+  const ord = hospitalOrder(s);
+  const own = [...person.effort].sort((a, b) => ord(a.hospitalId) - ord(b.hospitalId));
+  return own.length === 0 && person.rdBp > 0 ? [{ hospitalId: person.payrollHospitalId, bp: 10000 }] : own;
+}
+
+/**
+ * Yalnız efor paylarıyla bölme (ARGE ayrılmaz, elle dağıtım kuralı uygulanmaz). ARGE tutarını eforla bölen yerler
+ * (ARGE hastanesi yokken `summarize` ve hastane genel bakışı) bunu kullanır: ARGE kurala girmez.
+ */
+export function effortOnlySplit(s: OrgState, person: Person, annual: number): { hospitalId: Id; annual: number }[] {
+  const shares = sharesOf(s, person);
+  const parts = splitByBp(annual, shares.map((e) => e.bp));
+  return shares.map((e, i) => ({ hospitalId: e.hospitalId, annual: parts[i]! }));
+}
+
+/**
+ * Kişinin tutarı iki parçada: ARGE parçası (`rd`: ARGE hastanesine ya da hastane yoksa eforla) ve ARGE dışı parça
+ * (`rest`: eforla; kadrosu kuralı etkin bir dağıtıcıysa dağıtıcı dışına giden kısmı kurala göre). Sıfırlar atılmaz.
+ * Kural etkinken `effortSplit` bunun toplamıdır; `distributionOf` ARGE dışı dağıtılanı buradan okur.
+ */
+export function splitPartsOf(s: OrgState, person: Person, annual: number): { rd: [Id, number][]; rest: [Id, number][] } {
+  const shares = sharesOf(s, person);
+  const rd = person.rdBp > 0 ? rdAnnualOf(annual, person.rdBp) : 0;
+  const rdH = rdHospitalId(s);
+  const rdParts: [Id, number][] = rd === 0 ? [] : rdH !== null ? [[rdH, rd]]
+    : splitByBp(rd, shares.map((e) => e.bp)).map((a, i) => [shares[i]!.hospitalId, a]);
+  const restSplit = splitByBp(annual - rd, shares.map((e) => e.bp));
+  let rest: [Id, number][] = shares.map((e, i) => [e.hospitalId, restSplit[i]!]);
+  const source = person.payrollHospitalId;
+  const rule = activeManualSplit(s, source);
+  if (rule) {
+    const out = rest.filter(([h]) => h !== source).reduce((a, [, x]) => a + x, 0);
+    const outParts = splitByBp(out, rule.map((e) => e.bp));
+    rest = [...rest.filter(([h]) => h === source), ...rule.map((e, i): [Id, number] => [e.hospitalId, outParts[i]!])];
+  }
+  return { rd: rdParts, rest };
+}
+
+/**
  * Kişinin maliyetinin hastanelere bölünmüş hali (tek kural; bütün ekranlar buradan okur).
  * ARGE hastanesi yoksa ya da kişinin ARGE'si 0 ise: efor paylarıyla (en büyük kalan, hastane sırası).
  * ARGE hastanesi varsa ve rdBp > 0 ise (2026-12-10): ARGE tutarı (`rdAnnualOf`) ARGE hastanesine, kalan efor paylarıyla;
  * efor ARGE hastanesini de içeriyorsa iki parça tek satırda toplanır; sıfır parçalar atılır; sonuç hastane sırasında.
- * Her iki durumda da parçaların toplamı tam `annual` (efor boş ve ARGE < %100 ise yalnız ARGE parçası; eski davranışla aynı boşluk).
+ * Elle dağıtım (2026-12-22): kadrosu kuralı etkin bir dağıtıcı olan kişide dağıtıcı dışına giden ARGE dışı tutar
+ * kuralın paylarıyla bölünür (`splitPartsOf`); ARGE parçası kurala girmez. Kural yokken sonuç öncekiyle aynıdır.
+ * Her durumda parçaların toplamı tam `annual` (efor boş ve ARGE < %100 ise yalnız ARGE parçası; eski davranışla aynı boşluk).
  */
 export function effortSplit(s: OrgState, person: Person, annual: number): { hospitalId: Id; annual: number }[] {
   const ord = hospitalOrder(s);
-  // ARGE'si olup hastane eforu boş kişi (ARGE %100): ARGE dışı kalan (ya da ARGE hastanesi yoksa tümü) kadro hastanesine;
-  // kişi hastane rakamlarından kaybolmaz, parçalar toplamı yine tam `annual` (son inceleme C1).
-  const own = [...person.effort].sort((a, b) => ord(a.hospitalId) - ord(b.hospitalId));
-  const shares = own.length === 0 && person.rdBp > 0 ? [{ hospitalId: person.payrollHospitalId, bp: 10000 }] : own;
+  if (activeManualSplit(s, person.payrollHospitalId)) {
+    const { rd, rest } = splitPartsOf(s, person, annual);
+    const byHospital = new Map<Id, number>();
+    for (const [h, a] of [...rest, ...rd]) byHospital.set(h, (byHospital.get(h) ?? 0) + a);
+    return [...byHospital.entries()]
+      .filter(([, a]) => a !== 0)
+      .sort(([a], [b]) => ord(a) - ord(b))
+      .map(([hospitalId, a]) => ({ hospitalId, annual: a }));
+  }
+  const shares = sharesOf(s, person);
   const rdH = person.rdBp > 0 ? rdHospitalId(s) : null;
   if (rdH === null) {
     const parts = splitByBp(annual, shares.map((e) => e.bp));
@@ -130,7 +189,7 @@ export function summarize(s: OrgState, costs: CostMap, zeroed?: CostMap): Summar
       continue;
     }
     // ARGE hastanesi yoksa: kişinin ARGE tutarı aynı efor paylarıyla (aynı sıra, en büyük kalan) bölünür; toplam tam tutar.
-    for (const part of effortSplit(s, p, rdAmount)) {
+    for (const part of effortOnlySplit(s, p, rdAmount)) {
       const e = byEffortHospital.get(part.hospitalId) ?? { annual: 0, rdAnnual: 0 };
       e.rdAnnual += part.annual;
       byEffortHospital.set(part.hospitalId, e);

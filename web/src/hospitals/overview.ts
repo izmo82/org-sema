@@ -11,7 +11,7 @@
  * Sıfırlanan maliyet (senaryoda çıkış): bayraklı kişilerin özgün tutarı efor paylarıyla hastaneye bölünür; toplamlara girmez
  * (bayraklı kişi 0 maliyetle sayılır, kişi sayıları değişmez). Kimse sıfırlanmadıysa `zeroed` null.
  */
-import { effortSplit, hospitalOrder, rdAnnualOf, rdHospitalId, type CostMap, type Hospital, type Id, type OrgState, type Person } from '@os/domain';
+import { effortOnlySplit, effortSplit, hospitalOrder, rdAnnualOf, rdHospitalId, type CostMap, type Hospital, type Id, type OrgState, type Person } from '@os/domain';
 
 export const cellKey = (payrollId: Id, servedId: Id): string => `${payrollId}|${servedId}`;
 
@@ -97,8 +97,8 @@ export function buildOverview(s: OrgState, costs: CostMap | null, zeroedCostMap:
     if (annual !== null && p.rdBp > 0) {
       const rdAnnual = rdAnnualOf(annual, p.rdBp);
       rdTotal = (rdTotal ?? 0) + rdAnnual;
-      // ARGE hastanesi varsa tamamı orada (summarize ile aynı); yoksa efor paylarıyla (effortSplit bu durumda yalnız efor)
-      const parts = rdH !== null ? [{ hospitalId: rdH, annual: rdAnnual }] : effortSplit(s, p, rdAnnual);
+      // ARGE hastanesi varsa tamamı orada (summarize ile aynı); yoksa efor paylarıyla (ARGE elle dağıtım kuralına girmez)
+      const parts = rdH !== null ? [{ hospitalId: rdH, annual: rdAnnual }] : effortOnlySplit(s, p, rdAnnual);
       for (const part of parts) {
         const v = rd.get(part.hospitalId);
         if (v !== undefined && v !== null) rd.set(part.hospitalId, v + part.annual);
