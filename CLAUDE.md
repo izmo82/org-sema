@@ -10,7 +10,7 @@
 - Efor **baz puan** (bp) tamsayı: %100 = 10000. Kişi başına toplam tam 10000.
 - Yıllık maliyet her zaman 12 ay (koşu hızı). Etiket: "Yıllık maliyet (12 ay)".
 - Bordro parametreleri koda gömülmez; `payroll_params` tablosunda yıl başına; testler sentetik parametre kullanır.
-- Roller: `admin`, `user`. `user` her şeyi görür, hiçbir şey yazamaz. Her yazma ucu: oturum + `admin` + CSRF + Zod + denetim kaydı.
+- Roller: `admin`, `user`. `user` her şeyi görür, hiçbir şey yazamaz. Her yazma ucu: oturum + `admin` + CSRF + Zod + denetim kaydı. İstisna (kullanıcı onayı 2026-12-22): `POST /api/audit/export` iki role açık; veri değiştirmez, yalnız kendi denetim satırını (rapor indirme) yazar.
 - Maaş/maliyet değeri log'a, URL'ye, hata mesajına, localStorage/IndexedDB'ye yazılmaz. API yanıtları `Cache-Control: no-store`.
 - Mila dışında yapay zekâ ile üretilmiş kadın görseli yok. Örnek veride fotoğraf yok; baş harf rozeti.
 - Portlar: API 4380, web 5380. Veritabanı: `org_sema` (geliştirme), `org_sema_test` (test). 3010/4010/4100/4180/5180/5280 kullanılmaz.

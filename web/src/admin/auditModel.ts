@@ -34,6 +34,7 @@ export const ACTION_KEYS: Readonly<Record<string, TrKey>> = {
   'excel.import': 'audit.action.excel.import',
   'excel.discard': 'audit.action.excel.discard',
   'excel.export': 'audit.action.excel.export',
+  'report.export': 'audit.action.report.export',
   'budget.preview': 'audit.action.budget.preview',
   'budget.answers': 'audit.action.budget.answers',
   'budget.import': 'audit.action.budget.import',
@@ -184,6 +185,10 @@ function detailSummary(action: string, raw: unknown, resourceId: string | null):
     case 'excel.export': {
       const k = str(d.kind);
       return k === 'staff' || k === 'allocation' ? [t(`audit.detail.export.${k}`)] : [];
+    }
+    case 'report.export': {
+      const n = num(d.rows);
+      return d.kind === 'exitsPdf' && n !== null ? [t('audit.detail.report.exitsPdf', { n: count.format(n) })] : [];
     }
     case 'excel.preview':
     case 'excel.import': {

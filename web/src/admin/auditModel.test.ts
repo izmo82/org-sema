@@ -72,6 +72,12 @@ describe('denetim ayrıntısı: maaş/maliyet asla gösterilmez', () => {
       .toBe(`${t('audit.resource.person')} · ${t('audit.detail.leaveCleared')}`);
     expect(actionLabel('leave_balance.update')).toBe(t('audit.action.leave_balance.update'));
   });
+  it('kaynak: rapor indirme (2026-12-22) "Rapor · Çıkış planı PDF raporu · 7 kişi"; bilinmeyen tür yalnız kaynak', () => {
+    expect(actionLabel('report.export')).toBe('Rapor indirildi');
+    expect(auditSource({ action: 'report.export', resourceType: 'report', resourceId: null, detail: { kind: 'exitsPdf', rows: 7 } }))
+      .toBe('Rapor · Çıkış planı PDF raporu · 7 kişi');
+    expect(auditSource({ action: 'report.export', resourceType: 'report', resourceId: null, detail: { kind: 'x', rows: 7 } })).toBe('Rapor');
+  });
   it('aktör: e-posta, yoksa Sistem', () => {
     expect(actorLabel({ actorId: 'u', actorEmail: 'a@b.c' })).toBe('a@b.c');
     expect(actorLabel({ actorId: null, actorEmail: null })).toBe(t('audit.system'));

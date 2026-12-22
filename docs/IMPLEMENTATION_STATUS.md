@@ -1908,6 +1908,79 @@ Spec: `docs/superpowers/specs/2026-12-15-izin-girisi-design.md`; plan: `docs/sup
 - Hücre kayıtlı değere geri yazılınca "değişti" vurgusu kalır.
 
 
+## Çıkışlar PDF karar raporu (2026-12-22)
+
+Spec: `docs/superpowers/specs/2026-12-22-cikis-pdf-raporu-design.md`; plan: `docs/superpowers/plans/2026-12-22-cikis-pdf-raporu.md`.
+
+### Ne yapıldı
+- Çıkışlar başlığında "PDF raporu indir" düğmesi (iki rol; yalnız çıkışı planlanan kişi varken). Rapor tarayıcıda üretilir
+  (pdfmake 0.3, MIT; Archivo statik TTF, OFL). pdfmake ve yazı tipleri ilk tıklamada ayrı parça olarak yüklenir (ana paket
+  +0,4 kB; pdfmake parçası ~850 kB, Vite'in 500 kB uyarısı yalnız bu parça için). CSP değişmedi: eval/WebAssembly yok;
+  yazı tipi URL'leri yalnız aynı köke izinli.
+- İçerik: kapak (başlık, kapsam, çıkış tarihi, tutar esası, hazırlanma zamanı, hazırlayan; 5 gösterge kartı, sonuç
+  cümlesi, uyarılar) → özet tablolar (yatay sayfa: kadro hastanesine göre maliyet–fayda + Toplam, bütün taslaklarda
+  senaryoya göre, departmana göre) → kişiler (departmana göre gruplu, iki sütun kart: fotoğraf ya da baş harf rozeti, ad,
+  unvan, birim, kadro, yıllık maliyet, yasal haklar ya da hesaplanamama nedeni, izin uyarısı, senaryolar) → uygulanan
+  kurallar, not, hesaplanamayanlar. A4, 18 mm kenar; üst bilgi "başlık · kapsam · Gizli", alt bilgi tarih ve "Sayfa n / N".
+- Rakam tabanı ekranla aynı: yıllık tasarruf bütün çıkanların; ödenecek toplam, net fayda, geri dönüş yalnız hakları
+  hesaplananların ("Hakları hesaplanan k / n kişi üzerinden" notu). Bilinmeyen tutar "—", hiçbir yerde uydurma ₺0,00 yok.
+- Fotoğraflar mevcut uçtan oturum çereziyle, en fazla 6 eşzamanlı; 192 px daire maskeli JPEG'e küçültülür; yüklenemeyen
+  kişide rozet. İlerleme düğme metninde ve canlı bölgede ("Fotoğraflar hazırlanıyor i/n", "PDF hazırlanıyor…").
+- Dosya adı `cikis-plani-<yyyy-aa-gg>.pdf` (İstanbul günü); tek senaryoda sadeleştirilmiş ad araya girer. Tutar yok.
+- **Kural istisnası (kullanıcı onayı 2026-12-22):** `POST /api/audit/export` iki role açık (oturum + CSRF + Zod); veri
+  değiştirmez, yalnız kendi denetim satırını yazar ("Rapor indirildi · Çıkış planı PDF raporu · n kişi"). CLAUDE.md'ye işlendi.
+- "Uygulanan kurallar" metni ortak işlev `ruleLines` (ekran ve PDF aynı metin; ekran çıktısı değişmedi).
+
+### Önce / sonra işlev envanteri (Çıkışlar ekranı)
+- Başlık, kapsam şeridi, giriş cümlesi, üç özet rakam, iki kırılım (hastane, senaryo; senaryo düğmeleri), haklar bölümü
+  (tarih, uyarılar, tablo + Toplam, not, kurallar, hesaplanamayanlar), senaryo süzgeci, departman grupları, kartlar
+  (rozet/fotoğraf, ad, unvan, birim, kadro, tutar, haklar, senaryo bağlantıları), boş durum, hata + Yeniden dene → hepsi
+  duruyor (kaynak farkı yalnız düğme ve `ruleLines`). Eklenen tek öğe: başlık satırında düğme (375 px'te alt satıra iner).
+
+### Kanıt
+- Birim: `pnpm vitest run web` 988 test geçti (rapor modeli 17, belge 8, fotoğraf 6, akış 9, denetim etiketi);
+  `tests/report-export-api.test.ts` 6 test (iki rol 204, oturumsuz 401, CSRF'siz 403, hatalı gövde 400, örgüt sürümü aynı).
+- E2e: `e2e/exits-pdf.spec.ts` 6 test × chromium-1280 ve chromium-375-touch (ad, %PDF imzası, > 20 kB, ≥ 3 sayfa, < 1 MB,
+  meşgul durumu, kullanıcı rolü, denetim satırının aktörü); `e2e/csp.spec.ts` üretim paketinde PDF indirme: CSP ihlali 0,
+  yakalanmamış hata 0; inceleme düzeltmesinden sonra 7 test × 2 proje = 14/14 (haklar yüklenirken düğme pasif testi dahil).
+- Tam e2e takımı (`pnpm e2e`, 47,5 dk): 642 geçti / 194 atlandı / 1 başarısız: WebKit 768 `move-dialog.spec.ts:101`
+  "bilgi kartından taşı" zaman aşımı; yeniden koşuda da düştü. Önceki dallarda da kayıtlı (yukarıda 2026-12-1x notları);
+  bu dal şema/taşıma koduna dokunmuyor.
+- Gerçek yürüyüş (geliştirme sunucusu, gerçek veri, yönetici): 16 kişi, 15 fotoğraf gömülü, 5 sayfa, 141 kB; kapak
+  rakamları ve "Senaryoya göre" tutarı ekranla aynı; Türkçe harfler, rozetler, "Sayfa n / 5" doğru. Bulunan kusur
+  (10 sütunlu tablo dikey A4'te sağ kenarı aşıyor, "Çıkan kişi" başlığı kelime ortasından kırılıyordu) önce testle
+  yakalandı, özet tablolar yatay sayfaya alındı. Yürüyüş geliştirme veritabanına yalnız iki "Rapor indirildi" denetim
+  satırı yazdı; geçici PDF ve görüntüler silindi.
+
+### Dalda değişen eski testler (neden; hepsi yalnız ekleme)
+- `e2e/csp.spec.ts`: yeni test (üretim paketinde PDF indirme); mevcut sayfa listeleri ve testler aynı.
+- `e2e/playwright.config.ts`: `exits-pdf.spec.ts` chromium-1280 ve chromium-375-touch projelerine eklendi; e2e'nin kendi
+  Vite sunucusuna (5390) `--bypass-lock` (Vite 8, aynı projede çalışan geliştirme sunucusu varken ikinci süreci reddediyor;
+  kullanıcının 5380 sunucusuna dokunulmaz).
+- `web/src/admin/auditModel.test.ts`: yeni test ("Rapor indirildi" etiketi); var olan "her işlem kodunun Türkçe adı var"
+  testi yeni kod eklenince kırmızıydı, eşleme eklenince geçti (test değişmedi).
+
+### Bilinen sınırlar
+- Kişi kartları iki sütunda yan yana; aynı satırdaki iki kartın yüksekliği farklı olabilir (bölünmezlik için satır birim).
+- 300 kişiye kadar hedeflendi; çok büyük raporda üretim birkaç saniye sürer (ilerleme gösterilir).
+- Webkit/Firefox'ta PDF indirme e2e'de koşmuyor (chromium projeleri); pdfmake tarayıcıdan bağımsız saf JS.
+
+### Dal incelemesi düzeltmeleri (önce kırmızı test)
+- Haklar ve bordro parametreleri yüklenirken düğme etkindi; o anda üretilen rapor "Yasal haklar yüklenemedi" diyor ve
+  kartları "—" gösteriyordu. Düğme artık hazır olana kadar pasif (`reportReady`, birim + e2e testi).
+- Yanıt vermeyen tek bir fotoğraf isteği düğmeyi "Fotoğraflar hazırlanıyor" durumunda kilitliyordu; istek 10 sn'de
+  bırakılır, kişi rozetle çıkar.
+
+### Ertelenen küçük bulgular (inceleme)
+- PDF kartında hesaplanamama nedeni çıplak; ekrandaki gibi "Yasal haklar hesaplanamadı: …" önekiyle yazılabilir.
+- Artış yüzdesi `formatPercentTR` yerine elle biçimleniyor (eksi ve yuvarlama farkı).
+- Haklar yüklenemezse senaryo artışı uyarısı düşüyor.
+- Denetim isteği sürerken düğme bir an "PDF hazırlanıyor…" diyor (dosya zaten inmiş).
+- Alt bilgideki saat etiket eşleştirmesiyle bulunuyor; `preparedAt` alanı daha sağlam olur.
+- CSRF testi yalnız Origin kontrolünü sınıyor, belirteç dalını değil.
+- Fotoğraflı yol üretim CSP'si altında e2e ile sınanmadı (tohumda fotoğraf yok; gerçek yürüyüşte 15 fotoğraf gömüldü).
+- Kullanıcı rolü genel 300/dk sınırı içinde çok sayıda denetim satırı yazabilir; uca özel sınır yok.
+
 ## Elle dağıtım (2026-12-22, kullanıcı isteği)
 
 Tasarım `docs/superpowers/specs/2026-12-22-elle-dagitim-design.md`, plan `docs/superpowers/plans/2026-12-22-elle-dagitim.md`.

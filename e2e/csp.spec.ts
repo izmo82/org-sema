@@ -6,7 +6,7 @@ import { onlySources } from './support/allocation.ts';
 import type { Page } from '@playwright/test';
 import { seed } from './support/db.ts';
 import { OIDC_HELPER_PORT, PROD_BASE } from './support/env.ts';
-import { expect, test } from './support/fixtures.ts';
+import { api, expect, test } from './support/fixtures.ts';
 
 const CSP = "default-src 'self';img-src 'self' blob: data:;style-src 'self';script-src 'self';frame-ancestors 'none';base-uri 'none';form-action 'self'";
 
@@ -88,6 +88,26 @@ test.describe('üretim paketi: CSP', () => {
     expect(dl.suggestedFilename()).toMatch(/\.xlsx$/);
     seen['etkileşimler'] = await violations();
     expect(Object.values(seen).at(-1), 'CSP ihlali').toEqual([]);
+  });
+
+  // 2026-12-22: PDF raporu tarayıcıda (pdfmake, yazı tipleri aynı kökten); eval/WebAssembly yok, CSP değişmedi.
+  test('üretim paketinde /cikislar PDF indirme: CSP ihlali 0, yakalanmamış hata 0, indirme gelir', async ({ page }) => {
+    const violations = await watch(page);
+    await entraLogin(page, 'admin');
+    const o = (await api<{ people: { id: string; active: boolean }[] }>(page, 'GET', '/api/org')).body;
+    const sc = (await api<{ id: string; revision: number }>(page, 'POST', '/api/scenarios', { name: 'CSP PDF', raisePct: 0, paramsYear: 2026 })).body;
+    let revision = sc.revision;
+    for (const p of o.people.filter((x) => x.active).slice(0, 3)) {
+      const r = await api<{ revision: number }>(page, 'POST', `/api/scenarios/${sc.id}/ops`, { revision, body: { kind: 'setCostZero', personId: p.id, on: true } });
+      expect(r.status).toBe(201);
+      revision = r.body.revision;
+    }
+    await page.goto('/cikislar');
+    await expect(page.locator('.exit-card')).toHaveCount(3);
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'PDF raporu indir' }).click()]);
+    expect(dl.suggestedFilename()).toMatch(/^cikis-plani-\d{4}-\d{2}-\d{2}\.pdf$/);
+    await expect(page.getByRole('button', { name: 'PDF raporu indir' })).toBeEnabled();
+    expect(await violations(), 'CSP ihlali / yakalanmamış hata').toEqual([]);
   });
 
   test('kullanıcı: ekranlarda CSP ihlali 0', async ({ page }) => {
