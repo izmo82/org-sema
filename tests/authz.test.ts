@@ -50,6 +50,7 @@ const TABLE: [Method, string, Role][] = [
   ['POST', '/api/users', 'admin'],
   ['PATCH', '/api/users/:id', 'admin'],
   ['GET', '/api/audit', 'admin'],
+  ['POST', '/api/audit/export', 'user'],
   ['GET', '/api/excel/template', 'admin'],
   ['POST', '/api/excel/import/preview', 'admin'],
   ['POST', '/api/excel/import/:batchId/commit', 'admin'],
@@ -112,6 +113,9 @@ function appRoutes(): [string, string][] {
   return out;
 }
 
+/** user rolüne açık yazma uçları: veri değiştirmez, yalnız kendi denetim satırını yazar (CLAUDE.md istisnası, 2026-12-22). */
+const USER_WRITES = new Set(['POST /api/audit/export']);
+
 describe('rota envanteri', () => {
   it('uygulamadaki her /api ucu (auth ve health hariç) tabloda; tablodaki her uç uygulamada', () => {
     const routes = appRoutes();
@@ -122,8 +126,9 @@ describe('rota envanteri', () => {
       .sort();
     const inTable = TABLE.map(([m, p]) => `${m} ${p}`).sort();
     expect(inApp).toEqual(inTable);
-    // Durum değiştiren her uç admin.
-    for (const [m, p, r] of TABLE) if (UNSAFE.has(m)) expect(`${m} ${p} ${r}`).toBe(`${m} ${p} admin`);
+    // Durum değiştiren her uç admin; tek istisna onaylı (CLAUDE.md, kullanıcı 2026-12-22): rapor indirme kaydı.
+    for (const [m, p, r] of TABLE) if (UNSAFE.has(m) && !USER_WRITES.has(`${m} ${p}`)) expect(`${m} ${p} ${r}`).toBe(`${m} ${p} admin`);
+    for (const k of USER_WRITES) expect(TABLE.some(([m, p, r]) => `${m} ${p}` === k && r === 'user')).toBe(true);
   });
 });
 
@@ -146,7 +151,11 @@ describe.each(TABLE)('%s %s (%s)', (method, url, role) => {
     });
   } else {
     it('user oturumuyla erişilir (401/403 değil)', async () => {
-      const r = await t.app.inject({ method, url: concrete(url), headers: { cookie: user.cookie } });
+      const r = await t.app.inject({
+        method, url: concrete(url),
+        headers: UNSAFE.has(method) ? user.headers : { cookie: user.cookie },
+        ...(UNSAFE.has(method) ? { payload: {} } : {}),
+      });
       expect([401, 403]).not.toContain(r.statusCode);
     });
   }

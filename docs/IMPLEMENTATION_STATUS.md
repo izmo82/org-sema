@@ -1980,3 +1980,12 @@ Spec: `docs/superpowers/specs/2026-12-22-cikis-pdf-raporu-design.md`; plan: `doc
 - CSRF testi yalnız Origin kontrolünü sınıyor, belirteç dalını değil.
 - Fotoğraflı yol üretim CSP'si altında e2e ile sınanmadı (tohumda fotoğraf yok; gerçek yürüyüşte 15 fotoğraf gömüldü).
 - Kullanıcı rolü genel 300/dk sınırı içinde çok sayıda denetim satırı yazabilir; uca özel sınır yok.
+
+### Birleştirme sonrası düzeltme: yetki tablosu (2026-12-22)
+- PDF dalında yalnız web birim testleri koşulmuştu; `tests/authz.test.ts` "rota envanteri" main'de düştü (yeni
+  `POST /api/audit/export` tabloda yoktu). Kök takım (`pnpm test`) dal doğrulamasında koşulmamıştı; ders: kök takım.
+- Değişen eski test ve nedeni: tabloya `POST /api/audit/export` (`user`) eklendi; "durum değiştiren her uç admin"
+  kuralına onaylı istisna (CLAUDE.md, 2026-12-22) açık listeyle (`USER_WRITES`) yazıldı; `user` erişim testi yazma
+  uçlarında CSRF başlıklarıyla istek atıyor. Yeni uç için oturumsuz 401 ve CSRF (belirteç yok / Origin yok) testleri de
+  böylece koşuyor.
+- Kanıt: `pnpm test` 121 dosya / 1867 test geçti; tür denetimi temiz.
