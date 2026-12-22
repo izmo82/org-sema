@@ -1907,3 +1907,41 @@ Spec: `docs/superpowers/specs/2026-12-15-izin-girisi-design.md`; plan: `docs/sup
 - KVKK saklama temizliği anonimleştirilen ayrılanın kalan gün satırını silmez.
 - Hücre kayıtlı değere geri yazılınca "değişti" vurgusu kalır.
 
+
+## Elle dağıtım (2026-12-22, kullanıcı isteği)
+
+Tasarım `docs/superpowers/specs/2026-12-22-elle-dagitim-design.md`, plan `docs/superpowers/plans/2026-12-22-elle-dagitim.md`.
+Özet şeridinde (senaryo ya da canlı artışlı görünüm) dağıtıcı başına "Dağıtılan · {ad}" hücresi: dağıtılan toplam (ARGE dahil,
+"Fatura edilebilir" ile aynı rakam) ve en büyük üç hedef payı. Yönetici taslak senaryoda "Düzenle" ile payları elle girer
+(`setManualSplit` işlemi); kural etkinken senaryo çubuğunda ve Bütçe başlığında "Manuel dağıtım uygulandı" etiketi çıkar,
+tıklayınca salt okunur ayrıntı açılır. Kural her yerde geçerli (hastane kadroları, özet, dağıtım, Excel, Bütçe): dağıtıcı
+kadrosundaki kişilerin ARGE dışı, kendi hastanesi dışına düşen payı kurala göre bölünür; ARGE payı kurala girmez; efor
+yüzdeleri değişmez. Canlıya yalnız onayla yazılır (`hospital_manual_split`, göç 020).
+
+### Önce / sonra işlev envanteri
+| Yer | Önce | Sonra |
+|---|---|---|
+| Özet şeridi (Hastane kadroları, Şema, Hastane özeti) | Yıllık maliyet, kişi sayısı, artış notu, "Ayrıntı" kırılımı | Aynıları aynı sırada + not ile "Ayrıntı" arasında dağıtıcı hücresi |
+| Senaryo çubuğu (her sayfada) | Seçici, canlıya dön, yeni senaryo, artış alanı/anahtarı | Aynıları + kural etkinse etiket |
+| Bütçe başlığı | Başlık, yıl, hastane seçici | Aynıları + canlıda kural etkinse etiket |
+| Hastane özeti efor tablosu | Süzgeçler, tablo | Aynıları + kural etkinse üstte not |
+| "Fatura edilebilir" açıklaması | Efora göre metni | Kural yoksa aynı; kural varsa "elle girilen paylara göre" |
+| Excel dağıtım dosyası | Başlık satırları, matris | Aynıları + kural etkinse "Manuel dağıtım: Uygulandı" satırı |
+| Kural yokken tüm rakamlar | — | Birebir aynı (alan testi: kuralsız çıktı değişmez) |
+
+### Doğrulama
+- Birim + API: `packages/domain/src/manualSplit.test.ts`, `packages/domain/src/manualSplitOp.test.ts`,
+  `server/src/manualSplit.test.ts`, `tests/manual-split-api.test.ts`, `web/src/allocation/manualSplit.test.ts`.
+  Eski testler değiştirilmeden geçti.
+- Uçtan uca: `e2e/manual-split.spec.ts` (yönetici düzenle/eksik uyarısı/kaydet/etiket/değişiklik listesi/otomatiğe dön/axe;
+  onay sonrası canlı etiket ve salt okunur ayrıntı, Bütçe etiketi, 1100 ve 768 px'te taşma yok; user rolünde yalnız Ayrıntı).
+  chromium-1280 ve webkit-1280'de geçti; Firefox bu makinede açılamıyor (atlandı).
+- Bulunan ve düzeltilen (önce kırmızı test): tohum `hospital_manual_split`'i boşaltmıyordu; onaylanan kural sonraki teste
+  ve yeniden tohumlanan veritabanına taşınıyordu.
+
+### Bilinen sınırlar
+- Birden çok dağıtıcıda kural varsa etiket ilk kurallı dağıtıcının ayrıntısını açar (şeritte her dağıtıcının hücresi ayrı).
+- Düzenleme penceresinde boş alan %0 sayılır (hedefi çıkarmak için); biçimsiz metin Kaydet'i kapatır.
+- Dağıtıcı bayrağı kaldırılırsa kural silinmez, etkisiz kalır; yeniden dağıtıcı yapılınca geri gelir.
+- Kural ARGE hastanesi yokken ARGE payını eforla böler; kişi başı ±1 kuruşluk yuvarlama farkı ARGE satırında kalabilir.
+- Telefon genişliğinde (375) ayrıca uçtan uca test yok; hücre şerit içinde satıra kırılır.
