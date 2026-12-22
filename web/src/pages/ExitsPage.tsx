@@ -12,7 +12,7 @@ import { DayInput, Empty, Select, Skeleton, TableWrap, Tag } from '../components
 import { Icon } from '../components/Icon.tsx';
 import { ParamsBand } from '../components/ParamsBand.tsx';
 import { BarScope } from '../components/Shell.tsx';
-import { buildExitPay, type ExitPayView, type PayReason, type PayRow, type PersonPay } from '../exits/entitlements.ts';
+import { buildExitPay, ruleLines, type ExitPayView, type PayReason, type PayRow, type PersonPay } from '../exits/entitlements.ts';
 import { buildExitView, type ExitCard, type ExitSource } from '../exits/model.ts';
 import { fmt, formatPercentTR } from '../format.ts';
 import { t, type TrKey } from '../i18n/tr.ts';
@@ -286,7 +286,6 @@ function ExitPaySection({ pay, exitDate, onDate }: { pay: ExitPayView; exitDate:
     </tr>
     );
   };
-  const ceiling = p && pay.year !== null ? p.severanceCeilings.filter((c) => c.from <= exitDate).at(-1) ?? null : null;
   return (
     <section className="exits-pay" aria-labelledby="exits-pay-title">
       <h2 className="exits-pay__title" id="exits-pay-title">{t('exits.pay.title')}</h2>
@@ -356,10 +355,7 @@ function ExitPaySection({ pay, exitDate, onDate }: { pay: ExitPayView; exitDate:
         <div className="exits-pay__rules">
           <h3 className="exits-pay__subtitle">{t('exits.pay.rules', { year: p.year })}</h3>
           <ul>
-            <li>{t('exits.pay.ruleSeverance', { min: p.severanceMinYears, days: p.severanceDaysPerYear, ceiling: ceiling ? fmt.money(ceiling.amount) : t('exits.pay.noCeiling') })}</li>
-            <li>{t('exits.pay.ruleNotice', { list: p.noticeTiers.map((x) => t('exits.pay.ruleNoticeItem', { m: x.minMonths, w: x.weeks })).join('; ') })}</li>
-            <li>{t('exits.pay.ruleLeave', { list: p.leaveTiers.map((x) => t('exits.pay.ruleLeaveItem', { y: x.minYears, d: x.days })).join('; '), x: oneDecimal.format(p.unusedLeaveYears) })}</li>
-            <li>{t('exits.rules.leaveEntered')}</li>
+            {ruleLines(pay).map((line) => <li key={line}>{line}</li>)}
           </ul>
         </div>
       )}

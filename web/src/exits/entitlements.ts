@@ -4,6 +4,8 @@
 import { annualCost, anniversaryBetween, exitEntitlements, type ExitEntitlements, type ExitParams, type ExitReason, type PayrollParams } from '@os/cost';
 import type { Hospital, Id, Person } from '@os/domain';
 import type { LeaveBalance } from '../admin/leaveForm.ts';
+import { fmt } from '../format.ts';
+import { t } from '../i18n/tr.ts';
 import type { ExitCard, ExitView } from './model.ts';
 
 export type PayReason = ExitReason | 'directPay' | 'noPayrollParams' | 'noExitParams' | 'noDate';
@@ -130,4 +132,22 @@ export function buildExitPay(o: {
   });
 
   return { exitDate: o.exitDate, year, params, byPerson, rows, total: finish(total), missing, staleLeave, staleLeaveCount: staleLeave.size };
+}
+
+const oneDecimal = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
+
+/**
+ * "Uygulanan kurallar" maddeleri (ekran ve PDF raporu aynı metni kullanır, 2026-12-22): kıdem (çıkış tarihindeki
+ * tavanla), ihbar, izin ve girilen izin günü notu. Parametre yoksa boş.
+ */
+export function ruleLines(pay: ExitPayView): string[] {
+  const p = pay.params;
+  if (!p) return [];
+  const ceiling = pay.year !== null ? p.severanceCeilings.filter((c) => c.from <= pay.exitDate).at(-1) ?? null : null;
+  return [
+    t('exits.pay.ruleSeverance', { min: p.severanceMinYears, days: p.severanceDaysPerYear, ceiling: ceiling ? fmt.money(ceiling.amount) : t('exits.pay.noCeiling') }),
+    t('exits.pay.ruleNotice', { list: p.noticeTiers.map((x) => t('exits.pay.ruleNoticeItem', { m: x.minMonths, w: x.weeks })).join('; ') }),
+    t('exits.pay.ruleLeave', { list: p.leaveTiers.map((x) => t('exits.pay.ruleLeaveItem', { y: x.minYears, d: x.days })).join('; '), x: oneDecimal.format(p.unusedLeaveYears) }),
+    t('exits.rules.leaveEntered'),
+  ];
 }
