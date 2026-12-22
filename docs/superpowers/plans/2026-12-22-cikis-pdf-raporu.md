@@ -38,7 +38,7 @@ Hiçbir görevin testinin yakalamadığı ama kullanıcıyı en çok etkileyebil
 
 ---
 
-### Görev 1: Denetim ucu ve denetim ekranında yeni eylem
+### Task 1: Denetim ucu ve denetim ekranında yeni eylem
 
 **Dosyalar:**
 - Oluştur: `server/src/routes/reportExport.ts`
@@ -76,7 +76,7 @@ it('canlı veriye dokunmaz: org sürümü değişmez', ...);
 - [ ] **Adım 7: CLAUDE.md'ye istisna satırı ekle.** Roller satırının sonuna şu cümleyi ekle: "İstisna (kullanıcı onayı 2026-12-22): `POST /api/audit/export` iki role açık; yalnız kendi denetim satırını yazar."
 - [ ] **Adım 8: Commit:** `feat: rapor indirme denetim ucu (iki rol) ve denetim ekranında etiketi`
 
-### Görev 2: Saf rapor modeli ve dosya adı
+### Task 2: Saf rapor modeli ve dosya adı
 
 **Dosyalar:**
 - Oluştur: `web/src/exits/report/model.ts`
@@ -137,7 +137,7 @@ it('reportFileName: yalnız simgeden oluşan ad → cikis-plani-2026-12-22.pdf',
 - [ ] **Adım 4: Koş → PASS.** Bütün web testleri: `pnpm vitest run web` → hepsi PASS (ekranın kural metni değişmedi).
 - [ ] **Adım 5: Commit:** `feat: çıkış raporu modeli ve dosya adı; kural metinleri ortak`
 
-### Görev 3: pdfmake belge tanımı, yazı tipleri ve fotoğraflar
+### Task 3: pdfmake belge tanımı, yazı tipleri ve fotoğraflar
 
 **Dosyalar:**
 - Oluştur: `web/src/exits/report/doc.ts`: `buildReportDoc(report: ExitReport, photos: ReadonlyMap<string, string>): TDocumentDefinitions` (saf).
@@ -182,7 +182,7 @@ it('istek /api/people/{id}/photo adresine, credentials same-origin ile', ...);
 - [ ] **Adım 4: Koş → PASS.** Ardından `pnpm --filter @os/web build`: ana giriş paketinin boyutu öncekine göre en fazla %2 artar; pdfmake ayrı bir parçada çıkar. Önce ve sonra `ls -la web/dist/assets/index-*.js` ile karşılaştır.
 - [ ] **Adım 5: Commit:** `feat: çıkış raporu PDF belge tanımı, yazı tipi ve fotoğraf yükleme`
 
-### Görev 4: "PDF indir" düğmesi ve indirme akışı
+### Task 4: "PDF indir" düğmesi ve indirme akışı
 
 **Dosyalar:**
 - Oluştur: `web/src/exits/report/ExitReportButton.tsx`
@@ -215,7 +215,7 @@ Ayrıntılar:
 - [ ] **Adım 3: Düğmeyi ekrana bağla.** `pnpm typecheck && pnpm vitest run web` → PASS.
 - [ ] **Adım 4: Commit:** `feat: Çıkışlar ekranına PDF indir düğmesi`
 
-### Görev 5: Uçtan uca testler ve CSP
+### Task 5: Uçtan uca testler ve CSP
 
 **Dosyalar:**
 - Oluştur: `e2e/exits-pdf.spec.ts` (kalıp ve yardımcılar `e2e/exits.spec.ts`'ten)
@@ -238,7 +238,7 @@ test('üretim paketinde /cikislar PDF indirme: CSP ihlali 0, yakalanmamış hata
 - [ ] **Adım 3: Bütün e2e.** `pnpm e2e` → bütün projeler PASS. Webkit-768 hareket kipi bilinen dalgalanmasında tekrar koşu; yine de kayda geçir.
 - [ ] **Adım 4: Commit:** `test: Çıkışlar PDF uçtan uca ve CSP`
 
-### Görev 6: Gerçek veriyle görsel denetim, envanter, belgeler
+### Task 6: Gerçek veriyle görsel denetim, envanter, belgeler
 
 **Dosyalar:**
 - Değiştir: `docs/IMPLEMENTATION_STATUS.md`: özellik, istisna gerekçesi, doğrulama kanıtı, bilinen sınırlar.
