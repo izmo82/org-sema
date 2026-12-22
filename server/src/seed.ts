@@ -419,7 +419,7 @@ export async function seed(db: Db, o: { size: 'large' | 'small'; payKey?: Buffer
     // Bütçe tabloları da gider (kalem, dağıtım, tasarruf, eşleme, sürüm, kur, önizleme): silinen hastanelere işaret eden
     // güncel sürüm anlık görüntüsü kalmasın. Firma eşanlamları ve bütçe ayarları (hastaneden bağımsız) kalır.
     // Kullanıcıların departman kapsam listeleri de gider (departmanlar silinir; silmedeki on delete cascade ile aynı sonuç).
-    await c.query(`truncate table leave_balances, user_departments, scenario_ops, scenarios, import_batches, efforts, people, units, departments, hospitals,
+    await c.query(`truncate table hospital_manual_split, leave_balances, user_departments, scenario_ops, scenarios, import_batches, efforts, people, units, departments, hospitals,
       budget_savings, budget_allocations, budget_items, budget_hospital_map, budget_fx_rates, budget_versions, budget_import_batches`);
     await c.query('set constraints all deferred');
     for (const h of state.hospitals) {

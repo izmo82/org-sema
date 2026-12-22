@@ -20,7 +20,6 @@ afterAll(async () => { await cleanupTestUsers(db); await db.end(); await data.cl
 beforeEach(async () => {
   await resetOrg(db);
   await db.query('delete from audit_log');
-  await db.query('delete from hospital_manual_split');
   t = await makeApp({ db, config: { dataDir: data.dir } });
   admin = await t.loginAs('admin');
   user = await t.loginAs('user');
@@ -56,6 +55,14 @@ async function approveWith(bodies: OpBody[]): Promise<void> {
   const r = await send('POST', `/api/scenarios/${id}/approve`, { revision });
   expect(r.statusCode, r.body).toBe(200);
 }
+
+describe('elle dağıtım: tohum', () => {
+  it('tohum yüklemesi kural tablosunu boşaltır (önceki testin onayladığı kural taşınmaz)', async () => {
+    await db.query("insert into hospital_manual_split(distributor_id, target_hospital_id, bp) values (gen_random_uuid(), gen_random_uuid(), 10000)");
+    await resetOrg(db);
+    expect((await db.query('select count(*)::int n from hospital_manual_split')).rows[0].n).toBe(0);
+  });
+});
 
 describe('elle dağıtım: senaryo ve onay', () => {
   it('işlem senaryoda kalır; onayla canlıya yazılır; null ile kaldırılır; denetim', async () => {

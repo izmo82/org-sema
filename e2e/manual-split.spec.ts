@@ -14,6 +14,7 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: 'Genel Müdürl�
 const share = (page: Page, name: string) => dialog(page).getByRole('textbox', { name: `${name} payı`, exact: true });
 
 async function newScenario(page: Page): Promise<string> {
+  if (!page.url().startsWith(BASE)) await page.goto('/');
   return (await api<{ id: string }>(page, 'POST', '/api/scenarios', { name: 'Elle dağıtım', raisePct: 0, paramsYear: 2026 })).body.id;
 }
 async function openHospitals(page: Page, id?: string) {
@@ -28,7 +29,7 @@ test.describe('elle dağıtım', () => {
     const id = await newScenario(page);
     await openHospitals(page, id);
     await expect(cell(page)).toBeVisible();
-    const before = await cell(page).locator('.split-cell__shares').innerText();
+    const before = (await cell(page).locator('.split-cell__shares').textContent()) ?? '';
     await expect(page.getByRole('button', { name: BADGE })).toHaveCount(0);
 
     await cell(page).getByRole('button', { name: 'Düzenle' }).click();
