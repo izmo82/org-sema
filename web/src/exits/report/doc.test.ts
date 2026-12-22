@@ -120,4 +120,13 @@ describe('buildReportDoc', () => {
     const breaks = nodes(doc().content).filter((n) => n.pageBreak === 'before').map((n) => n.text);
     expect(breaks).toEqual([t('exits.report.section.tables'), t('exits.report.section.people'), t('exits.report.section.rules')]);
   });
+
+  it('özet tablolar yatay sayfada (10 sütunlu maliyet–fayda tablosu dikey A4\'e sığmaz), kişiler yeniden dikey', () => {
+    const heads = nodes(doc().content).filter((n) => n.pageBreak === 'before');
+    expect(heads.map((n) => [n.text, n.pageOrientation])).toEqual([
+      [t('exits.report.section.tables'), 'landscape'],
+      [t('exits.report.section.people'), 'portrait'],
+      [t('exits.report.section.rules'), 'portrait'],
+    ]);
+  });
 });

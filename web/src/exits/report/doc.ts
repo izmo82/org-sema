@@ -1,6 +1,7 @@
 // Çıkışlar PDF karar raporunun pdfmake belge tanımı (2026-12-22). Saf: ExitReport (model.ts) + gömülü fotoğraflar →
 // TDocumentDefinitions. Biçimlendirme modelde yapılır; burada yalnız düzen ve sözlükteki bölüm/etiket başlıkları.
-// A4 dikey; kapak + yönetici özeti, özet tablolar, kişiler (iki sütun kart), kurallar ve notlar. Renkler
+// A4 dikey; kapak + yönetici özeti, özet tablolar (yatay sayfa: 10 sütunlu maliyet–fayda tablosu dikeye sığmaz),
+// kişiler (iki sütun kart), kurallar ve notlar. Renkler
 // web/src/styles/tokens.css'ten (mürekkep, çizgi, bordo).
 import type { Content, ContentTable, TableCell, TDocumentDefinitions } from 'pdfmake/interfaces';
 import { t, type TrKey } from '../../i18n/tr.ts';
@@ -50,7 +51,7 @@ function kpiCard(k: ReportKpi, big: boolean): Content {
 
 function dataTable(tb: ReportTable): Content[] {
   const wide = tb.columns.length > 6;
-  const fontSize = wide ? 7.2 : 8.5;
+  const fontSize = wide ? 8 : 8.5; // özet tablolar yatay sayfada: 10 sütun 8 pt'ta kenar boşluğuna sığar
   const cell = (text: string, i: number, extra: Record<string, unknown> = {}): TableCell =>
     ({ text, fontSize, alignment: tb.columns[i]!.numeric ? 'right' : 'left', ...extra }) as TableCell;
   const body: TableCell[][] = [
@@ -145,11 +146,11 @@ export function buildReportDoc(report: ExitReport, photos: ReadonlyMap<string, s
   }
 
   const tables: Content[] = [
-    { text: t('exits.report.section.tables'), style: 'h1', pageBreak: 'before' },
+    { text: t('exits.report.section.tables'), style: 'h1', pageBreak: 'before', pageOrientation: 'landscape' },
     ...report.tables.flatMap(dataTable),
   ];
 
-  const people: Content[] = [{ text: t('exits.report.section.people'), style: 'h1', pageBreak: 'before' }];
+  const people: Content[] = [{ text: t('exits.report.section.people'), style: 'h1', pageBreak: 'before', pageOrientation: 'portrait' }];
   for (const g of report.groups) {
     people.push({ text: g.department, style: 'h2' }, { text: g.summary, fontSize: 8.5, color: INK3, margin: [0, -4, 0, 8] });
     for (let i = 0; i < g.people.length; i += 2) {
@@ -163,7 +164,7 @@ export function buildReportDoc(report: ExitReport, photos: ReadonlyMap<string, s
     }
   }
 
-  const rules: Content[] = [{ text: t('exits.report.section.rules'), style: 'h1', pageBreak: 'before' }];
+  const rules: Content[] = [{ text: t('exits.report.section.rules'), style: 'h1', pageBreak: 'before', pageOrientation: 'portrait' }];
   if (report.rules.length) rules.push({ ul: report.rules.map((r) => ({ text: r, margin: [0, 0, 0, 4] })), fontSize: 9, color: INK2 });
   rules.push({ text: report.note, fontSize: 8.5, color: INK3, lineHeight: 1.3, margin: [0, 10, 0, 0] });
   if (report.missing.length) {
