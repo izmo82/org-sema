@@ -2021,6 +2021,33 @@ yüzdeleri değişmez. Canlıya yalnız onayla yazılır (`hospital_manual_split
 - Bulunan ve düzeltilen (önce kırmızı test): tohum `hospital_manual_split`'i boşaltmıyordu; onaylanan kural sonraki teste
   ve yeniden tohumlanan veritabanına taşınıyordu.
 
+### Son inceleme düzeltmeleri (2026-12-22, her biri önce kırmızı test)
+- Hastane özeti matrisi kural hedeflerine düşen tutarı kaybediyordu (kişinin eforu olmayan hedef sütunu 0); sütun/hücre
+  seçimi o kişileri listelemiyordu. Matris ve seçim artık kişinin tutar düştüğü tüm hastaneleri sayar
+  (`web/src/hospitals/overviewManualSplit.test.ts`).
+- Pencerenin tutar sütunu yuvarlanmış yüzdeden yeniden bölünüyor, kartlardaki rakamdan kayıyordu; düzenlenmemişken gerçek
+  tutar gösterilir (`web/src/allocation/splitAmounts.test.ts`).
+- Pencere kapanınca odak açan düğmeye/etikete döner (e2e `toBeFocused`, Chromium ve WebKit).
+
+### Tarayıcı yürüyüşü (2026-12-22, e2e veritabanı, büyük örnek, 1280 px)
+- Yönetici: yeni senaryo → şeritte "Dağıtılan · Genel Müdürlük 30,4 Mn ₺, GNY %40,84 MRK %31,4 KZY %27,76" (kartın fatura
+  edilebilir tutarıyla aynı) → Düzenle: tutarlar + ARGE = 30.416.588 → %50/%20/%20 girince "Toplam %90 · %10 eksik", Kaydet
+  kapalı → %30 ile kaydet → senaryo çubuğunda etiket, Değişiklikler (1), kartlarda gelecek fatura tutarları değişti, toplam
+  aynı → Hastane özeti matrisinde GM satırı hücreleri toplamı = satır toplamı, farklar +5,2 / −2,2 / −3 → onayla → canlıda
+  ve Bütçe başlığında etiket.
+- Kullanıcı (salt okunur): canlıda etiket görünür; klavyeyle açılan ayrıntı salt okunur, Escape ile kapanınca odak etikete
+  döner.
+- Bulunan ve düzeltilen (önce kırmızı e2e): salt okunur ayrıntıda ilk satır (Merkez %50) görünmüyordu; genel `.table th`
+  yapışkan `top: 56px` pencere gövdesinde başlığı ilk satırın üstüne itiyordu. `toBeVisible` örtülmeyi yakalamadığı için
+  e2e'ye isabet denetimi eklendi. Düzeltmeden sonra yalnız e2e (Chromium + WebKit) ile doğrulandı; yürüyüş yeniden
+  yapılmadı.
+- Not: etiket senaryo çubuğuna eklenince 1280 px'te "Hastane özeti" düğmesi ikinci satıra kayıyor (erişim aynı, tek tık).
+
+### Test sonuçları (birleşik dal, bcd82a3 üzerinde)
+- `pnpm test`: 128 dosya / 1909 test geçti; tür denetimi temiz.
+- Tam e2e (chromium-1280 + chromium-768-touch): 266 geçti, 18 atlandı, 0 düştü.
+- Yürüyüş düzeltmesinden sonra `e2e/manual-split.spec.ts` chromium-1280 + webkit-1280: 6/6.
+
 ### Bilinen sınırlar
 - Birden çok dağıtıcıda kural varsa etiket ilk kurallı dağıtıcının ayrıntısını açar (şeritte her dağıtıcının hücresi ayrı).
 - Düzenleme penceresinde boş alan %0 sayılır (hedefi çıkarmak için); biçimsiz metin Kaydet'i kapatır.

@@ -84,7 +84,13 @@ test.describe('elle dağıtım', () => {
     await page.keyboard.press('Enter');
     await expect(dialog(page)).toBeVisible();
     await expect(dialog(page).getByRole('textbox')).toHaveCount(0);
-    await expect(dialog(page).getByRole('row', { name: /Merkez Hastanesi.*%100/ })).toBeVisible();
+    const first = dialog(page).getByRole('row', { name: /Merkez Hastanesi.*%100/ });
+    await expect(first).toBeVisible();
+    // İlk satır başlığın altında kalmaz (genel .table th yapışkan top: 56px, pencere gövdesinde satırı örtüyordu; yürüyüş 2026-12-22)
+    expect(await first.evaluate((row) => {
+      const r = row.getBoundingClientRect();
+      return row.contains(document.elementFromPoint(r.left + 20, r.top + r.height / 2));
+    })).toBe(true);
     await dialog(page).getByRole('button', { name: 'Kapat' }).last().click();
     await expect(dialog(page)).toBeHidden();
     await expect(badge).toBeFocused();

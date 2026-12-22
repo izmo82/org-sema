@@ -384,6 +384,8 @@
 .split-badge:focus-visible { outline: 2px solid var(--focus, var(--bordo)); outline-offset: 2px; }
 .split-dialog { display: grid; gap: var(--s-3); }
 .split-dialog__note { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); }
+/* Genel .table th sayfa başlığına göre yapışkan (top: 56px); pencere gövdesinde ilk satırı örtüyordu (yürüyüş 2026-12-22) */
+.split-dialog__table th { position: static; }
 .split-dialog__input { width: 6.5rem; text-align: right; }
 .split-dialog__input[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--danger, var(--bordo)); }
 .split-dialog__total { margin: 0; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
