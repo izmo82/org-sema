@@ -70,9 +70,9 @@ export default defineConfig({
   globalSetup: './support/global-setup.ts',
   use: { ...common, trace: 'retain-on-failure', screenshot: 'only-on-failure', acceptDownloads: true },
   projects: [
-    { name: 'chromium-1280', testMatch: [...DESKTOP, 'a11y.spec.ts', 'lazy-route.spec.ts', 'approve-summary.spec.ts', 'title.spec.ts', 'params-stale.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 } } },
+    { name: 'chromium-1280', testMatch: [...DESKTOP, 'a11y.spec.ts', 'lazy-route.spec.ts', 'approve-summary.spec.ts', 'title.spec.ts', 'params-stale.spec.ts', 'exits-pdf.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 1280, height: 800 } } },
     { name: 'chromium-768-touch', testMatch: CORE, use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true } },
-    { name: 'chromium-375-touch', testMatch: [...CORE, 'a11y.spec.ts', 'lazy-route.spec.ts', 'edge-scroll.spec.ts', 'approve-summary.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },
+    { name: 'chromium-375-touch', testMatch: [...CORE, 'a11y.spec.ts', 'lazy-route.spec.ts', 'edge-scroll.spec.ts', 'approve-summary.spec.ts', 'exits-pdf.spec.ts'], use: { ...devices['Desktop Chrome'], ...common, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true } },
     { name: 'webkit-1280', testMatch: DESKTOP, use: { ...devices['Desktop Safari'], ...common, viewport: { width: 1280, height: 800 } } },
     { name: 'webkit-768-touch', testMatch: CORE, use: { ...devices['Desktop Safari'], ...common, viewport: { width: 768, height: 1024 }, hasTouch: true, isMobile: true } },
     { name: 'firefox-1280', testMatch: DESKTOP, use: { ...devices['Desktop Firefox'], ...common, viewport: { width: 1280, height: 800 } } },
@@ -100,7 +100,7 @@ export default defineConfig({
     },
     {
       name: 'web',
-      command: `pnpm --filter ./web exec vite --port ${WEB_PORT} --strictPort`,
+      command: `pnpm --filter ./web exec vite --port ${WEB_PORT} --strictPort --bypass-lock`,
       cwd: ROOT,
       url: BASE,
       reuseExistingServer: reuse,
