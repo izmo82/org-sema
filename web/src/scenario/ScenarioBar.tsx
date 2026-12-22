@@ -3,6 +3,7 @@
 // "artışlı görünüm" anahtarı ve yüzdesi yalnız bellekte tutulur (URL'ye, depoya yazılmaz).
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { ManualSplitBadge } from '../allocation/ManualSplitBadge.tsx';
 import { Dialog } from '../components/Dialog.tsx';
 import type { MenuItem } from '../components/Menu.tsx';
 import { Select, Switch } from '../components/Data.tsx';
@@ -191,7 +192,7 @@ export function RaiseDialog({ open, onClose, value, onSave }: {
 
 export function ScenarioSwitcher() {
   const { isAdmin } = useSession();
-  const { scenarios, scenario, requestedId, notFound, open, canEdit, setRaise, liveRaise, setLiveRaise, paramsRows, create } = useScenario();
+  const { scenarios, scenario, requestedId, notFound, open, canEdit, setRaise, liveRaise, setLiveRaise, paramsRows, create, shown, liveBase } = useScenario();
   const [creating, setCreating] = useState(false);
   const selectId = useId();
   const value = scenario?.id ?? (requestedId && !notFound ? requestedId : LIVE);
@@ -262,6 +263,7 @@ export function ScenarioSwitcher() {
           )}
         </span>
       )}
+      <ManualSplitBadge side={shown ?? liveBase} />
       {isAdmin && <CreateScenarioDialog open={creating} onClose={() => setCreating(false)} paramsRows={paramsRows} create={create} />}
     </div>
   );

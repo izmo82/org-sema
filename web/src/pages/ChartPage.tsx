@@ -28,6 +28,7 @@ import { personMatcher } from '../chart/search.ts';
 import { useSession } from '../session.tsx';
 import { ChangeList } from '../scenario/ChangeList.tsx';
 import { paramsForYear } from '../scenario/data.ts';
+import { DistributionCell } from '../allocation/DistributionCell.tsx';
 import { DiffStrip } from '../scenario/DiffStrip.tsx';
 import { GHOST_SUFFIX } from '../scenario/model.ts';
 import { CreateScenarioDialog, RaiseDialog, ScenarioSwitcher } from '../scenario/ScenarioBar.tsx';
@@ -349,6 +350,7 @@ function ChartScreen() {
                 view={view ?? shown?.state ?? live}
                 raisePct={scenario ? scenario.raisePct : sc.liveRaise.pct}
                 label={scenario ? t('diff.scenario') : t('scenario.raiseView')}
+                extra={<DistributionCell />}
               />
             )}
             {scenario && (phoneScenario ? (

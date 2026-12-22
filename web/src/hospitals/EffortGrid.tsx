@@ -12,7 +12,7 @@
 // (ARGE değişmediyse rdBp gövdeye girmez).
 // Maliyeti sıfırla (senaryoda çıkış): bayraklı kişide adın altında "Çıkış (senaryo)" rozeti, maliyet hücresinde 0 ve özgün
 // tutar "sıfırlandı" notuyla; yönetici + açık senaryoda (editable) maliyet hücresinde onay kutusu (kişi sütunu genişlemez).
-import type { CostMap, EffortShare, Hospital, Id, OrgState, Person } from '@os/domain';
+import { activeManualSplit, type CostMap, type EffortShare, type Hospital, type Id, type OrgState, type Person } from '@os/domain';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { Dialog } from '../components/Dialog.tsx';
 import { useLeaveGuard } from '../components/Shell.tsx';
@@ -201,8 +201,16 @@ export function EffortGrid({ state, live, costs, liveCosts, zeroed = null, costZ
     return <span className={d > 0 ? 'delta delta--up sum-cell__delta' : 'delta delta--down sum-cell__delta'}>{signedCompact(d)}</span>;
   };
 
+  const manualNames = state.hospitals.filter((h) => activeManualSplit(state, h.id) !== null).map((h) => h.name);
+
   return (
     <div className="sum-grid">
+      {manualNames.length > 0 && (
+        <div className="notice notice--neutral sum-grid__manual" role="note">
+          <Icon name="info" className="notice__icon" />
+          <p>{t('split.effortNote', { name: manualNames.join(', ') })}</p>
+        </div>
+      )}
       <div className="sum-filters" role="search" aria-label={t('summary.filters')}>
         <label className="sum-filters__field">
           <span className="sr-only">{t('summary.search')}</span>

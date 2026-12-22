@@ -38,6 +38,7 @@ import { ChangeList } from '../scenario/ChangeList.tsx';
 import { useCostZeroToggle } from '../scenario/CostZero.tsx';
 import { costZeroPending } from '../scenario/costZero.ts';
 import { keys, paramsForYear } from '../scenario/data.ts';
+import { DistributionCell } from '../allocation/DistributionCell.tsx';
 import { DiffStrip } from '../scenario/DiffStrip.tsx';
 import { describeOps } from '../scenario/model.ts';
 import { ScenarioSwitcher, useScenarioPhoneCommands } from '../scenario/ScenarioBar.tsx';
@@ -433,6 +434,7 @@ function HospitalsScreen() {
                 view={view ?? shown?.state ?? live}
                 raisePct={scenario ? scenario.raisePct : sc.liveRaise.pct}
                 label={scenario ? t('diff.scenario') : t('scenario.raiseView')}
+                extra={<DistributionCell />}
               />
             )}
             {scenario && (

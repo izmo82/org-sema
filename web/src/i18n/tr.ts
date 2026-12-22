@@ -240,6 +240,7 @@ export const tr = {
   'split.colHospital': 'Hastane',
   'split.colAmount': 'Tutar (12 ay)',
   'split.colShare': 'Pay',
+  'split.shareLabel': '{name} payı',
   'split.total': 'Toplam %{pct}',
   'split.missing': '%{pct} eksik',
   'split.over': '%{pct} fazla',

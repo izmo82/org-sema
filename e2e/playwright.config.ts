@@ -56,7 +56,7 @@ const CORE = ['chart.spec.ts', 'fullscreen.spec.ts', 'scenario.spec.ts', 'hospit
  * WebKit ve Firefox 1280. Dokunmatik projelerde koşmaz (aynı akış; düzen 15b yürüyüşlerinde 768/375'te görüldü).
  * Erişilebilirlik (axe): Chromium 1280 ve 375 (düzen farklı); axe kuralları motor bağımsız.
  */
-const DESKTOP = [...CORE, 'allocation.spec.ts', 'import.spec.ts'];
+const DESKTOP = [...CORE, 'allocation.spec.ts', 'import.spec.ts', 'manual-split.spec.ts'];
 
 export default defineConfig({
   testDir: '.',

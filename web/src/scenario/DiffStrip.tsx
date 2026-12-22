@@ -3,7 +3,7 @@
 // Açılınca departman ve kadro hastanesi kırılımı (yalnız değişen satırlar) şeridin altında katman olarak açılır: şemayı
 // itmez (tuval boyutu değişip kamera yeniden sığdırılmasın); Esc ya da dışarı tıklama kapatır, odak düğmeye döner.
 import type { Delta, OrgState, SummaryDiff } from '@os/domain';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { CountUp } from '../components/CountUp.tsx';
 import { Icon } from '../components/Icon.tsx';
 import { fmt } from '../format.ts';
@@ -95,13 +95,15 @@ function BreakdownTable({ title, col, rows }: { title: string; col: string; rows
   );
 }
 
-export function DiffStrip({ diff, live, view, raisePct, label }: {
+export function DiffStrip({ diff, live, view, raisePct, label, extra }: {
   diff: SummaryDiff;
   live: OrgState;
   view: OrgState;
   raisePct: number;
   /** Sağ tarafın adı ("Senaryo" ya da "Artışlı"). */
   label: string;
+  /** Not ile "Ayrıntı" düğmesi arasındaki ek hücreler (ör. elle dağıtım hücresi). */
+  extra?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -156,6 +158,7 @@ export function DiffStrip({ diff, live, view, raisePct, label }: {
           </span>
         </div>
         {raisePct !== 0 && <span className="diff-strip__note">{t('diff.raiseNote', { pct: String(raisePct).replace('.', ',') })}</span>}
+        {extra}
         <button
           ref={toggleRef}
           type="button"

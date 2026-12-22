@@ -21,7 +21,9 @@ import { budgetPanelId, budgetTabId, TabBar } from '../budget/TabBar.tsx';
 import { budgetUrl, parseBudgetUrl, stableIds, type BudgetTab, type BudgetUrlState } from '../budget/urlState.ts';
 import { DEFAULT_BUDGET_YEAR } from '../budget/years.ts';
 import { t } from '../i18n/tr.ts';
-import { useLiveOrg, usePayrollParams } from '../scenario/data.ts';
+import { liveSide, useLiveOrg, usePayrollParams } from '../scenario/data.ts';
+import { hasActiveManualSplit } from '../allocation/manualSplit.ts';
+import { ManualSplitBadge } from '../allocation/ManualSplitBadge.tsx';
 
 export function BudgetPage() {
   const [params, setParams] = useSearchParams();
@@ -58,6 +60,8 @@ export function BudgetPage() {
     return row ? { kind: 'ok', row } : { kind: 'none' };
   }, [org, paramsRows, year, raisePct]);
   const hospitals = useMemo(() => org.data?.hospitals ?? [], [org.data]);
+  // Elle dağıtım etiketi (canlı durum; 2026-12-22): kuralı olan dağıtıcı varsa başlıkta, tıklayınca salt okunur ayrıntı
+  const liveForBadge = useMemo(() => (org.data && hasActiveManualSplit(org.data) ? liveSide(org.data, paramsRows.data) : null), [org.data, paramsRows.data]);
   // Kararlı dizi: her çizimde yeni dizi olursa liste satırları (ItemsTab) her tuş vuruşunda yeniden hesaplanır
   // Arama her tuşta URL'yi yazar ve parseBudgetUrl yeni dizi üretir: içerik aynıysa başvuru sabit tutulur (stableIds)
   const idsRef = useRef<readonly string[]>([]);
@@ -73,6 +77,7 @@ export function BudgetPage() {
     <div className="page page--budget">
       <header className="budget-head">
         <h1 className="page-title">{t('nav.butce')}</h1>
+        <ManualSplitBadge side={liveForBadge} />
         <div className="budget-head__controls">
           <label className="budget-field">
             <span className="budget-field__label">{t('budget.year')}</span>

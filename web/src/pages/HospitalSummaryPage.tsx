@@ -24,6 +24,7 @@ import { closedNotice } from '../scenario/closedNotice.ts';
 import { useCostZeroToggle } from '../scenario/CostZero.tsx';
 import { costZeroPending } from '../scenario/costZero.ts';
 import { paramsForYear } from '../scenario/data.ts';
+import { DistributionCell } from '../allocation/DistributionCell.tsx';
 import { DiffStrip } from '../scenario/DiffStrip.tsx';
 import { ScenarioSwitcher, useScenarioPhoneCommands } from '../scenario/ScenarioBar.tsx';
 import { ScenarioProvider, useScenario } from '../scenario/ScenarioContext.tsx';
@@ -192,6 +193,7 @@ function SummaryScreen() {
               view={view ?? shown?.state ?? live}
               raisePct={scenario ? scenario.raisePct : sc.liveRaise.pct}
               label={scenario ? t('diff.scenario') : t('scenario.raiseView')}
+              extra={<DistributionCell />}
             />
           )}
           {scenario && (

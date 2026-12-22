@@ -154,7 +154,7 @@ export const HospitalColumn = memo(function HospitalColumn({
           )}
           {/* Fatura tutarları (2026-12-14): dağıtıcıda kesilecek, diğer dağıtıcılar varsa gelecek fatura; değişiklikle anında */}
           {column.billableAnnual !== null && (
-            <div className="hosp-fig hosp-fig--invoice" title={t('hospitals.billableHint')}>
+            <div className="hosp-fig hosp-fig--invoice" title={t(h.isDistributor && (h.manualSplit?.length ?? 0) > 0 ? 'hospitals.billableHintManual' : 'hospitals.billableHint')}>
               <dt>{t('hospitals.billable')}</dt>
               <dd className="num"><CountUp value={column.billableAnnual} format={money} /></dd>
             </div>

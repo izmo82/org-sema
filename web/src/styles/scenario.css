@@ -368,3 +368,25 @@
 .approve-proj { margin: calc(-1 * var(--s-2)) 0 var(--s-4); }
 .approve-proj .approve-sum--proj { margin: 0 0 var(--s-1); background: transparent; border: 1px dashed var(--line); }
 .approve-proj .field-hint { margin: 0; }
+
+/* --- Elle dağıtım (2026-12-22): şerit hücresi, etiket, pencere --- */
+.split-cell__values { align-items: center; white-space: normal; }
+.split-cell__shares { display: inline-flex; flex-wrap: wrap; gap: 2px var(--s-2); font-size: var(--fs-sm); color: var(--ink-2); }
+.split-cell__share { white-space: nowrap; }
+.split-cell__name { font-weight: var(--fw-medium); color: var(--ink-1, inherit); }
+.split-cell__more { white-space: nowrap; color: var(--ink-3); }
+.split-badge {
+  cursor: pointer;
+  border: 0;
+  --tone: var(--bordo);
+  --tone-tint: color-mix(in srgb, var(--bordo) 10%, var(--surface));
+}
+.split-badge:focus-visible { outline: 2px solid var(--focus, var(--bordo)); outline-offset: 2px; }
+.split-dialog { display: grid; gap: var(--s-3); }
+.split-dialog__note { margin: 0; font-size: var(--fs-sm); color: var(--ink-2); }
+.split-dialog__input { width: 6.5rem; text-align: right; }
+.split-dialog__input[aria-invalid='true'] { box-shadow: inset 0 0 0 2px var(--danger, var(--bordo)); }
+.split-dialog__total { margin: 0; font-weight: var(--fw-medium); font-variant-numeric: tabular-nums; }
+.split-dialog__total.is-off { color: var(--danger, var(--bordo)); }
+.split-dialog__auto { margin-right: auto; }
+.sum-grid__manual { margin-bottom: var(--s-3); }
