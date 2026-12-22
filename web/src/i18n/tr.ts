@@ -975,6 +975,7 @@ export const tr = {
   'audit.action.budget.amount.set': 'Bütçe kalemi tutar kararı verildi',
   'audit.action.budget.settings.update': 'Bütçe ayarı değiştirildi',
   'audit.action.excel.export': 'Excel\'e aktarıldı',
+  'audit.action.report.export': 'Rapor indirildi',
   'audit.action.hospital.create': 'Hastane eklendi',
   'audit.action.hospital.update': 'Hastane değiştirildi',
   'audit.action.hospital.reorder': 'Hastane sırası değiştirildi',
@@ -991,6 +992,7 @@ export const tr = {
   'audit.resource.budget_item': 'Bütçe kalemi',
   'audit.resource.budget_year': 'Bütçe yılı',
   'audit.resource.excel': 'Excel',
+  'audit.resource.report': 'Rapor',
   'audit.resource.hospital': 'Hastane',
   'audit.resource.department': 'Departman',
   'audit.resource.unit': 'Birim',
@@ -1004,6 +1006,7 @@ export const tr = {
   'audit.detail.people': '{n} kişi',
   'audit.detail.export.staff': 'personel listesi',
   'audit.detail.export.allocation': 'maliyet dağıtımı',
+  'audit.detail.report.exitsPdf': 'Çıkış planı PDF raporu · {n} kişi',
   'audit.detail.importCounts': '{add} yeni · {update} güncellenen',
 
   // Yönetim: ayarlar
