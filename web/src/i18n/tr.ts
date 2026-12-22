@@ -1922,6 +1922,11 @@ export const tr = {
   'exits.report.byDepartment': 'Departmana göre',
   'exits.report.col.department': 'Departman',
   'exits.report.col.scenario': 'Senaryo',
+  'exits.report.page': 'Sayfa {n} / {total}',
+  'exits.report.section.summary': 'Yönetici özeti',
+  'exits.report.section.tables': 'Özet tablolar',
+  'exits.report.section.people': 'Kişiler',
+  'exits.report.section.rules': 'Uygulanan kurallar ve notlar',
   // Çıkış hakları parametreleri (2026-12-15)
   'nav.cikisHaklari': 'Çıkış hakları',
   'nav.izinler': 'İzinler',
